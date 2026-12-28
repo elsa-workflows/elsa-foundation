@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>Deterministic delayed acknowledgement and in-flight effect witnesses, against the real worker and store.</summary>
-public static class LeaseChecks
+internal static class LeaseChecks
 {
     public static async Task<int> Run(Flaw flaw)
     {
@@ -940,7 +940,7 @@ public sealed class HeldScheduler : TaskScheduler
 }
 
 public sealed class HistoryState { public int Count { get; set; } public bool Again { get; set; } }
-public sealed class HistoryProbe : Model<HistoryState>
+internal sealed class HistoryProbe : Model<HistoryState>
 {
     public override string Key => "history-probe";
     protected override void Turn(ITurn turn, HistoryState state)

@@ -50,12 +50,13 @@ describe("settings and appearance", () => {
 
   it("offers the four modes, applies the choice and stays in step with the stored mode", async () => {
     await act(() => root.render(<AppearancePage />));
-    const modes = Array.from(container.querySelectorAll<HTMLInputElement>('[role="radiogroup"] input'));
-    expect(modes.map(option => option.value)).toEqual(["system", "light", "dark", "high-contrast"]);
-    expect(modes[0].checked).toBe(true);
+    const modes = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]'));
+    expect(modes.map(option => option.querySelector<HTMLElement>(".settings-theme-preview")?.dataset.mode)).toEqual(["system", "light", "dark", "high-contrast"]);
+    expect(modes[0].getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelectorAll(".settings-theme-preview")).toHaveLength(4);
 
     await act(() => modes[2].click());
-    expect(modes[2].checked).toBe(true);
+    expect(modes[2].getAttribute("aria-checked")).toBe("true");
     expect(document.documentElement.getAttribute("data-theme-appearance")).toBe("dark");
     expect(localStorage.getItem("elsa-studio-theme-mode")).toBe("dark");
   });

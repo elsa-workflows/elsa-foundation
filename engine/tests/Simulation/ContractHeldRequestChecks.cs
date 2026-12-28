@@ -1,5 +1,6 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -36,16 +37,16 @@ internal static class ContractHeldRequestChecks
             throw new StoreException(Failure.Unknown, "the first reply-bearing commit never reached the store");
         });
 
-        var opened = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "request")),
-            "start", Contract.Kinds.Start);
+        var opened = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "request")),
+            "start", ActorCore.Kinds.Start);
         var reference = opened.Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await using var first = await Activate("request-node");
         await Pump(first);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         var response = ingress.RequestAsync(scope, target, "held-request", "ask", "answer",
-            null, new Contract.RequestOptions("request ambient", now + 10_000), timeout.Token).AsTask();
+            null, new ActorCore.RequestOptions("request ambient", now + 10_000), timeout.Token).AsTask();
         await Pump(first);
         var held = await reads.InboxAsync(scope, reference);
         check(!response.IsCompleted && transport.Sent == 0 && held.Items is
@@ -68,7 +69,7 @@ internal static class ContractHeldRequestChecks
         loseReplyCommit = reset;
         await ingress.SendAsync(scope, target, "release", "release");
         await Pump(owner);
-        Contract.Reply? reply = null;
+        ActorCore.Reply? reply = null;
         try { reply = await response; }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
 
@@ -129,11 +130,11 @@ internal static class ContractHeldRequestChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "held-request";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox.FirstOrDefault(message => message.Kind == "ask") is not { } request)
                 return default;
@@ -149,9 +150,9 @@ internal static class ContractHeldRequestChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

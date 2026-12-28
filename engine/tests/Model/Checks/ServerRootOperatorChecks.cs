@@ -4,7 +4,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -27,20 +28,20 @@ internal static class ServerRootOperatorChecks
         {
             await ProductStore.PrepareAsync(Open, ct);
         }
-        var journal = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
+        var journal = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
         var blue = EmbeddedTenant.Bind("blue");
         var basic = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var operatorApi = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
-            (scope, kind) => ReferenceEquals(scope, blue) && kind is Contract.Kinds.Suspend or Contract.Kinds.Resume);
+            (scope, kind) => ReferenceEquals(scope, blue) && kind is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);
         var runtime = new WorkflowRuntime(basic, basic);
         if (previous is null)
         {
             var a = await Start(blue, "alpha");
             var b = await Start(blue, "bravo");
-            var c = new Contract.ActorRef(await ServerMultiRootClient.CallSecondaryAsync(ct, "operator-start"));
+            var c = new ActorCore.ActorRef(await ServerMultiRootClient.CallSecondaryAsync(ct, "operator-start"));
             await using var clock = Open();
             var now = await clock.Database.SqlQueryRaw<long>("""SELECT floor(extract(epoch from clock_timestamp()) * 1000)::bigint AS "Value" """).SingleAsync(ct);
-            Check((await Send(blue, b, "pending-root", Contract.Kinds.Suspend, new(DueAt: now + 3_600_000))).Outcome == Contract.AdmissionOutcome.Accepted &&
+            Check((await Send(blue, b, "pending-root", ActorCore.Kinds.Suspend, new(DueAt: now + 3_600_000))).Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 await admission.ReadDueRootOperatorAsync("blue", b.Id, ct) is null, "a pending creator admits the command and a due read excludes its future deadline");
             var completed = (await runtime.StartAsync(blue, "completed", NativeExecutionModel.Start("terminal"), cancellationToken: ct)).Actor!.Value;
             var host = await ServerNativeRootOwner.PrepareAsync(store, "operator-preview", 0,
@@ -50,8 +51,8 @@ internal static class ServerRootOperatorChecks
                 while (await basic.GetAsync(blue, a, ct) is null || await basic.GetAsync(blue, b, ct) is null || await store.ReadFirstRootAsync(ServerMultiRootClient.Secondary, c.Id, ct) is null ||
                     await basic.GetAsync(blue, completed, ct) is null) await Pass(owner);
                 await ServerMultiRootClient.Send(basic, blue, completed, "finish", Gate.Open("approval", "done"),
-                    Contract.AdmissionOutcome.Accepted, ct);
-                Check((await Send(blue, completed, "pending-terminal-op", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
+                    ActorCore.AdmissionOutcome.Accepted, ct);
+                Check((await Send(blue, completed, "pending-terminal-op", ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "a waiting root admits Suspend after its final ordinary input");
                 var command = (await admission.ReadDueRootOperatorAsync(blue.Tenant, completed.Id, ct))!;
                 while (await admission.ReadDueRootOperatorAsync(blue.Tenant, completed.Id, ct) is not null) await Pass(owner);
@@ -60,52 +61,52 @@ internal static class ServerRootOperatorChecks
                     await Settled(command, currentCheckpoint: false), "an admitted Suspend after terminal completion settles without a new checkpoint");
 
             }
-            Check((await Send(blue, completed, "terminal-op", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Refused,
+            Check((await Send(blue, completed, "terminal-op", ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Refused,
                 "a new suspension refuses a finished workflow");
-            Check((await basic.SendAsync(blue, new Contract.Target.Ref(a), SuspendId, Contract.Kinds.Suspend, cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "the ordinary host has no operator grant");
+            Check((await basic.SendAsync(blue, new ActorCore.Target.Ref(a), SuspendId, ActorCore.Kinds.Suspend, cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "the ordinary host has no operator grant");
             var suspendOnly = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
-                (scope, kind) => scope.Tenant == blue.Tenant && kind == Contract.Kinds.Suspend);
-            Check((await suspendOnly.SendAsync(blue, new Contract.Target.Ref(a), "only-suspend", Contract.Kinds.Resume, cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "a suspension grant cannot authorize Resume");
-            Check((await Send(blue, c, SuspendId, Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Refused,
+                (scope, kind) => scope.Tenant == blue.Tenant && kind == ActorCore.Kinds.Suspend);
+            Check((await suspendOnly.SendAsync(blue, new ActorCore.Target.Ref(a), "only-suspend", ActorCore.Kinds.Resume, cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "a suspension grant cannot authorize Resume");
+            Check((await Send(blue, c, SuspendId, ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Refused,
                 "a grant resolves references only within the trusted tenant");
-            Check((await operatorApi.SendAsync(blue, new Contract.Target.Ref(a), SuspendId, Contract.Kinds.Suspend, "body", cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "a one-way suspension has no selection payload");
-            Check((await basic.SendAsync(blue, new Contract.Target.Ref(a), "before-command", "input", "first", cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "an ordinary input precedes the due suspension");
-            Check((await Send(blue, a, SuspendId, Contract.Kinds.Suspend, new(DueAt: 0))).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await operatorApi.SendAsync(blue, new ActorCore.Target.Ref(a), SuspendId, ActorCore.Kinds.Suspend, "body", cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "a one-way suspension has no selection payload");
+            Check((await basic.SendAsync(blue, new ActorCore.Target.Ref(a), "before-command", "input", "first", cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "an ordinary input precedes the due suspension");
+            Check((await Send(blue, a, SuspendId, ActorCore.Kinds.Suspend, new(DueAt: 0))).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "an authorized exact-ref suspension is admitted");
-            Check((await basic.SendAsync(blue, new Contract.Target.Ref(a), SuspendId, Contract.Kinds.Suspend, cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "replay checks the current host grant");
+            Check((await basic.SendAsync(blue, new ActorCore.Target.Ref(a), SuspendId, ActorCore.Kinds.Suspend, cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "replay checks the current host grant");
             await Approve(a, "after-command", DirectApprovalWorkflow.First, "Ada");
-            Check((await Send(blue, a, "pause-again", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Send(blue, a, "pause-again", ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "an ordinary approval and repeated Suspend are queued behind the command");
-            Check((await Send(blue, b, SuspendId, Contract.Kinds.Resume)) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replay } && replay == a,
+            Check((await Send(blue, b, SuspendId, ActorCore.Kinds.Resume)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replay } && replay == a,
                 "changed target and kind replay the original bound receipt");
-            Check((await basic.SendAsync(blue, new Contract.Target.Ref(b), "independent", "input", "next", cancellationToken: ct)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "an ordinary input on another root follows its own future command");
+            Check((await basic.SendAsync(blue, new ActorCore.Target.Ref(b), "independent", "input", "next", cancellationToken: ct)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "an ordinary input on another root follows its own future command");
             await ServerMultiRootClient.CallSecondaryAsync(ct, "operator-resume", c.Id);
-            Check((await Send(blue, b, "resume", Contract.Kinds.Resume)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Send(blue, b, "resume", ActorCore.Kinds.Resume)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "an independent resume and a second tenant's operation are admitted");
-            Check((await Send(blue, a, "future", Contract.Kinds.Resume, new(DueAt: long.MaxValue, KeepFor: TimeSpan.Zero))).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "a future command may outlive its receipt");
+            Check((await Send(blue, a, "future", ActorCore.Kinds.Resume, new(DueAt: long.MaxValue, KeepFor: TimeSpan.Zero))).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "a future command may outlive its receipt");
             while (!await clock.Database.SqlQueryRaw<bool>("""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_operator_receipt"
                     WHERE "Until" < floor(extract(epoch from clock_timestamp()) * 1000)::bigint) AS "Value"
                 """).SingleAsync(ct)) await Task.Delay(5, ct);
             while (await store.SweepAsync(ct) == 0) await Task.Delay(5, ct);
-            Check((await Send(blue, b, "future", Contract.Kinds.Suspend)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Send(blue, b, "future", ActorCore.Kinds.Suspend)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "an expired operation can be reused on another root");
-            var race = await Task.WhenAll(Send(blue, a, "race", Contract.Kinds.Suspend).AsTask(), Send(blue, b, "race", Contract.Kinds.Resume).AsTask());
-            Check(race.Count(r => r.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
-                race.Count(r => r.Outcome == Contract.AdmissionOutcome.Duplicate) == 1 && race[0].Actor == race[1].Actor,
+            var race = await Task.WhenAll(Send(blue, a, "race", ActorCore.Kinds.Suspend).AsTask(), Send(blue, b, "race", ActorCore.Kinds.Resume).AsTask());
+            Check(race.Count(r => r.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
+                race.Count(r => r.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 1 && race[0].Actor == race[1].Actor,
                 "concurrent admissions return the same original target");
             Console.WriteLine($"admitted {Environment.ProcessId} {a.Id} {b.Id} {c.Id}");
             return 0;
         }
 
-        var refs = previous.Select(id => new Contract.ActorRef(id)).ToArray();
+        var refs = previous.Select(id => new ActorCore.ActorRef(id)).ToArray();
         if (resume)
         {
             var root = refs[0];
@@ -125,7 +126,7 @@ internal static class ServerRootOperatorChecks
             var pending = await admission.ReadPendingDirectAsync(blue.Tenant, root.Id, ct);
             Check(pending.Select(message => message.Id).SequenceEqual(["after-command", "while-suspended"]) &&
                 (await Image(root)).Revision == suspended.Revision, "suspension keeps both approvals pending across takeover and owner passes");
-            Check((await Send(blue, root, ResumeId, Contract.Kinds.Resume)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Send(blue, root, ResumeId, ActorCore.Kinds.Resume)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the suspended root accepts Resume behind its pending approvals");
             var command = (await admission.ReadDueRootOperatorAsync(blue.Tenant, root.Id, ct))!;
             Check((await store.PollAsync(0, ((Worker)owner).Epoch, TimeSpan.Zero, 1, ct)).Messages.Single().Message == command,
@@ -155,8 +156,8 @@ internal static class ServerRootOperatorChecks
                 var occurrences = db.Messages.Where(row => row.InboxScope == command.InboxKey.Scope && row.Id.StartsWith(prefix))
                     .OrderBy(row => row.Id).Select(row => row.Id);
                 var beforeReplay = await occurrences.ToListAsync(ct);
-                var replay = await Send(blue, root, ResumeId, Contract.Kinds.Resume);
-                Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var original } && original == root &&
+                var replay = await Send(blue, root, ResumeId, ActorCore.Kinds.Resume);
+                Check(replay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var original } && original == root &&
                     beforeReplay.SequenceEqual([occurrence]) && (await occurrences.ToListAsync(ct)).SequenceEqual(beforeReplay),
                     "a receipt replay after completion creates no new command");
             }
@@ -169,10 +170,10 @@ internal static class ServerRootOperatorChecks
         var second = await admission.ReadDueRootOperatorAsync("blue", refs[1].Id, ct);
         var third = await admission.ReadDueRootOperatorAsync(ServerMultiRootClient.Secondary, refs[2].Id, ct);
         var image = (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))!;
-        Check(first is { Id: SuspendId, Kind: Contract.Kinds.Suspend, Due: 0, Sender: null, Operator.Selection: null, TargetCreation: 1 } &&
+        Check(first is { Id: SuspendId, Kind: ActorCore.Kinds.Suspend, Due: 0, Sender: null, Operator.Selection: null, TargetCreation: 1 } &&
             first.Operator is not null && first.Target.Id == image.Actor.Id && first.InboxKey.Scope == InboxKey.FoundationOccurrenceScope &&
-            second is { Id: "resume", Kind: Contract.Kinds.Resume, Due: null } && second.Operator is not null &&
-            third is { Id: SuspendId, Kind: Contract.Kinds.Resume } && third.Operator is not null, "cold candidate read restores the exact envelopes");
+            second is { Id: "resume", Kind: ActorCore.Kinds.Resume, Due: null } && second.Operator is not null &&
+            third is { Id: SuspendId, Kind: ActorCore.Kinds.Resume } && third.Operator is not null, "cold candidate read restores the exact envelopes");
         var ordered = await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct);
         var independent = (await admission.ReadPendingDirectAsync("blue", refs[1].Id, ct)).Single();
         Check(await admission.ReadDueRootOperatorAsync("blue", refs[2].Id, ct) is null &&
@@ -351,14 +352,14 @@ internal static class ServerRootOperatorChecks
             return await db.Partitions.Where(partition => partition.Id == 0).Select(partition => partition.Epoch).SingleAsync(ct);
         }
 
-        async Task<EfStore.RootImage> Image(Contract.ActorRef root) => (await store.ReadFirstRootAsync(blue.Tenant, root.Id, ct))!;
+        async Task<EfStore.RootImage> Image(ActorCore.ActorRef root) => (await store.ReadFirstRootAsync(blue.Tenant, root.Id, ct))!;
 
-        Task Approve(Contract.ActorRef root, string id, string approval, string name) =>
-            ServerMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), Contract.AdmissionOutcome.Accepted, ct);
+        Task Approve(ActorCore.ActorRef root, string id, string approval, string name) =>
+            ServerMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), ActorCore.AdmissionOutcome.Accepted, ct);
 
-        ValueTask<Contract.Admission> Send(Contract.BoundScope scope, Contract.ActorRef actor, string id, string kind, Contract.AddOptions? add = null) =>
-            operatorApi.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, options: add, cancellationToken: ct);
-        async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string op) =>
+        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef actor, string id, string kind, ActorCore.AddOptions? add = null) =>
+            operatorApi.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, options: add, cancellationToken: ct);
+        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string op) =>
             (await runtime.StartAsync(scope, op, NativeExecutionModel.Start(DirectApprovalWorkflow.Definition), cancellationToken: ct)).Actor!.Value;
     }
 

@@ -33,7 +33,6 @@ EXPECTED_ASSETS = (
     "modules/Elsa3/studio/Elsa.Studio.Elsa3Import/wwwroot/studio/modules/elsa3-import/module.js",
     "modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/wwwroot/studio/modules/expression-editors/javascript/module.js",
     "modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/wwwroot/studio/modules/expression-editors/liquid/module.js",
-    "modules/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/wwwroot/studio/modules/extension-builder/module.js",
     "modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/wwwroot/studio/modules/features/module.js",
     "modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/wwwroot/studio/modules/weather/module.js",
     "modules/Secrets/studio/Elsa.Studio.Secrets/wwwroot/studio/modules/secrets/module.js",

@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// updates are honoured, keys are create-only. It also keeps <see cref="Ghost"/>: things a correct engine never does,
 /// seen from the one place that sees every write.
 /// </summary>
-public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
+internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw flaws = Flaw.None) : IWorkerStore, IFoundationSchedulingStore, IDueBacklogStore
 {
     private readonly StringComparer _foundationEventEquality = StringComparer.Ordinal;
 
@@ -232,7 +232,8 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
         StoreBatchRules.Validate(batch, ownedSets: true, supportsJobTrialClear: SupportsJobTrialClear,
-            supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true);
+            supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true,
+            supportsFoundationSelfRecalls: false, supportsRootTimerRearms: false, supportsContributions: true);
         if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
         Committed committed;
@@ -276,6 +277,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
 
             Dictionary<InboxKey, ReferenceBinding>? childBindings = null;
             Dictionary<string, ReferenceBinding>? inlineRoots = null;
+            Dictionary<CreationAddress, RecordedRows>? recorded = null;
             Dictionary<string, Message>? initialExpiries = null;
             Dictionary<TurnCommit, FoundationSubscriptionInsert>? subscriptionInserts = null;
             HashSet<string>? subscriptionWriters = null;
@@ -360,6 +362,18 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     var inlineRoot = turn.Row is { FoundationInlineBirth: not null } local ? BindInlineRoot(local) : null;
                     if (inlineRoot is not null && !(inlineRoots ??= new(StringComparer.Ordinal)).TryAdd(turn.Instance, inlineRoot))
                         Diverged($"two inline births for {turn.Instance}");
+                    var source = turn.Row ?? previous;
+                    var identity = inlineRoot ?? (source is null ? null : _referenceBirths.GetValueOrDefault(new(source.Id, source.Creation)));
+                    if (identity is not null)
+                    {
+                        if (StoreBatchRules.AddressPartition(turn.Instance) is not { } partition || !epochs.ContainsKey(partition))
+                            throw new StoreException(Failure.Definite, "The actor is outside the fenced partitions.");
+                        if (turn.Row is { Retired: false } candidate && candidate.Model != identity.Model)
+                            throw new StoreException(Failure.Definite, "The checkpoint must name the admitted actor type.");
+                    }
+                    if (turn.Contributions is { } contributions && turn.Row is { } checkpoint)
+                        (recorded ??= []).Add(new(checkpoint.Id, checkpoint.Creation),
+                            PrepareRecordedRows(contributions, checkpoint, previous, identity, now));
                     foreach (var subscription in turn.Subscribed)
                         RequireSameSubscriptionScope(subscription, inlineRoot, removedWaits, clearedWaits);
                     var subscriptions = PrepareFoundationSubscriptionInsert(turn, epochs, now, removedWaits, clearedWaits);
@@ -417,9 +431,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     }
                     if (ChangedFoundationParkInput(turn, previous, epochs) is { } changed)
                         Diverged($"kept input {changed.Cursor.Key} changed before its Park page cleared");
-                    var source = turn.Row ?? previous;
-                    var sourceTenant = inlineRoot?.Tenant ?? (source is null ? null :
-                        _referenceBirths.GetValueOrDefault(new(source.Id, source.Creation))?.Tenant);
+                    var sourceTenant = identity?.Tenant;
                     var foundation = sourceTenant is not null;
                     if (foundation && PrepareInitialParkExpiry(turn, previous, now) is { } expiry)
                     {
@@ -503,6 +515,12 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                     var expiry = initialExpiries?.GetValueOrDefault(turn.Instance);
                     RecordFoundationMetadata(turn, stored, previous, now, expiry);
                     ApplyFoundationValues(turn);
+                    if (recorded is not null && recorded.TryGetValue(address, out var additions))
+                    {
+                        if (additions.Values.Count != 0 && !_recordedValues.TryAdd(address, additions.Values))
+                            _recordedValues[address].AddRange(additions.Values);
+                        if (additions.Output is { } output) _recordedOutputs[address] = output;
+                    }
                     if (previous?.ParkRecovery is not null && stored.ParkRecovery is null &&
                         stored.Status == InstanceStatus.Faulted && turn.FoundationKept is { Count: > 0 })
                         RevertFoundationRetryMarks(stored);
@@ -517,6 +535,8 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
                 {
                     var creation = turn.Row?.Creation ?? Instances.GetValueOrDefault(turn.Instance)?.Creation ?? 0;
                     _foundationValues.Remove(new(turn.Instance, creation));
+                    _recordedValues.Remove(new(turn.Instance, creation));
+                    _recordedOutputs.Remove(new(turn.Instance, creation));
                     if (turn.Row is not { Retired: true } && Instances.Remove(turn.Instance, out var removed) && _referenceBirths.Count > 0)
                     {
                         var address = new CreationAddress(removed.Id, removed.Creation);
@@ -822,7 +842,7 @@ public sealed partial class InMemoryStore(int partitions, Func<long> clock, Flaw
             message = message with { Start = null, TargetCreation = 1 };
             var reference = ReferenceFor(tenant, address);
             var binding = new ReferenceBinding(tenant, reference, address, creator.InboxKey,
-                CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!);
+                CreationProtocol.Fingerprint(start, creator.Kind, creator.Payload)!, start.Model);
             if (Messages.ContainsKey(creator.InboxKey) || Instances.ContainsKey(address.Id) ||
                 _referenceBindings.ContainsKey(reference) || _referenceBirths.ContainsKey(address))
                 throw new StoreException(Failure.Definite, "The event start address already has a creator.");

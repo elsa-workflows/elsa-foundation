@@ -13,8 +13,13 @@ for (const mode of ["light", "dark", "high-contrast"]) {
     await expect(ownedFrame.getByRole("button", { name: "Editor action", exact: true })).toBeVisible();
     await expect(ownedFrame.getByRole("button", { name: "Host action", exact: true })).toBeVisible();
     const geometry = await frames.evaluateAll(elements => elements.map(element => {
-      const box = element.getBoundingClientRect(), legend = element.querySelector("legend")!.getBoundingClientRect(), style = getComputedStyle(element);
-      return { border: style.borderLeftWidth, overflows: element.scrollWidth > element.clientWidth + 1, labelFits: legend.right <= box.right + 1 && legend.left >= box.left - 1 };
+      const box = element.getBoundingClientRect();
+      const field = element.closest(".studio-field")!;
+      const labelEl = (element.querySelector("legend") ?? field.querySelector(":scope > .studio-form-header"))!;
+      const labelBox = labelEl.getBoundingClientRect();
+      const fieldBox = field.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return { border: style.borderLeftWidth, overflows: element.scrollWidth > element.clientWidth + 1, labelFits: labelBox.right <= fieldBox.right + 1 && labelBox.left >= fieldBox.left - 1 && box.width <= fieldBox.width + 1 };
     }));
     expect(geometry.every(item => item.border === "1px" && !item.overflows && item.labelFits)).toBe(true);
     expect(await page.locator(".studio-form-control [data-studio-field-control]").evaluateAll(elements => elements.every(element => getComputedStyle(element).borderLeftWidth === "0px"))).toBe(true);
@@ -22,16 +27,16 @@ for (const mode of ["light", "dark", "high-contrast"]) {
     await expect(record).toBeDisabled();
     await expect(record).toHaveValue("Reviewed purchase request");
     await expect(record).toHaveCSS("resize", "none");
-    expect(await record.evaluate(element => { const style = getComputedStyle(element.closest("fieldset")!); return { border: style.borderTopWidth, opacity: style.opacity }; })).toEqual({ border: "0px", opacity: "1" });
+    expect(await record.evaluate(element => { const style = getComputedStyle(element.closest(".studio-form-control")!); return { border: style.borderTopWidth, opacity: style.opacity }; })).toEqual({ border: "0px", opacity: "1" });
     await expect(page.getByLabel("Disabled", { exact: true })).toBeDisabled();
     expect(await page.locator(".studio-form-control [data-studio-field-control]:disabled").evaluateAll(elements => elements.every(element => getComputedStyle(element).opacity === "1"))).toBe(true);
     await expect(page.getByLabel("Read only", { exact: true })).toHaveAttribute("readonly", "");
     await expect(page.getByLabel("Invalid", { exact: true })).toHaveAttribute("aria-invalid", "true");
 
-    // Focus changes the existing notched border, including hover and invalid fields.
+    // Focus changes the control frame border, including hover and invalid fields.
     for (const label of ["Focused", "Select", "Description", "Read only", "Invalid"]) {
       const control = page.getByLabel(label, { exact: true });
-      const frame = control.locator("xpath=ancestor::fieldset[1]");
+      const frame = control.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-form-control ')][1]");
       const before = await frame.boundingBox();
       await control.focus();
       await control.hover();
@@ -74,7 +79,7 @@ test("Outlined forced colours preserve field and keyboard focus", async ({ page 
   await page.goto("/outlined-fields.html");
   const field = page.getByLabel("Populated", { exact: true }); await field.focus();
   await expect(field).toBeFocused();
-  const frame = field.locator("xpath=ancestor::fieldset[1]");
+  const frame = field.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' studio-form-control ')][1]");
   await expect(frame).toHaveCSS("forced-color-adjust", "none");
   const highlight = await page.evaluate(() => { const probe = document.createElement("span"); probe.style.color = "Highlight"; document.body.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color; });
   await expect(frame).toHaveCSS("border-color", highlight);

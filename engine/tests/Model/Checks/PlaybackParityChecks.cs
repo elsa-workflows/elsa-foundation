@@ -1,12 +1,13 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -82,6 +83,7 @@ internal static partial class PlaybackChecks
 
     internal static async Task<int> RunWriterParityAsync(bool server)
     {
+        CheckProjectionBoundary();
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var token = deadline.Token;
         const string node = "playback-parity";
@@ -168,7 +170,7 @@ internal static partial class PlaybackChecks
 
             async Task<ActorPlaybackPage?> ReadPlaybackAsync(long? upper = null) =>
                 await new EfStore(Open)
-                    .ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
+                    .WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, probe.Id, new(100, null, null, null, upper), token);
 
             async Task VerifyDiagnosticPlaybackAsync()
             {

@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
 </Project>

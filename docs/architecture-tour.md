@@ -38,7 +38,7 @@ flowchart LR
 | 3. Elsa workflow actor and execution model | Interprets a published Native or Flowchart workflow, evaluates activities and waits, and produces workflow outcomes and History events. |
 
 Layers 1 and 2 are in the project `Elsa.Workflows.Engine`; the [engine overview](../engine/README.md) lists the others.
-Layer 3 uses the [engine contracts](../engine/src/Contracts/README.md)
+Layer 3 uses the [engine contracts](../engine/src/Core/README.md)
 through the [workflow actor](../engine/src/Model/README.md).
 SQLite hosts use one process per file. Any number of hosts can share a PostgreSQL, SQL Server or MySQL database. The engine
 store and the module stores for definitions, publications and identity have separate connections

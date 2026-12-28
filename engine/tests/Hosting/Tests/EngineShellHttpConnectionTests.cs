@@ -203,7 +203,7 @@ public sealed class EngineShellHttpConnectionTests
                     Assert.False(headers.ContainsKey("set-cookie"));
                     Assert.DoesNotContain(echoed, raw!);
 
-                    var actor = new Elsa.Workflows.Engine.Contracts.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
+                    var actor = new Elsa.Actors.Core.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                     var reads = await shell.ReadAsync(token);
                     var journal = await reads.TailAsync(scope, actor, cancellationToken: token);
                     var persisted = JsonSerializer.Serialize(journal);

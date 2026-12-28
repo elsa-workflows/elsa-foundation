@@ -35,4 +35,4 @@ Elsa.Workflows.Runtime.Api.StandaloneTriggers
 Elsa.Workflows.Runtime.Hosting
 Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore
 Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore
-Elsa.Workflows.Runtime.PreparedSchedules
+Elsa.Workflows.Runtime.StandaloneTriggers

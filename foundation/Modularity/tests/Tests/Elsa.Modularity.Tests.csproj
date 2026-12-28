@@ -29,8 +29,6 @@
     <ProjectReference Include="..\..\src\Nuplane\Elsa.Modularity.Nuplane.csproj" />
     <!-- Not composed by the Workbench; referenced so SecretFeatureSettingTests can pin their secret settings. -->
     <ProjectReference Include="..\..\..\..\modules\AI\src\Anthropic\Elsa.AI.Anthropic.csproj" />
-    <!-- The optional Extension Builder (#2294): its host-control routes and permission contribution join the Workbench's retained-route and permission-catalog guards. -->
-    <ProjectReference Include="..\..\..\..\modules\ExtensionBuilder\src\Api\Elsa.ExtensionBuilder.Api.csproj" />
     <ProjectReference Include="..\..\..\..\modules\Git\src\Elsa.Workflows.Design.Reconciliation.Git\Elsa.Workflows.Design.Reconciliation.Git.csproj" />
   </ItemGroup>
 

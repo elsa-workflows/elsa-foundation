@@ -2,7 +2,8 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.Data.Sqlite;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -19,7 +20,7 @@ public sealed partial class SqliteEmbeddedFoundation
     }
 
     // The owner's workers ask this, also while the owner stops, so the read does not keep the reply edge open.
-    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule,
+    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorCore.ActorRef actor, JobSchedule schedule,
         string scheduleActorType, CancellationToken token) =>
         new(BindSchedules(scheduleActorType, requests.Value, holdReplyEdge: false).OwnsJobAsync(job, actor.Id, schedule, token));
 

@@ -4,8 +4,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
-    /// <summary>What the list keeps of a header: its type and labels as the readers compare them, and the keys of its definition and correlation id.</summary>
-    internal sealed record RootListHeader(string Type, string Labels, byte[]? DefinitionKey, byte[]? CorrelationKey);
+    /// <summary>The stored type and labels, plus their original pairs before provider-specific JSON normalization.</summary>
+    internal sealed record RootListHeader(string Type, string Labels, KeyValuePair<string, string>[] Pairs);
 
     /// <summary>
     /// The list's part of <paramref name="header"/>: its Model and Labels values (the last of a repeated name, as jsonb keeps). A header that is not a JSON
@@ -20,9 +20,8 @@ public sealed partial class EfStore
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("Model", out var model) &&
                 root.TryGetProperty("Labels", out var labels))
             {
-                var pairs = DurableKeyJson.Read<KeyValuePair<string, string>[]>(labels.GetRawText());
-                return new(model.GetRawText(), labels.GetRawText(),
-                    ActorListKeys.OfDefinition(pairs), ActorListKeys.OfCorrelation(pairs));
+                var json = labels.GetRawText();
+                return new(model.GetRawText(), json, DurableKeyJson.Read<KeyValuePair<string, string>[]>(json));
             }
         }
         catch (JsonException error) { throw new StoreFormatException("A root header is not valid JSON.", error); }

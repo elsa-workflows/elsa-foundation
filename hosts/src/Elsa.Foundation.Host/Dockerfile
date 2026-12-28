@@ -39,7 +39,7 @@ WORKDIR /src
 COPY *.props *.targets .editorconfig NuGet.config ./
 
 # Restore inputs: the host, its shared endpoint-metadata project, Line A, its cluster membership, the EF closure that membership's
-# durable provider carries (Elsa.Persistence.EntityFramework plus the EF Core packages, #2151), its Data Protection key store,
+# durable provider carries (Elsa.Persistence.EntityFrameworkCore plus the EF Core packages, #2151), its Data Protection key store,
 # which carries the same closure (#2191), and the computed-production-settings
 # swap Elsa.Foundation.Host.csproj imports from hosts/src/ (shared with Elsa.Workbench.Host.csproj, #2126) -- MSBuild
 # treats a missing <Import> as an error, not a no-op the way it does for the root files above, so this one has
@@ -66,9 +66,9 @@ COPY foundation/Locking/src/Core/Elsa.Locking.Core.csproj foundation/Locking/src
 COPY foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj foundation/Mediator/src/Core/packages.lock.json foundation/Mediator/src/Core/
 COPY foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj foundation/Modularity/src/Api/packages.lock.json foundation/Modularity/src/Api/
 COPY foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj foundation/Modularity/src/Core/packages.lock.json foundation/Modularity/src/Core/
-COPY foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj foundation/Modularity/src/EntityFramework/packages.lock.json foundation/Modularity/src/EntityFramework/
+COPY foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj foundation/Modularity/src/EntityFrameworkCore/packages.lock.json foundation/Modularity/src/EntityFrameworkCore/
 COPY foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj foundation/Modularity/src/Nuplane/packages.lock.json foundation/Modularity/src/Nuplane/
-COPY foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj foundation/Persistence/src/EntityFramework/packages.lock.json foundation/Persistence/src/EntityFramework/
+COPY foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj foundation/Persistence/src/EntityFrameworkCore/packages.lock.json foundation/Persistence/src/EntityFrameworkCore/
 COPY foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj foundation/Persistence/src/Core/packages.lock.json foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj foundation/Persistence/src/Schema/packages.lock.json foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj foundation/Pipelines/src/Core/packages.lock.json foundation/Pipelines/src/Core/
@@ -102,15 +102,16 @@ COPY foundation/Locking/src/Core/ foundation/Locking/src/Core/
 COPY foundation/Mediator/src/Core/ foundation/Mediator/src/Core/
 COPY foundation/Modularity/src/Api/ foundation/Modularity/src/Api/
 COPY foundation/Modularity/src/Core/ foundation/Modularity/src/Core/
-COPY foundation/Modularity/src/EntityFramework/ foundation/Modularity/src/EntityFramework/
+COPY foundation/Modularity/src/EntityFrameworkCore/ foundation/Modularity/src/EntityFrameworkCore/
 COPY foundation/Modularity/src/Nuplane/ foundation/Modularity/src/Nuplane/
-COPY foundation/Persistence/src/EntityFramework/ foundation/Persistence/src/EntityFramework/
+COPY foundation/Persistence/src/EntityFrameworkCore/ foundation/Persistence/src/EntityFrameworkCore/
 COPY foundation/Persistence/src/Core/ foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/ foundation/Persistence/src/Schema/
 COPY foundation/Pipelines/src/Core/ foundation/Pipelines/src/Core/
 COPY foundation/Primitives/src/Primitives/ foundation/Primitives/src/Primitives/
 COPY foundation/Serialization/src/Core/ foundation/Serialization/src/Core/
 COPY foundation/Tasks/src/Core/ foundation/Tasks/src/Core/
+COPY eng/public-api/ ./eng/public-api/
 COPY tools/Analyzers/ tools/Analyzers/
 
 # Package versions (ADR 0067, spec 150, #2084, #2126). Release images passes
@@ -120,7 +121,7 @@ COPY tools/Analyzers/ tools/Analyzers/
 # which gives every Elsa assembly, and every Elsa package in the deps.json, the version
 # the feed carries, and makes Elsa.Foundation.Host.csproj ship
 # ComputedVersions/appsettings.Production.json, which declares the Line A shares
-# and the host-composed ones (the cluster contracts, Elsa.Persistence.EntityFramework and the EF Core packages) host-provided. The restore has to see it too: deps.json takes a project reference's
+# and the host-composed ones (the cluster contracts, Elsa.Persistence.EntityFrameworkCore and the EF Core packages) host-provided. The restore has to see it too: deps.json takes a project reference's
 # version from the restore, not the build, so a publish alone would stamp the assemblies
 # and still record the dev versions. The restore above stays free of it and keeps its
 # cache; this one only rewrites the assets file from the packages that stage downloaded.

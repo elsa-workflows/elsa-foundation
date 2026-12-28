@@ -10,8 +10,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -42,7 +42,7 @@ internal static class ServerHttpOwnerLoss
             arrivals.Enqueue(reply);
             ((IReplyTransport)receiver).Send(Receiver, reply);
         }, stop);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
         var timely = loss == "before";
         var after = loss == "after";
@@ -189,18 +189,18 @@ internal static class ServerHttpOwnerLoss
             var due = DatabaseNow() + wait;
             var payload = Gate.Open("approve", "Ada");
             return ServerHttpPreview.ServeAsync(context, wait,
-                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", NativeKinds.Resume,
+                token => api.RequestAsync(scope, new ActorCore.Target.Ref(actor), "approve", NativeKinds.Resume,
                     payload, null, new(null, due), token).AsTask(), stop);
         }
 
-        async Task<Contract.ActorRef> StartAsync(string operation)
+        async Task<ActorCore.ActorRef> StartAsync(string operation)
         {
             var start = http is null
                 ? await new WorkflowRuntime(api, api).StartAsync(scope, operation,
                     NativeExecutionModel.Start(ServerHeldDirectChecks.Definition), cancellationToken: stop)
-                : await api.SendAsync(scope, new Contract.Target.Start(http.Start("POST", "approval/start")), operation, Contract.Kinds.Start,
+                : await api.SendAsync(scope, new ActorCore.Target.Start(http.Start("POST", "approval/start")), operation, ActorCore.Kinds.Start,
                     cancellationToken: stop);
-            return start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference }
+            return start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference }
                 ? reference : throw new InvalidOperationException("The workflow start must be accepted.");
         }
 
@@ -256,7 +256,7 @@ internal static class ServerHttpOwnerLoss
             """).SingleAsync(stop);
     }
 
-    internal static async Task<int> RunOwnerAsync(string pause, Contract.ActorRef actor, bool heldEvent = false)
+    internal static async Task<int> RunOwnerAsync(string pause, ActorCore.ActorRef actor, bool heldEvent = false)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = limit.Token;
@@ -428,7 +428,7 @@ internal static class ServerHttpOwnerLoss
     {
         internal int Id => process.Id;
 
-        internal static OwnerProcess Start(string pause, Contract.ActorRef actor, bool heldEvent)
+        internal static OwnerProcess Start(string pause, ActorCore.ActorRef actor, bool heldEvent)
         {
             var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
             var fixture = heldEvent ? "server-http-event-owner-process" : "server-http-owner-process";

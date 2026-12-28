@@ -121,7 +121,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
             if (current.ContainingNamespace.ToDisplayString() != RegisteredNamespace ||
-                current.ContainingAssembly.Name != "Elsa.Activities.Contracts")
+                current.ContainingAssembly.Name != "Elsa.Activities.Core")
                 continue;
             if (current.MetadataName is "Activity`1" or "StatefulActivity`3" or "CompositeActivity`1")
                 return current.TypeArguments[0];

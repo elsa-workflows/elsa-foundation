@@ -1,9 +1,10 @@
 using System.Text.Json;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -22,8 +23,8 @@ internal static partial class EngineAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), token,
                 authorizeOperator: (_, _, _) => true);
             await using var firstOwner = owner;
-            var ended = await StartAsync("ended", Contract.ActorStatus.Finished);
-            var running = await StartAsync("running", Contract.ActorStatus.Running);
+            var ended = await StartAsync("ended", ActorCore.ActorStatus.Finished);
+            var running = await StartAsync("running", ActorCore.ActorStatus.Running);
             await firstOwner.DisposeAsync();
 
             // An already elapsed Event window must not erase the only initial payload if the ticket exhausts.
@@ -46,24 +47,24 @@ internal static partial class EngineAuthoredEventChecks
                     "the exhausted initial publication holds its exact payload while the author is parked");
             }
 
-            var command = JsonSerializer.Serialize(new Contract.OperatorCommand(parked!.Selection, ExpectedTarget: running));
-            var discarded = await ingress.SendAsync(scope, new Contract.Target.Ref(running), "discard-initial-publication",
-                Contract.Kinds.Delete, command, cancellationToken: token);
-            Check(discarded.Outcome == Contract.AdmissionOutcome.Accepted, "Delete accepts the exact Park selection");
+            var command = JsonSerializer.Serialize(new ActorCore.OperatorCommand(parked!.Selection, ExpectedTarget: running));
+            var discarded = await ingress.SendAsync(scope, new ActorCore.Target.Ref(running), "discard-initial-publication",
+                ActorCore.Kinds.Delete, command, cancellationToken: token);
+            Check(discarded.Outcome == ActorCore.AdmissionOutcome.Accepted, "Delete accepts the exact Park selection");
             await UntilAsync(successor, async () => await reads.GetAsync(scope, running, token) is null);
             await RequireDeadLetterAsync(parkedTicket, successor);
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string id, Contract.ActorStatus expected)
+            async Task<ActorCore.ActorRef> StartAsync(string id, ActorCore.ActorStatus expected)
             {
-                var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, id)),
-                    id, Contract.Kinds.Start, cancellationToken: token);
+                var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, id)),
+                    id, ActorCore.Kinds.Start, cancellationToken: token);
                 if (accepted.Actor is not { } actor) throw new InvalidOperationException($"Test author was refused ({accepted.Reason}).");
                 await UntilAsync(firstOwner, async () => (await reads.GetAsync(scope, actor, token))?.Header.Status == expected);
                 return actor;
             }
 
-            async Task<RootPublicEventTicket> SeedAsync(Contract.ActorRef author, string id)
+            async Task<RootPublicEventTicket> SeedAsync(ActorCore.ActorRef author, string id)
             {
                 await using var db = open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
@@ -81,7 +82,7 @@ internal static partial class EngineAuthoredEventChecks
                     await EngineDialect.For(db).LockKeysAsync(db, [key], token);
                 }
                 await using var engine = EngineDialect.For(db).Open(db);
-                await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+                await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
                 if (await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_message" SET "Attempts" = 3 WHERE "Id" = {id} AND "InboxScope" = {RootPublicEventTicket.Scope}
                     """, token) != 1) throw new InvalidOperationException("Could not exhaust the initial publication ticket.");
@@ -131,18 +132,18 @@ internal static partial class EngineAuthoredEventChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private sealed class DeadLetterAuthor : Contract.IActorType
+    private sealed class DeadLetterAuthor : ActorCore.IActorType
     {
         public string Type => "dead-letter-author";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Header.TypeData == "ended") turn.End(Contract.ActorStatus.Finished);
+            if (turn.Header.TypeData == "ended") turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

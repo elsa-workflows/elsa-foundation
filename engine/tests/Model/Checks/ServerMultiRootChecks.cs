@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using static Elsa.Workflows.Engine.Model.Checks.ServerMultiRootClient;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -21,13 +21,13 @@ internal static class ServerMultiRootChecks
             await ProductStore.PrepareAsync(open, stop);
         }
         var foundation = new ServerFoundation(ingress,
-            new(store, await ingress.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+            store.OpenRootReads(await ingress.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var scope = EmbeddedTenant.Bind(Primary);
         string[] tenants = [Primary, Secondary];
-        Contract.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
+        ActorCore.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
             new(await CallSecondaryAsync(stop, "start"))]
-            : references.Select(id => new Contract.ActorRef(id)).ToArray();
+            : references.Select(id => new ActorCore.ActorRef(id)).ToArray();
         Check(actors.Distinct().Count() == 2, "distinct generated roots");
         var turns = new List<string>();
         var prepared = await ServerNativeRootOwner.PrepareAsync(store, "multi-" + Environment.ProcessId,
@@ -68,7 +68,7 @@ internal static class ServerMultiRootChecks
         {
             // The roots open their gates in opposite order, so that their journals differ.
             var payload = Gate.Open((id == "one") == (i == 0) ? DirectApprovalWorkflow.First : DirectApprovalWorkflow.Second, name);
-            var expected = duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted;
+            var expected = duplicate ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted;
             if (i == 1) await CallSecondaryAsync(stop, "send", actors[i].Id, id, payload, expected.ToString());
             else await ServerMultiRootClient.Send(foundation, scope, actors[i], id, payload, expected, stop);
         }

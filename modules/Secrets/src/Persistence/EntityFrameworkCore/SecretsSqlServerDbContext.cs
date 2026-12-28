@@ -6,7 +6,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore;
 public sealed class SecretsSqlServerDbContext(DbContextOptions<SecretsSqlServerDbContext> options)
     : SecretsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

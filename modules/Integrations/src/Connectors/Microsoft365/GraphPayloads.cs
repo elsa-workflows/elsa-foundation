@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Graph.Models;
+using Microsoft.Kiota.Serialization.Json;
 
 namespace Elsa.Integrations.Connectors.Microsoft365;
 
 internal static class GraphPayloads
 {
-    public static JsonArray Recipients(string? value, string inputName)
+    public static List<Recipient> Recipients(string? value, string inputName)
     {
         if (string.IsNullOrWhiteSpace(value))
             return [];
@@ -33,7 +35,7 @@ internal static class GraphPayloads
                     $"{inputName} must be a JSON array of email addresses.");
             }
 
-            var recipients = new JsonArray();
+            var recipients = new List<Recipient>();
             foreach (var node in array)
             {
                 var address = node switch
@@ -50,13 +52,13 @@ internal static class GraphPayloads
             return recipients;
         }
 
-        var result = new JsonArray();
+        var result = new List<Recipient>();
         foreach (var part in trimmed.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             result.Add(Recipient(part));
         return result;
     }
 
-    public static JsonArray Attendees(string? value)
+    public static List<Attendee> Attendees(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return [];
@@ -81,15 +83,15 @@ internal static class GraphPayloads
                 "Attendees must be a JSON array of email addresses or attendee objects.");
         }
 
-        var attendees = new JsonArray();
+        var attendees = new List<Attendee>();
         foreach (var node in array)
         {
             if (node is JsonValue scalar && scalar.TryGetValue<string>(out var email) && !string.IsNullOrWhiteSpace(email))
             {
-                attendees.Add(new JsonObject
+                attendees.Add(new Attendee
                 {
-                    ["emailAddress"] = new JsonObject { ["address"] = email },
-                    ["type"] = "required"
+                    EmailAddress = new EmailAddress { Address = email },
+                    Type = AttendeeType.Required
                 });
                 continue;
             }
@@ -99,50 +101,26 @@ internal static class GraphPayloads
                 var address = NodeString(obj["address"]) ?? NodeString(obj["email"]);
                 if (string.IsNullOrWhiteSpace(address))
                     continue;
-                var attendee = new JsonObject
+                if (!Enum.TryParse<AttendeeType>(NodeString(obj["type"]) ?? "required", true, out var type) || !Enum.IsDefined(type))
+                    throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidInput, "Invalid attendee type.");
+                attendees.Add(new Attendee
                 {
-                    ["emailAddress"] = new JsonObject
-                    {
-                        ["address"] = address,
-                        ["name"] = NodeString(obj["name"])
-                    },
-                    ["type"] = NodeString(obj["type"]) ?? "required"
-                };
-                attendees.Add(attendee);
+                    EmailAddress = new EmailAddress { Address = address, Name = NodeString(obj["name"]) },
+                    Type = type
+                });
             }
         }
 
         return attendees;
     }
 
-    public static string MailBodyType(string? value)
+    public static BodyType ParseBodyType(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value))
-            return "Text";
-        var trimmed = value.Trim();
-        if (trimmed.Equals("Text", StringComparison.OrdinalIgnoreCase))
-            return "Text";
-        if (trimmed.Equals("HTML", StringComparison.OrdinalIgnoreCase))
-            return "HTML";
-        throw new Microsoft365ApiException(
-            Microsoft365ErrorCodes.InvalidInput,
-            "Body type must be Text or HTML.");
-    }
-
-    public static string TeamsContentType(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return "text";
-        var trimmed = value.Trim();
-        if (trimmed.Equals("text", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("html", StringComparison.OrdinalIgnoreCase))
-        {
-            return trimmed.ToLowerInvariant();
-        }
-
-        throw new Microsoft365ApiException(
-            Microsoft365ErrorCodes.InvalidInput,
-            "Content type must be text or html.");
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Equals("text", StringComparison.OrdinalIgnoreCase))
+            return BodyType.Text;
+        if (value.Trim().Equals("html", StringComparison.OrdinalIgnoreCase))
+            return BodyType.Html;
+        throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidInput, "Content type must be text or html.");
     }
 
     public static string ConflictBehavior(string? value)
@@ -171,17 +149,17 @@ internal static class GraphPayloads
         return ClockInZone(value, zoneName).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
-    public static JsonObject DateTime(DateTimeOffset value, string? timeZone)
+    public static DateTimeTimeZone DateTime(DateTimeOffset value, string? timeZone)
     {
         var zoneName = ResolveTimeZone(timeZone);
-        return new JsonObject
+        return new DateTimeTimeZone
         {
-            ["dateTime"] = FormatInZone(value, zoneName),
-            ["timeZone"] = zoneName
+            DateTime = FormatInZone(value, zoneName),
+            TimeZone = zoneName
         };
     }
 
-    public static JsonArray TeamsAttachments(string? attachments, string content, string contentType)
+    public static List<ChatMessageAttachment> TeamsAttachments(string? attachments, string content, BodyType contentType)
     {
         if (string.IsNullOrWhiteSpace(attachments))
             return [];
@@ -206,15 +184,16 @@ internal static class GraphPayloads
         }
 
         if (array.Count == 0)
-            return array;
+            return [];
 
-        if (!contentType.Equals("html", StringComparison.OrdinalIgnoreCase))
+        if (contentType != BodyType.Html)
         {
             throw new Microsoft365ApiException(
                 Microsoft365ErrorCodes.InvalidInput,
                 "Attachments require Content type html and a matching <attachment id=\"...\"></attachment> tag in Content for each attachment.");
         }
 
+        var result = new List<ChatMessageAttachment>();
         foreach (var node in array)
         {
             var id = node is JsonObject obj ? NodeString(obj["id"]) : null;
@@ -232,9 +211,15 @@ internal static class GraphPayloads
                     Microsoft365ErrorCodes.InvalidInput,
                     "Content must include " + tag + " for each attachment.");
             }
+
+            var parsedAttachment = new JsonParseNode(JsonSerializer.SerializeToElement(node))
+                .GetObjectValue(ChatMessageAttachment.CreateFromDiscriminatorValue);
+            if (parsedAttachment is null)
+                throw new Microsoft365ApiException(Microsoft365ErrorCodes.InvalidInput, "Invalid attachment.");
+            result.Add(parsedAttachment);
         }
 
-        return array;
+        return result;
     }
 
     private static DateTime ClockInZone(DateTimeOffset value, string timeZone)
@@ -261,115 +246,52 @@ internal static class GraphPayloads
         return TimeZoneInfo.ConvertTime(value, zone).DateTime;
     }
 
-    public static GraphMessage ReadMessage(JsonElement element)
+    public static GraphMessage ReadMessage(Message message) => new()
     {
-        GraphRecipient? from = null;
-        if (element.TryGetProperty("from", out var fromElement)
-            && fromElement.ValueKind == JsonValueKind.Object
-            && fromElement.TryGetProperty("emailAddress", out var email))
-        {
-            from = new GraphRecipient
-            {
-                Address = email.TryGetProperty("address", out var address) ? address.GetString() : null,
-                Name = email.TryGetProperty("name", out var name) ? name.GetString() : null
-            };
-        }
+        Id = message.Id,
+        Subject = message.Subject,
+        BodyPreview = message.BodyPreview,
+        ReceivedDateTime = message.ReceivedDateTime,
+        IsRead = message.IsRead ?? false,
+        From = message.From?.EmailAddress is { } from
+            ? new GraphRecipient { Address = from.Address, Name = from.Name }
+            : null
+    };
 
-        return new GraphMessage
-        {
-            Id = StringProp(element, "id"),
-            Subject = StringProp(element, "subject"),
-            BodyPreview = StringProp(element, "bodyPreview"),
-            ReceivedDateTime = DateProp(element, "receivedDateTime"),
-            IsRead = element.TryGetProperty("isRead", out var read) && read.ValueKind == JsonValueKind.True,
-            From = from
-        };
-    }
-
-    public static GraphEvent ReadEvent(JsonElement element)
+    public static GraphEvent ReadEvent(Event item) => new()
     {
-        var start = DateTimeProp(element, "start");
-        var end = DateTimeProp(element, "end");
-        return new GraphEvent
-        {
-            Id = StringProp(element, "id"),
-            Subject = StringProp(element, "subject"),
-            Start = start.Value,
-            End = end.Value,
-            TimeZone = start.TimeZone ?? end.TimeZone,
-            Location = element.TryGetProperty("location", out var location)
-                && location.ValueKind == JsonValueKind.Object
-                && location.TryGetProperty("displayName", out var display)
-                ? display.GetString()
-                : null,
-            WebLink = StringProp(element, "webLink")
-        };
-    }
+        Id = item.Id,
+        Subject = item.Subject,
+        Start = ReadDateTime(item.Start),
+        End = ReadDateTime(item.End),
+        TimeZone = item.Start?.TimeZone ?? item.End?.TimeZone,
+        Location = item.Location?.DisplayName,
+        WebLink = item.WebLink
+    };
 
-    public static GraphUser ReadUser(JsonElement element) =>
-        new()
-        {
-            Id = StringProp(element, "id"),
-            DisplayName = StringProp(element, "displayName"),
-            Mail = StringProp(element, "mail"),
-            UserPrincipalName = StringProp(element, "userPrincipalName")
-        };
-
-    public static GraphDriveItem ReadDriveItem(JsonElement element)
+    public static GraphUser ReadUser(User user) => new()
     {
-        if (element.ValueKind != JsonValueKind.Object)
-            return new GraphDriveItem();
+        Id = user.Id,
+        DisplayName = user.DisplayName,
+        Mail = user.Mail,
+        UserPrincipalName = user.UserPrincipalName
+    };
 
-        return new GraphDriveItem
-        {
-            Id = StringProp(element, "id"),
-            Name = StringProp(element, "name"),
-            Size = element.TryGetProperty("size", out var size) && size.TryGetInt64(out var bytes) ? bytes : null,
-            WebUrl = StringProp(element, "webUrl")
-        };
-    }
-
-    public static GraphChatMessage ReadChatMessage(JsonElement element) =>
-        new()
-        {
-            Id = StringProp(element, "id"),
-            WebUrl = StringProp(element, "webUrl")
-        };
+    public static GraphDriveItem ReadDriveItem(DriveItem? item) => new()
+    {
+        Id = item?.Id,
+        Name = item?.Name,
+        Size = item?.Size,
+        WebUrl = item?.WebUrl
+    };
 
     private static string? NodeString(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private static JsonObject Recipient(string address) =>
-        new()
-        {
-            ["emailAddress"] = new JsonObject { ["address"] = address }
-        };
+    private static Recipient Recipient(string address) =>
+        new() { EmailAddress = new EmailAddress { Address = address } };
 
-    private static string? StringProp(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static DateTimeOffset? DateProp(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.String
-        && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-            ? parsed
-            : null;
-
-    private static (DateTimeOffset? Value, string? TimeZone) DateTimeProp(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var node) || node.ValueKind != JsonValueKind.Object)
-            return (null, null);
-
-        var timeZone = node.TryGetProperty("timeZone", out var zone) ? zone.GetString() : null;
-        if (node.TryGetProperty("dateTime", out var date)
-            && date.ValueKind == JsonValueKind.String
-            && DateTimeOffset.TryParse(date.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
-        {
-            return (parsed, timeZone);
-        }
-
-        return (null, timeZone);
-    }
+    private static DateTimeOffset? ReadDateTime(DateTimeTimeZone? value) =>
+        DateTimeOffset.TryParse(value?.DateTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed : null;
 }

@@ -41,20 +41,13 @@
 .studio-detail-page > form > fieldset * { scroll-margin-block-end: var(--studio-save-bar-height, 0px); }
 
 /* Stays in view, so a change far up a long page can be saved from anywhere. */
-.studio-save-bar {
+.studio-save-bar.studio-sticky-action-bar {
   position: sticky;
   /* Down to the edge of Studio's content area, whose padding would let the page show below the bar. */
+  bottom: auto;
   inset-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
+  margin-block-start: var(--studio-space-4);
   margin-block-end: calc(-1 * var(--studio-content-padding-block, 0px));
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--studio-space-2);
   max-width: 52rem;
-  padding-block: var(--studio-space-3);
-  border-block-start: 1px solid var(--studio-border);
-  background: var(--studio-bg);
 }
-.studio-save-bar > .studio-alert { flex: 1 0 100%; }
-.studio-save-bar > [role="status"]:not(.studio-alert) { margin-inline-end: auto; color: var(--studio-text-muted); }

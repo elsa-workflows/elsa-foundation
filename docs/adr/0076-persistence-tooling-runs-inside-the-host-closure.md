@@ -82,19 +82,19 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
   amended 2026-09-27; spec 183, Q20), the same reason D9 gives for the activation guard. The provider joins while the
   host starts, and binds its engine in the default load context, so neither it nor that engine can wait for a package.
   That is why the host carries all four engines: the membership table lives in whichever database the operator selects.
-- **One copy of what it carries.** A feed-loaded EF module binds the host's `Elsa.Persistence.EntityFramework` and EF
+- **One copy of what it carries.** A feed-loaded EF module binds the host's `Elsa.Persistence.EntityFrameworkCore` and EF
   Core, never copies of its own. D1 is the reason: the worker calls into "the host's own"
-  `Elsa.Persistence.EntityFramework`, whose `EfModuleCatalog.Discover` matches `[EfModule]` by attribute type, so on a
+  `Elsa.Persistence.EntityFrameworkCore`, whose `EfModuleCatalog.Discover` matches `[EfModule]` by attribute type, so on a
   host that now carries its own copy, a module bound to a private one would be invisible to `dotnet elsa persistence`. A
   second EF Core would also bring a second engine closure into the process. The host therefore lists those assemblies
   under `Nuplane:Loading:SharedAssemblies`, and declares EF Core, Abstractions, Relational and the engines under
   `Nuplane:HostProvidedPackages` in every build (their versions are real in a source build too) and
-  `Elsa.Persistence.EntityFramework` in a build with computed versions, the source build exempting it as it exempts
+  `Elsa.Persistence.EntityFrameworkCore` in a build with computed versions, the source build exempting it as it exempts
   every Elsa share. What keeps it to one copy today is that Nuplane never acquires a declared or `deps.json`-satisfied
   dependency, so a module's package graph holds none of them and resolves each from the host; a module that needs a
   newer EF Core is refused at reconciliation (`host-version-unsatisfied`) instead.
 - **The engines are shared too.** `EfRelationalProviderBinding` binds an engine by name through the host's
-  `Elsa.Persistence.EntityFramework`, so it binds the host's, and the workflow engine's packages reference the engines
+  `Elsa.Persistence.EntityFrameworkCore`, so it binds the host's, and the workflow engine's packages reference the engines
   directly, so they must see the same copy. The `ef-provider` capability still has to be selected, because Nuplane
   refuses a module that declares it while nothing selects it. The package the selection injects is acquired as a root,
   but its copy of the engine assembly is skipped.
@@ -105,10 +105,10 @@ longer describes the host. Features still arrive from feeds: no EF module, EF fe
   `MajorVersion` is the line's major because every Elsa assembly's `AssemblyVersion` is (ADR 0067, amended 2026-09-29),
   and `SharedAssemblyMajorVersionGuardTests` holds each entry to the assembly the host really carries. A share the host
   has no copy of refuses the package graph, so both hosts' entries are held to being carried. In a source build the #1144
-  exemption still leaves `Elsa.Persistence.EntityFramework` undeclared, so a newer module binds the host's older dev
+  exemption still leaves `Elsa.Persistence.EntityFrameworkCore` undeclared, so a newer module binds the host's older dev
   copy, as every exempted Elsa share already does.
 - **Nothing else changes.** D1's worker still runs on the host's own closure, which for this host now includes
-  `Elsa.Persistence.EntityFramework`; D9's guard is still not composed on this host.
+  `Elsa.Persistence.EntityFrameworkCore`; D9's guard is still not composed on this host.
   `EfCoreDependencyGuardTests` admits the host with a reviewed closure of its own: EF Core, Abstractions, Analyzers and
   Relational, and the four engines, with no design-time or in-memory package and no vendor EF store.
   `SharedAssemblyClosureGuardTests` requires it to share that closure under the token and major it carries.
@@ -161,6 +161,24 @@ An app that embeds Elsa runs its own executable once with a switch, which calls 
 
 Reason: only the app knows the providers, databases and modules it chose in code. Letting the app migrate needs no tool, no declaration
 and no second place to state the connection.
+
+## Amended — 2026-12-27: standardize the EF Core library names
+
+The [GA naming decision](https://github.com/elsa-workflows/elsa-foundation/issues/2559#issuecomment-8117429503)
+names the shared persistence library `Elsa.Persistence.EntityFrameworkCore` and the D9 adapter
+`Elsa.Modularity.EntityFrameworkCore`. Foundation shares and, with computed versions, declares the renamed
+persistence package. Build feed modules with the same package identity so discovery sees the host's
+`EfModuleAttribute` type.
+
+Foundation uses Nuplane's pre-load activation gate to refuse package graphs carrying the old persistence
+package or runtime assemblies built against its identity. The historical preview archives need their
+matching preview host. Use an image built from one
+checkout, such as the [local Essentials recipe](../../docker/profiles/README.md#build-essentials-from-your-checkout),
+to exercise the renamed host and packages together before a matching feed is published.
+
+The worker still invokes the same versioned tooling protocol. When a published preview host pins the previous
+persistence assembly in its dependency file, the worker addresses that host's own entry point using its original
+namespace. A closure carrying both identities is refused before module discovery.
 
 ## Context
 
@@ -331,7 +349,7 @@ already runs on the host's own runtimeconfig; RID-specific assets follow the wor
 identifier. A state read that races a host write (`IOException` or `JsonException`) is retried a
 bounded number of times and then exits 3. The worker's one call into product code is a frozen entry
 point, reflectively invoked in the host's own
-`Elsa.Persistence.EntityFramework`: `Tooling.EfToolingHost.RunAsync(Stream request, Stream response)`
+`Elsa.Persistence.EntityFrameworkCore`: `Tooling.EfToolingHost.RunAsync(Stream request, Stream response)`
 (proposed), taking versioned JSON on stdin.
 
 Reason: a worker that resolved assemblies its own way would bind a provider through a different
@@ -342,7 +360,7 @@ visible only through Nuplane's own `Default.Resolving` hook, not the default loa
 scan finds nothing to flag for either project, and neither needs an admission record or a place in
 `AllowedEfConsumers` — which licenses *hosts* to carry EF, provider engines included
 (`EfCoreDependencyGuardTests.cs:20-38`), not how a module project is admitted. `EfToolingHost` itself
-lives inside `Elsa.Persistence.EntityFramework`, a project the guard already admits through the
+lives inside `Elsa.Persistence.EntityFrameworkCore`, a project the guard already admits through the
 `Adr0072SecretsEfPilot` record (`EfCoreDependencyGuardTests.cs:718,731`); that record's expected
 package set for the project — EF Core, Abstractions, Analyzers, and Relational only — does not need
 to grow, because the entry point needs only `IMigrator`, `IMigrationsAssembly`, and
@@ -353,7 +371,7 @@ Resolution failures exit 3 before any file is written, in five cases: the provid
 neither the host's deps file nor the active package set, and the message reuses
 `EfRelationalProviderBinding.DescribeBindingFailure(provider)` (`EfRelationalProviderBinding.cs:86`),
 names where the tool looked, and ends "No other provider was tried."; the host pins an
-`Elsa.Persistence.EntityFramework` older than the release that adds `EfToolingHost`, and the message
+`Elsa.Persistence.EntityFrameworkCore` older than the release that adds `EfToolingHost`, and the message
 names both the pinned version and the version required; the host directory has neither a
 `.runtimeconfig.json` nor a `.deps.json` — a single-file or self-contained publish — and the message
 names both required files; two versions of one assembly exist with nothing to choose between them,
@@ -675,7 +693,7 @@ module can be enabled today against a database whose schema it has never migrate
 direction is what places the pieces where they are: `Elsa.Modularity.Core` stays free of EF, so the
 contract lives there; `Elsa.Modularity.Nuplane` also stays free of EF, so the implementation cannot
 live there either; the new adapter project references `Elsa.Modularity.Core` plus
-`Elsa.Persistence.EntityFramework` — EF Core and Relational only, no provider engine — which is
+`Elsa.Persistence.EntityFrameworkCore` — EF Core and Relational only, no provider engine — which is
 exactly the reference set a guard that reads `[EfModule]` descriptors and asks EF whether migrations
 are pending needs. Composition order is the other half: the guard has to already be registered before
 any EF feature enables, which an EF-feature-owned registration cannot guarantee (Rejected, below).
@@ -857,14 +875,14 @@ Costs and risks:
   design-time factories Secrets is missing today — SQLite, SQL Server, and PostgreSQL, beside its
   existing MySQL-only line (`ModuleDesignTimeFactories.cs:41`) — are added, so Secrets stops being the
   one module the shared catalog treats differently.
-- The proposed `Elsa.Modularity.EntityFramework` adapter needs a new admission record of its own in
+- The proposed `Elsa.Modularity.EntityFrameworkCore` adapter needs a new admission record of its own in
   `EfCoreDependencyGuardTests` — a `SurfacePathPrefixes` entry plus an `ExpectedEfPackagesByProject`
   set restricted to EF Core and Relational, no provider engine — the same shape as the existing
   `Adr0072SecretsEfPilot` and `Adr0073*` records (`EfCoreDependencyGuardTests.cs:675-690,718-788`). It
   must not be added to `AllowedEfConsumers` (`EfCoreDependencyGuardTests.cs:20`), which licenses
   *hosts* to carry EF including every provider engine (`:21-38`) and would wrongly license the adapter
   to do the same. `dotnet-elsa` and its worker resolve no EF package at all, so neither needs a record
-  or an allowlist entry. `Elsa.Persistence.EntityFramework`, which hosts `EfToolingHost`, is already
+  or an allowlist entry. `Elsa.Persistence.EntityFrameworkCore`, which hosts `EfToolingHost`, is already
   admitted by `Adr0072SecretsEfPilot` (`:718,731`); its expected package set for that project — EF
   Core, Abstractions, Analyzers, and Relational only — must not grow, because the entry point needs
   only `IMigrator`, `IMigrationsAssembly`, and `IHistoryRepository`, all in

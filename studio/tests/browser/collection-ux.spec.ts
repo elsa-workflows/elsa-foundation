@@ -18,7 +18,7 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (con
   test(`${collection} no-row states use the shared collection surface at ${width}px ${theme}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/collection-ux.html?view=${collection}&theme=${theme}`);
-    const empty = page.locator(".studio-page[data-studio-collection] .studio-result-state");
+    const empty = page.locator(".studio-collection-empty");
     await expect(page.getByRole("heading", { name: collection === "dashboards" ? "Dashboards" : "Questions", exact: true })).toBeVisible();
     await expect(empty).toBeVisible();
     await expect(empty).not.toHaveAttribute("data-tone", "danger");
@@ -40,7 +40,7 @@ for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (con
     await page.screenshot({ path: info.outputPath(`${collection}-empty.png`), fullPage: true });
 
     await page.getByRole("searchbox", { name: `Search ${collection}`, exact: true }).fill(`missing ${collection}`);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toHaveCount(0);
     await expect(emptyHeading).not.toHaveText(initialHeading);
     await expect(empty).toBeVisible();
     await expect(empty.getByRole("button", { name: "Clear search", exact: true })).toBeVisible();
@@ -87,7 +87,8 @@ test("dashboard collection errors remain errors instead of becoming empty result
   await page.goto("/collection-ux.html?view=dashboards&dashboard-error");
   await expect(page.getByRole("alert")).toContainText("Dashboard collection unavailable.");
   await expect(page.locator(".studio-collection-empty")).toHaveCount(0);
-  await expect(page.locator(".studio-page[data-studio-collection] .studio-result-state")).not.toHaveCSS("border-top-width", "1px");
+  await expect(page.locator('.studio-result-state[data-tone="danger"]')).toBeVisible();
+  await expect(page.locator('.studio-result-state[data-tone="danger"]')).not.toHaveCSS("border-top-width", "1px");
 });
 
 for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
@@ -103,10 +104,13 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await page.screenshot({ path: testInfo.outputPath("executables.png"), fullPage: true });
     await page.goto(`/collection-ux.html?view=runs&theme=${theme}`);
     await expect(page.getByRole("heading", { name: "No runs yet", exact: true })).toBeVisible();
-    const disclosure = page.getByRole("button", { name: /More filters/ });
-    expect((await disclosure.boundingBox())!.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(8);
+    const disclosure = page.getByRole("button", { name: /^Filters/ });
+    await expect(disclosure).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("runs-empty.png"), fullPage: true });
     await disclosure.click();
+    const panel = page.getByRole("region", { name: "Filters", exact: true });
+    await expect(panel).toBeVisible();
+    expect((await panel.boundingBox())!.y - (await toolbar.boundingBox())!.y - (await toolbar.boundingBox())!.height).toBeGreaterThanOrEqual(8);
     for (const label of ["From", "To", "Run ID", "Correlation ID", "Executable ID"]) {
       const control = page.getByLabel(label, { exact: true });
       await expect(control).toBeVisible();

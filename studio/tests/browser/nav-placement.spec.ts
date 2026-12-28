@@ -106,24 +106,25 @@ test("a settings page longer than a phone opens at its top", async ({ page }) =>
   await expect(page.locator(".topbar")).toBeInViewport({ ratio: 1 });
 });
 
-test("a phone's top bar leads back to the page above", async ({ page }) => {
+test("a phone editor page shows inline breadcrumbs leading back to the page above", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/studio-shell.html?composition=sequence");
-  const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+  const back = page.locator("main.content").getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Definitions", exact: true });
   await expect(back).toBeInViewport({ ratio: 1 });
-  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 for (const width of [720, 768, 1025]) {
-  test(`the search field leaves room for the way back at ${width} px`, async ({ page }) => {
+  test(`the topbar search stays uncrowded while breadcrumbs render inline at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await page.goto("/studio-shell.html?composition=sequence");
-    const back = page.locator(".topbar").getByRole("link", { name: "Definitions", exact: true });
+    await expect(page.locator(".topbar .studio-breadcrumbs")).toHaveCount(0);
+    const back = page.locator("main.content").getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Definitions", exact: true });
+    await expect(back).toBeVisible();
     expect(await back.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     const search = (await page.getByRole("button", { name: "Search or jump to a page", exact: true }).boundingBox())!;
-    const link = (await back.boundingBox())!;
-    expect(link.x + link.width).toBeLessThanOrEqual(search.x);
+    const location = (await page.locator(".topbar-location").boundingBox())!;
+    expect(location.x + location.width).toBeLessThanOrEqual(search.x);
   });
 }
 

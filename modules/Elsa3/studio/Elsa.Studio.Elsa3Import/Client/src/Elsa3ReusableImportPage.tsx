@@ -1,7 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import "./elsa3Import.css";
-import { StudioStepper, StudioButton, TechnicalDetails, StudioShellBreadcrumbs, StudioPageHeader, StudioField, StudioSearchInput, StudioTableContainer } from "@elsa-workflows/studio-ui";
+import { StudioStepper, StudioButton, TechnicalDetails, StudioPage, StudioPageHeader, StudioField, StudioFileDropzone, StudioSearchInput, StudioTableContainer } from "@elsa-workflows/studio-ui";
 import {
   useEffect,
   useMemo,
@@ -86,7 +86,6 @@ export function Elsa3ReusableImportPage({
 }) {
   useStudioTimeZone();
   const [files, setFiles] = useState<File[]>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
   const exportHeading = useRef<HTMLHeadingElement>(null);
   const analysisHeading = useRef<HTMLHeadingElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -213,7 +212,6 @@ export function Elsa3ReusableImportPage({
   const chooseFiles = (nextFiles: File[]) => {
     uploadController.current?.abort();
     setFiles(nextFiles);
-    if (!nextFiles.length && fileInput.current) fileInput.current.value = "";
     setUploadStatus("idle");
     setUploadResult(null);
     setCollectionHandleInput("");
@@ -224,7 +222,6 @@ export function Elsa3ReusableImportPage({
     uploadController.current?.abort();
     setCollectionHandleInput(value);
     setFiles([]);
-    if (fileInput.current) fileInput.current.value = "";
     setUploadStatus("idle");
     setUploadResult(null);
     resetReviewedInput(value.trim() ? "The collection handle changed. Fresh analysis is required." : "");
@@ -563,7 +560,6 @@ export function Elsa3ReusableImportPage({
   const redactAuthorizedState = () => {
     resetReviewedInput("The authorized Elsa 3 import resource could not be confirmed. Retained analysis and receipt details were cleared without disclosing a hidden collection or plan identity.");
     setFiles([]);
-    if (fileInput.current) fileInput.current.value = "";
     setCollectionHandleInput("");
     setUploadResult(null);
     setUploadStatus("idle");
@@ -587,8 +583,7 @@ export function Elsa3ReusableImportPage({
   ) : null;
 
   return (
-    <main className="studio-page elsa3-import-page" aria-labelledby="elsa3-import-title">
-      <StudioShellBreadcrumbs items={[{ label: "Activity definitions", disabled: applyStatus === "loading", onClick: () => navigate("/workflows/activity-definitions") }]} current="Import from Elsa 3" />
+    <StudioPage className="elsa3-import-page" aria-labelledby="elsa3-import-title">
       <StudioPageHeader headingLevel={2} title="Import from Elsa 3" titleId="elsa3-import-title"
         description="Review an Elsa 3 export and save its workflows and reusable activities as drafts." />
 
@@ -602,18 +597,17 @@ export function Elsa3ReusableImportPage({
           </div>
           {uploadResult ? <span className="elsa3-import-success-badge"><CheckCircle2 size={14} /> Upload complete</span> : null}
         </header>
-        <label className="elsa3-import-field elsa3-import-files">
-          <span>Elsa 3 export files</span>
-          <input
-            type="file"
-            ref={fileInput}
-            multiple
+        <div className="elsa3-import-field elsa3-import-files">
+          <StudioFileDropzone
             accept=".json,.zip,application/json,application/zip"
+            multiple
+            files={files}
+            onFilesChange={chooseFiles}
             disabled={uploadStatus === "loading" || applyStatus === "loading"}
-            onChange={event => chooseFiles(Array.from(event.target.files ?? []))}
+            label="Drop Elsa 3 export files here or click to browse"
+            hint={`JSON or ZIP files · up to ${formatBytes(maximumClientUploadBytes)} per upload`}
           />
-          <small>{files.length ? `${files.map(file => file.name).join(", ")} · ${formatBytes(totalBytes)}` : `Up to ${formatBytes(maximumClientUploadBytes)} per upload`}</small>
-        </label>
+        </div>
         <TechnicalDetails label="Use an existing collection ID">
           <StudioField className="elsa3-import-field" label="Existing collection ID">
             <input value={collectionHandleInput}
@@ -851,7 +845,7 @@ export function Elsa3ReusableImportPage({
         <ImportReceipt receipt={receipt} selectedItems={selectedItems} navigate={navigate}
           headingRef={receiptHeading} onRestart={() => chooseFiles([])} />
       ) : null}
-    </main>
+    </StudioPage>
   );
 }
 

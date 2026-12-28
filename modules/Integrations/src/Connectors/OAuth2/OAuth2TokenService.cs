@@ -1,9 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Duende.IdentityModel.Client;
 using Elsa.Connections;
 using Elsa.Connections.Core;
 using Elsa.Connections.Core.Management;
@@ -69,20 +69,10 @@ internal sealed class OAuth2TokenService(
             cancellationToken);
 
         var challenge = Pkce.ChallengeS256(verifier);
-        var uri = new UriBuilder(authorizationUrl);
-        var query = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["response_type"] = "code",
-            ["client_id"] = client.ClientId,
-            ["redirect_uri"] = CallbackUri.ToString(),
-            ["code_challenge"] = challenge,
-            ["code_challenge_method"] = "S256",
-            ["state"] = state
-        };
-        if (connection.Settings.TryGetValue(OAuth2SettingKeys.Scopes, out var scopes) && !string.IsNullOrWhiteSpace(scopes))
-            query["scope"] = scopes;
-        uri.Query = string.Join('&', query.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"));
-        return new AuthorizationCodeRequest(uri.Uri.ToString(), state, challenge);
+        var url = new RequestUrl(authorizationUrl).CreateAuthorizeUrl(
+            client.ClientId, "code", scope: connection.Settings.GetValueOrDefault(OAuth2SettingKeys.Scopes),
+            redirectUri: CallbackUri.ToString(), state: state, codeChallenge: challenge, codeChallengeMethod: "S256");
+        return new AuthorizationCodeRequest(url, state, challenge);
     }
 
     public async ValueTask<OAuth2Grant> CompleteAuthorizationCodeAsync(
@@ -105,19 +95,9 @@ internal sealed class OAuth2TokenService(
 
         try
         {
-            var client = await ResolveClientAsync(connection, cancellationToken);
-            var form = new Dictionary<string, string>
-            {
-                ["grant_type"] = OAuth2GrantTypes.AuthorizationCode,
-                ["code"] = code,
-                ["client_id"] = client.ClientId,
-                ["code_verifier"] = verifier,
-                ["redirect_uri"] = CallbackUri.ToString()
-            };
-            if (client.ClientSecret is not null)
-                form["client_secret"] = client.ClientSecret;
-
-            return await ExchangeAsync(connection, form, expectedVersion: null, previous: null, cancellationToken);
+            return await ExchangeAsync(connection,
+                client => client.RequestAuthorizationCodeTokenAsync(code, CallbackUri.ToString(), verifier, cancellationToken: cancellationToken),
+                expectedVersion: null, previous: null, cancellationToken);
         }
         finally
         {
@@ -170,16 +150,9 @@ internal sealed class OAuth2TokenService(
 
         if (latest?.RefreshToken is { Length: > 0 })
         {
-            var client = await ResolveClientAsync(connection, cancellationToken);
-            var form = new Dictionary<string, string>
-            {
-                ["grant_type"] = OAuth2GrantTypes.RefreshToken,
-                ["refresh_token"] = latest.RefreshToken,
-                ["client_id"] = client.ClientId
-            };
-            if (client.ClientSecret is not null)
-                form["client_secret"] = client.ClientSecret;
-            return await ExchangeAsync(connection, form, latest.Version, latest, cancellationToken);
+            return await ExchangeAsync(connection,
+                client => client.RequestRefreshTokenAsync(latest.RefreshToken, cancellationToken: cancellationToken),
+                latest.Version, latest, cancellationToken);
         }
 
         var grantType = connection.Settings.GetValueOrDefault(OAuth2SettingKeys.GrantType) ?? OAuth2GrantTypes.ClientCredentials;
@@ -200,24 +173,17 @@ internal sealed class OAuth2TokenService(
         CancellationToken cancellationToken = default) =>
         AcquireClientCredentialsAsync(connection, expectedVersion, previous: null, cancellationToken);
 
-    private async ValueTask<OAuth2Grant> AcquireClientCredentialsAsync(
+    private ValueTask<OAuth2Grant> AcquireClientCredentialsAsync(
         IResolvedConnection connection,
         int? expectedVersion,
         OAuth2Grant? previous,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        var client = await ResolveClientAsync(connection, cancellationToken);
-        var form = new Dictionary<string, string>
-        {
-            ["grant_type"] = OAuth2GrantTypes.ClientCredentials,
-            ["client_id"] = client.ClientId
-        };
-        if (client.ClientSecret is not null)
-            form["client_secret"] = client.ClientSecret;
-        if (connection.Settings.TryGetValue(OAuth2SettingKeys.Scopes, out var scopes) && !string.IsNullOrWhiteSpace(scopes))
-            form["scope"] = scopes;
-        return await ExchangeAsync(connection, form, expectedVersion, previous, cancellationToken);
+        var scope = connection.Settings.GetValueOrDefault(OAuth2SettingKeys.Scopes);
+        return ExchangeAsync(connection,
+            client => client.RequestClientCredentialsTokenAsync(scope, cancellationToken: cancellationToken),
+            expectedVersion, previous, cancellationToken);
     }
 
     public bool IsExpired(OAuth2Grant grant)
@@ -302,57 +268,50 @@ internal sealed class OAuth2TokenService(
 
     private async ValueTask<OAuth2Grant> ExchangeAsync(
         IResolvedConnection connection,
-        IReadOnlyDictionary<string, string> form,
+        Func<TokenClient, Task<TokenResponse>> exchange,
         int? expectedVersion,
         OAuth2Grant? previous,
         CancellationToken cancellationToken)
     {
-        var tokenUrl = RequiredSetting(connection, OAuth2SettingKeys.TokenUrl);
-        var client = httpClientFactory.CreateClient(OAuth2HttpClientNames.HttpClientName);
-        using var request = new HttpRequestMessage(HttpMethod.Post, tokenUrl)
+        var credentials = await ResolveClientAsync(connection, cancellationToken);
+        using var http = httpClientFactory.CreateClient(OAuth2HttpClientNames.HttpClientName);
+        var client = new TokenClient(http, new TokenClientOptions
         {
-            Content = new FormUrlEncodedContent(form)
-        };
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            Address = RequiredSetting(connection, OAuth2SettingKeys.TokenUrl),
+            ClientId = credentials.ClientId,
+            ClientSecret = credentials.ClientSecret,
+            ClientCredentialStyle = ClientCredentialStyle.PostBody
+        });
 
-        using var response = await client.SendAsync(request, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            await ThrowForTokenEndpointFailureAsync(connection, response.StatusCode, body, cancellationToken);
-        }
+        var response = await exchange(client);
+        using var message = response.HttpResponse;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (message is null)
+            throw new InvalidOperationException("Token endpoint request failed.");
+        if (!message.IsSuccessStatusCode)
+            await ThrowForTokenEndpointFailureAsync(connection, message.StatusCode, response.Raw ?? "", cancellationToken);
 
-        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
-        var root = document.RootElement;
-        var accessToken = root.TryGetProperty("access_token", out var access) ? access.GetString() : null;
-        if (string.IsNullOrWhiteSpace(accessToken))
-        {
+        if (response.Json is not { ValueKind: JsonValueKind.Object } root)
+            throw new InvalidOperationException("Token endpoint returned an invalid response.");
+        // Duende can stringify objects and numbers. Never persist those as credentials.
+        if (root.TryGetProperty("access_token", out var access) && access.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
+            || root.TryGetProperty("refresh_token", out var refresh) && refresh.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+            throw new InvalidOperationException("Token endpoint returned an invalid token type.");
+        if (response.IsError || string.IsNullOrWhiteSpace(response.AccessToken))
             await ThrowForMissingAccessTokenAsync(connection, root, cancellationToken);
-        }
 
+        // Distinguish omitted expiry from an explicit zero, including string-valued lifetimes.
         DateTimeOffset? expiresAt = null;
         if (root.TryGetProperty("expires_in", out var expires) && TryReadExpiresIn(expires, out var seconds))
             expiresAt = timeProvider.GetUtcNow().AddSeconds(seconds);
 
-        var responseRefresh = root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : null;
-        var refreshToken = !string.IsNullOrWhiteSpace(responseRefresh)
-            ? responseRefresh
-            : form.TryGetValue("refresh_token", out var existingRefresh) ? existingRefresh : previous?.RefreshToken;
-
-        var tokenType = root.TryGetProperty("token_type", out var type) && !string.IsNullOrWhiteSpace(type.GetString())
-            ? type.GetString()!
-            : previous?.TokenType ?? "Bearer";
-        var scope = root.TryGetProperty("scope", out var scopeElement) && !string.IsNullOrWhiteSpace(scopeElement.GetString())
-            ? scopeElement.GetString()
-            : previous?.Scope;
-
         var grant = new OAuth2Grant
         {
-            AccessToken = accessToken!,
-            RefreshToken = refreshToken,
+            AccessToken = response.AccessToken!,
+            RefreshToken = string.IsNullOrWhiteSpace(response.RefreshToken) ? previous?.RefreshToken : response.RefreshToken,
             ExpiresAt = expiresAt,
-            TokenType = tokenType,
-            Scope = scope
+            TokenType = string.IsNullOrWhiteSpace(response.TokenType) ? previous?.TokenType ?? "Bearer" : response.TokenType,
+            Scope = string.IsNullOrWhiteSpace(response.Scope) ? previous?.Scope : response.Scope
         };
 
         var written = await WriteGrantAsync(connection, grant, expectedVersion, cancellationToken);

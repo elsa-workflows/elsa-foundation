@@ -121,7 +121,7 @@
 
   <!--
     Public API tracking. Every library this repository packs declares its public members in PublicAPI.Shipped.txt (the
-    last release) and PublicAPI.Unshipped.txt (added since) beside its project file. PublicApiAnalyzers reports a public
+    last release) and PublicAPI.Unshipped.txt (added since) under eng/public-api/$(MSBuildProjectName)/. PublicApiAnalyzers reports a public
     member that is added or removed without its entry, so a change to the public surface is a reviewed diff.
     tools/versioning/public_api.py writes the entries. A tool or a template package has no API to compile against.
     PrivateAssets="all" keeps the analyzer out of every packed nupkg's dependencies.
@@ -135,8 +135,8 @@
   -->
   <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true' and '$(IsPackable)' != 'false' and '$(PackAsTool)' != 'true' and '$(PackageType)' != 'Template'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
-    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/public-api/$(MSBuildProjectName)/PublicAPI.Shipped.txt" Visible="false" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/public-api/$(MSBuildProjectName)/PublicAPI.Unshipped.txt" Visible="false" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(CI)' == 'true'">

@@ -1,5 +1,6 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -59,12 +60,12 @@ internal static class CommandAuthorityChecks
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("command-authority"), "command-authority");
         var worker = new Worker("command-authority", 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "parent")),
-            "parent", Contract.Kinds.Start)).Actor!.Value;
+        var parent = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "parent")),
+            "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Pump();
 
         var children = Json.Read<Children>(Row(parent).State);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(children.Ended), "finish", "finish");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(children.Ended), "finish", "finish");
         await Pump();
         var ended = Row(children.Ended);
         var history = History(ended.Id);
@@ -72,7 +73,7 @@ internal static class CommandAuthorityChecks
             ChildRegistry.Read(Row(parent).Children).Contains(new(ended.Id, ended.Creation)),
             "FC-C3 has a finished child whose final notice is still held by its parent");
 
-        await ingress.SendAsync(scope, new Contract.Target.Ref(parent), "cancel-children", "cancel-children");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(parent), "cancel-children", "cancel-children");
         await Pump();
         var outputs = Json.Read<string[]>(Row(parent).State);
         check(outputs.Length == 2 && outputs.All(id => !store.Messages.Values.Any(row => row.Message.Id == id)) &&
@@ -82,7 +83,7 @@ internal static class CommandAuthorityChecks
             !store.Messages.Values.Any(row => row.Message.Kind == "unexpected-termination"),
             "an actor-authored terminate to a finished child is consumed without a turn, state change or new effects");
 
-        InstanceRow Row(Contract.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
+        InstanceRow Row(ActorCore.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
         JournalRow[] History(string id) => store.Journal.Values.Where(row => row.Instance == id).OrderBy(row => row.Position).ToArray();
         async Task Pump()
         {
@@ -95,7 +96,7 @@ internal static class CommandAuthorityChecks
         }
     }
 
-    private sealed record Children(Contract.ActorRef Ended, Contract.ActorRef Running);
+    private sealed record Children(ActorCore.ActorRef Ended, ActorCore.ActorRef Running);
 
     internal static async Task RunCascade(Action<bool, string> check)
     {
@@ -156,7 +157,7 @@ internal static class CommandAuthorityChecks
         check(Row(children.Ended).Status == InstanceStatus.Cancelled, "the ordinary terminate keeps its existing authority");
         var settledChild = Row(children.Ended);
 
-        await ingress.SendAsync(scope, new Contract.Target.Ref(parentRef), "cancel-tree", "cancel-tree");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(parentRef), "cancel-tree", "cancel-tree");
         await Pump();
         check(Row(children.Running).Status == InstanceStatus.Cancelled && emitted.Any(message => message is
             { Kind: Kinds.Terminate, CascadeOrigin: true } && message.Target == target && message.Sender == parent.Id &&
@@ -168,9 +169,9 @@ internal static class CommandAuthorityChecks
 
         ValueTask<Committed> SendRaw(Message message) => store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position,
             Defaults.Lease, false, [new(foreign.Id, null, null, [], [], [message], [], [], null)], [], []));
-        InstanceRow Row(Contract.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
-        async Task<Contract.ActorRef> Start(string typeData) => (await ingress.SendAsync(scope,
-            new Contract.Target.Start(new(actor.Type, typeData)), typeData, Contract.Kinds.Start)).Actor!.Value;
+        InstanceRow Row(ActorCore.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
+        async Task<ActorCore.ActorRef> Start(string typeData) => (await ingress.SendAsync(scope,
+            new ActorCore.Target.Start(new(actor.Type, typeData)), typeData, ActorCore.Kinds.Start)).Actor!.Value;
         async Task Pump()
         {
             for (var i = 0; i < 20; i++)
@@ -181,38 +182,38 @@ internal static class CommandAuthorityChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "command-authority";
         public int EndedCalls { get; private set; }
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start when turn.Header.TypeData == "parent":
+                    case ActorCore.Kinds.Start when turn.Header.TypeData == "parent":
                         turn.State = Json.Write(new Children(turn.Start(new(Type, "child")), turn.Start(new(Type, "child"))));
                         break;
-                    case Contract.Kinds.ChildFinished:
+                    case ActorCore.Kinds.ChildFinished:
                         turn.Hold(message);
                         break;
                     case "finish":
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case "cancel-tree":
-                        turn.End(Contract.ActorStatus.Cancelled);
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
                     case "cancel-children":
                         var children = Json.Read<Children>(turn.State!);
-                        turn.State = Json.Write(new[] { turn.Send(children.Ended, Contract.Kinds.Terminate),
-                            turn.Send(children.Running, Contract.Kinds.Terminate) });
+                        turn.State = Json.Write(new[] { turn.Send(children.Ended, ActorCore.Kinds.Terminate),
+                            turn.Send(children.Running, ActorCore.Kinds.Terminate) });
                         break;
-                    case Contract.Kinds.Terminate when turn.Header.Status == Contract.ActorStatus.Running:
-                        turn.End(Contract.ActorStatus.Cancelled);
+                    case ActorCore.Kinds.Terminate when turn.Header.Status == ActorCore.ActorStatus.Running:
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
-                    case Contract.Kinds.Terminate:
+                    case ActorCore.Kinds.Terminate:
                         EndedCalls++;
                         turn.State = Json.Write("unexpected termination");
                         turn.Record("unexpected termination");
@@ -222,9 +223,9 @@ internal static class CommandAuthorityChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

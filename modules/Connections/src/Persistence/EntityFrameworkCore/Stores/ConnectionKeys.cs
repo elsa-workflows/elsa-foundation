@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Connections.Persistence.EntityFrameworkCore.Stores;
 

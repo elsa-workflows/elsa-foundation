@@ -11,6 +11,7 @@ public sealed partial class EfStore
         : QualifiedRootCheckpoint(checked(Current.Revision + 1))
     {
         internal RootChildEffects? ChildEffects { get; init; }
+        internal TurnContributions? Contributions { get; init; }
 
         /// <summary>The registry of background jobs that the turn leaves.</summary>
         internal string? Jobs => JobState is null ? Current.Jobs : JobState.Jobs;

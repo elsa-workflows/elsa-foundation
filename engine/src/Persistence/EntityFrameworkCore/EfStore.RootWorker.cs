@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -31,6 +31,7 @@ public sealed partial class EfStore
     /// <summary>What the node that this store is bound to decides about its workflows.</summary>
     internal sealed class OwnerBinding
     {
+        internal ContributionBindings? Contributions { get; init; }
         internal Func<StartSpec, object, bool>? ValidateInlineMaterial { get; init; }
         internal Func<string, bool>? AllowsWriteFreeInlineCompletion { get; init; }
         internal object? InlineIssuer { get; init; }
@@ -90,7 +91,19 @@ public sealed partial class EfStore
         throw RootShape();
     }
 
-    internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null)
+    internal OwnerBinding BindWorkerNode(Contract.IActorType primary, Contract.IActorType? auxiliary)
+    {
+        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary);
+        Contract.IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
+        var bindings = new ContributionBindings(actors,
+            WorkflowMappers(primary.Type, main).Concat(WorkflowMappers(auxiliary?.Type, other)));
+        return BindWorkerNode(ActorAdapter.RootWithholding(primary, auxiliary), bindings);
+    }
+
+    internal OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds = null) =>
+        BindWorkerNode(withholds, null);
+
+    private OwnerBinding BindWorkerNode(Func<Contract.ActorHeader, bool>? withholds, ContributionBindings? bindings)
     {
         lock (_workerBinding)
         {
@@ -100,7 +113,7 @@ public sealed partial class EfStore
                 throw new StoreFormatException("An owner reads the store's issuer key before it binds.");
             var owner = new OwnerBinding
             {
-                AuthoredWithholds = withholds, InlineIssuer = _inlineStarts,
+                Contributions = bindings, AuthoredWithholds = withholds, InlineIssuer = _inlineStarts,
                 ValidateInlineMaterial = _inlineStarts?.Validate,
                 AllowsWriteFreeInlineCompletion = _inlineStarts is null ? null : _inlineStarts.AllowsWriteFreeCompletion
             };
@@ -478,11 +491,7 @@ public sealed partial class EfStore
                     }
                 }
             }
-            commands.Add(checkpoint);
-            if (turn.FoundationTerminalOutput is { } output)
-                commands.Add(new RootTerminalOutputCheckpoint(root, checkpoint.JournalRevision, output));
-            if (turn.FoundationRecordedValues is { } values)
-                commands.Add(new RecordedValuesCheckpoint(root, checkpoint.JournalRevision, values));
+            commands.Add(WithContributions(checkpoint, turn.Contributions));
             if (turn.FoundationRetainedResponse is { } response)
                 commands.Add(new RetainedRootResponseCheckpoint(root.Reference, response));
         }
@@ -564,10 +573,7 @@ public sealed partial class EfStore
             (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
                 turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
             throw RootShape();
-        if (turn.FoundationRecordedValues is not null && (turn.Row is null || turn.Delete))
-            throw RootShape();
-        if (turn.FoundationTerminalOutput is not null &&
-            (turn.Row?.Status != InstanceStatus.Finished || turn.Delete || turn.OpensPark || turn.FoundationRootOperator is not null))
+        if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
         if (turn is { Row.Status: InstanceStatus.Running, FoundationRootOperator: { Kind: Kinds.Terminate or Kinds.Delete,
                 Operator: { RootParkMark: not null, RootParkClear: false } } stale })
@@ -664,8 +670,7 @@ public sealed partial class EfStore
                 ? cascade : null,
             FoundationRootJobCompletion = turn.FoundationRootJobCompletion,
             FoundationRootChildSends = turn.FoundationRootChildSends,
-            FoundationTerminalOutput = turn.FoundationTerminalOutput,
-            FoundationRecordedValues = turn.FoundationRecordedValues,
+            Contributions = turn.Contributions,
             FoundationRetainedResponse = turn.FoundationRetainedResponse
         };
         var supportedRow = new InstanceRow(row.Id, row.Model, row.Definition, row.Status, row.State, row.Revision,

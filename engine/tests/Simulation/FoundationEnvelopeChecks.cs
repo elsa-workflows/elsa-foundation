@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -22,7 +23,7 @@ internal static class FoundationEnvelopeChecks
         var overCap = await Admit("over-cap", 10_001.ToString(CultureInfo.InvariantCulture));
         var labelsAtCap = await Admit("labels-at-cap", "labels-at-cap");
         var invalidLabels = new[] { "label-count", "label-name", "label-value" };
-        var refused = new List<(string Case, Contract.ActorRef Ref)>();
+        var refused = new List<(string Case, ActorCore.ActorRef Ref)>();
         foreach (var scenario in invalidLabels)
             refused.Add((scenario, await Admit(scenario, scenario)));
         var metadataAtCap = await Admit("meta-fit", "meta-fit");
@@ -40,12 +41,12 @@ internal static class FoundationEnvelopeChecks
             store.Messages.Values.Count(row => row.Message.Target.Id == accepted.Row.Id && row.Message.Kind == "own-timer") == 10_000,
             "the public actor can commit a turn with exactly 10,000 staged sends");
         check(failed is { Row.State: "null" } &&
-            (await reads.GetAsync(scope, overCap)) is { Header.Status: Contract.ActorStatus.Faulted, Park: not null } &&
+            (await reads.GetAsync(scope, overCap)) is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null } &&
             !store.Messages.Values.Any(row => row.Message.Target.Id == failed.Row.Id && row.Message.Kind == "own-timer"),
             "one send above the bound parks the actor and rolls all staged effects back");
 
         var acceptedLabels = await reads.GetAsync(scope, labelsAtCap);
-        check(acceptedLabels is { Header: { Status: Contract.ActorStatus.Running, Labels.Count: HeaderLimits.MaxLabels } } &&
+        check(acceptedLabels is { Header: { Status: ActorCore.ActorStatus.Running, Labels.Count: HeaderLimits.MaxLabels } } &&
             acceptedLabels.Header.Labels.All(pair => System.Text.Encoding.UTF8.GetByteCount(pair.Key) == 1_024 &&
                 System.Text.Encoding.UTF8.GetByteCount(pair.Value) == 1_024),
             $"{HeaderLimits.MaxLabels} labels with 1,024 UTF-8 bytes per name and value commit through the public actor turn");
@@ -53,7 +54,7 @@ internal static class FoundationEnvelopeChecks
         {
             var view = await reads.GetAsync(scope, reference);
             var row = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
-            check(view is { Park: not null, Header: { Status: Contract.ActorStatus.Faulted, Labels.Count: 0 } } &&
+            check(view is { Park: not null, Header: { Status: ActorCore.ActorStatus.Faulted, Labels.Count: 0 } } &&
                 row.State == "null" &&
                 !store.Messages.Values.Any(item => item.Message.Target.Id == row.Id && item.Message.Kind == "do-not-commit"),
                 $"an excess {scenario} parks the actor and rolls back its header, checkpoint and staged send");
@@ -68,31 +69,31 @@ internal static class FoundationEnvelopeChecks
                 item.Message.Target.Id == invalidMetadata.Row.Id && item.Message.Kind == "before-metadata"),
             "an authored send accepts 256 kind bytes and one extra byte rolls back the turn");
 
-        var target = new Contract.Target.Ref(metadataAtCap);
+        var target = new ActorCore.Target.Ref(metadataAtCap);
         var beforeRefusals = store.Messages.Count;
         var badId = await ingress.SendAsync(scope, target, nameAtCap + "x", "ok");
         var badKind = await ingress.SendAsync(scope, target, "same-id", kindAtCap + "x");
         var invalidKind = await ingress.SendAsync(scope, target, "same-id", "broken\ud800");
-        check(badId.Outcome == Contract.AdmissionOutcome.Refused && badKind.Outcome == Contract.AdmissionOutcome.Refused &&
-            invalidKind.Outcome == Contract.AdmissionOutcome.Refused && store.Messages.Count == beforeRefusals,
+        check(badId.Outcome == ActorCore.AdmissionOutcome.Refused && badKind.Outcome == ActorCore.AdmissionOutcome.Refused &&
+            invalidKind.Outcome == ActorCore.AdmissionOutcome.Refused && store.Messages.Count == beforeRefusals,
             "ordinary ingress refuses names and kinds outside their text budgets before reserving a delivery");
         var atLimit = await ingress.SendAsync(scope, target, nameAtCap, kindAtCap);
         var retryKind = await ingress.SendAsync(scope, target, "same-id", "ok");
-        check(atLimit.Outcome == Contract.AdmissionOutcome.Accepted && retryKind.Outcome == Contract.AdmissionOutcome.Accepted,
+        check(atLimit.Outcome == ActorCore.AdmissionOutcome.Accepted && retryKind.Outcome == ActorCore.AdmissionOutcome.Accepted,
             "ordinary ingress accepts exact text budgets and reuses an ID after validation refused the first input");
 
-        var specAtLimit = new Contract.StartSpec(model.Type, "probe", "0");
-        var badKey = await ingress.SendAsync(scope, new Contract.Target.Key(nameAtCap + "x", specAtLimit), "key-op", Contract.Kinds.Start);
-        var badOperation = await ingress.SendAsync(scope, new Contract.Target.Key(nameAtCap, specAtLimit), nameAtCap + "x", Contract.Kinds.Start);
-        var goodKey = await ingress.SendAsync(scope, new Contract.Target.Key(nameAtCap, specAtLimit), "key-op", Contract.Kinds.Start);
-        check(badKey.Outcome == Contract.AdmissionOutcome.Refused && badOperation.Outcome == Contract.AdmissionOutcome.Refused &&
-            goodKey.Outcome == Contract.AdmissionOutcome.Accepted,
+        var specAtLimit = new ActorCore.StartSpec(model.Type, "probe", "0");
+        var badKey = await ingress.SendAsync(scope, new ActorCore.Target.Key(nameAtCap + "x", specAtLimit), "key-op", ActorCore.Kinds.Start);
+        var badOperation = await ingress.SendAsync(scope, new ActorCore.Target.Key(nameAtCap, specAtLimit), nameAtCap + "x", ActorCore.Kinds.Start);
+        var goodKey = await ingress.SendAsync(scope, new ActorCore.Target.Key(nameAtCap, specAtLimit), "key-op", ActorCore.Kinds.Start);
+        check(badKey.Outcome == ActorCore.AdmissionOutcome.Refused && badOperation.Outcome == ActorCore.AdmissionOutcome.Refused &&
+            goodKey.Outcome == ActorCore.AdmissionOutcome.Accepted,
             "keyed admission enforces both name bounds before it creates a binding or receipt");
 
-        async Task<Contract.ActorRef> Admit(string id, string input)
+        async Task<ActorCore.ActorRef> Admit(string id, string input)
         {
-            var start = new Contract.StartSpec(model.Type, "probe", input);
-            return (await ingress.SendAsync(scope, new Contract.Target.Start(start), id, Contract.Kinds.Start)).Actor!.Value;
+            var start = new ActorCore.StartSpec(model.Type, "probe", input);
+            return (await ingress.SendAsync(scope, new ActorCore.Target.Start(start), id, ActorCore.Kinds.Start)).Actor!.Value;
         }
     }
 
@@ -115,7 +116,7 @@ internal static class FoundationEnvelopeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("terminal-reserve"), "terminal-reserve",
-            (bound, kind) => bound == scope && kind == Contract.Kinds.Terminate);
+            (bound, kind) => bound == scope && kind == ActorCore.Kinds.Terminate);
         Contract.IActorReads reads = new ActorList(store, 16);
         var router = new ActorTypeRouter(new ActorAdapter(store, model), new Dictionary<string, IActorType>
         {
@@ -134,23 +135,23 @@ internal static class FoundationEnvelopeChecks
         var hugeJob = await Start("key-huge");
         var updateOver = await Start("header-update-over");
         var childOver = await Start("header-child-over");
-        var admissible = new Contract.StartSpec(model.Type, fullHeader, "header-fit");
+        var admissible = new ActorCore.StartSpec(model.Type, fullHeader, "header-fit");
         var oversized = admissible with { TypeData = oversizedHeader };
         var legacyStart = store.AdmitGeneratedFoundationStart(scope.Tenant, "legacy-oversized",
             new StartSpec(model.Type, new string('x', cap + 1), "must-not-run"), null, null);
         var legacyNamedStart = store.AdmitGeneratedFoundationStart(scope.Tenant, "legacy-type",
             new StartSpec(hugeType, typeData, "must-not-run"), null, null);
-        var badType = new Contract.Target.Start(new(hugeType, typeData, "must-not-run"));
-        var typeRefusal = await ingress.SendAsync(scope, badType, "retry-type", Contract.Kinds.Start);
-        var overType = new Contract.Target.Start(new(maxType + "x", typeData, "small"));
-        var overTypeRefusal = await ingress.SendAsync(scope, overType, "type-over", Contract.Kinds.Start);
-        var atType = new Contract.Target.Start(new(maxType, typeData, "small"));
-        var typeFit = await ingress.SendAsync(scope, atType, "retry-type", Contract.Kinds.Start);
-        var rootRefusal = await ingress.SendAsync(scope, new Contract.Target.Start(oversized), "retry-root", Contract.Kinds.Start);
-        var keyedRefusal = await ingress.SendAsync(scope, new Contract.Target.Key("retry-key", oversized), "retry-key", Contract.Kinds.Start);
-        var rootFit = await ingress.SendAsync(scope, new Contract.Target.Start(admissible), "retry-root", Contract.Kinds.Start);
-        var keyedFit = await ingress.SendAsync(scope, new Contract.Target.Key("retry-key", admissible), "retry-key", Contract.Kinds.Start);
-        var invalidEvent = new Contract.Target.Event("invalid-start-data");
+        var badType = new ActorCore.Target.Start(new(hugeType, typeData, "must-not-run"));
+        var typeRefusal = await ingress.SendAsync(scope, badType, "retry-type", ActorCore.Kinds.Start);
+        var overType = new ActorCore.Target.Start(new(maxType + "x", typeData, "small"));
+        var overTypeRefusal = await ingress.SendAsync(scope, overType, "type-over", ActorCore.Kinds.Start);
+        var atType = new ActorCore.Target.Start(new(maxType, typeData, "small"));
+        var typeFit = await ingress.SendAsync(scope, atType, "retry-type", ActorCore.Kinds.Start);
+        var rootRefusal = await ingress.SendAsync(scope, new ActorCore.Target.Start(oversized), "retry-root", ActorCore.Kinds.Start);
+        var keyedRefusal = await ingress.SendAsync(scope, new ActorCore.Target.Key("retry-key", oversized), "retry-key", ActorCore.Kinds.Start);
+        var rootFit = await ingress.SendAsync(scope, new ActorCore.Target.Start(admissible), "retry-root", ActorCore.Kinds.Start);
+        var keyedFit = await ingress.SendAsync(scope, new ActorCore.Target.Key("retry-key", admissible), "retry-key", ActorCore.Kinds.Start);
+        var invalidEvent = new ActorCore.Target.Event("invalid-start-data");
         var eventRefused = false;
         try
         {
@@ -161,33 +162,33 @@ internal static class FoundationEnvelopeChecks
             eventRefused = true;
         }
         await ingress.SendAsync(scope, invalidEvent, "never-start", "publish");
-        var validEvent = new Contract.Target.Event("valid-start-data");
+        var validEvent = new ActorCore.Target.Event("valid-start-data");
         await ingress.SetStartAsync(scope, validEvent.CorrelationKey, "valid", admissible);
         await ingress.SendAsync(scope, validEvent, "start-event", "publish");
         await Pump();
 
         var fitted = await reads.GetAsync(scope, fit);
-        check(fitted is { Header.Status: Contract.ActorStatus.Running, Park: null } && Row(fit).State.Length == maxState,
+        check(fitted is { Header.Status: ActorCore.ActorStatus.Running, Park: null } && Row(fit).State.Length == maxState,
             "a live checkpoint and its declared terminal growth can fill the in-memory envelope exactly");
         foreach (var rejected in new[] { overflow, excessive })
         {
             var row = Row(rejected);
-            check((await reads.GetAsync(scope, rejected)) is { Header.Status: Contract.ActorStatus.Faulted, Park: not null } &&
+            check((await reads.GetAsync(scope, rejected)) is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null } &&
                 row.State == "null" && store.Messages.Values.All(item => item.Message.Target.Id != row.Id || item.Message.Kind != "speculative"),
                 rejected == overflow ? "one byte of excess terminal growth parks without committing its state or timer" :
                     "an excessive growth bound parks without integer overflow or staged effects");
         }
 
         var before = Row(existing);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(existing), "grow", "grow");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(existing), "grow", "grow");
         await Pump();
-        check((await reads.GetAsync(scope, existing)) is { Park: not null, Header.Status: Contract.ActorStatus.Faulted } &&
+        check((await reads.GetAsync(scope, existing)) is { Park: not null, Header.Status: ActorCore.ActorStatus.Faulted } &&
             Row(existing).State == before.State && Row(existing).Revision == before.Revision + 1 &&
             store.Messages.Values.All(item => item.Message.Target.Id != before.Id || item.Message.Kind != "growth-leak"),
             "an over-limit update preserves the existing checkpoint and parks without its staged effects");
 
         var beforeFault = Row(fault);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(fault), "large-fault", "large-fault");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(fault), "large-fault", "large-fault");
         await Pump();
         var parked = Row(fault);
         check(parked.State == beforeFault.State && parked.Status == InstanceStatus.Faulted &&
@@ -205,21 +206,21 @@ internal static class FoundationEnvelopeChecks
                     "a huge job key cannot enter the published checkpoint or the background driver");
         }
 
-        check(typeRefusal is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            overTypeRefusal is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            typeFit is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } named } &&
-            (await reads.GetAsync(scope, named)) is { Header: { Status: Contract.ActorStatus.Running, Type: var type }, Park: null } &&
+        check(typeRefusal is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            overTypeRefusal is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            typeFit is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } named } &&
+            (await reads.GetAsync(scope, named)) is { Header: { Status: ActorCore.ActorStatus.Running, Type: var type }, Park: null } &&
             type == maxType,
             "oversized registered type names reserve no id and a 256-byte type can start on the same id");
         check(await reads.GetAsync(scope, new(legacyNamedStart.Reference)) is null && !hugeNamedActor.LegacyStartEntered &&
             store.Messages.Values.All(item => item.Message.Id != "legacy-type"),
             "an inherited oversized type cannot execute or enter the Park checkpoint");
-        check(rootRefusal is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            rootFit is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } root } &&
+        check(rootRefusal is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            rootFit is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } root } &&
             (await reads.GetAsync(scope, root))?.Header.TypeData == fullHeader,
             "an oversized generated start reserves no id and a 16 KiB retry is accepted");
-        check(keyedRefusal is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            keyedFit is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } keyed } &&
+        check(keyedRefusal is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            keyedFit is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } keyed } &&
             (await reads.GetAsync(scope, keyed))?.Header.TypeData == fullHeader,
             "an oversized keyed start reserves no key or id and a 16 KiB retry is accepted");
         check(await reads.GetAsync(scope, new(legacyStart.Reference)) is null && !model.LegacyStartEntered &&
@@ -240,21 +241,21 @@ internal static class FoundationEnvelopeChecks
                     "an oversized child spec rolls back the parent turn and writes no child");
         }
 
-        var selection = new Contract.OperatorCommand(fitted!.Selection!);
-        var terminate = await ingress.SendAsync(scope, new Contract.Target.Ref(fit), "terminate", Contract.Kinds.Terminate, Json.Write(selection));
+        var selection = new ActorCore.OperatorCommand(fitted!.Selection!);
+        var terminate = await ingress.SendAsync(scope, new ActorCore.Target.Ref(fit), "terminate", ActorCore.Kinds.Terminate, Json.Write(selection));
         await Pump();
-        check(terminate.Outcome == Contract.AdmissionOutcome.Accepted &&
-            (await reads.GetAsync(scope, fit)) is { Header: { Status: Contract.ActorStatus.Cancelled } terminal, Park: null } &&
+        check(terminate.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+            (await reads.GetAsync(scope, fit)) is { Header: { Status: ActorCore.ActorStatus.Cancelled } terminal, Park: null } &&
             terminal.TypeData == fullHeader && terminal.Labels.Count == HeaderLimits.MaxLabels &&
             terminal.Labels.Sum(label => Encoding.UTF8.GetByteCount(label.Key) + Encoding.UTF8.GetByteCount(label.Value)) == maxLabelBytes &&
             Row(fit).State.Length == maxState + growth,
             "the exact-fit actor terminates with maximum state growth, 16 KiB type data and every label at its maximum size");
 
-        async Task<Contract.ActorRef> Start(string action) =>
-            (await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, typeData, action)),
-                action, Contract.Kinds.Start)).Actor!.Value;
+        async Task<ActorCore.ActorRef> Start(string action) =>
+            (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, typeData, action)),
+                action, ActorCore.Kinds.Start)).Actor!.Value;
 
-        InstanceRow Row(Contract.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
+        InstanceRow Row(ActorCore.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
 
         async Task Pump()
         {
@@ -267,20 +268,20 @@ internal static class FoundationEnvelopeChecks
         }
     }
 
-    private sealed class TerminalProbe(int atCap, int growth, string fullHeader, string type = TerminalProbe.ModelType) : Contract.IActorType
+    private sealed class TerminalProbe(int atCap, int growth, string fullHeader, string type = TerminalProbe.ModelType) : ActorCore.IActorType
     {
         public const string ModelType = "terminal-probe";
         public string Type => type;
         public bool LegalJobEntered { get; private set; }
         public bool LegacyStartEntered { get; private set; }
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start when message.Payload is "key-fit" or "key-over" or "key-huge":
+                    case ActorCore.Kinds.Start when message.Payload is "key-fit" or "key-over" or "key-huge":
                         turn.State = message.Payload;
                         turn.Send(turn.Header.Ref, "speculative", dueAt: turn.Now + 1);
                         var key = message.Payload switch
@@ -291,19 +292,19 @@ internal static class FoundationEnvelopeChecks
                         };
                         turn.StartJob(key);
                         break;
-                    case Contract.Kinds.Start when message.Payload == "must-not-run":
+                    case ActorCore.Kinds.Start when message.Payload == "must-not-run":
                         LegacyStartEntered = true;
                         throw new InvalidOperationException("An invalid creator reached a turn.");
-                    case Contract.Kinds.Start when turn.Header.TypeData == fullHeader || message.Payload == "small":
+                    case ActorCore.Kinds.Start when turn.Header.TypeData == fullHeader || message.Payload == "small":
                         turn.State = "header-fit";
                         break;
-                    case Contract.Kinds.Start when message.Payload is "header-update-over" or "header-child-over":
+                    case ActorCore.Kinds.Start when message.Payload is "header-update-over" or "header-child-over":
                         turn.Send(turn.Header.Ref, "speculative", dueAt: turn.Now + 1);
                         turn.State = "do-not-store";
                         if (message.Payload == "header-update-over") turn.SetHeader(fullHeader + "x", new Dictionary<string, string>());
                         else turn.Start(new(ModelType, fullHeader + "x", "header-fit"));
                         break;
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.State = message.Payload switch
                         {
                             "overflow" => new string('x', atCap + 1),
@@ -318,35 +319,35 @@ internal static class FoundationEnvelopeChecks
                         turn.State += "x";
                         turn.Send(turn.Header.Ref, "growth-leak", dueAt: turn.Now + 1);
                         break;
-                    case Contract.Kinds.Terminate:
+                    case ActorCore.Kinds.Terminate:
                         turn.State += new string('x', growth);
                         var labels = Enumerable.Range(0, HeaderLimits.MaxLabels).ToDictionary(index => new string('é', 511) + "x" + index,
                             _ => new string('é', 512));
                         turn.SetHeader(fullHeader, labels);
-                        turn.End(Contract.ActorStatus.Cancelled);
+                        turn.End(ActorCore.ActorStatus.Cancelled);
                         break;
                 }
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             LegalJobEntered |= job.Key == new string('é', 128);
             return new((object?)null);
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => state == "overstated" ? long.MaxValue : growth;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => state == "overstated" ? long.MaxValue : growth;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "turn-cap";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            var input = turn.Inbox.FirstOrDefault(message => message.Kind == Contract.Kinds.Start);
+            var input = turn.Inbox.FirstOrDefault(message => message.Kind == ActorCore.Kinds.Start);
             if (input?.Payload is null) return default;
             if (input.Payload is "meta-fit" or "meta-over")
             {
@@ -379,9 +380,9 @@ internal static class FoundationEnvelopeChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

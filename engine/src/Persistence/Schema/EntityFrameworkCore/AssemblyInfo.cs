@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 // The engine declares no schema family: elsa_engine_store_version carries one version for the whole store, so its rows have no version

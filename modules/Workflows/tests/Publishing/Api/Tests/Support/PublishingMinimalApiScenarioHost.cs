@@ -1,6 +1,9 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Extensions;
+using Elsa.Locking.Core;
 using Elsa.Mediator.Core.Contracts;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
@@ -65,6 +68,8 @@ internal sealed class PublishingMinimalApiScenarioHost(WebApplication app) : IAs
             builder.Services.AddSingleton<IRequestSender, CaptureRequestSender>();
         else
             builder.Services.AddSingleton<IRequestSender>(services => requestSenderFactory(services));
+        builder.Services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
+        builder.Services.AddSingleton<IWorkflowDefinitionVersionStore>(new FakeVersionStore(new("definition-route", "1.0.0") { Id = "version-route" }));
         configureServices?.Invoke(builder.Services);
 
         var app = builder.Build();

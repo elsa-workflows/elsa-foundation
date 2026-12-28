@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -98,9 +98,9 @@ internal static class EventRequestChecks
 
         var bound = new EventIngress(store, requests, "caller");
         var scope = ContractScopes.Bind("acme");
-        var eventTarget = new Contract.Target.Event("typed");
-        var keep = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
-        var options = new Contract.RequestOptions(null, now + 60_000);
+        var eventTarget = new ActorCore.Target.Event("typed");
+        var keep = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
+        var options = new ActorCore.RequestOptions(null, now + 60_000);
         await EventRouting.SubscribeAsync(store, starter with { Key = "other_typed" }, 2);
         var missedTyped = bound.RequestAsync(scope, eventTarget, "typed-request", "typed", keep, options);
         check(missedTyped.IsCompletedSuccessfully &&
@@ -112,7 +112,7 @@ internal static class EventRequestChecks
         var sameSpelling = await bound.RequestAsync(scope, eventTarget, "typed-request", "typed", null, options);
         check(sameSpelling.Error == "no waiter" && !store.FoundationEvents.ContainsKey(("acme_typed", "typed-request")),
             "an unbound wait with the same spelling cannot receive a tenant-bound request");
-        await bound.SetStartAsync(scope, "typed", "scoped", new Contract.StartSpec("event-probe", "event"));
+        await bound.SetStartAsync(scope, "typed", "scoped", new ActorCore.StartSpec("event-probe", "event"));
         var boundAnswer = bound.RequestAsync(scope, eventTarget, "typed-request", "typed", null, options).AsTask();
         await Pump();
         check((await boundAnswer.WaitAsync(TimeSpan.FromSeconds(2))) is { Channel: "event-output", Item: "typed" },

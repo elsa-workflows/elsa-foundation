@@ -29,6 +29,7 @@ COPY studio/Directory.Build.props studio/Directory.Packages.props studio/NuGet.c
 # Hosting and its optional administration package use these lightweight Foundation libraries.
 # Their shared build/version inputs and compile-only naming analyzer are required in this context too.
 COPY Directory.Build.props Directory.Packages.props VersionLines.props PackageVersioning.props PackageRanges.targets .editorconfig ./
+COPY eng/public-api/ ./eng/public-api/
 COPY tools/Analyzers/ ./tools/Analyzers/
 COPY foundation/Modularity/src/Core/ ./foundation/Modularity/src/Core/
 COPY foundation/Modularity/src/Nuplane/ ./foundation/Modularity/src/Nuplane/

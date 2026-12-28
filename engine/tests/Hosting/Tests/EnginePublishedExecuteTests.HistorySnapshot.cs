@@ -41,8 +41,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -128,9 +129,9 @@ public sealed partial class EnginePublishedExecuteTests
                 using var response = await http.SendAsync(request, token);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-                var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
                 Contract.ActorView? view;
-                while ((view = await reads.GetAsync(bound, actor, token)) is null or { Header.Status: Contract.ActorStatus.Running })
+                while ((view = await reads.GetAsync(bound, actor, token)) is null or { Header.Status: ActorCore.ActorStatus.Running })
                     await Task.Delay(10, token);
                 report.AppendLine($"## {executable.Identity.ArtifactId}: {view.Header.Status}");
                 report.AppendLine("view " + Normal(JsonSerializer.Serialize(view)));

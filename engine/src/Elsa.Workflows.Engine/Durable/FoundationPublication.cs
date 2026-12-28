@@ -15,7 +15,7 @@ internal sealed record FoundationPublicationReservation(InboxKey Key, long Seque
 internal enum FoundationPublicationStatus { Pending, Matched, DeadLettered }
 internal sealed record FoundationPublicationReceipt(bool Duplicate, EventRow? Event, FoundationPublicationStatus Status);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal Func<Guid> NewPublicationIncarnation { get; init; } = Guid.NewGuid;
 

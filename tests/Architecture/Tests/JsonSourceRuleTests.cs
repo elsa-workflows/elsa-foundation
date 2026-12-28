@@ -14,8 +14,8 @@ public sealed class JsonSourceRuleTests
     {
         ["foundation/Serialization/src/Core/JsonBaseline.cs"] = "Defines the baseline.",
         ["foundation/Serialization/src/Core/JsonHashInput.cs"] = "Defines the hash profile, which stays fixed when the baseline changes.",
-        ["engine/src/Activities/Contracts/Activity.cs"] = "The activity contract package references no Elsa package.",
-        ["engine/src/Activities/Contracts/ActivityInputOptions.cs"] = "The activity contract package references no Elsa package.",
+        ["engine/src/Activities/Core/Activity.cs"] = "The activity contract package references no Elsa package.",
+        ["engine/src/Activities/Core/ActivityInputOptions.cs"] = "The activity contract package references no Elsa package.",
         ["modules/Activities/src/Testing/ActivityConformance.cs"] = "The activity test kit references only the contract package.",
         ["hosts/src/Cli/Worker/WorkerJson.cs"] = "The CLI worker protocol is shared with a process that loads no Elsa package.",
         ["modules/Activities/src/Primitives/Activities/LogTemplate.cs"] = "Writes log text, not JSON data: characters stay as they are.",

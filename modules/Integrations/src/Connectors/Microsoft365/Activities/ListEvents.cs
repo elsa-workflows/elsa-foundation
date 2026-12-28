@@ -40,20 +40,29 @@ public sealed class ListEvents(
             var maxItems = MaxItems is > 0
                 ? Math.Min(MaxItems.Value, Microsoft365Api.AbsoluteMaxItems)
                 : Microsoft365Api.DefaultMaxItems;
-            var start = Uri.EscapeDataString(GraphPayloads.FormatInZone(StartDateTime, "UTC"));
-            var end = Uri.EscapeDataString(GraphPayloads.FormatInZone(EndDateTime, "UTC"));
-            var path = $"{Microsoft365Paths.UserRoot(UserId)}/calendarView?startDateTime={start}&endDateTime={end}&$top={top}";
-
-            var pages = await CreateClient()
-                .CollectPagesAsync(
-                    path,
-                    maxItems,
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.CalendarsRead)
-                .ConfigureAwait(false);
-            return Complete(
-                pages.Select(GraphPayloads.ReadEvent).ToArray());
+            var start = GraphPayloads.FormatInZone(StartDateTime, "UTC");
+            var end = GraphPayloads.FormatInZone(EndDateTime, "UTC");
+            var client = CreateClient();
+            var token = context.CancellationToken;
+            var items = await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.CalendarsRead, token, async graph =>
+            {
+                var page = string.IsNullOrWhiteSpace(UserId)
+                    ? await graph.Me.CalendarView.GetAsync(options =>
+                    {
+                        options.QueryParameters.Top = top;
+                        options.QueryParameters.StartDateTime = start;
+                        options.QueryParameters.EndDateTime = end;
+                    }, token)
+                    : await graph.Users[UserId.Trim()].CalendarView.GetAsync(options =>
+                    {
+                        options.QueryParameters.Top = top;
+                        options.QueryParameters.StartDateTime = start;
+                        options.QueryParameters.EndDateTime = end;
+                    }, token);
+                return await client.CollectPagesAsync(page, maxItems, result => result.Value, GraphPayloads.ReadEvent,
+                    url => graph.Me.CalendarView.WithUrl(url).GetAsync(cancellationToken: token));
+            });
+            return Complete(items);
         }
         catch (Microsoft365ApiException exception)
         {

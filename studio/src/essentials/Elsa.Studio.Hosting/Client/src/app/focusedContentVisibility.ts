@@ -83,7 +83,7 @@ function createFocusObserver(document: Document) {
 
   const fieldBounds = (field: HTMLElement): Bounds => {
     const bounds = field.getBoundingClientRect();
-    const label = field.querySelector(".studio-form-legend, label")?.getBoundingClientRect();
+    const label = field.querySelector(".studio-form-header, .studio-form-legend, label")?.getBoundingClientRect();
     return label ? {
       left: Math.min(bounds.left, label.left), right: Math.max(bounds.right, label.right),
       top: Math.min(bounds.top, label.top), bottom: Math.max(bounds.bottom, label.bottom)

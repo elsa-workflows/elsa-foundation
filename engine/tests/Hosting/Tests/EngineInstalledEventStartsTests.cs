@@ -1,3 +1,5 @@
+using Elsa.Workflows.Design.Tests.Infrastructure;
+using Elsa.Locking.Core;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Net.Http.Json;
@@ -45,9 +47,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using static Elsa.Workflows.Engine.Hosting.Tests.EnginePublishedExecuteTests;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -215,7 +218,7 @@ public sealed class EngineInstalledEventStartsTests
                     await ExecuteAsync(app, left);
                     await ExecuteAsync(app, right);
                     var runs = app.Services.GetRequiredService<EngineRuns>();
-                    var actors = new Dictionary<string, Contract.ActorRef>();
+                    var actors = new Dictionary<string, ActorCore.ActorRef>();
                     foreach (var executable in new[] { left, right })
                         await UntilAsync(async () =>
                         {
@@ -238,7 +241,7 @@ public sealed class EngineInstalledEventStartsTests
                     Assert.Equal(Elsa.Activities.EventReplyStatus.Refused,
                         (await events.RequestAsync(key, payload, Options("invalid-mode") with { StartWithoutReply = true }, token)).Status);
                     foreach (var actor in actors.Values)
-                        Assert.Equal(Contract.ActorStatus.Running, (await runs.GetAsync(actor, token)).Run!.Value.View.Header.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await runs.GetAsync(actor, token)).Run!.Value.View.Header.Status);
 
                     var cohort = Options("cohort") with { AllowMultipleWaiters = true };
                     var reply = await events.RequestAsync(key, payload, cohort, token);
@@ -247,7 +250,7 @@ public sealed class EngineInstalledEventStartsTests
                         await UntilAsync(async () =>
                         {
                             var header = (await runs.GetAsync(actor, token)).Run!.Value.View.Header;
-                            if (header.Status != Contract.ActorStatus.Finished) return false;
+                            if (header.Status != ActorCore.ActorStatus.Finished) return false;
                             var output = await runs.ReadTerminalOutputAsync(actor, header.EndedAt!.Value, true, token);
                             Assert.Equal("held-cohort", JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<string>());
                             return true;
@@ -319,8 +322,8 @@ public sealed class EngineInstalledEventStartsTests
                 var localBroadcast = Local("local-broadcast", null);
 
                 gate.Hold = false;
-                var checkpoints = new Dictionary<string, (Contract.ActorRef Actor, string State)>(StringComparer.Ordinal);
-                async Task<Contract.ActorHeader?> ReadRun(EngineRuns reads, WorkflowExecutable executable)
+                var checkpoints = new Dictionary<string, (ActorCore.ActorRef Actor, string State)>(StringComparer.Ordinal);
+                async Task<ActorCore.ActorHeader?> ReadRun(EngineRuns reads, WorkflowExecutable executable)
                 {
                     await foreach (var (actor, _) in reads.ListAsync(executable.Identity.DefinitionId, token))
                         return actor.Header;
@@ -353,7 +356,7 @@ public sealed class EngineInstalledEventStartsTests
                             await ExecuteAsync(app, invalid);
                             await UntilAsync(async () =>
                             {
-                                if (await ReadRun(runs, invalid) is not { Status: Contract.ActorStatus.Faulted } faulted) return false;
+                                if (await ReadRun(runs, invalid) is not { Status: ActorCore.ActorStatus.Faulted } faulted) return false;
                                 Assert.Equal(code, (await runs.GetAsync(faulted.Ref, token)).Run!.Value.Run.SubStatus);
                                 return true;
                             });
@@ -364,7 +367,7 @@ public sealed class EngineInstalledEventStartsTests
                             await ExecuteAsync(app, waiter);
                             await UntilAsync(async () =>
                             {
-                                if (await ReadRun(runs, waiter) is not { Status: Contract.ActorStatus.Running } actor) return false;
+                                if (await ReadRun(runs, waiter) is not { Status: ActorCore.ActorStatus.Running } actor) return false;
                                 var state = await runs.ReadCommittedStateAsync(actor.Ref, token);
                                 if (state?.State?.Contains("event:Changed", StringComparison.Ordinal) != true) return false;
                                 Assert.Contains("RegisteredWaitInputs", state.State, StringComparison.Ordinal);
@@ -388,12 +391,12 @@ public sealed class EngineInstalledEventStartsTests
 
                     async Task<JsonObject> AssertFinished(WorkflowExecutable executable, string? expected)
                     {
-                        Contract.ActorHeader? finished = null;
+                        ActorCore.ActorHeader? finished = null;
                         await UntilAsync(async () =>
                         {
                             finished = await ReadRun(runs, executable);
-                            Assert.True(finished?.Status != Contract.ActorStatus.Faulted, finished?.Fault);
-                            return finished?.Status == Contract.ActorStatus.Finished;
+                            Assert.True(finished?.Status != ActorCore.ActorStatus.Faulted, finished?.Fault);
+                            return finished?.Status == ActorCore.ActorStatus.Finished;
                         });
                         var output = await runs.ReadTerminalOutputAsync(finished!.Ref, finished.EndedAt!.Value, true, token);
                         var values = Assert.IsType<JsonObject>(JsonNode.Parse(output!.Values!));
@@ -412,9 +415,9 @@ public sealed class EngineInstalledEventStartsTests
 
                     await ExecuteAsync(reopened, correlated);
                     await AssertFinished(matching, "exact");
-                    Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
-                    Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
-                    Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
                     await AssertFinished(first, "exact");
                     Assert.Equal(["blue"], await ReadCorrelations(first));
                     foreach (var publisher in new[] { local, localBroadcast })
@@ -422,8 +425,8 @@ public sealed class EngineInstalledEventStartsTests
                         await ExecuteAsync(reopened, publisher);
                         var localOutput = await AssertFinished(publisher, "inside");
                         Assert.Equal("inside", localOutput["also"]?.GetValue<string>());
-                        Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
-                        Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, other))!.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, unscoped))!.Status);
                         Assert.Equal(["blue"], await ReadCorrelations(first));
                     }
                     await ExecuteAsync(reopened, broadcast);
@@ -438,7 +441,7 @@ public sealed class EngineInstalledEventStartsTests
                     await ExecuteAsync(reopened, correlatedWithoutPayload);
                     await UntilAsync(async () => (await ReadCorrelations(first)).Length > 2);
                     Assert.Equal([null, "blue", "red"], await ReadCorrelations(first));
-                    Assert.Equal(Contract.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await ReadRun(runs, expired))!.Status);
                 }
                 finally { await reopenedShell.StopAsync(CancellationToken.None); }
                 return;
@@ -497,7 +500,7 @@ public sealed class EngineInstalledEventStartsTests
                     {
                         await foreach (var (actor, run) in runs.ListAsync(Definition, token))
                         {
-                            if (actor.Header.Status != Contract.ActorStatus.Finished) continue;
+                            if (actor.Header.Status != ActorCore.ActorStatus.Finished) continue;
                             Assert.Equal(first.Identity.ArtifactId, run.Workflow);
                             Assert.Equal(selectedSlot.SlotId, run.PublishedStart?.SlotId);
                             Assert.Equal(selectedSlot.Revision, run.PublishedStart?.SlotRevision);
@@ -543,7 +546,7 @@ public sealed class EngineInstalledEventStartsTests
                 Assert.NotNull(accepted.Slot.ActiveActivationId);
                 Assert.Null(await ReadGenerationAsync(services, accepted.Slot));
                 var shell = app.Services.GetRequiredService<EngineShellRuntime>();
-                Contract.ActorRef? waiting = null;
+                ActorCore.ActorRef? waiting = null;
                 await shell.StartAsync(token);
                 try
                 {
@@ -711,7 +714,7 @@ public sealed class EngineInstalledEventStartsTests
                     await UntilAsync(async () =>
                     {
                         await foreach (var (actor, run) in runs.ListAsync(Definition, token))
-                            if (run.Workflow == replacement.Identity.ArtifactId && actor.Header.Status == Contract.ActorStatus.Finished)
+                            if (run.Workflow == replacement.Identity.ArtifactId && actor.Header.Status == ActorCore.ActorStatus.Finished)
                                 return true;
                         return false;
                     });
@@ -722,7 +725,7 @@ public sealed class EngineInstalledEventStartsTests
                         var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
                         await foreach (var (actor, run) in runs.ListAsync(Definition, token))
                         {
-                            if (actor.Header.Status != Contract.ActorStatus.Finished) return false;
+                            if (actor.Header.Status != ActorCore.ActorStatus.Finished) return false;
                             var output = await runs.ReadTerminalOutputAsync(actor.Header.Ref, actor.Header.EndedAt!.Value, true, token);
                             if (output?.Values is not { } json) return false;
                             var journal = await runs.ReadSequencedJournalAsync(actor.Header.Ref, 0, null, 100, token);
@@ -877,7 +880,7 @@ public sealed class EngineInstalledEventStartsTests
                         var unpublish = PublicationSlots.Unpublisher(new SlotSnapshot(reviewed),
                             currentServices.GetRequiredService<IWorkflowActivationCoordinator>(), currentServices.GetRequiredService<IPublicationRecordStore>(),
                             currentServices.GetRequiredService<IWorkflowExecutableStore>(), currentServices.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
-                            TimeProvider.System);
+                            currentServices.GetRequiredService<IDistributedLockProvider>(), TimeProvider.System);
                         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() =>
                             unpublish.UnpublishAtRevisionAsync(definition, EngineServing.DefaultSlotName, reviewed.Revision, token));
                         Assert.Equal(PublicationFailureCodes.SlotRevisionConflict, refusal.Code);
@@ -979,7 +982,7 @@ public sealed class EngineInstalledEventStartsTests
                 var starters = eventNames.ToDictionary(name => name, name => ExecutableOf(name + "-start", name + "-start", Sequence("sequence",
                     Node("start", Types.Event, [Literal("EventName", name, "String")]),
                     SetOutput("seen", "seen", Result("value", "start", "Payload")))));
-                var waiting = new Dictionary<string, Contract.ActorRef>();
+                var waiting = new Dictionary<string, ActorCore.ActorRef>();
                 var controls = new Dictionary<string, Elsa.Activities.Recurrence>();
                 const string removedBeforeSet = "event:RetiredBeforeSet";
                 var otherTenant = EmbeddedTenant.Isolate(Tenant, "recurring-event-qualification");
@@ -1079,7 +1082,7 @@ public sealed class EngineInstalledEventStartsTests
                         {
                             await foreach (var (actor, _) in runs.ListAsync(starter.Identity.DefinitionId, token))
                             {
-                                if (actor.Header.Status != Contract.ActorStatus.Finished) continue;
+                                if (actor.Header.Status != ActorCore.ActorStatus.Finished) continue;
                                 Assert.Equal(occurrence, await ReadOutputAsync(runs, actor.Header));
                                 return true;
                             }
@@ -1092,7 +1095,7 @@ public sealed class EngineInstalledEventStartsTests
                         await UntilAsync(async () =>
                         {
                             var header = (await runs.GetAsync(originalWaiter, token)).Run!.Value.View.Header;
-                            if (header.Status != Contract.ActorStatus.Finished) return false;
+                            if (header.Status != ActorCore.ActorStatus.Finished) return false;
                             Assert.Equal(occurrence, await ReadOutputAsync(runs, header));
                             return true;
                         });
@@ -1124,7 +1127,7 @@ public sealed class EngineInstalledEventStartsTests
                 }
                 finally { await finalOwner.StopAsync(CancellationToken.None); }
 
-                async Task<long> ReadOutputAsync(EngineRuns runs, Contract.ActorHeader header)
+                async Task<long> ReadOutputAsync(EngineRuns runs, ActorCore.ActorHeader header)
                 {
                     var output = await runs.ReadTerminalOutputAsync(header.Ref, header.EndedAt!.Value, true, token);
                     return JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<long>();
@@ -1150,7 +1153,7 @@ public sealed class EngineInstalledEventStartsTests
                     tenant.ParameterName = "tenant";
                     tenant.Value = Tenant.Tenant;
                     read.Parameters.Add(tenant);
-                    List<(Contract.ActorRef Actor, string Delivery, long Due)> selected = [];
+                    List<(ActorCore.ActorRef Actor, string Delivery, long Due)> selected = [];
                     await using (var rows = await read.ExecuteReaderAsync(token))
                         while (await rows.ReadAsync(token)) selected.Add((new(rows.GetString(0)), rows.GetString(1), rows.GetInt64(2)));
                     var timers = new Dictionary<string, (string Delivery, long Due)>();
@@ -1261,9 +1264,9 @@ public sealed class EngineInstalledEventStartsTests
 
                     var other = EmbeddedTenant.Isolate(Tenant, "public-event-starts");
                     var ingress = await shell.IngressAsync(token);
-                    var foreign = await ingress.SendAsync(other, new Contract.Target.Event(key), "foreign", Contract.Kinds.Event,
+                    var foreign = await ingress.SendAsync(other, new ActorCore.Target.Event(key), "foreign", ActorCore.Kinds.Event,
                         JsonSerializer.Serialize("foreign"), new(KeepFor: TimeSpan.Zero), token);
-                    Assert.Equal(Contract.AdmissionOutcome.Accepted, foreign.Outcome);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, foreign.Outcome);
                     Assert.Equal(0, await ReadCountAsync("foreign", matched: false));
 
                     var replaced = await PublishAsync(services, newSubscriber, slots[Definition].Revision, Tenant.Tenant);
@@ -1363,7 +1366,7 @@ public sealed class EngineInstalledEventStartsTests
                 {
                     var output = new List<string>();
                     await foreach (var (actor, run) in runs.ListAsync(executable.Identity.DefinitionId, token))
-                        if (actor.Header.Status == Contract.ActorStatus.Finished && run.Workflow == executable.Identity.ArtifactId)
+                        if (actor.Header.Status == ActorCore.ActorStatus.Finished && run.Workflow == executable.Identity.ArtifactId)
                         {
                             var result = await runs.ReadTerminalOutputAsync(actor.Header.Ref, actor.Header.EndedAt!.Value, true, token);
                             output.Add(JsonNode.Parse(result!.Values!)!["seen"]!.GetValue<string>());
@@ -1413,6 +1416,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddSingleton<WorkflowActivationStrategies>();
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
+                services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
                 new WorkflowsPublishingApiFeature().ConfigureServices(services);
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);
@@ -1520,7 +1524,7 @@ public sealed class EngineInstalledEventStartsTests
                     await UntilAsync(async () =>
                     {
                         await foreach (var (actor, run) in runs.ListAsync(executable.Identity.DefinitionId, token))
-                            if (run.Workflow == executable.Identity.ArtifactId && actor.Header.Status == Contract.ActorStatus.Finished)
+                            if (run.Workflow == executable.Identity.ArtifactId && actor.Header.Status == ActorCore.ActorStatus.Finished)
                                 return true;
                         return false;
                     });
@@ -1696,11 +1700,11 @@ public sealed class EngineInstalledEventStartsTests
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken token) =>
             ((IOrderedEventStartAdmissions)inner).ReadPendingPageAsync(after, through, limit, token);
 
-        public async Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect,
+        public async Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
             CancellationToken token)
         {
             if (gate.Hold)
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy);
+                return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy);
             if (gate.BlockedTarget == target)
             {
                 try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }

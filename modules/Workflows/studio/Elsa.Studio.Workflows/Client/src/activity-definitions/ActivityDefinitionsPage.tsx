@@ -14,7 +14,7 @@ import type {
   StudioWorkflowRunInputEditorContribution
 } from "@elsa-workflows/studio-sdk";
 import { authSessionEndedEvent, authSessionStartedEvent, useStudioWorkspaceWhenActive } from "@elsa-workflows/studio-sdk";
-import { StatusChip, StudioDataGrid, StudioDataGridRow, StudioCollectionFooter, CopyableIdentifier, OverflowMenu, StudioButton, StudioCollectionEmptyState, StudioPageHeader, StudioSearchInput, StudioResultState, SkeletonRows, StudioField, StudioTimestamp, useReturnToRow, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioAlert, StudioCollectionFooter, CopyableIdentifier, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn } from "@elsa-workflows/studio-ui";
 import {
   isActivityDefinitionEnumValue,
   type ActivityDefinitionCollectionRequest,
@@ -314,11 +314,8 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   const mustDiscardData = failure === "forbidden" || failure === "unavailable";
   const rejectedContinuation = failure === "expired" || invalidCursor;
   const data = authorizationInvalidating || scopeChanged || mustDiscardData || rejectedContinuation || freshPageRequired ? undefined : query.data;
-  const pageRef = useRef<HTMLElement>(null);
-  const rememberOpened = useReturnToRow(pageRef, data?.items.map(item => item.definition.definitionId) ?? [], !data);
   const canOpenRowActions = Boolean(data && query.isSuccess && !query.isError && !query.isPlaceholderData && !authorizationInvalidating && !scopeChanged && !mustDiscardData && !rejectedContinuation && !freshPageRequired);
-  const defaultDesignedView = !archivedOnly && authority === "Design" && !searchInput.trim() && !selectedProviderKey;
-  const filtersActive = Boolean(archivedOnly || searchInput.trim() || selectedProviderKey || authority !== "Design");
+  const activeView = archivedOnly ? "archived" : authority === "Design" ? "designed" : authority === "ProviderSource" ? "built-in" : "all";
 
   useEffect(() => {
     if (!scopeChanged) return;
@@ -390,7 +387,6 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
   const openDefinition = (definition: ActivityDefinitionManagementView, section: string | null = null, publicationReview = false) => {
     observeActivityDefinitions({ event: "open-definition", surface: "collection" });
     onHistoryContextChange(historyContext);
-    rememberOpened(definition.definition.definitionId);
     onOpen(definition.definition.definitionId, section, publicationReview);
   };
   const refresh = () => {
@@ -487,127 +483,217 @@ function ActivityDefinitionCollection({ context, baseUrl, authorityRevision, aut
     setCursorIndex(current => current + 1);
   };
 
-  return (
-    <main ref={pageRef} className="studio-page ad-page ad-designed-collection" aria-labelledby="activity-definitions-title">
-      <StudioPageHeader title="Activity definitions" titleId="activity-definitions-title" description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."} refresh={{ id: "activity-definitions", label: "Refresh activity definitions", onRefresh: refresh, refreshing: refreshPending, autoRefresh: true }} actions={<div className="studio-page-actions">
-        {mayManage && !archivedOnly ? <StudioButton variant="primary" size="md" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}
-        <details className="ad-collection-disclosure ad-tools-disclosure">
-          <summary>Tools</summary>
-          <div className="ad-disclosure-panel">
-            {tools.map(tool => <StudioButton key={tool.id} type="button" onClick={() => onNavigateToTool(tool.path)}>{tool.label}</StudioButton>)}
-            <StudioButton type="button" onClick={() => onNavigateToTool(upgradesPath)}>Upgrade an activity</StudioButton>
-          </div>
-        </details>
-      </div>} />
+  const providerOptions = useMemo(() => [
+    ...(selectedProviderKey && !providers.some(provider => provider.providerKey === selectedProviderKey)
+      ? [{ value: selectedProviderKey, label: selectedProviderKey }]
+      : []),
+    ...providers.map(provider => ({ value: provider.providerKey, label: provider.displayName || provider.providerKey }))
+  ], [providers, selectedProviderKey]);
 
-      <section className="studio-collection-toolbar ad-collection-filters" aria-label="Activity Definition filters">
-        <StudioSearchInput aria-label="Search" value={searchInput} onChange={event => setSearchInput(event.target.value)} placeholder="Name, type key, or category" />
-        <div className="studio-filter-group" role="group" aria-label="Activity definition collection">
-          <StudioButton type="button" aria-pressed={!archivedOnly && authority === "Design"} onClick={() => { setArchivedOnly(false); setAuthority("Design"); }}>Designed</StudioButton>
-          <StudioButton type="button" aria-pressed={!archivedOnly && authority === "ProviderSource"} onClick={() => { setArchivedOnly(false); setAuthority("ProviderSource"); }}>Built-in</StudioButton>
-          <StudioButton type="button" aria-pressed={!archivedOnly && authority === ""} onClick={() => { setArchivedOnly(false); setAuthority(""); }}>All</StudioButton>
-          <StudioButton type="button" aria-pressed={archivedOnly} onClick={() => { setArchivedOnly(true); setAuthority("Design"); }}>Archived</StudioButton>
+  const toolItems = useMemo<OverflowMenuItem[]>(() => [
+    ...tools.map(tool => ({ id: tool.id, label: tool.label, onSelect: () => onNavigateToTool(tool.path) })),
+    { id: "upgrade-activity", label: "Upgrade an activity", onSelect: () => onNavigateToTool(upgradesPath) }
+  ], [onNavigateToTool, tools]);
+
+  const buildRowMenuItems = (definition: ActivityDefinitionManagementView): OverflowMenuItem[] => {
+    if (!canOpenRowActions) return [];
+    const authorityKind = definition.definition.contentAuthority.kind;
+    const designOwned = isActivityDefinitionEnumValue(authorityKind, "Design");
+    return [
+      ...(designOwned && archivedOnly
+        ? (definition.actions.some(action => action.action === "restore-definition" && action.allowed)
+          ? [{ id: "restore", label: "Restore", onSelect: () => void restoreDefinition(definition) }]
+          : [])
+        : designOwned && mayManage ? [
+          { id: "edit", label: "Edit", onSelect: () => openDefinition(definition) },
+          ...(definition.lifecycle.draftCount > 0 ? [{ id: "publish", label: "Publish", onSelect: () => openDefinition(definition, "drafts", true) }] : []),
+          ...(definition.actions.some(action => action.action === "archive-definition" && action.allowed)
+            ? [{ id: "archive", label: "Archive", onSelect: () => void archiveDefinition(definition) }]
+            : [])
+        ] : []),
+      { id: "versions", label: "Version history", onSelect: () => openDefinition(definition, "versions") },
+      { id: "usage", label: "Usage", onSelect: () => openDefinition(definition, "relationships") }
+    ];
+  };
+
+  const columns: StudioCollectionPageColumn<ActivityDefinitionManagementView>[] = [
+    {
+      id: "activity",
+      header: "Activity",
+      render: definition => {
+        const title = resolveActivityDefinitionTitle(definition.definition.displayName, definition.definition.activityTypeKey);
+        return <strong title={title}>{title}</strong>;
+      }
+    },
+    {
+      id: "state",
+      header: "State",
+      kind: "status",
+      render: definition => {
+        const recommendation = definition.lifecycle.recommendation;
+        const recommendedVersion = recommendation ? formatActivityVersion(recommendation.version) : null;
+        return <span className="ad-collection-state">
+          {definition.lifecycle.versionCount === 0 && definition.lifecycle.draftCount > 0 ? <StatusChip tone="warning">Draft</StatusChip> : null}
+          {definition.lifecycle.versionCount > 0 ? <StatusChip tone="success">Published</StatusChip> : null}
+          {definition.lifecycle.versionCount === 0 && definition.lifecycle.draftCount === 0 ? <span className="ad-status-copy">No versions yet</span> : null}
+          {recommendedVersion ? <small title={`Exact recommended version ${recommendedVersion.full}`}>Recommended {recommendedVersion.short}</small> : definition.lifecycle.versionCount > 0 ? <small>No recommended version</small> : null}
+        </span>;
+      }
+    },
+    {
+      id: "provider",
+      header: "Provider",
+      render: definition => {
+        const recommendation = definition.lifecycle.recommendation;
+        const providerLabel = recommendation?.providerKey ?? definition.lifecycle.head?.providerKey ?? "Not established";
+        return <span className="ad-collection-provider" title={providerLabel}>{providerLabel}</span>;
+      }
+    },
+    {
+      id: "updated",
+      header: "Updated",
+      render: definition => isActivityDefinitionTimestamp(definition.updatedAt)
+        ? <StudioTimestamp value={definition.updatedAt} fallback="—" />
+        : "—"
+    },
+    {
+      id: "definitionId",
+      header: "Definition ID",
+      render: definition => <span className="wf-list-primary-id ad-primary-identifier"><CopyableIdentifier label="Definition ID" value={definition.definition.definitionId} /></span>
+    },
+    {
+      id: "identifiers",
+      header: "Identifiers",
+      render: definition => {
+        const title = resolveActivityDefinitionTitle(definition.definition.displayName, definition.definition.activityTypeKey);
+        const recommendation = definition.lifecycle.recommendation;
+        const providerKey = recommendation?.providerKey ?? definition.lifecycle.head?.providerKey;
+        const authorityKind = definition.definition.contentAuthority.kind;
+        const additionalIdentifiers = [
+          { label: "Activity Type Key", value: definition.definition.activityTypeKey },
+          { label: "Head Version ID", value: definition.definition.headVersionId ?? definition.lifecycle.head?.versionId ?? "" },
+          { label: "Recommended Version ID", value: definition.definition.recommendedVersionId ?? definition.lifecycle.recommendation?.versionId ?? "" }
+        ].filter(identifier => identifier.value);
+        return <WorkflowListIdentifiers kind="Activity Definition" name={title} identifiers={additionalIdentifiers} description={definition.definition.description}>
+          <p>Category: {definition.definition.category || "Uncategorized"}</p>
+          <p>{providerKey ? `Provider: ${providerKey} · ` : ""}Authority: {authorityKind}</p>
+        </WorkflowListIdentifiers>;
+      }
+    }
+  ];
+
+  const notices = [
+    authorizationInvalidating ? <div key="auth" className="ad-inline-status" role="status">The access scope changed. Reloading the authorized collection while keeping your filters and page size.</div> : null,
+    !authorizationInvalidating && scopeRecoveryNotice ? <div key="scope" className="ad-inline-status" role="status">The collection scope changed, so Studio restarted at the first page and kept your filters and page size.</div> : null,
+    query.isError && data && failure !== "expired" && !invalidCursor ? (
+      <StudioAlert key="stale" tone="warning">
+        <div className="ad-stale-warning-content">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div><strong>Refresh failed; showing retained data</strong><span>Last confirmed {formatTimestamp(lastConfirmedAt)}. Retry to request a new snapshot.</span></div>
+          <StudioButton type="button" onClick={refresh}>Retry</StudioButton>
         </div>
-        <details className="ad-collection-disclosure ad-advanced-filters">
-          <summary>Advanced filters</summary>
-          <div className="ad-disclosure-panel ad-advanced-filter-fields">
-            <StudioField label={<><span>Provider</span></>}><select value={selectedProviderKey} onChange={event => setSelectedProviderKey(event.target.value)}><option value="">All providers</option>{selectedProviderKey && !providers.some(provider => provider.providerKey === selectedProviderKey) ? <option value={selectedProviderKey}>{selectedProviderKey}</option> : null}{providers.map(provider => (<option key={provider.providerKey} value={provider.providerKey}>{provider.displayName || provider.providerKey}</option>))}</select></StudioField>
-          </div>
-        </details>
-      </section>
+      </StudioAlert>
+    ) : null,
+    archiveFailure ? <p key="archive" className="ad-inline-status" role="alert">Couldn’t archive this Activity Definition: {archiveFailure.message} <StudioButton type="button" disabled={archivingDefinitionId !== null} onClick={() => void archiveDefinition(archiveFailure.definition, false)}>Retry archive</StudioButton></p> : null,
+    restoreFailure ? <p key="restore" className="ad-inline-status" role="alert">Couldn’t restore this Activity Definition: {restoreFailure.message} {canOpenRowActions && restoreFailure.definition.actions.some(action => action.action === "restore-definition" && action.allowed) ? <StudioButton type="button" disabled={restoringDefinitionId !== null} onClick={() => void restoreDefinition(restoreFailure.definition)}>Retry restore</StudioButton> : null}</p> : null
+  ].filter(Boolean);
 
-      {authorizationInvalidating ? <div className="ad-inline-status" role="status">The access scope changed. Reloading the authorized collection while keeping your filters and page size.</div> : null}
-      {!authorizationInvalidating && scopeRecoveryNotice ? <div className="ad-inline-status" role="status">The collection scope changed, so Studio restarted at the first page and kept your filters and page size.</div> : null}
-      {query.isError && data && failure !== "expired" && !invalidCursor ? <div className="ad-stale-warning" role="alert"><AlertTriangle size={18} aria-hidden /><div><strong>Refresh failed; showing retained data</strong><span>Last confirmed {formatTimestamp(lastConfirmedAt)}. Retry to request a new snapshot.</span></div><StudioButton type="button" onClick={refresh}>Retry</StudioButton></div> : null}
-      {!data && !authorizationInvalidating && (query.isPending || query.isFetching) && !failure ? <ActivityDefinitionSkeleton /> : null}
-      {!data && !authorizationInvalidating && failure ? <ActivityDefinitionFailure kind={failure} cursorInvalid={invalidCursor} onRetry={failure === "expired" || invalidCursor ? restartPaging : refresh} /> : null}
-      {archiveFailure ? <p className="ad-inline-status" role="alert">Couldn’t archive this Activity Definition: {archiveFailure.message} <StudioButton type="button" disabled={archivingDefinitionId !== null} onClick={() => void archiveDefinition(archiveFailure.definition, false)}>Retry archive</StudioButton></p> : null}
-      {restoreFailure ? <p className="ad-inline-status" role="alert">Couldn’t restore this Activity Definition: {restoreFailure.message} {canOpenRowActions && restoreFailure.definition.actions.some(action => action.action === "restore-definition" && action.allowed) ? <StudioButton type="button" disabled={restoringDefinitionId !== null} onClick={() => void restoreDefinition(restoreFailure.definition)}>Retry restore</StudioButton> : null}</p> : null}
-      {data && !query.isError && !authorizationInvalidating && data.items.length === 0 ? <StudioCollectionEmptyState
-        icon={<Database size={24} aria-hidden />}
-        title={archivedOnly ? "No archived Activity Definitions" : defaultDesignedView ? "No designed activities yet" : filtersActive ? "No Activity Definitions match" : "No Activity Definitions available"}
-        description={archivedOnly ? "Definitions appear here after they are archived." : defaultDesignedView ? `${mayManage ? "Create a reusable activity definition, or browse" : "Browse"} built-in activities to see source-owned entries.` : filtersActive ? "Clear or change the server-side filters to search the authorized collection again." : "No authorized Activity Definitions are available in this scope."}
-        actions={defaultDesignedView ? <>{mayManage ? <StudioButton variant="primary" onClick={() => setCreateOpen(true)}>New activity definition</StudioButton> : null}<StudioButton onClick={() => { setArchivedOnly(false); setAuthority("ProviderSource"); }}>Browse built-in activities</StudioButton></> : filtersActive ? <StudioButton onClick={() => { setSearchInput(""); setSelectedProviderKey(""); setArchivedOnly(false); setAuthority("Design"); }}>Clear filters</StudioButton> : null}
-      /> : null}
-      {data && data.items.length > 0 ? <>
-        <StudioDataGrid className="studio-table-container studio-collection-table ad-collection" aria-label="Activity Definitions" aria-rowcount={data.totalCount}>
-          <StudioDataGridRow className="ad-collection-head"><span role="columnheader">Activity</span><span role="columnheader">Definition ID</span><span role="columnheader">Provider</span><span role="columnheader">Identifiers</span><span role="columnheader">State</span><span role="columnheader">Updated</span><span className="ad-collection-actions-header" role="columnheader">{canOpenRowActions ? "Actions" : ""}</span></StudioDataGridRow>
-          {data.items.map(definition => {
-            const title = resolveActivityDefinitionTitle(definition.definition.displayName, definition.definition.activityTypeKey);
-            const recommendation = definition.lifecycle.recommendation;
-            const recommendedVersion = recommendation ? formatActivityVersion(recommendation.version) : null;
-            const providerKey = recommendation?.providerKey ?? definition.lifecycle.head?.providerKey;
-            const providerLabel = providerKey ?? "Not established";
-            const authorityKind = definition.definition.contentAuthority.kind;
-            const designOwned = isActivityDefinitionEnumValue(authorityKind, "Design");
-            const rowDetails = [
-              `Activity Type Key: ${definition.definition.activityTypeKey}`,
-              providerKey ? `Provider: ${providerKey}` : null,
-              `Authority: ${authorityKind}`
-            ].filter(Boolean).join(" · ");
-            const additionalIdentifiers = [
-              { label: "Activity Type Key", value: definition.definition.activityTypeKey },
-              { label: "Head Version ID", value: definition.definition.headVersionId ?? definition.lifecycle.head?.versionId ?? "" },
-              { label: "Recommended Version ID", value: definition.definition.recommendedVersionId ?? definition.lifecycle.recommendation?.versionId ?? "" }
-            ].filter(identifier => identifier.value);
-            const menuItems: OverflowMenuItem[] = canOpenRowActions ? [
-              ...(designOwned && archivedOnly
-                ? (definition.actions.some(action => action.action === "restore-definition" && action.allowed)
-                  ? [{ id: "restore", label: "Restore", onSelect: () => void restoreDefinition(definition) }]
-                  : [])
-                : designOwned && mayManage ? [
-                  { id: "edit", label: "Edit", onSelect: () => openDefinition(definition) },
-                  ...(definition.lifecycle.draftCount > 0 ? [{ id: "publish", label: "Publish", onSelect: () => openDefinition(definition, "drafts", true) }] : []),
-                  ...(definition.actions.some(action => action.action === "archive-definition" && action.allowed)
-                    ? [{ id: "archive", label: "Archive", onSelect: () => void archiveDefinition(definition) }]
-                    : [])
-                ] : []),
-              { id: "versions", label: "Version history", onSelect: () => openDefinition(definition, "versions") },
-              { id: "usage", label: "Usage", onSelect: () => openDefinition(definition, "relationships") }
-            ] : [];
-            return <StudioDataGridRow key={definition.definition.definitionId} className="ad-collection-row" aria-label={`Open Activity Definition ${title}`} title={rowDetails} activate={() => openDefinition(definition)}>
-            <span role="cell" data-label="Activity" className="ad-collection-activity"><strong title={title}>{title}</strong></span>
-            <span role="cell" data-label="Definition ID" className="wf-list-primary-id ad-primary-identifier"><CopyableIdentifier label="Definition ID" value={definition.definition.definitionId} /></span>
-            <span role="cell" data-label="Provider" className="ad-collection-provider">{providerLabel}</span>
-            <span role="cell" data-label="Identifiers"><WorkflowListIdentifiers kind="Activity Definition" name={title} identifiers={additionalIdentifiers} description={definition.definition.description}>
-              <p>Category: {definition.definition.category || "Uncategorized"}</p>
-              <p>{providerKey ? `Provider: ${providerKey} · ` : ""}Authority: {authorityKind}</p>
-            </WorkflowListIdentifiers></span>
-            <span role="cell" data-label="State" className="ad-collection-state">
-              {definition.lifecycle.versionCount === 0 && definition.lifecycle.draftCount > 0 ? <StatusChip tone="warning">Draft</StatusChip> : null}
-              {definition.lifecycle.versionCount > 0 ? <StatusChip tone="success">Published</StatusChip> : null}
-              {definition.lifecycle.versionCount === 0 && definition.lifecycle.draftCount === 0 ? <span className="ad-status-copy">No versions yet</span> : null}
-              {recommendedVersion ? <small title={`Exact recommended version ${recommendedVersion.full}`}>Recommended {recommendedVersion.short}</small> : definition.lifecycle.versionCount > 0 ? <small>No recommended version</small> : null}
-            </span>
-            <span role="cell" data-label="Updated"><StudioTimestamp value={isActivityDefinitionTimestamp(definition.updatedAt) ? definition.updatedAt : null} fallback="—" /></span>
-            <span role="cell" data-label="Actions" className="ad-collection-actions" onClick={canOpenRowActions ? event => event.stopPropagation() : undefined}>
-              {canOpenRowActions ? <OverflowMenu items={menuItems} ariaLabel={`Actions for ${title}`} /> : null}
-            </span>
-          </StudioDataGridRow>;
-          })}
-        </StudioDataGrid>
-      </> : null}
-      <StudioCollectionFooter aria-label="Activity Definition pagination"
-        summary={data ? <span>Page {cursorIndex + 1} · {data.count} of {data.totalCount} definitions</span> : undefined}
-        pageSize={{ label: "Rows per page", value: pageSize, sizes: [10, 25, 50], onChange: size => setPageSize(size as PageSize) }}>
-        {data && data.items.length > 0 ? <div>
-          <StudioButton size="sm" onClick={() => setCursorIndex(current => Math.max(0, current - 1))} disabled={cursorIndex === 0}><ChevronLeft size={16} aria-hidden /> Previous</StudioButton>
-          <StudioButton size="sm" onClick={nextPage} disabled={!data.hasMore || !data.continuation}>Next <ChevronRight size={16} aria-hidden /></StudioButton>
-        </div> : null}
-      </StudioCollectionFooter>
+  const errorState = !data && !authorizationInvalidating && failure
+    ? activityDefinitionFailureState(failure, invalidCursor, failure === "expired" || invalidCursor ? restartPaging : refresh)
+    : undefined;
+
+  const isLoading = refreshPending || authorizationInvalidating || (!data && (query.isPending || query.isFetching) && !failure);
+
+  return (
+    <div className="ad-page ad-collection ad-designed-collection">
+      <StudioCollectionPage
+        title="Activity definitions"
+        description={archivedOnly ? "Archived definitions are hidden from new authoring and activity selection until restored." : "Design reusable activities here. Drafts stay editable, while published versions remain in history."}
+        resource={{ singular: "activity definition", plural: "activity definitions" }}
+        items={data?.items ?? []}
+        getKey={definition => definition.definition.definitionId}
+        columns={columns}
+        loading={isLoading}
+        onRefresh={refresh}
+        create={mayManage && !archivedOnly ? { label: "New activity definition", onCreate: () => setCreateOpen(true) } : undefined}
+        manageLabel="Tools"
+        manageItems={toolItems}
+        views={{
+          value: activeView,
+          variant: "underline",
+          onChange: id => {
+            if (id === "designed") { setArchivedOnly(false); setAuthority("Design"); }
+            else if (id === "built-in") { setArchivedOnly(false); setAuthority("ProviderSource"); }
+            else if (id === "all") { setArchivedOnly(false); setAuthority(""); }
+            else if (id === "archived") { setArchivedOnly(true); setAuthority("Design"); }
+          },
+          options: [
+            { id: "designed", label: "Designed" },
+            { id: "built-in", label: "Built-in", emptyTitle: "No Activity Definitions available", empty: "No authorized Activity Definitions are available in this scope." },
+            { id: "all", label: "All", emptyTitle: "No Activity Definitions available", empty: "No authorized Activity Definitions are available in this scope." },
+            { id: "archived", label: "Archived", emptyTitle: "No archived Activity Definitions", empty: "Definitions appear here after they are archived." }
+          ]
+        }}
+        search={{
+          value: searchInput,
+          onChange: setSearchInput,
+          placeholder: "Name, type key, or category",
+          ariaLabel: "Search"
+        }}
+        filters={[
+          { label: "Provider", value: selectedProviderKey, onChange: setSelectedProviderKey, options: providerOptions }
+        ]}
+        onOpen={definition => openDefinition(definition)}
+        getRowLabel={definition => `Open Activity Definition ${resolveActivityDefinitionTitle(definition.definition.displayName, definition.definition.activityTypeKey)}`}
+        getRowTitle={definition => {
+          const recommendation = definition.lifecycle.recommendation;
+          const providerKey = recommendation?.providerKey ?? definition.lifecycle.head?.providerKey;
+          return [
+            `Activity Type Key: ${definition.definition.activityTypeKey}`,
+            providerKey ? `Provider: ${providerKey}` : null,
+            `Authority: ${definition.definition.contentAuthority.kind}`
+          ].filter(Boolean).join(" · ");
+        }}
+        rowActions={canOpenRowActions ? {
+          getLabel: definition => resolveActivityDefinitionTitle(definition.definition.displayName, definition.definition.activityTypeKey),
+          getItems: buildRowMenuItems
+        } : undefined}
+        errorState={errorState}
+        notice={notices.length > 0 ? <>{notices}</> : undefined}
+        empty={{
+          icon: <Database size={24} aria-hidden="true" />,
+          title: "No designed activities yet",
+          description: `${mayManage ? "Create a reusable activity definition, or browse" : "Browse"} built-in activities to see source-owned entries.`,
+          actions: <StudioButton size="lg" onClick={() => { setArchivedOnly(false); setAuthority("ProviderSource"); }}>Browse built-in activities</StudioButton>
+        }}
+        footer={
+          <StudioCollectionFooter
+            totalCount={data?.items.length ?? 0}
+            aria-label="Activity Definition pagination"
+            summary={data ? <span>Page {cursorIndex + 1} · {data.count} of {data.totalCount} definitions</span> : undefined}
+            pageSize={{ label: "Rows per page", value: pageSize, sizes: [10, 25, 50], onChange: size => setPageSize(size as PageSize) }}
+          >
+            {data && data.items.length > 0 ? <div>
+              <StudioButton size="sm" onClick={() => setCursorIndex(current => Math.max(0, current - 1))} disabled={cursorIndex === 0}><ChevronLeft size={16} aria-hidden="true" /> Previous</StudioButton>
+              <StudioButton size="sm" onClick={nextPage} disabled={!data.hasMore || !data.continuation}>Next <ChevronRight size={16} aria-hidden="true" /></StudioButton>
+            </div> : null}
+          </StudioCollectionFooter>
+        }
+      />
       {createOpen && !archivedOnly ? <WorkflowLazyBoundary label="create activity definition"><ActivityDefinitionCreateDialog context={context} activityEditors={activityEditors} onClose={() => setCreateOpen(false)} onCreated={response => { setCreateOpen(false); onCreated(response.definition.definitionId, response.draft.draftId); }} /></WorkflowLazyBoundary> : null}
-    </main>
+    </div>
   );
 }
 
-function ActivityDefinitionSkeleton() {
-
-  return <><span>Loading Activity Definitions…</span><SkeletonRows label="Loading Activity Definitions" /></>;
-}
-
-function ActivityDefinitionFailure({ kind, cursorInvalid, onRetry }: { kind: ReturnType<typeof classifyActivityDefinitionReadFailure>; cursorInvalid: boolean; onRetry(): void }) {
-
-  if (cursorInvalid) return <StudioResultState tone="danger" icon={<AlertTriangle size={22} aria-hidden />} title="Collection continuation is no longer valid" description="Restart paging to request a fresh authorized snapshot while keeping your filters and page size." actions={<StudioButton onClick={onRetry}>Restart paging</StudioButton>} />;
+function activityDefinitionFailureState(kind: ReturnType<typeof classifyActivityDefinitionReadFailure>, cursorInvalid: boolean, onRetry: () => void) {
+  if (cursorInvalid) {
+    return {
+      title: "Collection continuation is no longer valid",
+      description: "Restart paging to request a fresh authorized snapshot while keeping your filters and page size.",
+      retryLabel: "Restart paging",
+      onRetry
+    };
+  }
   const copy = {
     unavailable: ["Activity definitions unavailable", "This backend does not support activity definition management."],
     forbidden: ["Activity Definitions unavailable", "This account cannot open the Activity Definitions collection. No identities or counts were loaded."],
@@ -615,7 +701,12 @@ function ActivityDefinitionFailure({ kind, cursorInvalid, onRetry }: { kind: Ret
     expired: ["Collection snapshot expired", "Restart paging to request a fresh authorized snapshot."],
     failed: ["Couldn't load Activity Definitions", "Studio could not confirm the authorized collection. No unconfirmed data is shown."]
   }[kind];
-  return <StudioResultState tone="danger" icon={<AlertTriangle size={22} aria-hidden />} title={copy[0]} description={copy[1]} actions={<StudioButton onClick={onRetry}>{kind === "expired" ? "Restart paging" : "Retry"}</StudioButton>} />;
+  return {
+    title: copy[0],
+    description: copy[1],
+    retryLabel: kind === "expired" ? "Restart paging" : "Retry",
+    onRetry
+  };
 }
 
 function useDebouncedValue(value: string, delay: number, initialValue = value.trim()) {

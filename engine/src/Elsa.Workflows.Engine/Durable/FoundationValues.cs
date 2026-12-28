@@ -19,7 +19,7 @@ internal sealed class FoundationValue
     internal bool Matches(FoundationValue other) => Reference == other.Reference && _bytes.AsSpan().SequenceEqual(other._bytes);
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private readonly Dictionary<CreationAddress, Dictionary<string, FoundationValue>> _foundationValues = [];
 

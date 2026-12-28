@@ -16,7 +16,8 @@ namespace Elsa.Cli.Worker;
 public static class HostClosure
 {
     /// <summary>The assembly carrying the tooling entry point the worker calls into.</summary>
-    public const string PersistenceAssemblyName = "Elsa.Persistence.EntityFramework";
+    public const string PersistenceAssemblyName = "Elsa.Persistence.EntityFrameworkCore";
+    private const string LegacyPersistenceAssemblyName = "Elsa.Persistence.EntityFramework";
 
     /// <summary>
     /// Loads every assembly the host's deps file lists a runtime asset for. A failure is skipped rather than
@@ -129,20 +130,42 @@ public static class HostClosure
     }
 
     /// <summary>
-    /// Loads the host's own <c>Elsa.Persistence.EntityFramework</c>. A host without one is not a host this
-    /// tool can work against at all, and saying so names the one thing to add.
+    /// Loads the persistence assembly selected by the host. Published preview hosts may still pin the
+    /// previous identity. A failure loading the selected assembly is reported without trying another.
     /// </summary>
-    public static Assembly LoadPersistence()
+    internal static Assembly LoadPersistence(HostDepsFile deps, NuplanePackageSet packages)
     {
+        // A module loaded against the other identity declares a different EfModuleAttribute.
+        // Refuse the closure before discovery can silently leave those modules out.
+        var loadedIdentities = AssemblyLoadContext.All.SelectMany(context => context.Assemblies)
+            .Where(assembly => !assembly.IsDynamic)
+            .SelectMany(assembly => assembly.GetReferencedAssemblies().Append(assembly.GetName()))
+            .Select(identity => identity.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Carries(string identity) => deps.ForAssembly(identity) is not null ||
+            packages.ForPackage(identity) is not null || loadedIdentities.Contains(identity);
+
+        var legacy = Carries(LegacyPersistenceAssemblyName);
+        if (legacy && Carries(PersistenceAssemblyName))
+            throw WorkerRefusal.Resolution("host-persistence-identity-mismatch",
+                $"The host closure mixes '{LegacyPersistenceAssemblyName}' and '{PersistenceAssemblyName}'. " +
+                "Use EF modules built against the same persistence assembly as the host.");
+
+        var name = legacy ? LegacyPersistenceAssemblyName : PersistenceAssemblyName;
         try
         {
-            return Assembly.Load(new AssemblyName(PersistenceAssemblyName));
+            return Assembly.Load(new AssemblyName(name));
         }
         catch (Exception failure) when (failure is FileNotFoundException or FileLoadException or BadImageFormatException)
         {
             throw WorkerRefusal.Resolution(
                 "host-persistence-missing",
-                $"This host does not carry '{PersistenceAssemblyName}', so it has no Elsa persistence policy assembly to run migration tooling through: {failure.Message}");
+                $"This host could not load '{name}', so it has no Elsa persistence policy assembly to run migration tooling through: {failure.Message}");
         }
     }
+
+    internal static string PersistenceNamespace(Assembly persistence) =>
+        string.Equals(persistence.GetName().Name, LegacyPersistenceAssemblyName, StringComparison.OrdinalIgnoreCase)
+            ? LegacyPersistenceAssemblyName
+            : PersistenceAssemblyName;
 }

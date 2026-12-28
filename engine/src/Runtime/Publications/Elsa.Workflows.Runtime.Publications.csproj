@@ -9,7 +9,7 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
-    <ProjectReference Include="../../Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../Core/Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>
 

@@ -12,7 +12,7 @@ public sealed class SecretsMySqlDbContext(DbContextOptions<SecretsMySqlDbContext
 {
     private const string CharacterSetAnnotation = "MySQL:Charset";
 
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     public const string CharacterSet = "utf8mb4";
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)

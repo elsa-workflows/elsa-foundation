@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.Extensions.DependencyInjection;

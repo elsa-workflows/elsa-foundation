@@ -34,20 +34,26 @@ public sealed class ListMessages(
             var maxItems = MaxItems is > 0
                 ? Math.Min(MaxItems.Value, Microsoft365Api.AbsoluteMaxItems)
                 : Microsoft365Api.DefaultMaxItems;
-            var path = $"{Microsoft365Paths.UserRoot(UserId)}/mailFolders/{Uri.EscapeDataString(folder)}/messages?$top={top}";
-            if (!string.IsNullOrWhiteSpace(Filter))
-                path += $"&$filter={Uri.EscapeDataString(Filter.Trim())}";
-
-            var pages = await CreateClient()
-                .CollectPagesAsync(
-                    path,
-                    maxItems,
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.MailRead)
-                .ConfigureAwait(false);
-            return Complete(
-                pages.Select(GraphPayloads.ReadMessage).ToArray());
+            var filter = string.IsNullOrWhiteSpace(Filter) ? null : Filter.Trim();
+            var client = CreateClient();
+            var token = context.CancellationToken;
+            var items = await client.ExecuteGraphAsync(Connection, Microsoft365Scopes.MailRead, token, async graph =>
+            {
+                var page = string.IsNullOrWhiteSpace(UserId)
+                    ? await graph.Me.MailFolders[folder].Messages.GetAsync(options =>
+                    {
+                        options.QueryParameters.Top = top;
+                        options.QueryParameters.Filter = filter;
+                    }, token)
+                    : await graph.Users[UserId.Trim()].MailFolders[folder].Messages.GetAsync(options =>
+                    {
+                        options.QueryParameters.Top = top;
+                        options.QueryParameters.Filter = filter;
+                    }, token);
+                return await client.CollectPagesAsync(page, maxItems, result => result.Value, GraphPayloads.ReadMessage,
+                    url => graph.Me.MailFolders[folder].Messages.WithUrl(url).GetAsync(cancellationToken: token));
+            });
+            return Complete(items);
         }
         catch (Microsoft365ApiException exception)
         {

@@ -1,12 +1,12 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Diagnostics;
 using System.Globalization;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -41,7 +41,7 @@ internal static partial class EngineAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), token);
             await using var initialOwner = owner;
 
-            var subscribers = new List<Contract.ActorRef>(Sb7Actors);
+            var subscribers = new List<ActorCore.ActorRef>(Sb7Actors);
             // Stage a few ordinary creator turns at a time so SQLite does not bind all 100,000 wait inserts in one command.
             var waveSize = provider == "sqlite" ? 2 : Sb7Actors;
             while (subscribers.Count < Sb7Actors)
@@ -54,7 +54,7 @@ internal static partial class EngineAuthoredEventChecks
                     await db.Subscriptions.CountAsync(row => row.Key == qualified, token) == next * Sb7WaitsPerActor,
                     TimeSpan.FromMilliseconds(35));
             }
-            Contract.ActorRef? publisher = authored ? await StartAsync("publisher", "publisher") : null;
+            ActorCore.ActorRef? publisher = authored ? await StartAsync("publisher", "publisher") : null;
             if (publisher is { } source)
                 await UntilAsync(initialOwner, async _ => (await reads.GetAsync(scope, source, token))?.Header.TypeData == "ready");
             await initialOwner.DisposeAsync();
@@ -68,26 +68,26 @@ internal static partial class EngineAuthoredEventChecks
             }
             Console.WriteLine($"SB-7 registered {Sb7Waits:N0} ordinary waits in {clock.Elapsed.TotalSeconds:F2}s.");
 
-            var eventTarget = new Contract.Target.Event(Sb7Key);
-            var options = new Contract.AddOptions(KeepFor: Sb7Retention);
-            Contract.PublicationReceipt? accepted = null;
+            var eventTarget = new ActorCore.Target.Event(Sb7Key);
+            var options = new ActorCore.AddOptions(KeepFor: Sb7Retention);
+            ActorCore.PublicationReceipt? accepted = null;
             long initialSequence;
             if (publisher is { } author)
             {
-                var trigger = await ingress.SendAsync(scope, new Contract.Target.Ref(author), Sb7Trigger, Sb7Trigger,
+                var trigger = await ingress.SendAsync(scope, new ActorCore.Target.Ref(author), Sb7Trigger, Sb7Trigger,
                     options: options, cancellationToken: token);
-                Sb7Require(trigger.Outcome == Contract.AdmissionOutcome.Accepted, $"the authored trigger is admitted ({trigger.Reason})");
+                Sb7Require(trigger.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the authored trigger is admitted ({trigger.Reason})");
                 await using var db = open();
                 initialSequence = await db.Messages.Where(row => row.Kind == Sb7Trigger).Select(row => row.Seq).SingleAsync(token);
             }
             else
             {
-                var admission = await ingress.SendAsync(scope, eventTarget, Sb7Outside, Contract.Kinds.Event, Sb7Payload, options, token);
-                Sb7Require(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending },
+                var admission = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, Sb7Payload, options, token);
+                Sb7Require(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending },
                     $"the outside publication is accepted Pending while the owner is stopped ({admission.Outcome}, {admission.Reason})");
                 accepted = admission.Publication!;
-                var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, Contract.Kinds.Event, "ignored replay payload", options, token);
-                Sb7Require(replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication == accepted,
+                var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, "ignored replay payload", options, token);
+                Sb7Require(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Publication == accepted,
                     "the pre-match replay returns the original pending receipt");
                 await using var db = open();
                 initialSequence = await db.Messages.Where(row => row.InboxScope == RootPublicEventTicket.Scope)
@@ -107,20 +107,20 @@ internal static partial class EngineAuthoredEventChecks
             foreach (var actor in subscribers)
             {
                 var view = await reads.GetAsync(scope, actor, token);
-                Sb7Require(view is { Header.Status: Contract.ActorStatus.Finished, Park: null } && view.Header.TypeData == eventId,
+                Sb7Require(view is { Header.Status: ActorCore.ActorStatus.Finished, Park: null } && view.Header.TypeData == eventId,
                     $"recipient {actor} committed the complete set of exact event deliveries");
             }
             if (publisher is { } publishingActor)
             {
                 var view = await reads.GetAsync(scope, publishingActor, token);
-                Sb7Require(view is { Header.Status: Contract.ActorStatus.Running, Park: null } && view.Header.TypeData == eventId,
+                Sb7Require(view is { Header.Status: ActorCore.ActorStatus.Running, Park: null } && view.Header.TypeData == eventId,
                     "the authored Event id belongs to the still-running original publisher");
             }
             else
             {
-                var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, Contract.Kinds.Event, null, options, token);
-                Sb7Require(replay.Outcome == Contract.AdmissionOutcome.Duplicate &&
-                    replay.Publication == accepted! with { Status = Contract.PublicationStatus.Matched },
+                var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, null, options, token);
+                Sb7Require(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
+                    replay.Publication == accepted! with { Status = ActorCore.PublicationStatus.Matched },
                     "the post-match replay returns Matched with the original outside incarnation");
             }
 
@@ -129,14 +129,14 @@ internal static partial class EngineAuthoredEventChecks
                 $"{(authored ? ", after one insert-only step" : "")}. Publication and consumption took {(clock.Elapsed - broadcastStart).TotalSeconds:F2}s.");
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string role, string id)
+            async Task<ActorCore.ActorRef> StartAsync(string role, string id)
             {
-                var target = new Contract.Target.Start(new(model.Type, role, History: Contract.History.Minimal));
+                var target = new ActorCore.Target.Start(new(model.Type, role, History: ActorCore.History.Minimal));
                 while (true)
                 {
-                    var result = await ingress.SendAsync(scope, target, id, Contract.Kinds.Start, cancellationToken: token);
-                    if (result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor }) return actor;
-                    if (result.Reason is not (Contract.RefusalReason.RateLimited or Contract.RefusalReason.NodeBusy or Contract.RefusalReason.InboxFull))
+                    var result = await ingress.SendAsync(scope, target, id, ActorCore.Kinds.Start, cancellationToken: token);
+                    if (result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor }) return actor;
+                    if (result.Reason is not (ActorCore.RefusalReason.RateLimited or ActorCore.RefusalReason.NodeBusy or ActorCore.RefusalReason.InboxFull))
                         throw new InvalidOperationException($"SB-7 {id} was refused ({result.Outcome}, {result.Reason}).");
                     await Task.Delay(result.RetryAfter ?? TimeSpan.FromMilliseconds(50), token);
                 }
@@ -164,7 +164,7 @@ internal static partial class EngineAuthoredEventChecks
     }
 
     private static async Task<string> VerifySb7PagesAsync(Func<EngineDb> open, string tenant, string qualified,
-        IReadOnlyList<Contract.ActorRef> subscribers, long initialSequence, bool authored, CancellationToken token)
+        IReadOnlyList<ActorCore.ActorRef> subscribers, long initialSequence, bool authored, CancellationToken token)
     {
         await using var db = open();
         var publication = await db.Database.SqlQuery<Sb7Publication>($"""
@@ -183,7 +183,7 @@ internal static partial class EngineAuthoredEventChecks
         Sb7Require(recipients.Select(row => row.Reference).ToHashSet(StringComparer.Ordinal)
             .SetEquals(subscribers.Select(actor => actor.Id)), "the physical recipient lives equal the admitted subscriber set");
         recipients.Sort((left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
-        Sb7Require(publication.Status == (int)Contract.PublicationStatus.Matched && publication.LiveComplete &&
+        Sb7Require(publication.Status == (int)ActorCore.PublicationStatus.Matched && publication.LiveComplete &&
             publication.LiveThroughActor == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1], "the publication is Matched at the exact final live wait");
 
         var receiptIds = await db.Database.SqlQuery<string>($"""
@@ -239,12 +239,12 @@ internal static partial class EngineAuthoredEventChecks
         if (!condition) throw new InvalidOperationException("SB-7: " + message);
     }
 
-    private sealed class Sb7Actor(bool authored) : Contract.IActorType
+    private sealed class Sb7Actor(bool authored) : ActorCore.IActorType
     {
         public string Type => "sb7-broadcast";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var seen = turn.State?.ToCharArray();
             string? receivedEvent = null;
@@ -252,17 +252,17 @@ internal static partial class EngineAuthoredEventChecks
             {
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start when turn.Header.TypeData == "waiter":
+                    case ActorCore.Kinds.Start when turn.Header.TypeData == "waiter":
                         foreach (var wait in Sb7Names) turn.Subscribe(Sb7Key, wait);
                         seen = new string('0', Sb7WaitsPerActor).ToCharArray();
                         break;
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.SetHeader("ready", turn.Header.Labels);
                         break;
                     case Sb7Trigger:
                         turn.SetHeader(turn.Publish(Sb7Key, Sb7Payload, Sb7Retention), turn.Header.Labels);
                         break;
-                    case Contract.Kinds.Event:
+                    case ActorCore.Kinds.Event:
                         if (message.Event is not { } delivery || delivery.Key != Sb7Key || message.Payload != Sb7Payload ||
                             (authored ? !delivery.Id.StartsWith('~') : delivery.Id != Sb7Outside) ||
                             !delivery.Wait.StartsWith("wait-", StringComparison.Ordinal) ||
@@ -279,14 +279,14 @@ internal static partial class EngineAuthoredEventChecks
             if (receivedEvent is not null && !seen!.Contains('0'))
             {
                 turn.SetHeader(receivedEvent, turn.Header.Labels);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

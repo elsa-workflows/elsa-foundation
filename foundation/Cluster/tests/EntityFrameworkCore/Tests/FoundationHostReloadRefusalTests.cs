@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Cluster.Fixtures.MigratingModule;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FeedLoadedModuleHost;
 
@@ -15,7 +15,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 /// refusal, and the same process then reloads.
 /// </summary>
 /// <remarks>
-/// The host carries and shares <c>Elsa.Persistence.EntityFramework</c> (#2151), so the module binds the host's copy and the
+/// The host carries and shares <c>Elsa.Persistence.EntityFrameworkCore</c> (#2151), so the module binds the host's copy and the
 /// feed offers none: only the module is packed. The host recognises the refusal by the interface it shares, naming no EF type.
 /// </remarks>
 [Collection(FoundationHostCollection.Name)]
@@ -151,7 +151,7 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         Assert.Equal((HttpStatusCode.OK, runningVersion), await Version());
 
         // The real tool, against the host's own directory: it finds the module through the host's own copy of
-        // Elsa.Persistence.EntityFramework, in that directory's output, and the package set the host last reconciled.
+        // Elsa.Persistence.EntityFrameworkCore, in that directory's output, and the package set the host last reconciled.
         await ApplyAsync();
         Assert.Contains(MigratingModule.AddedColumn, await ColumnsAsync(), StringComparer.Ordinal);
 
@@ -198,7 +198,7 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         var settings = new Dictionary<string, string>
         {
             // A second feed beside the host's own `packages` one, which resolves what the package there depends on and holds
-            // nothing the host loads on its own account: the host carries EF Core and Elsa.Persistence.EntityFramework itself.
+            // nothing the host loads on its own account: the host carries EF Core and Elsa.Persistence.EntityFrameworkCore itself.
             ["Nuplane:Setup:Feeds:1:Name"] = "closure",
             ["Nuplane:Setup:Feeds:1:DirectoryPath"] = feed.ClosureDirectory,
             ["Nuplane:Capabilities:ef-provider"] = "Sqlite",

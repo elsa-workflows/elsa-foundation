@@ -1,8 +1,9 @@
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using ContractEffectKey = Elsa.Workflows.Engine.Contracts.EffectKey;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Model.Binding;
@@ -35,8 +36,8 @@ internal static class NativeTenantEffectChecks
 
         var blueReceipt = await Start(blue, "blue-invoice", 10);
         var greenReceipt = await Start(green, "green-invoice", 25);
-        if (blueReceipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } a } ||
-            greenReceipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } b } || a == b)
+        if (blueReceipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } a } ||
+            greenReceipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } b } || a == b)
         {
             check(false, "T5 the colliding public starts must admit two distinct exact actor lives");
             return;
@@ -107,23 +108,23 @@ internal static class NativeTenantEffectChecks
         var blueConflict = await Start(blue, "replacement", 10);
         var greenConflict = await Start(green, "replacement", 25);
         await Drive(successor);
-        check(blueReplay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replayA } && replayA == a &&
-            greenReplay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replayB } && replayB == b &&
-            blueConflict is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict } &&
-            greenConflict is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict } &&
+        check(blueReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replayA } && replayA == a &&
+            greenReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replayB } && replayB == b &&
+            blueConflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict } &&
+            greenConflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict } &&
             Checkpoint(blue, a) == finalA && Checkpoint(green, b) == finalB && sends.Count == 6 &&
             await JournalMatches(blue, a, bluePrefix, blueSuffix) && await JournalMatches(green, b, greenPrefix, greenSuffix),
             "exact retries returned each original receipt and changed inputs conflicted without new effects or journal entries");
 
         PublicRuntime OpenIngress(string node) => new(new InMemoryIngress(store, new Requests(node), node), reads);
-        ValueTask<Contract.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
+        ValueTask<ActorCore.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);
-        InstanceRow? Checkpoint(Contract.BoundScope scope, Contract.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, Contract.ActorRef actor, Contract.PageToken? bookmark) =>
+        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, ActorCore.ActorRef actor, Contract.PageToken? bookmark) =>
             bookmark is { } token && await reads.TailAsync(scope, actor, token) is { Items.Count: 0, Next: null };
-        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, Contract.ActorRef actor,
+        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.Page<Contract.JournalEntry> prefix, Contract.Page<Contract.JournalEntry> suffix) =>
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);
@@ -136,7 +137,7 @@ internal static class NativeTenantEffectChecks
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The fixture could not acquire the partition.");
         }
 
-        bool CheckDelivery(Contract.ActorRef actor, string payload, int copies)
+        bool CheckDelivery(ActorCore.ActorRef actor, string payload, int copies)
         {
             var httpKey = ContractEffectKey.For(actor.Id, "http", ContractEffectKey.RootPath, 0);
             var mailKey = SendEmail.MessageId(ContractEffectKey.For(actor.Id, "mail", ContractEffectKey.RootPath, 0));
@@ -181,7 +182,7 @@ internal static class NativeTenantEffectChecks
 
     private enum Channel { Http, Mail }
 
-    private sealed record Delivery(string Owner, Contract.ActorRef Actor, Channel Channel, string Key, string Destination, string Payload);
+    private sealed record Delivery(string Owner, ActorCore.ActorRef Actor, Channel Channel, string Key, string Destination, string Payload);
 
     private sealed class FakeReceiver
     {

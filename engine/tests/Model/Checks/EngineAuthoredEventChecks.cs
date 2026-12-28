@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -7,9 +7,10 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -58,14 +59,14 @@ internal static partial class EngineAuthoredEventChecks
             Check(true, "Native and mapped Flowchart have committed exact ordinary waits before publication");
 
             var publisher = await StartAsync(scope, "publish", "publication");
-            await UntilAsync(async () => (await ViewAsync(scope, publisher))?.Header.Status == Contract.ActorStatus.Finished);
+            await UntilAsync(async () => (await ViewAsync(scope, publisher))?.Header.Status == ActorCore.ActorStatus.Finished);
             await CheckOutputAsync(native, "first");
             await CheckOutputAsync(flowchart, "first");
-            Check((await ViewAsync(scope, wrongCase))?.Header.Status == Contract.ActorStatus.Running &&
-                  (await ViewAsync(other, wrongTenant))?.Header.Status == Contract.ActorStatus.Running,
+            Check((await ViewAsync(scope, wrongCase))?.Header.Status == ActorCore.ActorStatus.Running &&
+                  (await ViewAsync(other, wrongTenant))?.Header.Status == ActorCore.ActorStatus.Running,
                 "publication reaches both exact waiters in effect order and keeps other case and tenant waiting");
 
-            var duplicate = await ingress.SendAsync(scope, new Contract.Target.Start(Spec("publish")), "publication", Contract.Kinds.Start,
+            var duplicate = await ingress.SendAsync(scope, new ActorCore.Target.Start(Spec("publish")), "publication", ActorCore.Kinds.Start,
                 cancellationToken: token);
             await MatchedAsync(open, token);
             await using (var db = open())
@@ -74,19 +75,19 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT "EventId" AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {"authored-events_event:Order"}
                     """).ToListAsync(token);
-                Check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
+                Check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
                     receipts.Count == 2 && receipts.All(id => DurableKeyJson.Read<string>(id).StartsWith('~')),
                     "a replayed creator resolves to the same publisher and the two authored receipts have reserved stable IDs");
             }
 
             var empty = await StartAsync(scope, "empty", "no-wait");
-            await UntilAsync(async () => (await ViewAsync(scope, empty))?.Header.Status == Contract.ActorStatus.Finished);
+            await UntilAsync(async () => (await ViewAsync(scope, empty))?.Header.Status == ActorCore.ActorStatus.Finished);
             var late = await StartAsync(scope, "late", "late-wait");
             await UntilAsync(async () => await WaitCountAsync(scope, "miss") == 1);
-            Check((await ViewAsync(scope, late))?.Header.Status == Contract.ActorStatus.Running,
+            Check((await ViewAsync(scope, late))?.Header.Status == ActorCore.ActorStatus.Running,
                 "a completed publication with no eligible waits stays settled when an ordinary wait later registers");
 
-            var overflowWaits = new List<Contract.ActorRef>();
+            var overflowWaits = new List<ActorCore.ActorRef>();
             for (var i = 0; i < 3; i++) overflowWaits.Add(await StartAsync(scope, "overflow-wait", "overflow-" + i));
             var rolledBack = await StartAsync(scope, "rollback-wait", "rollback");
             await UntilAsync(async () => await WaitCountAsync(scope, "overflow") == 3 &&
@@ -95,7 +96,7 @@ internal static partial class EngineAuthoredEventChecks
             await CheckParkAndRollbackAsync(oversized);
 
             var issuingParent = await StartAsync(scope, "detached-parent", "detached");
-            await UntilAsync(async () => (await ViewAsync(scope, issuingParent))?.Header.Status == Contract.ActorStatus.Finished);
+            await UntilAsync(async () => (await ViewAsync(scope, issuingParent))?.Header.Status == ActorCore.ActorStatus.Finished);
             string? detached = null;
             await UntilAsync(async () =>
             {
@@ -104,7 +105,7 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT child."Reference" AS "Value"
                     FROM "elsa_engine_actor" parent
                     JOIN "elsa_engine_message" creator ON creator."Sender" = parent."Id" AND creator."InboxScope" = 0
-                        AND creator."Kind" = {Contract.Kinds.Start} AND creator."Done" AND creator."KeptBy" = 0
+                        AND creator."Kind" = {ActorCore.Kinds.Start} AND creator."Done" AND creator."KeptBy" = 0
                     JOIN "elsa_engine_actor" child ON child."Id" = creator."Target" AND child."Partition" = creator."Partition"
                     WHERE parent."Reference" = {issuingParent.Id} AND parent."Tenant" = {scope.Tenant}
                         AND child."Tenant" = parent."Tenant" AND child."Parent" IS NULL
@@ -112,39 +113,39 @@ internal static partial class EngineAuthoredEventChecks
                     """).SingleOrDefaultAsync(token);
                 return detached is not null;
             });
-            var detachedPublisher = new Contract.ActorRef(detached!);
+            var detachedPublisher = new ActorCore.ActorRef(detached!);
             Check((await ViewAsync(scope, detachedPublisher))?.Header.Parent is null,
                 "the detached creator has the exact retained issuing sender and no parent attachment");
             await CheckParkAndRollbackAsync(detachedPublisher);
             foreach (var waiter in overflowWaits.Append(rolledBack))
-                if ((await ViewAsync(scope, waiter))?.Header.Status != Contract.ActorStatus.Running)
+                if ((await ViewAsync(scope, waiter))?.Header.Status != ActorCore.ActorStatus.Running)
                     throw new InvalidOperationException("The refused publisher woke a member of the rolled-back cohort.");
             Check(true, "every waiter from the refused turn remains available to a fresh publication");
             await stop.CancelAsync();
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(Contract.BoundScope tenant, string workflow, string operation)
+            async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope tenant, string workflow, string operation)
             {
-                var result = await ingress.SendAsync(tenant, new Contract.Target.Start(Spec(workflow)), operation, Contract.Kinds.Start,
+                var result = await ingress.SendAsync(tenant, new ActorCore.Target.Start(Spec(workflow)), operation, ActorCore.Kinds.Start,
                     cancellationToken: token);
-                return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference } ? reference :
+                return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference } ? reference :
                     throw new InvalidOperationException($"Start {workflow} was refused: {result}");
             }
 
-            async ValueTask<Contract.ActorView?> ViewAsync(Contract.BoundScope tenant, Contract.ActorRef reference) =>
+            async ValueTask<Contract.ActorView?> ViewAsync(Contract.BoundScope tenant, ActorCore.ActorRef reference) =>
                 await reads.GetAsync(tenant, reference, token);
 
-            async Task CheckOutputAsync(Contract.ActorRef actor, string value)
+            async Task CheckOutputAsync(ActorCore.ActorRef actor, string value)
             {
                 Contract.ActorView? view = null;
-                await UntilAsync(async () => (view = await ViewAsync(scope, actor))?.Header.Status == Contract.ActorStatus.Finished);
+                await UntilAsync(async () => (view = await ViewAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Finished);
                 var output = await ((Contract.IActorTerminalOutputReads)reads)
                     .ReadTerminalOutputAsync(scope, actor, view!.Header.EndedAt!.Value, includeValues: true, token);
                 Check(output?.Values is { } values && JsonNode.Parse(values)?["seen"]?.GetValue<string>() == value,
                     "the first exact received event carries the authored payload to the committed output");
             }
 
-            async Task CheckParkAndRollbackAsync(Contract.ActorRef publisher)
+            async Task CheckParkAndRollbackAsync(ActorCore.ActorRef publisher)
             {
                 await UntilAsync(async () => (await ViewAsync(scope, publisher))?.Park is not null);
                 await using var db = open();
@@ -155,7 +156,7 @@ internal static partial class EngineAuthoredEventChecks
                 var fault = (await ViewAsync(scope, publisher))?.Header.Fault;
                 Check(fault?.Contains("must be representable in its text encoding and fit", StringComparison.Ordinal) == true && overflow == 0 &&
                       !await db.Messages.AnyAsync(m => m.InboxScope == RootPublicEventTicket.Scope && !m.Done, token) &&
-                      !await db.Messages.AnyAsync(m => m.Kind == Contract.Kinds.Event &&
+                      !await db.Messages.AnyAsync(m => m.Kind == ActorCore.Kinds.Event &&
                           m.Start != null && m.Start.Contains("authored-events_event:rollback"), token),
                     "an oversized event Parks the publisher and rolls back an earlier publication in the same turn");
             }
@@ -183,12 +184,12 @@ internal static partial class EngineAuthoredEventChecks
     private static Workflow Producer(string id, string key, params string[] payloads) => Wf.Workflow(id,
         TestWf.Sequence("root", payloads.Select((value, index) => TestWf.Publish("publish-" + index, key, value)).ToArray()));
 
-    private static Contract.StartSpec Spec(string workflow) => PublicWorkflow.Start(NativeExecutionModel.Start(workflow));
+    private static ActorCore.StartSpec Spec(string workflow) => PublicWorkflow.Start(NativeExecutionModel.Start(workflow));
 
     private static async Task<(Func<EngineDb> Open, Contract.IIngress Ingress, Contract.IActorReads Reads,
         IAsyncDisposable Owner, EventStartPort? Events, Func<CancellationToken, Task<IAsyncDisposable>> Restart)>
-        OpenAsync(Contract.IActorType model, string provider, string path, CancellationToken token, bool eventStarts = false,
-            Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
+        OpenAsync(ActorCore.IActorType model, string provider, string path, CancellationToken token, bool eventStarts = false,
+            Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
             Func<IReplyTransport, IReplyTransport>? observeReplies = null, string node = "authored-event-owner",
             bool attachExisting = false, TimeSpan? deduplicationWindow = null)
     {
@@ -270,8 +271,8 @@ internal static partial class EngineAuthoredEventChecks
 
         static ValueTask<bool> Protect(PendingRootStart _, CancellationToken __) => ValueTask.FromResult(true);
 
-        static bool Authorize(Contract.BoundScope scope, Contract.ActorRef _, string kind) =>
-            scope.Tenant.StartsWith("authored-events", StringComparison.Ordinal) && kind == Contract.Kinds.Delete;
+        static bool Authorize(Contract.BoundScope scope, ActorCore.ActorRef _, string kind) =>
+            scope.Tenant.StartsWith("authored-events", StringComparison.Ordinal) && kind == ActorCore.Kinds.Delete;
     }
 
     /// <summary>The owner matches a publication in pages after its author commits. Waits until no publication is pending.</summary>

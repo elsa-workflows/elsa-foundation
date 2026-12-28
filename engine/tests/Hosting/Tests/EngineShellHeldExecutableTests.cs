@@ -26,8 +26,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -76,7 +77,7 @@ public sealed class EngineShellHeldExecutableTests
         var identity = executable.Identity;
         var unavailable = new PinAvailability();
         var sourceReads = new SourceReadFailures();
-        Contract.ActorRef actor;
+        ActorCore.ActorRef actor;
         WorkflowPublishedStart selected;
         string waitingCheckpoint;
 
@@ -99,7 +100,7 @@ public sealed class EngineShellHeldExecutableTests
                 Assert.Equal(1, sourceReads.Failures);
                 actor = new(Assert.Single(context.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                 var birth = Assert.IsType<Contract.ActorView>(await reads.GetAsync(tenant, actor, token));
-                Assert.Equal(Contract.ActorStatus.Running, birth.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Running, birth.Header.Status);
                 var runs = services.GetRequiredService<EngineRuns>();
                 var waiting = await WaitAsync(() => runs.ReadCommittedStateAsync(actor, token),
                     checkpoint => checkpoint?.State is { } state && JsonSerializer.Deserialize<NativeState>(state)!.Waits.Count == 1, token);
@@ -185,12 +186,12 @@ public sealed class EngineShellHeldExecutableTests
                 var runs = services.GetRequiredService<EngineRuns>();
                 Assert.Equal(waitingCheckpoint, (await runs.ReadCommittedStateAsync(actor, token))?.State);
                 var resumed = await ResumeAsync();
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, resumed.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, resumed.Outcome);
                 var terminal = await WaitAsync(() => store.Reads.GetAsync(tenant, actor, token),
-                    item => item?.Header.Status == Contract.ActorStatus.Finished, token);
+                    item => item?.Header.Status == ActorCore.ActorStatus.Finished, token);
                 Assert.Equal(selected, WorkflowActor.DescribeRun(terminal!.Header)?.PublishedStart);
                 Assert.Equal(JsonSerializer.Serialize(identity), serving.Registry.Get(identity.ArtifactId).ExecutableSelection);
-                Assert.NotEqual(Contract.AdmissionOutcome.Accepted, (await ResumeAsync()).Outcome);
+                Assert.NotEqual(ActorCore.AdmissionOutcome.Accepted, (await ResumeAsync()).Outcome);
                 var journal = await runs.ReadSequencedJournalAsync(actor, 0, null, 64, token);
                 Assert.Single(Assert.IsType<Contract.ActorSequencedJournalPage>(journal).Items, item =>
                 {
@@ -201,7 +202,7 @@ public sealed class EngineShellHeldExecutableTests
                         entry.GetProperty("Kind").GetInt32() == 3 && entry.GetProperty("Node").GetString() == "finish";
                 });
 
-                ValueTask<Contract.Admission> ResumeAsync() => store.Ingress.SendAsync(tenant, new Contract.Target.Ref(actor),
+                ValueTask<ActorCore.Admission> ResumeAsync() => store.Ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor),
                     "finish-held-pinned", NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(eventName)), cancellationToken: token);
 

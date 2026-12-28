@@ -67,7 +67,7 @@
     <ProjectReference Include="../../../../../../../Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../../../../../Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="../../../../../../../Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
-    <ProjectReference Include="../../../../../../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../../../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../../../../../../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
   </ItemGroup>
 

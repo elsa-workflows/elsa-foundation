@@ -5,10 +5,16 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
     <ProjectReference Include="../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <ProjectReference Include="../../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
-    <ProjectReference Include="../../Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <ProjectReference Include="../../Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
     <ProjectReference Include="../../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
   </ItemGroup>
   <ItemGroup>

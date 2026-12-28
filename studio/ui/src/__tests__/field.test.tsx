@@ -69,7 +69,7 @@ it("keeps the render control mounted through invalid recovery and leaves auxilia
     </fields.StudioFormField>;
   }
   const { container } = mount(<Example />); const input = container.querySelector("input")!; const retry = container.querySelector("button")!;
-  expect(input.disabled).toBe(true); expect(retry.disabled).toBe(false); expect(container.querySelector("fieldset")?.disabled).toBe(false);
+  expect(input.disabled).toBe(true); expect(retry.disabled).toBe(false); expect(container.querySelector("fieldset")).toBeNull();
   expect(input.getAttribute("aria-invalid")).toBe("true");
   flushSync(() => retry.click());
   expect(container.querySelector("input")).toBe(input); expect(input.value).toBe("retained");
@@ -145,9 +145,9 @@ it("keeps a standalone choice individually named and activates it from its capti
   expect(container.querySelector("fieldset")).toBeNull();
 });
 
-it("separates metadata from the caption in an RTL legend without changing the control name", () => {
+it("separates metadata from the caption in an RTL stacked header without changing the control name", () => {
   const { container } = mount(<div dir="rtl"><fields.StudioField label="Translated label" meta="Optional"><input /></fields.StudioField></div>);
-  expect(container.querySelector("legend")?.textContent).toBe("Translated label Optional");
+  expect(container.querySelector(".studio-form-header")?.textContent).toBe("Translated label Optional");
   expect(container.querySelector("input")?.labels?.[0].textContent).toBe("Translated label");
 });
 
@@ -167,5 +167,5 @@ it("keeps the name of a control whose label the host shows itself", () => {
     <fields.StudioField label="Text"><input /></fields.StudioField>
   </fields.StudioFieldAdornmentProvider>);
   expect(container.querySelector("input")!.labels![0].textContent).toBe("Text");
-  expect(container.querySelector("legend")!.dataset.hidden).toBe("true");
+  expect(container.querySelector<HTMLElement>(".studio-form-header")!.dataset.hidden).toBe("true");
 });

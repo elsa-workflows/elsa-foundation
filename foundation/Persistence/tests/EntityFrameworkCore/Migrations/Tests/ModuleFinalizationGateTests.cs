@@ -1,9 +1,9 @@
 using System.Text.Json;
 using CShells.Lifecycle;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Studio.Preferences.Core;
 using Elsa.Studio.Preferences.Core.Contracts;

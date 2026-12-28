@@ -27,6 +27,7 @@ COPY studio/Elsa.Studio.slnx ./studio/
 # Hosting and its optional administration package use these lightweight Foundation libraries.
 # Their shared build/version inputs and compile-only naming analyzer are required in this context too.
 COPY Directory.Build.props Directory.Packages.props VersionLines.props PackageVersioning.props PackageRanges.targets .editorconfig ./
+COPY eng/public-api/ ./eng/public-api/
 COPY tools/Analyzers/ ./tools/Analyzers/
 COPY foundation/Modularity/src/Core/ ./foundation/Modularity/src/Core/
 COPY foundation/Modularity/src/Nuplane/ ./foundation/Modularity/src/Nuplane/
@@ -54,7 +55,6 @@ COPY modules/Diagnostics.StructuredLogs/studio/ ./modules/Diagnostics.Structured
 COPY modules/Elsa3/studio/ ./modules/Elsa3/studio/
 COPY modules/ExpressionEditors.JavaScript/studio/ ./modules/ExpressionEditors.JavaScript/studio/
 COPY modules/ExpressionEditors.Liquid/studio/ ./modules/ExpressionEditors.Liquid/studio/
-COPY modules/ExtensionBuilder/studio/ ./modules/ExtensionBuilder/studio/
 COPY modules/FeatureManagement/studio/ ./modules/FeatureManagement/studio/
 COPY modules/Identity/studio/ ./modules/Identity/studio/
 COPY modules/Secrets/studio/ ./modules/Secrets/studio/

@@ -4,176 +4,110 @@ namespace Elsa.Locking.Tests;
 
 public sealed class DistributedLockRunnerTests
 {
+    private readonly Handle _handle = new();
+
     [Fact]
-    public async Task AcquiredHandle_RunsAction_DisposesHandle_AndReturnsTrue()
+    public async Task The_action_runs_under_the_lock()
     {
-        var handle = new RecordingHandle();
-        var provider = new RecordingLockProvider(handle);
-        var actionCalls = 0;
+        var provider = new Provider(_handle);
 
-        var acquired = await provider.TryRunUnderDistributedLock(
-            "startup:reconcile",
-            TimeSpan.FromSeconds(1),
-            _ =>
-            {
-                actionCalls++;
-                Assert.Equal(0, handle.DisposeAsyncCount);
-                return Task.CompletedTask;
-            });
+        var result = await provider.RunUnderLockAsync("orders", _ =>
+        {
+            Assert.False(_handle.IsReleased);
+            return Task.FromResult(42);
+        });
 
-        Assert.True(acquired);
-        Assert.Equal(1, actionCalls);
-        Assert.Equal("startup:reconcile", provider.RequestedKey);
-        Assert.Equal(TimeSpan.FromSeconds(1), provider.RequestedTimeout);
-        Assert.Equal(1, handle.DisposeAsyncCount);
+        Assert.Equal((42, "orders", true), (result, provider.Name, _handle.IsReleased));
     }
 
     [Fact]
-    public async Task MissingHandle_SkipsAction_AndReturnsFalse()
+    public async Task A_failure_of_the_action_passes_through_also_when_the_release_fails()
     {
-        var provider = new RecordingLockProvider(handle: null);
-        var actionCalls = 0;
-
-        var acquired = await provider.TryRunUnderDistributedLock(
-            "startup:reconcile",
-            TimeSpan.FromMilliseconds(25),
-            _ =>
-            {
-                actionCalls++;
-                return Task.CompletedTask;
-            });
-
-        Assert.False(acquired);
-        Assert.Equal(0, actionCalls);
-    }
-
-    [Fact]
-    public async Task ActionFailure_DisposesHandle_AndPropagates()
-    {
-        var handle = new RecordingHandle();
-        var provider = new RecordingLockProvider(handle);
+        _handle.ReleaseFailure = new IOException("connection closed");
         var failure = new InvalidOperationException("action failed");
 
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.TryRunUnderDistributedLock(
-            "startup:reconcile",
-            TimeSpan.FromSeconds(1),
-            _ => throw failure));
-
-        Assert.Same(failure, thrown);
-        Assert.Equal(1, handle.DisposeAsyncCount);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => new Provider(_handle).RunUnderLockAsync<int>("orders", _ => throw failure)));
+        Assert.True(_handle.IsReleased);
     }
 
     [Fact]
-    public async Task CancellationDuringAcquire_Propagates()
+    public async Task A_lost_lock_stops_the_action_and_is_not_reported_as_a_cancellation()
     {
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        var provider = new RecordingLockProvider(new RecordingHandle(), observeCancellation: true);
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.TryRunUnderDistributedLock(
-            "startup:reconcile",
-            TimeSpan.FromSeconds(1),
-            _ => Task.CompletedTask,
-            cancelled.Token));
-    }
-
-    [Fact]
-    public async Task CancellationDuringAction_DisposesHandle_AndPropagates()
-    {
-        var handle = new RecordingHandle();
-        var provider = new RecordingLockProvider(handle);
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.TryRunUnderDistributedLock(
-            "startup:reconcile",
-            TimeSpan.FromSeconds(1),
-            ct =>
-            {
-                ct.ThrowIfCancellationRequested();
-                return Task.CompletedTask;
-            },
-            cancelled.Token));
-
-        Assert.Equal(1, handle.DisposeAsyncCount);
-    }
-
-    [Fact]
-    public async Task NullProvider_Throws()
-    {
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            ((IDistributedLockProvider)null!).TryRunUnderDistributedLock(
-                "startup:reconcile",
-                TimeSpan.FromSeconds(1),
-                _ => Task.CompletedTask));
-    }
-
-    [Fact]
-    public async Task NullAction_Throws()
-    {
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            new RecordingLockProvider(new RecordingHandle()).TryRunUnderDistributedLock(
-                "startup:reconcile",
-                TimeSpan.FromSeconds(1),
-                null!));
-    }
-
-    [Fact]
-    public async Task MissingLockKey_Throws()
-    {
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            new RecordingLockProvider(new RecordingHandle()).TryRunUnderDistributedLock(
-                " ",
-                TimeSpan.FromSeconds(1),
-                _ => Task.CompletedTask));
-    }
-
-    private sealed class RecordingLockProvider(RecordingHandle? handle, bool observeCancellation = false)
-        : IDistributedLockProvider
-    {
-        public string? RequestedKey { get; private set; }
-        public TimeSpan? RequestedTimeout { get; private set; }
-
-        public IDistributedSynchronizationHandle? TryAcquireLock(
-            string name,
-            TimeSpan? timeout = null,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public ValueTask<IDistributedSynchronizationHandle?> TryAcquireLockAsync(
-            string name,
-            TimeSpan? timeout = null,
-            CancellationToken cancellationToken = default)
+        await Assert.ThrowsAsync<TimeoutException>(() => new Provider(_handle).RunUnderLockAsync("orders", async token =>
         {
-            if (observeCancellation)
-                cancellationToken.ThrowIfCancellationRequested();
+            _handle.Lose();
+            await Task.Delay(Timeout.Infinite, token);
+            return 0;
+        }));
+    }
 
-            RequestedKey = name;
-            RequestedTimeout = timeout;
-            return ValueTask.FromResult<IDistributedSynchronizationHandle?>(handle);
+    [Fact]
+    public async Task A_failure_after_the_lock_was_lost_is_reported_as_the_lost_lock()
+    {
+        var failure = new InvalidOperationException("the driver's error for a cancelled command");
+
+        var reported = await Assert.ThrowsAsync<TimeoutException>(() => new Provider(_handle).RunUnderLockAsync<int>("orders", _ =>
+        {
+            _handle.Lose();
+            throw failure;
+        }));
+
+        Assert.Same(failure, reported.InnerException);
+    }
+
+    [Fact]
+    public async Task Work_that_was_done_when_the_lock_was_lost_is_reported_as_done()
+    {
+        _handle.ReleaseFailure = new IOException("connection closed");
+
+        Assert.Equal(42, await new Provider(_handle).RunUnderLockAsync("orders", _ =>
+        {
+            _handle.Lose();
+            return Task.FromResult(42);
+        }));
+    }
+
+    [Fact]
+    public async Task A_cancellation_by_the_caller_stays_one()
+    {
+        using var caller = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new Provider(_handle).RunUnderLockAsync("orders", async token =>
+        {
+            await caller.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+            return 0;
+        }, caller.Token));
+        Assert.True(_handle.IsReleased);
+    }
+
+    private sealed class Provider(Handle handle) : IDistributedLockProvider
+    {
+        public string? Name { get; private set; }
+
+        public ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            Name = name;
+            return ValueTask.FromResult<IDistributedSynchronizationHandle>(handle);
         }
 
-        public ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(
-            string name,
-            TimeSpan? timeout = null,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public IDistributedSynchronizationHandle? TryAcquireLock(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<IDistributedSynchronizationHandle?> TryAcquireLockAsync(string name, TimeSpan? timeout = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingHandle : IDistributedSynchronizationHandle
+    private sealed class Handle : IDistributedSynchronizationHandle
     {
-        public int DisposeAsyncCount { get; private set; }
-
-        public CancellationToken HandleLostToken => CancellationToken.None;
-
-        public void Dispose()
-        {
-        }
+        private readonly CancellationTokenSource _lost = new();
+        public Exception? ReleaseFailure { get; set; }
+        public bool IsReleased { get; private set; }
+        public CancellationToken HandleLostToken => _lost.Token;
+        public void Lose() => _lost.Cancel();
+        public void Dispose() => throw new NotSupportedException();
 
         public ValueTask DisposeAsync()
         {
-            DisposeAsyncCount++;
-            return ValueTask.CompletedTask;
+            IsReleased = true;
+            return ReleaseFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(ReleaseFailure);
         }
     }
 }

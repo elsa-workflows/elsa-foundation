@@ -85,7 +85,6 @@
     { "id": "Elsa.Studio.Elsa3Import", "project": "modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" },
     { "id": "Elsa.Studio.ExpressionEditors.JavaScript", "project": "modules/ExpressionEditors.JavaScript/studio/Elsa.Studio.ExpressionEditors.JavaScript/Elsa.Studio.ExpressionEditors.JavaScript.csproj" },
     { "id": "Elsa.Studio.ExpressionEditors.Liquid", "project": "modules/ExpressionEditors.Liquid/studio/Elsa.Studio.ExpressionEditors.Liquid/Elsa.Studio.ExpressionEditors.Liquid.csproj" },
-    { "id": "Elsa.Studio.ExtensionBuilder", "project": "modules/ExtensionBuilder/studio/Elsa.Studio.ExtensionBuilder/Elsa.Studio.ExtensionBuilder.csproj" },
     { "id": "Elsa.Studio.FeatureManagement", "project": "modules/FeatureManagement/studio/Elsa.Studio.FeatureManagement/Elsa.Studio.FeatureManagement.csproj" },
     { "id": "Elsa.Studio.Identity.ExternalAuthentication", "project": "modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Elsa.Studio.Identity.ExternalAuthentication.csproj", "verify_dependency_metadata": true },
     { "id": "Elsa.Studio.Samples.WeatherForecast", "project": "modules/Samples.WeatherForecast/studio/Elsa.Studio.Samples.WeatherForecast/Elsa.Studio.Samples.WeatherForecast.csproj" },

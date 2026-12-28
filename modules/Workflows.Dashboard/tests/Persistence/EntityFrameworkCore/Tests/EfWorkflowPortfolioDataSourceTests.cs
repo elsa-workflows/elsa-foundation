@@ -1,5 +1,5 @@
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;

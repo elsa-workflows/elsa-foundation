@@ -1,6 +1,6 @@
 using System.Data.Common;
 using Elsa.Locking.Core;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Exceptions;
 using Elsa.Serialization.Core;

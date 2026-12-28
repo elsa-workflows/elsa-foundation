@@ -1,5 +1,6 @@
 import React from "react";
 import { studioRowInteraction } from "./rowInteraction";
+import { useHorizontalScrollCues } from "./useHorizontalScrollCues";
 
 export interface StudioDataGridColumn<T> {
   id: string;
@@ -37,7 +38,12 @@ export function StudioDataGrid<T>(props: DataGridProps<T>): React.JSX.Element;
 export function StudioDataGrid(props: ComposedGridProps): React.JSX.Element;
 export function StudioDataGrid<T>(props: DataGridProps<T> | ComposedGridProps) {
   if ("items" in props) return <ColumnDataGrid {...props} />;
-  return <div {...props} role="table" />;
+  return <ComposedDataGrid {...props} />;
+}
+
+function ComposedDataGrid(props: ComposedGridProps) {
+  const { ref, ...scrollCues } = useHorizontalScrollCues<HTMLDivElement>();
+  return <div {...scrollCues} {...props} ref={ref} role="table" />;
 }
 
 export function StudioDataGridRow({ activate, ...props }: React.HTMLAttributes<HTMLDivElement> & { activate?(): void }) {
@@ -61,13 +67,17 @@ export function StudioDataGridRow({ activate, ...props }: React.HTMLAttributes<H
 function ColumnDataGrid<T>({ columns, items, getKey, selectedKey, onSelect, gridColumns, emptyState }: DataGridProps<T>) {
   const selectable = Boolean(onSelect);
   const [focusedKey, setFocusedKey] = React.useState<string>();
+  const { ref, ...scrollCues } = useHorizontalScrollCues<HTMLDivElement>();
   const keys = items.map(getKey);
   const tabKey = [focusedKey, selectedKey].find(key => key !== undefined && keys.includes(key)) ?? keys[0];
 
   return (
-    <StudioDataGrid
+    <div
+      ref={ref}
+      role="table"
       className="studio-data-grid"
       style={gridColumns ? { "--studio-grid-columns": gridColumns } as React.CSSProperties : undefined}
+      {...scrollCues}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocusedKey(undefined);
       }}
@@ -94,10 +104,13 @@ function ColumnDataGrid<T>({ columns, items, getKey, selectedKey, onSelect, grid
               if (event.target === event.currentTarget) setFocusedKey(key);
             } : undefined}
           >
-            {columns.map(column => <span key={column.id} role="cell">{column.render(item)}</span>)}
+            {columns.map(column => {
+              const rendered = column.render(item);
+              return <span key={column.id} role="cell" data-muted={rendered === "—" ? "true" : undefined}>{rendered}</span>;
+            })}
           </StudioDataGridRow>
         );
       })}
-    </StudioDataGrid>
+    </div>
   );
 }

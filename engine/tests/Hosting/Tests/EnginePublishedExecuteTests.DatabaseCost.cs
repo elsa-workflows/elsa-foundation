@@ -41,8 +41,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -282,7 +283,7 @@ public sealed partial class EnginePublishedExecuteTests
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
             // A first turn that committed the finished run says so; the harness then reads nothing.
-            if (receipt.ActorStatus == nameof(Contract.ActorStatus.Finished)) return;
+            if (receipt.ActorStatus == nameof(ActorCore.ActorStatus.Finished)) return;
             var bound = EmbeddedTenant.Bind(Scope.Value);
             // The harness's own reads are not the workload: a waiting run is first read after its 50 ms timer.
             if (executable == waiting) await Task.Delay(60, token);
@@ -291,7 +292,7 @@ public sealed partial class EnginePublishedExecuteTests
             while (true)
             {
                 var read = await reads!.GetAsync(bound, new(reference), token);
-                if (read is { Header.Status: Contract.ActorStatus.Finished }) break;
+                if (read is { Header.Status: ActorCore.ActorStatus.Finished }) break;
                 if (!told && waited.Elapsed > TimeSpan.FromSeconds(30))
                 {
                     told = true;

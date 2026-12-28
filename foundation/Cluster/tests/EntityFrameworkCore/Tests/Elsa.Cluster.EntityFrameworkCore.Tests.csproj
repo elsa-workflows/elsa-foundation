@@ -22,7 +22,7 @@
   <!--
     The feed-module fixture is built but never referenced (#2143): its assembly is copied under feed-module/ and loaded
     only into a load context of the kind Nuplane gives a package, never into this process's own, so what the tests see
-    is exactly what a host sees of a package that carries its own copy of Elsa.Persistence.EntityFramework.
+    is exactly what a host sees of a package that carries its own copy of Elsa.Persistence.EntityFrameworkCore.
   -->
   <ItemGroup>
     <!-- What both hosts carry and share with the packages they load, which the fixture's web feature binds to. -->

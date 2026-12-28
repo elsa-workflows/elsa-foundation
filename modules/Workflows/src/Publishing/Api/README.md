@@ -181,10 +181,11 @@ at every raise and map site (issue #1699).
 | `invalid_default_slot`            | 400    | The resolved policy's default slot name is missing or blank; configure a default slot name. |
 | `unsupported_action`              | 400    | The requested publication action is not supported. |
 | `named_slot_required`             | 400    | Side-by-side publication requires a meaningful named slot other than the default slot. |
-| `database_unavailable`            | 503    | The database was busy or could not be reached. A `POST` may have been carried out. Publishing the same version again, or withdrawing from the same slot again, is safe: what was published stays published until a request succeeds, and repeating one that did succeed changes nothing. Starting a Test Run again starts a second one. Every other method gets a `Retry-After`. |
+| `database_unavailable`            | 503    | The database was busy or could not be reached. A `POST` may have been carried out. Publishing the same version again, or withdrawing from the same slot again, is safe: what was published stays published until a request succeeds, and repeating one that did succeed changes nothing. A review token may be used up by then, so preflight again. Starting a Test Run again starts a second one. Every other method gets a `Retry-After`. |
 
 A publication record's `failure.code` (`GET publishing/publications/{publicationId}`) uses the same vocabulary;
-`publication_activation_refused` and `artifact_already_serving` (a same-version publish that lost
+`publication_activation_refused`, `publication_interrupted` (the publish stopped before its activation; the next
+activation of the slot records it) and `artifact_already_serving` (a same-version publish that lost
 a race to a publication already serving the artifact; the request is answered with that publication) are recorded there only and never appear as a
 problem response's `errorCode`.
 

@@ -2,13 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -86,8 +87,8 @@ internal static class ServerShippedFormatChecks
         try
         {
             // A held start answered from its own turn; the job it runs afterwards settles and the root finishes.
-            var accepted = await foundation.RequestAsync(scope, new Contract.Target.Start(Start("answer-then-fetch")), "answer-1",
-                Contract.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
+            var accepted = await foundation.RequestAsync(scope, new ActorCore.Target.Start(Start("answer-then-fetch")), "answer-1",
+                ActorCore.Kinds.Start, null, null, new(null, await clock.ReadTimeAsync(stop) + RequestTimeout), stop);
             Require(accepted is { Error: null, Channel: "response", Item: JsonNode item } && Values.To<HttpResponse>(item) is { StatusCode: 202 },
                 "a held start is answered with the response its first turn writes");
             var answered = await RootOfAsync("answer-then-fetch", "answer-1");
@@ -97,7 +98,7 @@ internal static class ServerShippedFormatChecks
             var fetchedActor = fetched!.Actor.Id;
             await RetentionPolicyChecks.CheckAsync(foundation, scope, ContractScopes.Bind("other-retention-tenant"), Open, fetched.TerminalAt!.Value, stop);
             // A timed job that passes its deadline settles on the Timeout outcome.
-            var stuck = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("stuck")), "stuck-1", Contract.Kinds.Start,
+            var stuck = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("stuck")), "stuck-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             var timedOut = await SettledAsync(stuck);
             Require(timedOut is { Status: InstanceStatus.Finished } && Variable(timedOut, "outcome") == SendHttpRequest.TimeoutOutcome,
@@ -119,17 +120,17 @@ internal static class ServerShippedFormatChecks
                 ended.Id == fetchedActor && ended.FoundationDispatchHeader?.Reference == answered.Id,
                 "one worker load restores each requested checkpoint once");
             var running = (await foundation.GetAsync(scope, waiting, stop))!;
-            Require((await operators.SendAsync(scope, new Contract.Target.Ref(waiting), "terminate-1", Contract.Kinds.Terminate,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(running.Selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "a selected Terminate of the running root is admitted");
+            Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(waiting), "terminate-1", ActorCore.Kinds.Terminate,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(running.Selection)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "a selected Terminate of the running root is admitted");
             Require(await SettledAsync(waiting) is { Status: InstanceStatus.Cancelled }, "the node ends the terminated root Cancelled");
 
             // A selected Delete of a finished root retires it, and its list row and history go with it.
             var finished = (await foundation.GetAsync(scope, answered, stop))!;
             Require(await HasStoredDataAsync(answered), "the finished root has its list row and history");
-            Require((await operators.SendAsync(scope, new Contract.Target.Ref(answered), "delete-1", Contract.Kinds.Delete,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(finished.Selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "a selected Delete of the finished root is admitted");
+            Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(answered), "delete-1", ActorCore.Kinds.Delete,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(finished.Selection)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "a selected Delete of the finished root is admitted");
             for (var attempt = 0; await store.ReadFirstRootAsync(scope.Tenant, answered.Id, stop) is not null; attempt++)
             {
                 if (attempt == 250) throw new InvalidOperationException("The deleted root was not retired.");
@@ -150,8 +151,8 @@ internal static class ServerShippedFormatChecks
         await CheckLargeStartsAsync(Open, scope, foundation, stop);
         return 0;
 
-        async Task<Contract.ActorRef> StartAsync(string workflow, string id) =>
-            (await foundation.SendAsync(scope, new Contract.Target.Start(Start(workflow)), id, Contract.Kinds.Start, cancellationToken: stop)).Actor!.Value;
+        async Task<ActorCore.ActorRef> StartAsync(string workflow, string id) =>
+            (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start(workflow)), id, ActorCore.Kinds.Start, cancellationToken: stop)).Actor!.Value;
 
         async Task TerminateAndDeleteAsync(string workflow, string id, string what, Func<Task>? ready = null)
         {
@@ -159,16 +160,16 @@ internal static class ServerShippedFormatChecks
             var running = await RunningImageAsync(root);
             if (ready is not null) await ready();
             var view = (await foundation.GetAsync(scope, root, stop))!;
-            Require((await operators.SendAsync(scope, new Contract.Target.Ref(root), "terminate-" + id, Contract.Kinds.Terminate,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(view.Selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, $"a selected Terminate of {what} is admitted");
+            Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(root), "terminate-" + id, ActorCore.Kinds.Terminate,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, $"a selected Terminate of {what} is admitted");
             var ended = await SettledAsync(root);
             Require(ended is { Status: InstanceStatus.Cancelled } && await PendingAsync(running.Actor.Id) == 0,
                 $"the Terminate ends {what} Cancelled with nothing of it pending ({ended?.Status}, {await PendingAsync(running.Actor.Id)} pending)");
             var cancelled = (await foundation.GetAsync(scope, root, stop))!;
-            Require((await operators.SendAsync(scope, new Contract.Target.Ref(root), "delete-" + id, Contract.Kinds.Delete,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(cancelled.Selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, $"a selected Delete of {what}, terminated, is admitted");
+            Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(root), "delete-" + id, ActorCore.Kinds.Delete,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(cancelled.Selection)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, $"a selected Delete of {what}, terminated, is admitted");
             for (var attempt = 0; await store.ReadFirstRootAsync(scope.Tenant, root.Id, stop) is not null; attempt++)
             {
                 if (attempt == 250) throw new InvalidOperationException($"The deleted {what} was not retired.");
@@ -177,7 +178,7 @@ internal static class ServerShippedFormatChecks
             Require(true, $"the Delete retires {what}");
         }
 
-        async Task<EfStore.RootImage> RunningImageAsync(Contract.ActorRef root)
+        async Task<EfStore.RootImage> RunningImageAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; ; attempt++)
             {
@@ -196,11 +197,11 @@ internal static class ServerShippedFormatChecks
         }
 
         // A start's repeat names the root its operation started.
-        async Task<Contract.ActorRef> RootOfAsync(string workflow, string id) =>
-            (await foundation.SendAsync(scope, new Contract.Target.Start(Start(workflow)), id, Contract.Kinds.Start, cancellationToken: stop)) is
-                { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } root } ? root : throw new InvalidOperationException($"'{id}' started no root.");
+        async Task<ActorCore.ActorRef> RootOfAsync(string workflow, string id) =>
+            (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start(workflow)), id, ActorCore.Kinds.Start, cancellationToken: stop)) is
+                { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } root } ? root : throw new InvalidOperationException($"'{id}' started no root.");
 
-        async Task<EfStore.RootImage?> SettledAsync(Contract.ActorRef root)
+        async Task<EfStore.RootImage?> SettledAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; attempt < 500; attempt++)
             {
@@ -210,7 +211,7 @@ internal static class ServerShippedFormatChecks
             return await store.ReadFirstRootAsync(scope.Tenant, root.Id, stop);
         }
 
-        async Task RunningAsync(Contract.ActorRef root)
+        async Task RunningAsync(ActorCore.ActorRef root)
         {
             for (var attempt = 0; await store.ReadFirstRootAsync(scope.Tenant, root.Id, stop) is not { Status: InstanceStatus.Running }; attempt++)
             {
@@ -219,7 +220,7 @@ internal static class ServerShippedFormatChecks
             }
         }
 
-        async Task<bool> HasStoredDataAsync(Contract.ActorRef root)
+        async Task<bool> HasStoredDataAsync(ActorCore.ActorRef root)
         {
             await using var db = Open();
             return await StoredRunData.CountAsync(db, scope.Tenant, root.Id, stop) > 0;
@@ -276,48 +277,48 @@ internal static class ServerShippedFormatChecks
         const string node = "queued-creator-owner";
         var requests = ServerHosting.CreateRequests(open, node, actor.Type);
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actor.Type,
-            (bound, _, kind) => ReferenceEquals(bound, scope) && kind == Contract.Kinds.Recover, requests, cancellationToken: token);
+            (bound, _, kind) => ReferenceEquals(bound, scope) && kind == ActorCore.Kinds.Recover, requests, cancellationToken: token);
         await using var owner = await ServerHosting.StartAsync(open, node, actor,
             reason => throw new InvalidOperationException(reason), new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) },
             token, onFault: null, replies: requests,
             jobWorkers: CheckJobWorkers.For(scope.Tenant, actor));
 
-        async Task<Contract.Admission> StartAsync(string id) =>
-            await foundation.SendAsync(scope, new Contract.Target.Start(new(actor.Type, id)), id, Contract.Kinds.Start, cancellationToken: token);
+        async Task<ActorCore.Admission> StartAsync(string id) =>
+            await foundation.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, id)), id, ActorCore.Kinds.Start, cancellationToken: token);
         var started = await StartAsync("queued-start");
-        Require(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null },
+        Require(started is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null },
             "the shipped provider admits the queued creator");
         var actorRef = started.Actor!.Value;
         var parked = await WaitForRevisionAsync(actorRef, 1);
         Require(parked is { Status: InstanceStatus.Faulted, ParkAt: not null, State: null },
             "the ordinary creator faults before its first state");
         var selection = (await foundation.GetAsync(scope, actorRef, token))!.Selection;
-        Require(await foundation.SendAsync(scope, new Contract.Target.Ref(actorRef), "recover-queued-creator", Contract.Kinds.Recover,
-            JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+        Require(await foundation.SendAsync(scope, new ActorCore.Target.Ref(actorRef), "recover-queued-creator", ActorCore.Kinds.Recover,
+            JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
             "the exact queued creator Park admits Recover");
         Require(await WaitForRevisionAsync(actorRef, 2) is { Status: InstanceStatus.Running, ParkAt: null },
             "the queued creator uses the actor's recovery plan in the shared inline-capable format");
         await using var db = open();
         Require(!await db.Messages.AnyAsync(row => row.Target == parked.Actor.Id && row.InboxScope == 0, token) &&
-            await StartAsync("queued-start") is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var duplicate } && duplicate == actorRef,
+            await StartAsync("queued-start") is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var duplicate } && duplicate == actorRef,
             "queued recovery clears the creator while retaining the original receipt");
 
         var nullableStart = await StartAsync("save-null");
         var nullable = nullableStart.Actor!.Value;
         Require(await WaitForRevisionAsync(nullable, 1) is { Status: InstanceStatus.Running, State: null },
             "the ordinary creator can commit a null state before later inputs");
-        Require(await foundation.SendAsync(scope, new Contract.Target.Ref(nullable), "fault-later", "fail", cancellationToken: token) is
-            { Outcome: Contract.AdmissionOutcome.Accepted }, "a later input is admitted against the null checkpoint");
+        Require(await foundation.SendAsync(scope, new ActorCore.Target.Ref(nullable), "fault-later", "fail", cancellationToken: token) is
+            { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a later input is admitted against the null checkpoint");
         Require(await WaitForRevisionAsync(nullable, 2) is { Status: InstanceStatus.Faulted, ParkAt: not null, State: null },
             "a later failure can park the same null checkpoint");
         var later = (await foundation.GetAsync(scope, nullable, token))!.Selection;
-        Require(await foundation.SendAsync(scope, new Contract.Target.Ref(nullable), "recover-later", Contract.Kinds.Recover,
-            JsonSerializer.Serialize(new Contract.OperatorCommand(later)), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+        Require(await foundation.SendAsync(scope, new ActorCore.Target.Ref(nullable), "recover-later", ActorCore.Kinds.Recover,
+            JsonSerializer.Serialize(new ActorCore.OperatorCommand(later)), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
             "the later null-state Park admits Recover");
         Require(await WaitForRevisionAsync(nullable, 3) is { Status: InstanceStatus.Running, ParkAt: null },
             "a later null checkpoint uses its ordinary recovery plan");
 
-        async Task<EfStore.RootImage> WaitForRevisionAsync(Contract.ActorRef reference, long revision)
+        async Task<EfStore.RootImage> WaitForRevisionAsync(ActorCore.ActorRef reference, long revision)
         {
             while (true)
             {
@@ -328,21 +329,21 @@ internal static class ServerShippedFormatChecks
         }
     }
 
-    private sealed class QueuedCreatorActor : Contract.IActorType
+    private sealed class QueuedCreatorActor : ActorCore.IActorType
     {
         public string Type => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Header.TypeData == "save-null" && turn.Inbox is [{ Kind: Contract.Kinds.Start }])
+            if (turn.Header.TypeData == "save-null" && turn.Inbox is [{ Kind: ActorCore.Kinds.Start }])
                 return ValueTask.CompletedTask;
             throw new InvalidOperationException("The queued fixture faults without changing state.");
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The queued fixture has no jobs.");
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     // The rules live in C# (#7095), so an installed store has none of the engine's own triggers or functions.
@@ -561,8 +562,8 @@ internal static class ServerShippedFormatChecks
     // The receipt of a start refers to its birth, whatever the size of the input, and a start too large to store leaves neither.
     private static async Task CheckLargeStartsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress, CancellationToken token)
     {
-        async Task<Contract.Admission> StartAsync(string id, string input) => await ingress.SendAsync(scope,
-            new Contract.Target.Start(new(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, "large", input)), id, Contract.Kinds.Start, cancellationToken: token);
+        async Task<ActorCore.Admission> StartAsync(string id, string input) => await ingress.SendAsync(scope,
+            new ActorCore.Target.Start(new(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, "large", input)), id, ActorCore.Kinds.Start, cancellationToken: token);
         async Task<(int Receipts, int Births, int Messages)> CountAsync()
         {
             await using var db = open();
@@ -576,11 +577,11 @@ internal static class ServerShippedFormatChecks
         var tooLarge = new string('\0', 3 * 1024 * 1024);
         var before = await CountAsync();
         var started = await StartAsync("large-start", input);
-        Require(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a start with a large input is admitted");
-        Require(await StartAsync("large-start", input) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var again } && again == started.Actor &&
-            await StartAsync("large-start", tooLarge) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var oversized } && oversized == started.Actor,
+        Require(started is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "a start with a large input is admitted");
+        Require(await StartAsync("large-start", input) is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var again } && again == started.Actor &&
+            await StartAsync("large-start", tooLarge) is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var oversized } && oversized == started.Actor,
             "a repeat of a large start returns its root, also when the repeat itself is too large to store");
-        Require(await StartAsync("too-large", tooLarge) is { Outcome: Contract.AdmissionOutcome.Refused }, "a start too large to store is refused");
+        Require(await StartAsync("too-large", tooLarge) is { Outcome: ActorCore.AdmissionOutcome.Refused }, "a start too large to store is refused");
         var after = await CountAsync();
         Require(after == (before.Receipts + 1, before.Births + 1, before.Messages + 1), "only the admitted start left rows");
     }
@@ -592,7 +593,7 @@ internal static class ServerShippedFormatChecks
         throw new InvalidOperationException(description);
     }
 
-    private static Contract.StartSpec Start(string workflow) => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(workflow));
+    private static ActorCore.StartSpec Start(string workflow) => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(workflow));
 
     private static string? Variable(EfStore.RootImage image, string name) =>
         image.State is { } state && Json.Read<NativeState>(state).Variables.GetValueOrDefault(name) is JsonValue value ? value.ToString() : null;

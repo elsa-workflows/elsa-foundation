@@ -1,5 +1,8 @@
+using Elsa.Locking.Core;
 using Elsa.Mediator.Core.Contracts;
 using Elsa.Primitives.Identity;
+using Elsa.Workflows.Design.Persistence.Core.Constants;
+using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
@@ -14,6 +17,10 @@ using Microsoft.Extensions.Logging;
 namespace Elsa.Workflows.Publishing.Handlers;
 
 /// <summary>Compiles an immutable artifact and activates it through one policy-resolved publication slot.</summary>
+/// <remarks>
+/// It holds the definition's lock, as every change of its publications does, and so does the deletion of the definition or a
+/// version of it. A deletion then sees what is published, and a publish sees what is deleted.
+/// </remarks>
 public sealed class PublishWorkflowRequestHandler(
     IWorkflowExecutableCompiler compiler,
     IWorkflowExecutableStore executableStore,
@@ -27,6 +34,7 @@ public sealed class PublishWorkflowRequestHandler(
     IPublicationRecordStore publicationStore,
     IPublicationPreflightService preflightService,
     IPublicationActivator activator,
+    IDistributedLockProvider lockProvider,
     TimeProvider timeProvider,
     WorkflowPublicationPreflightReader? publicationPreflightReader = null,
     IWorkflowDefinitionVersionStore? workflowVersionStore = null,
@@ -69,17 +77,36 @@ public sealed class PublishWorkflowRequestHandler(
                 [],
                 ExpressionDraftSemanticValidation.UnavailableCode));
         }
-        Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion version;
+
+        var definitionId = (await GetVersionAsync(workflowVersionStore, request.VersionId, cancellationToken)).DefinitionId;
+        return await lockProvider.RunUnderLockAsync(
+            WorkflowDesignPersistenceLockKeys.DefinitionKey(definitionId),
+            token => PublishAsync(request, workflowVersionStore, expressionValidator, token),
+            cancellationToken);
+    }
+
+    private static async Task<WorkflowDefinitionVersion> GetVersionAsync(
+        IWorkflowDefinitionVersionStore versions, string versionId, CancellationToken cancellationToken)
+    {
         try
         {
-            version = await workflowVersionStore.GetWithDefinitionAsync(request.VersionId, cancellationToken);
+            return await versions.GetWithDefinitionAsync(versionId, cancellationToken);
         }
         catch (ArgumentException exception)
         {
-            throw new WorkflowExecutableCompilationException(null, request.VersionId, exception.Message, exception);
+            throw new WorkflowExecutableCompilationException(null, versionId, exception.Message, exception);
         }
+    }
+
+    private async Task<PublishedWorkflowView> PublishAsync(
+        PublishWorkflow request,
+        IWorkflowDefinitionVersionStore versions,
+        IExpressionDraftSemanticValidator validator,
+        CancellationToken cancellationToken)
+    {
+        var version = await GetVersionAsync(versions, request.VersionId, cancellationToken);
         var expressionValidation = await ExpressionDraftSemanticValidation.ValidateSafelyAsync(
-            expressionValidator,
+            validator,
             version.State,
             request.VersionId,
             cancellationToken,
@@ -108,7 +135,7 @@ public sealed class PublishWorkflowRequestHandler(
             cancellationToken);
         if (resolvedReview is not null)
         {
-            var reviewedVersion = await workflowVersionStore.GetWithDefinitionAsync(request.VersionId, cancellationToken);
+            var reviewedVersion = await versions.GetWithDefinitionAsync(request.VersionId, cancellationToken);
             var layout = await layoutStore.FindByVersionIdAsync(request.VersionId, cancellationToken);
             var candidateHash = snapshotReviews!.ComputeCandidateHash(reviewedVersion.State, layout?.Records ?? []);
             await snapshotReviews.ValidateAndConsumeAsync(

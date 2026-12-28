@@ -20,7 +20,7 @@ public static class WorkflowKinds
 /// An execution model: native, BPMN, ETL, agents, the simulation's toy models. A workflow instance
 /// (<see cref="WorkflowInstance"/>) runs one for everything the instance does not own itself.
 /// </summary>
-public interface IExecutionModel
+internal interface IExecutionModel
 {
     string Key { get; }
     Type StateType { get; }
@@ -39,7 +39,7 @@ public interface IExecutionModel
 public sealed record ModelMetadataUnavailable(string Actor, string Model, int StoredVersion, int AvailableVersion);
 
 /// <summary>Optional model-owned metadata; the workflow actor keeps command and commit authority.</summary>
-public interface IModelMetadata
+internal interface IModelMetadata
 {
     bool HandlesMetadata(Message message);
     ValueTask MetadataAsync(ITurn turn, InstanceStatus status, CancellationToken cancellationToken);
@@ -49,7 +49,7 @@ public interface IModelMetadata
 
 /// <summary>Explicit opt-in: return false if future terminal metadata needs any model checkpoint.
 /// The state-free callbacks own deletion protection and future metadata without reconstructing StateType.</summary>
-public interface IStateFreeTerminalMetadata : IModelMetadata
+internal interface IStateFreeTerminalMetadata : IModelMetadata
 {
     bool CanUseIdentityOnly(object state, InstanceStatus status, ICommitClock clock);
     /// <summary>Observation-only protection predicate. Metadata-message turns own clock changes.</summary>
@@ -62,7 +62,7 @@ public sealed record TerminalIdentity(string Actor,string Model,string Definitio
     public static TerminalIdentity From(InstanceRow row)=>new(row.Id,row.Model,row.Definition,row.Status,row.Revision,row.StateVersion);
 }
 public sealed record IdentityMetadataUnavailable(string Actor,string Model,int StateVersion);
-public interface IIdentityMetadataTurn
+internal interface IIdentityMetadataTurn
 {
     TerminalIdentity Identity {get;}
     long Now {get;}
@@ -72,7 +72,7 @@ public interface IIdentityMetadataTurn
     void Refuse(Message message);
 }
 
-public interface ITurn
+internal interface ITurn
 {
     InstanceInfo Instance { get; }
     long Now { get; } // the existing database-anchored owner clock

@@ -1,8 +1,12 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { enabledMenuIndexes, focusIndexedItem, stepEnabledIndex } from "../disclosure/menuNavigation";
-import { StudioButton, StudioIconButton } from "../forms/Button";
-import { AnchoredPopover } from "../overlay/AnchoredPopover";
+import { StudioSplitButton } from "../disclosure/OverflowMenu";
+import { StudioIconButton } from "../forms/Button";
+
+export interface StudioRefreshIntervalOption {
+  label: string;
+  delay: number;
+}
 
 export interface StudioRefreshContribution {
   id: string;
@@ -13,22 +17,24 @@ export interface StudioRefreshContribution {
   autoRefresh?: boolean;
   active?: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
+  /** Controlled polling interval in ms (0 = off). When `onIntervalChange` is supplied, the caller owns the timer. */
+  intervalMs?: number;
+  onIntervalChange?(intervalMs: number): void;
+  /** Custom interval menu choices for the split-button dropdown. */
+  intervals?: readonly StudioRefreshIntervalOption[];
 }
 
-const intervals = [
+const defaultIntervals: readonly StudioRefreshIntervalOption[] = [
   { label: "Manual", delay: 0 },
   { label: "Every 15 seconds", delay: 15_000 },
   { label: "Every 30 seconds", delay: 30_000 },
   { label: "Every minute", delay: 60_000 },
   { label: "Every 5 minutes", delay: 300_000 }
 ];
-const menuIndexes = enabledMenuIndexes(intervals.map(() => false));
 
 export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContribution }) {
-  const menuId = useId();
   const intervalId = useId();
   const errorId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   const mountedRef = useRef(false);
@@ -36,14 +42,15 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pending, setPending] = useState(false);
   const [completion, setCompletion] = useState(0);
-  const [interval, setInterval] = useState(0);
+  const [uncontrolledInterval, setUncontrolledInterval] = useState(0);
   const [visible, setVisible] = useState(() => typeof document === "undefined" || !document.hidden);
   const [error, setError] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const autoEnabled = refresh.autoRefresh === true;
+  const controlledInterval = refresh.onIntervalChange !== undefined;
+  const interval = controlledInterval ? (refresh.intervalMs ?? 0) : uncontrolledInterval;
+  const intervalOptions = refresh.intervals ?? defaultIntervals;
   const busy = pending || Boolean(refresh.refreshing);
-  const selectedIndex = intervals.findIndex(option => option.delay === interval);
+  const selectedOption = intervalOptions.find(option => option.delay === interval);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -79,7 +86,7 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
     } catch {
       if (mountedRef.current) {
         setError(true);
-        setInterval(0);
+        if (!controlledInterval) setUncontrolledInterval(0);
       }
     } finally {
       if (mountedRef.current) {
@@ -88,76 +95,78 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
         setCompletion(value => value + 1);
       }
     }
-  }, [clearTimer]);
+  }, [clearTimer, controlledInterval]);
 
   useEffect(() => {
-    if (!autoEnabled) setInterval(0);
-    if (!autoEnabled || refresh.disabled || refresh.active === false) setOpen(false);
-  }, [autoEnabled, refresh.disabled, refresh.active]);
+    if (!autoEnabled && !controlledInterval) setUncontrolledInterval(0);
+  }, [autoEnabled, controlledInterval]);
 
   useEffect(() => {
-    if (!autoEnabled || interval === 0 || busy || refresh.disabled || refresh.active === false || !visible) return;
+    if (controlledInterval || !autoEnabled || interval === 0 || busy || refresh.disabled || refresh.active === false || !visible) return;
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       void runRefresh(true);
     }, interval);
     return clearTimer;
-  }, [autoEnabled, interval, busy, completion, refresh.disabled, refresh.active, visible, clearTimer, runRefresh]);
+  }, [controlledInterval, autoEnabled, interval, busy, completion, refresh.disabled, refresh.active, visible, clearTimer, runRefresh]);
 
-  function close() {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }
-
-  function focusItem(index: number) {
-    setActiveIndex(index);
-    focusIndexedItem(menuId, index);
-  }
-
-  function openAt(index: number) {
-    setActiveIndex(index);
-    setOpen(true);
-  }
+  const describedBy = [autoEnabled && interval > 0 && selectedOption ? intervalId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
+  const menuItems = useMemo(() => intervalOptions.map(option => ({
+    id: `interval-${option.delay}`,
+    label: option.label,
+    selection: { type: "radio" as const, checked: interval === option.delay },
+    onSelect: () => {
+      if (interval !== option.delay) clearTimer();
+      if (controlledInterval) latestRefresh.current.onIntervalChange?.(option.delay);
+      else setUncontrolledInterval(option.delay);
+      setError(false);
+    }
+  })), [interval, intervalOptions, controlledInterval, clearTimer]);
 
   return (
     <div className="studio-refresh-control" data-studio-slot="studio.page-header.refresh">
       <div className="studio-refresh-buttons" data-split={autoEnabled ? "true" : undefined}>
-        <StudioIconButton
-          ref={refresh.buttonRef}
-          className="studio-refresh-main"
-          aria-label={refresh.label}
-          aria-busy={busy}
-          aria-describedby={[autoEnabled && interval > 0 ? intervalId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined}
-          disabled={refresh.disabled}
-          aria-disabled={busy || undefined}
-          onClick={() => void runRefresh(false)}
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-        </StudioIconButton>
-        {autoEnabled && (
-          <StudioButton
-            ref={triggerRef}
-            className="studio-refresh-trigger"
-            aria-label={`${refresh.label}: refresh interval`}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            aria-controls={open ? menuId : undefined}
-            disabled={refresh.disabled}
-            onClick={() => open ? close() : openAt(selectedIndex)}
-            onKeyDown={event => {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const index = event.key === "ArrowUp" ? menuIndexes[menuIndexes.length - 1] : selectedIndex;
-                if (open) focusItem(index);
-                else openAt(index);
-              }
+        {autoEnabled ? (
+          <StudioSplitButton
+            size="md"
+            disabled={Boolean(refresh.disabled)}
+            ariaLabel={`${refresh.label}: refresh interval`}
+            menuLabel={`${refresh.label}: refresh interval`}
+            triggerClassName="studio-refresh-trigger"
+            popoverClassName="studio-refresh-popover"
+            minWidth={192}
+            items={menuItems}
+            primaryAction={{
+              label: <RefreshCw size={16} aria-hidden="true" />,
+              groupLabel: "Automatic refresh",
+              ariaLabel: refresh.label,
+              title: refresh.label,
+              variant: "default",
+              className: "studio-refresh-main",
+              buttonRef: refresh.buttonRef,
+              ariaBusy: busy,
+              ariaDisabled: busy || undefined,
+              ariaDescribedBy: describedBy,
+              onSelect: () => void runRefresh(false)
             }}
+          />
+        ) : (
+          <StudioIconButton
+            ref={refresh.buttonRef}
+            size="md"
+            className="studio-refresh-main"
+            aria-label={refresh.label}
+            aria-busy={busy}
+            aria-describedby={describedBy}
+            disabled={refresh.disabled}
+            aria-disabled={busy || undefined}
+            onClick={() => void runRefresh(false)}
           >
-            <span aria-hidden="true">▾</span>
-          </StudioButton>
+            <RefreshCw size={16} aria-hidden="true" />
+          </StudioIconButton>
         )}
-        {autoEnabled && interval > 0 && (
-          <span id={intervalId} className="studio-refresh-interval">{intervals[selectedIndex].label}</span>
+        {autoEnabled && interval > 0 && selectedOption && (
+          <span id={intervalId} className="studio-refresh-interval">{selectedOption.label}</span>
         )}
       </div>
       {error && (
@@ -165,58 +174,6 @@ export function StudioRefreshControl({ refresh }: { refresh: StudioRefreshContri
           Refresh failed. Try again or choose an interval to re-enable automatic refresh.
         </span>
       )}
-      <AnchoredPopover
-        anchorRef={triggerRef}
-        open={open && autoEnabled}
-        className="studio-refresh-popover"
-        minWidth={192}
-        onDismiss={reason => reason === "anchor-hidden" ? setOpen(false) : close()}
-        onPositioned={() => focusIndexedItem(menuId, activeIndex)}
-      >
-        <div
-          id={menuId}
-          className="studio-refresh-menu"
-          role="menu"
-          aria-label={`${refresh.label}: refresh interval`}
-          onKeyDown={event => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              close();
-            } else if (event.key === "Tab") {
-              close();
-            } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              event.preventDefault();
-              focusItem(stepEnabledIndex(menuIndexes, activeIndex, event.key === "ArrowDown" ? 1 : -1));
-            } else if (event.key === "Home" || event.key === "End") {
-              event.preventDefault();
-              focusItem(event.key === "Home" ? menuIndexes[0] : menuIndexes[menuIndexes.length - 1]);
-            }
-          }}
-        >
-          {intervals.map((option, index) => (
-            <button
-              key={option.delay}
-              id={`${menuId}-item-${index}`}
-              type="button"
-              role="menuitemradio"
-              className="studio-refresh-menu-item"
-              aria-checked={interval === option.delay}
-              tabIndex={activeIndex === index ? 0 : -1}
-              onFocus={() => setActiveIndex(index)}
-              onClick={() => {
-                if (interval !== option.delay) clearTimer();
-                setInterval(option.delay);
-                setError(false);
-                close();
-              }}
-            >
-              <span className="studio-refresh-menu-check" aria-hidden="true">{interval === option.delay ? "✓" : ""}</span>
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </AnchoredPopover>
     </div>
   );
 }

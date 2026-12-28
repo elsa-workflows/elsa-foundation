@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 using StoredWait = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.SubscriptionEntity;
@@ -80,15 +80,6 @@ internal static partial class RootEventAdmission
     {
         var sizes = messages.ConvertAll(ContentBytes);
         if (sizes.Any(size => size > EfStore.RootContentBytes) || sizes.Sum() > FoundationMetadataLimits.MessageContentBytes) throw FanoutFull();
-    }
-
-    /// <summary>
-    /// Sends messages that bring one event to the workflows that wait for it. Saves everything else that changed in <paramref name="engine"/> too.
-    /// </summary>
-    internal static async Task SendAsync(EngineDb db, EngineDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
-    {
-        db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
-        await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
     }
 
     private static RootAdmissionRefused FanoutFull() => new(Contract.RefusalReason.InboxFull, TimeSpan.FromSeconds(1));

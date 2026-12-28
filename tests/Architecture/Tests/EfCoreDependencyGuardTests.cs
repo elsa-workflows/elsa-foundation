@@ -957,20 +957,21 @@ public sealed class EfCoreDependencyGuardTests
     {
         public static readonly string[] SurfacePathPrefixes =
         [
-            "foundation/Persistence/src/EntityFramework/",
+            "foundation/Persistence/src/EntityFrameworkCore/",
             "modules/Secrets/src/Persistence/EntityFrameworkCore/",
-            "foundation/Persistence/tests/EntityFramework/",
+            "foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/",
+            "foundation/Persistence/tests/EntityFrameworkCore/Tests/",
             "modules/Secrets/tests/Persistence/EntityFrameworkCore/"
         ];
 
         public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =
             new Dictionary<string, string[]>(StringComparer.Ordinal)
             {
-                ["foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"] = CorePackages(),
+                ["foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"] = CorePackages(),
                 ["modules/Secrets/src/Persistence/EntityFrameworkCore/Elsa.Secrets.Persistence.EntityFrameworkCore.csproj"] = CorePackages(),
                 // Binds all four engines at the pinned versions so a provider upgrade that moved a Use* extension
                 // fails CI instead of a host; nothing here opens a connection.
-                ["foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj"] =
+                ["foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj"] =
                 [
                     .. CorePackages(),
                     "Microsoft.EntityFrameworkCore.SqlServer",
@@ -979,7 +980,7 @@ public sealed class EfCoreDependencyGuardTests
                     "MySql.EntityFrameworkCore",
                     "Npgsql.EntityFrameworkCore.PostgreSQL"
                 ],
-                ["foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj"] =
+                ["foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj"] =
                 [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"],
                 ["modules/Secrets/tests/Persistence/EntityFrameworkCore/MySql/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.MySql.Tests.csproj"] =
                 [.. CorePackages(), "MySql.EntityFrameworkCore"],
@@ -1419,7 +1420,7 @@ public sealed class EfCoreDependencyGuardTests
     /// </summary>
     internal static class Adr0076ActivationGuardEf
     {
-        public const string AdapterProject = "foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj";
+        public const string AdapterProject = "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj";
 
         public static readonly IReadOnlyDictionary<string, string[]> ExpectedEfPackagesByProject =
             new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -1430,7 +1431,7 @@ public sealed class EfCoreDependencyGuardTests
                 [AdapterProject] = CorePackages(),
                 // Its tests carry exactly one engine, which is also what makes their unbindable-provider
                 // case real rather than simulated.
-                ["foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj"] =
+                ["foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj"] =
                 [.. CorePackages(), "Microsoft.EntityFrameworkCore.Sqlite", "Microsoft.EntityFrameworkCore.Sqlite.Core"]
             };
 

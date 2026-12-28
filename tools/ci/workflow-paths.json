@@ -61,6 +61,7 @@
   ],
   "engine": [
     "engine/**",
+    "foundation/Actors/**",
     "foundation/Persistence/src/**",
     "foundation/Tasks/src/Schedules/**",
     "modules/Workflows/src/Runtime/Hosting/**",

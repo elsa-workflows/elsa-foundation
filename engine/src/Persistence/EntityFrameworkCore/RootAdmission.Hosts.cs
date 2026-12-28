@@ -9,7 +9,7 @@ internal sealed partial class RootAdmission
     /// <summary>Refuses a store that a host cannot use, and returns its number of partitions.</summary>
     /// <param name="eventHost">What must deliver the public events of the store, when the host's context does not say so.</param>
     internal Task<int> VerifyAsync(CancellationToken token, RootPublicEventHost? eventHost = null) =>
-        _store.RunAsync((store, ct) => VerifyAsync(store, eventHost, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => VerifyAsync(store, eventHost, ct), token, readOnly: true);
 
     /// <summary>
     /// Refuses a store that a host cannot run workflows on, and returns its number of partitions. The first host decides which actor owns
@@ -18,7 +18,7 @@ internal sealed partial class RootAdmission
     /// <param name="scheduleActor">The type of the actor that owns the schedules, or null when the hosts have none.</param>
     /// <param name="eventHost"><inheritdoc cref="VerifyAsync(CancellationToken, RootPublicEventHost?)"/></param>
     internal Task<int> VerifyOwnerAsync(string? scheduleActor, CancellationToken token, RootPublicEventHost? eventHost = null) =>
-        _store.RunAsync(async (store, ct) =>
+        Store.RunAsync(async (store, ct) =>
         {
             var partitions = await VerifyAsync(store, eventHost, ct);
             await RootScheduleOwnerMode.BindAsync(store.Engine, scheduleActor, ct);

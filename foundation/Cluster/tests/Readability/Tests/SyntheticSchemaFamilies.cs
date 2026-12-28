@@ -3,7 +3,7 @@ using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using CShells.Features;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Cluster.Readability.Tests;
@@ -172,7 +172,7 @@ internal sealed class MetadataOnlyAssemblies : IDisposable
 }
 
 /// <summary>
-/// A load context of the kind Nuplane gives a package: it carries its own copy of <c>Elsa.Persistence.EntityFramework</c>,
+/// A load context of the kind Nuplane gives a package: it carries its own copy of <c>Elsa.Persistence.EntityFrameworkCore</c>,
 /// so the attribute types its assemblies are declared with are not the host's.
 /// </summary>
 internal sealed class PackageLoadContext() : AssemblyLoadContext($"readability-package-{Guid.NewGuid():N}", isCollectible: true)

@@ -6,7 +6,7 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore;
 public sealed class SecretsPostgreSqlDbContext(DbContextOptions<SecretsPostgreSqlDbContext> options)
     : SecretsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

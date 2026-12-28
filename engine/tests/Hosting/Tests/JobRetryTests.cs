@@ -2,7 +2,7 @@ using System.Net;
 using Elsa.Activities;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

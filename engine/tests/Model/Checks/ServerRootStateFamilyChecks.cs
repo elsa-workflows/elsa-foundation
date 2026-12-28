@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -97,8 +97,8 @@ internal static class ServerRootStateFamilyChecks
         var request = requests.OpenBound("approve", now + 60_000, Tenant, null);
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
             == DirectResult.Accepted, $"the store admits a direct held request");
-        var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 8);
-        var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new Contract.ActorRef(held.Reference), ct))?.Selection;
+        var reads = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
+        var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new ActorCore.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
         var route = ReplyTo.Of(Node, "stop", deadline);
         Check(await admission.AdmitRootOperatorAsync(Tenant, held.Reference, "stop", Kinds.Terminate, null, null, ct, selection,
@@ -129,7 +129,7 @@ internal static class ServerRootStateFamilyChecks
         await ProductStore.PrepareAsync(open, ct);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         var scope = EmbeddedTenant.Bind(Tenant);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(ct), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var runtime = new WorkflowRuntime(api, api);
         Node Work() => TestWf.Job<DirectApprovalWorkflow.WaitForCancellation>("work", TimeSpan.FromMinutes(10));
@@ -140,7 +140,7 @@ internal static class ServerRootStateFamilyChecks
         var pads = new Dictionary<string, int>();
         var padded = new HashSet<string>();
         await store.PrepareOwnerAsync(ct);
-        var worker = new Worker("family-jobs", 0, store, ServerNativeRootOwner.Adapter(store, store.BindWorkerNode(), registry),
+        var worker = new Worker("family-jobs", 0, store, ServerNativeRootOwner.Adapter(store, registry),
             new WorkerOptions { Partitions = await store.PartitionCountAsync(ct) ?? 0, OnPreparedCheckpoint = (turn, _, _) => Pad(turn) });
         var host = new DurableHost([worker]);
         await host.HeartbeatAsync(worker.Lease, ct);
@@ -194,7 +194,7 @@ internal static class ServerRootStateFamilyChecks
         async Task<string> Birth(string definition, int pad)
         {
             var started = await runtime.StartAsync(scope, definition + "-" + pads.Count, NativeExecutionModel.Start(definition), cancellationToken: ct);
-            Check(started.Outcome == Contract.AdmissionOutcome.Accepted, $"the store admits a public start of {definition}");
+            Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the store admits a public start of {definition}");
             pads.Add(started.Actor!.Value.Id, pad);
             return started.Actor!.Value.Id;
         }

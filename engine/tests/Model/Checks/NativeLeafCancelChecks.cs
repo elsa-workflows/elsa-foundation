@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -33,7 +34,7 @@ internal static class NativeLeafCancelChecks
             TestWf.Parallel("branches", null, TimedJob("job"), TestWf.Node<CancelStep>("cancel")))));
 
     /// <summary>Starts the runs on the first owner. The returned run leaves two durable waits.</summary>
-    internal static async Task<Contract.ActorRef> StartAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
+    internal static async Task<ActorCore.ActorRef> StartAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
         Contract.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -76,7 +77,7 @@ internal static class NativeLeafCancelChecks
 
     /// <summary>On a fresh owner: the cancelling branch resumes and cancels, which withdraws the sibling's wait.</summary>
     internal static async Task VerifyAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
-        Contract.IActorReads reads, Contract.ActorRef waiting, CancellationToken token)
+        Contract.IActorReads reads, ActorCore.ActorRef waiting, CancellationToken token)
     {
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-go", token);
         await RequireCancelledAsync(open, scope, reads, waiting, "a step that cancels after a cold restart, with a sibling waiting", token);
@@ -86,7 +87,7 @@ internal static class NativeLeafCancelChecks
         await ResumeAsync(ingress, scope, waiting, "leaf-cancel-sibling", token, mayRefuse: true);
         await Task.Delay(250, token);
         var after = await reads.GetAsync(scope, waiting, token);
-        if (after?.Header.Status != Contract.ActorStatus.Cancelled || await RevisionAsync(open, scope, waiting, token) != ended ||
+        if (after?.Header.Status != ActorCore.ActorStatus.Cancelled || await RevisionAsync(open, scope, waiting, token) != ended ||
             await SubscriptionsAsync(open, scope, waiting, token) != 0)
             throw new InvalidOperationException("A withdrawn sibling wait changed the cancelled run.");
         Console.WriteLine("ok a late event for a withdrawn sibling wait leaves the cancelled run unchanged");
@@ -94,38 +95,38 @@ internal static class NativeLeafCancelChecks
 
     private static Node TimedJob(string id) => TestWf.Job<HeldJob>(id, TimeSpan.FromMinutes(5));
 
-    private static async Task<Contract.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
+    private static async Task<ActorCore.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
         CancellationToken token)
     {
         var admission = await runtime.StartAsync(scope, workflow, NativeExecutionModel.Start(workflow), cancellationToken: token);
-        return admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor }
+        return admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor }
             ? actor
             : throw new InvalidOperationException($"{workflow} was not admitted: {admission}.");
     }
 
-    private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, Contract.ActorRef run, string name,
+    private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, ActorCore.ActorRef run, string name,
         CancellationToken token, bool mayRefuse = false)
     {
-        var sent = await ingress.SendAsync(scope, new Contract.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
+        var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
             Elsa.Workflows.Engine.Durable.Json.Write(new ResumeStimulus(name)), cancellationToken: token);
-        if (!mayRefuse && sent.Outcome != Contract.AdmissionOutcome.Accepted)
+        if (!mayRefuse && sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 
     private static async Task RequireCancelledAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
-        Contract.ActorRef run, string description, CancellationToken token)
+        ActorCore.ActorRef run, string description, CancellationToken token)
     {
-        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not Contract.ActorStatus.Running } ended
+        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not ActorCore.ActorStatus.Running } ended
             ? ended : null, token);
         var outputs = await ((Contract.IActorTerminalOutputReads)reads).ReadTerminalOutputAsync(scope, run, view.Header.EndedAt ?? 0,
             includeValues: true, cancellationToken: token);
-        if (view is not { Header.Status: Contract.ActorStatus.Cancelled, Park: null } || outputs?.Values is not null ||
+        if (view is not { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null } || outputs?.Values is not null ||
             await SubscriptionsAsync(open, scope, run, token) != 0)
             throw new InvalidOperationException($"Expected {description} to end the run Cancelled with no output or wait, got {view.Header.Status} ({view.Header.Fault}).");
         Console.WriteLine($"ok {description} ends the run Cancelled with no output and no remaining wait");
     }
 
-    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -137,7 +138,7 @@ internal static class NativeLeafCancelChecks
     }
 
     // The run's unfinished inbox rows: its job ticket and deadline, and its timer.
-    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -148,7 +149,7 @@ internal static class NativeLeafCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();

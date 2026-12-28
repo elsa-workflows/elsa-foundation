@@ -20,6 +20,6 @@ The scope is trusted adapter context, never authored JSON. Domain adapters retai
 serialization profiles, validation and editing/cardinality policy.
 
 The EF implementation and consumer-owned context composition are documented in
-[Persistence.EntityFramework](../EntityFramework/EXTENSION_POINTS.md#shared-source-revisions).
+[Persistence.EntityFrameworkCore](../EntityFrameworkCore/EXTENSION_POINTS.md#shared-source-revisions).
 Workflow and Agent placement, publication successor and pre-GA reset boundaries live in
 [spec 1179](https://github.com/elsa-workflows/elsa-foundation/blob/2e994579112fb01293ac4055591416990131a8bb/specs/1179-agents/plan.md#3790-source-slice-placement-and-transition).

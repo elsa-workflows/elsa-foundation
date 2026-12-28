@@ -8,21 +8,78 @@
   }
 }
 
-.settings-mode-list { display: grid; gap: var(--studio-space-2); }
-
-.settings-mode {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--studio-space-2);
-  padding: var(--studio-space-2) var(--studio-space-3);
+.settings-theme-preview {
+  display: block;
+  width: 100%;
+  height: 54px;
+  overflow: hidden;
   border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  cursor: pointer;
+  border-radius: var(--studio-radius-sm);
 }
 
-.settings-mode:hover { background: var(--studio-row-hover); }
-.settings-mode:has(input:checked) { border-color: var(--studio-accent); background: var(--studio-accent-soft); }
-.settings-mode input { margin: 2px 0 0; }
-.settings-mode span { display: grid; gap: 2px; }
-.settings-mode strong { font-weight: 500; }
-.settings-mode small { color: var(--studio-text-muted); font-size: var(--studio-label-size); }
+.settings-theme-preview-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+}
+
+.settings-theme-preview-pane {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  width: 100%;
+  height: 100%;
+  background: var(--studio-canvas);
+}
+
+.settings-theme-preview-rail {
+  background: var(--studio-nav-bg);
+  border-right: 1px solid var(--studio-border);
+}
+
+.settings-theme-preview-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px;
+  min-width: 0;
+}
+
+.settings-theme-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 8px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--studio-border);
+}
+
+.settings-theme-preview-pill {
+  width: 16px;
+  height: 5px;
+  border-radius: var(--studio-radius-pill);
+  background: var(--studio-action-primary-bg);
+}
+
+.settings-theme-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  padding: 5px;
+  border: 1px solid var(--studio-border);
+  border-radius: 3px;
+  background: var(--studio-surface);
+}
+
+.settings-theme-preview-line {
+  width: 78%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--studio-text-muted);
+  opacity: 0.45;
+}
+
+.settings-theme-preview-line--short {
+  width: 48%;
+}

@@ -20,7 +20,7 @@ records the switch to EF Core by default (#1763) and removal of the Groundwork b
 
 To add EF persistence to a custom host that uses `Elsa.Secrets`, reference
 `Elsa.Secrets.Persistence.EntityFrameworkCore` and the
-[provider package](../../../../../foundation/Persistence/src/EntityFramework/README.md#supported-providers)
+[provider package](../../../../../foundation/Persistence/src/EntityFrameworkCore/README.md#supported-providers)
 for your database. A host can reference several provider packages, as Workbench does with
 all four. The feature's `Provider` setting selects one derived `SecretsDbContext` for the shell.
 
@@ -73,7 +73,7 @@ intended provider. For a SQLite example, see `AssertSchemaAndRepositoryAsync` in
 The migrate policy is the host-wide `Elsa:Persistence:EntityFramework:Migrate:Policy`
 (`AutoMigrate` by default, or `Validate` to fail when migrations are pending), the same key every
 other EF module reads — see
-[the persistence README](../../../../../foundation/Persistence/src/EntityFramework/README.md#choosing-the-policy-operator-setting).
+[the persistence README](../../../../../foundation/Persistence/src/EntityFrameworkCore/README.md#choosing-the-policy-operator-setting).
 It applies when the feature is enabled **and** when CShells reloads the shell
 (`IShellInitializer`); a plain host uses the same instance as `IHostedService`. A shell that needs a
 different policy from its neighbours sets that key under its own `Configuration` node.

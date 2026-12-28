@@ -13,7 +13,7 @@
     <ProjectReference Include="../../Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Using Include="Elsa.Workflows.Engine.TestSupport" />
+    <Using Include="Elsa.Workflows.Engine.Testing" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
     <Using Include="Elsa.Workflows.Engine.SampleActors" />

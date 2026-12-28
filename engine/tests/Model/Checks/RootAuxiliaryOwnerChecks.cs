@@ -6,8 +6,9 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using ActorType = Elsa.Workflows.Engine.Contracts.IActorType;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using ActorType = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -57,13 +58,13 @@ internal static class RootAuxiliaryOwnerChecks
             : null;
         Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
         Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
-        var primaryStart = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "primary")), "ordinary-start",
-            Contract.Kinds.Start, cancellationToken: token);
-        Require(primaryStart is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "public ingress accepts its primary type");
+        var primaryStart = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(primary.Type, "primary")), "ordinary-start",
+            ActorCore.Kinds.Start, cancellationToken: token);
+        Require(primaryStart is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "public ingress accepts its primary type");
         try
         {
-            await ingress.SendAsync(scope, new Contract.Target.Start(new(auxiliary.Type, "external")), "invalid-start",
-                Contract.Kinds.Start, cancellationToken: token);
+            await ingress.SendAsync(scope, new ActorCore.Target.Start(new(auxiliary.Type, "external")), "invalid-start",
+                ActorCore.Kinds.Start, cancellationToken: token);
             throw new InvalidOperationException("Public ingress should refuse an auxiliary start.");
         }
         catch (NotSupportedException) { Console.WriteLine("ok public ingress refuses an auxiliary start"); }
@@ -71,9 +72,9 @@ internal static class RootAuxiliaryOwnerChecks
         await ProductStore.BindScheduleOwnerAsync(Open, auxiliary.Type, token);
         var privateStart = await SetAsync(auxiliary.Type, "expected", "auxiliary");
         Require(privateStart is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the auxiliary actor");
-        var external = await ingress.SendAsync(scope, new Contract.Target.Ref(privateStart.Actor!.Value), "invalid-input", TimedActor.TimerKind,
+        var external = await ingress.SendAsync(scope, new ActorCore.Target.Ref(privateStart.Actor!.Value), "invalid-input", TimedActor.TimerKind,
             "external", cancellationToken: token);
-        Require(external.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary envelope reaches the owner rejection boundary");
+        Require(external.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary envelope reaches the owner rejection boundary");
         var expiring = await SetAsync(auxiliary.Type, "deadline", TimedActor.Expires);
         Require(expiring is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the deadline witness");
         try
@@ -101,13 +102,13 @@ internal static class RootAuxiliaryOwnerChecks
             if (((owner as SqliteEmbeddedHostedService)?.LastError ?? (owner as ServerHostedService)?.LastError) is { } fault)
                 throw new InvalidOperationException("The shared owner faulted.", fault);
             foreach (var point in new[] { primaryPoint, auxiliaryPoint, expiryPoint })
-                if (point?.Header.Status == Contract.ActorStatus.Faulted)
+                if (point?.Header.Status == ActorCore.ActorStatus.Faulted)
                     throw new InvalidOperationException($"The {point.Header.Type} root faulted: {point.Header.Fault}");
             await using var db = Open();
             var inbox = await db.Messages.AsNoTracking().CountAsync(row => !row.Done, token);
-            if (primaryPoint?.Header.Status == Contract.ActorStatus.Finished &&
-                auxiliaryPoint?.Header.Status == Contract.ActorStatus.Finished &&
-                expiryPoint?.Header.Status == Contract.ActorStatus.Finished && inbox == 0)
+            if (primaryPoint?.Header.Status == ActorCore.ActorStatus.Finished &&
+                auxiliaryPoint?.Header.Status == ActorCore.ActorStatus.Finished &&
+                expiryPoint?.Header.Status == ActorCore.ActorStatus.Finished && inbox == 0)
                 break;
             await Task.Delay(25, token);
         }
@@ -116,7 +117,7 @@ internal static class RootAuxiliaryOwnerChecks
             "one owner executes and commits both timed callbacks under their exact physical actor references");
         var auxiliaryDeliveries = auxiliary.Deliveries.Where(delivery => delivery.Actor == auxiliaryReference).ToArray();
         Require(auxiliaryDeliveries.Select(delivery => delivery.Kind).Distinct()
-                .SequenceEqual([Contract.Kinds.Start, TimedActor.TimerKind, Contract.Kinds.JobFinished]),
+                .SequenceEqual([ActorCore.Kinds.Start, TimedActor.TimerKind, ActorCore.Kinds.JobFinished]),
             "the refused external envelope does not join the auxiliary actor's authentic timer or job result");
         Require(auxiliary.TimedOut.Distinct().SequenceEqual([expiryReference]), "the auxiliary deadline settles when the callback cannot return");
         Require(primary.RejectedChildren.Distinct().Count() == 2 && auxiliary.RejectedChildren.Distinct().Count() == 2,
@@ -152,31 +153,31 @@ internal static class RootAuxiliaryOwnerChecks
         internal const string Expires = "expires";
         private const string JobKey = "fixture.job";
         private const string TimerPayload = "self";
-        private readonly ConcurrentQueue<Contract.ActorRef> completed = new();
-        private readonly ConcurrentQueue<Contract.ActorRef> timedOut = new();
-        private readonly ConcurrentQueue<(Contract.ActorRef Actor, string Kind)> deliveries = new();
-        private readonly ConcurrentQueue<(Contract.ActorRef Actor, string Type)> rejectedChildren = new();
-        internal IReadOnlyCollection<Contract.ActorRef> Completed => completed.ToArray();
-        internal IReadOnlyCollection<Contract.ActorRef> TimedOut => timedOut.ToArray();
-        internal IReadOnlyCollection<(Contract.ActorRef Actor, string Kind)> Deliveries => deliveries.ToArray();
-        internal IReadOnlyCollection<(Contract.ActorRef Actor, string Type)> RejectedChildren => rejectedChildren.ToArray();
+        private readonly ConcurrentQueue<ActorCore.ActorRef> completed = new();
+        private readonly ConcurrentQueue<ActorCore.ActorRef> timedOut = new();
+        private readonly ConcurrentQueue<(ActorCore.ActorRef Actor, string Kind)> deliveries = new();
+        private readonly ConcurrentQueue<(ActorCore.ActorRef Actor, string Type)> rejectedChildren = new();
+        internal IReadOnlyCollection<ActorCore.ActorRef> Completed => completed.ToArray();
+        internal IReadOnlyCollection<ActorCore.ActorRef> TimedOut => timedOut.ToArray();
+        internal IReadOnlyCollection<(ActorCore.ActorRef Actor, string Kind)> Deliveries => deliveries.ToArray();
+        internal IReadOnlyCollection<(ActorCore.ActorRef Actor, string Type)> RejectedChildren => rejectedChildren.ToArray();
 
         public string Type => type;
 
-        public bool Withholds(Contract.ActorHeader header)
+        public bool Withholds(ActorCore.ActorHeader header)
         {
             if (header.Type != Type) throw new InvalidOperationException("Withholding used the wrong actor type.");
             return false;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Header.Type != Type) throw new InvalidOperationException("A root was routed to the wrong actor type.");
             foreach (var message in turn.Inbox)
             {
                 deliveries.Enqueue((turn.Header.Ref, message.Kind));
                 var expires = IsExpiring(turn.Header.TypeData);
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     foreach (var target in forbiddenChildTypes)
                     {
@@ -191,13 +192,13 @@ internal static class RootAuxiliaryOwnerChecks
                 }
                 else if (message.Kind == TimerKind && message.Payload == TimerPayload && message.Sender == turn.Header.Ref)
                     turn.StartJob(JobKey, Args(turn.Header.Ref, expires), expires ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(10));
-                else if (message.Kind == Contract.Kinds.JobFinished &&
-                    JsonSerializer.Deserialize<Contract.JobFinished>(message.Payload!) is { Key: JobKey } result)
+                else if (message.Kind == ActorCore.Kinds.JobFinished &&
+                    JsonSerializer.Deserialize<ActorCore.JobFinished>(message.Payload!) is { Key: JobKey } result)
                 {
                     if (expires && result.Error == "timeout") timedOut.Enqueue(turn.Header.Ref);
                     else if (expires || result.Error is not null || result.Result != "true")
                         throw new InvalidOperationException("The actor received an unexpected job result.");
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
                 else
                     throw new InvalidOperationException("An untrusted delivery reached the actor.");
@@ -205,7 +206,7 @@ internal static class RootAuxiliaryOwnerChecks
             return ValueTask.CompletedTask;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             var expires = job.Arguments == Args(job.Actor, true);
             if (job.Key != JobKey || job.Arguments != Args(job.Actor, expires) || job.Deadline is null)
@@ -217,10 +218,10 @@ internal static class RootAuxiliaryOwnerChecks
 
         private static bool IsExpiring(string typeData) => typeData.Contains($"\"{Expires}\"", StringComparison.Ordinal);
 
-        private static string Args(Contract.ActorRef actor, bool expires) => expires ? "expires/" + actor.Id : actor.Id;
+        private static string Args(ActorCore.ActorRef actor, bool expires) => expires ? "expires/" + actor.Id : actor.Id;
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

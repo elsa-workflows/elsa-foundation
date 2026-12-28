@@ -5,9 +5,10 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 
 | Project | What it does |
 |---|---|
-| `Elsa.Activities.Contracts` | What an activity is written against |
+| `Elsa.Activities.Core` | What an activity is written against |
 | `Elsa.Workflows.Runtime.Core` | What the modules may use of the engine: executables, runs and their inspection |
-| `Elsa.Workflows.Engine.Contracts` | The contract between the engine and an execution model, and the calls into the engine: start, send, read |
+| [`Elsa.Actors.Core`](../foundation/Actors/src/Core/README.md) | Actor identity, messages, turns, jobs and recovery contracts |
+| `Elsa.Workflows.Engine.Core` | The contract between the engine and an execution model, and the calls into the engine: start, send, read |
 | `Elsa.Workflows.Engine` | Inbox, commits, timers, jobs and journal (`Durable`); which node owns which run (`Partitions`); a node's schedule and lifetime (`Nodes`). It names no database |
 | `Elsa.Workflows.Engine.Model` | The rules of a workflow turn, without I/O |
 | `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |

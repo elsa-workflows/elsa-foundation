@@ -20,8 +20,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Actor = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Actor = Elsa.Workflows.Engine.Core;
 using PersistenceMode = Elsa.Workflows.Runtime.Core.Models.PersistenceMode;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -85,7 +86,7 @@ public sealed partial class EnginePublishedExecuteTests
         async Task CheckAsync(PersistenceMode defaultMode, bool useResolver,
             (string Id, PersistenceMode Parent, PersistenceMode? Child, PersistenceMode? Expected)[] cases)
         {
-            var resume = new List<(Actor.ActorRef Parent, Actor.ActorRef Child, WorkflowExecutableIdentity Identity, string State)>();
+            var resume = new List<(ActorCore.ActorRef Parent, ActorCore.ActorRef Child, WorkflowExecutableIdentity Identity, string State)>();
             await using (var app = Open(defaultMode, useResolver))
             {
                 var tenant = ChildModeTenant(app);
@@ -120,14 +121,14 @@ public sealed partial class EnginePublishedExecuteTests
                         var parentRef = testRun ? await StartChildModeTestRunAsync(services, parent) : await StartPublishedParentAsync();
                         var children = new Actor.ActorQuery(Labels: new Dictionary<string, string> { ["definition"] = child.Identity.DefinitionId });
                         var parentCheckpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, parentRef, token),
-                            checkpoint => checkpoint is not null && (checkpoint.Parked || checkpoint.Status != Actor.ActorStatus.Running ||
+                            checkpoint => checkpoint is not null && (checkpoint.Parked || checkpoint.Status != ActorCore.ActorStatus.Running ||
                                 wait && expected is not null && ReadState(checkpoint).Waits.Values.Any(item => item.Kind == "child")), token);
                         Assert.False(parentCheckpoint!.Parked);
                         var parentState = ReadState(parentCheckpoint);
                         Assert.Equal(parentMode.ToString(), parentState.Mode);
                         if (expected is null)
                         {
-                            Assert.Equal(Actor.ActorStatus.Faulted, parentCheckpoint.Status);
+                            Assert.Equal(ActorCore.ActorStatus.Faulted, parentCheckpoint.Status);
                             var view = await reads.GetAsync(tenant, parentRef, token);
                             Assert.Null(view!.Park);
                             Assert.Equal(births + 1, await CountBirthsAsync());
@@ -135,18 +136,18 @@ public sealed partial class EnginePublishedExecuteTests
                             continue;
                         }
 
-                        Assert.Equal(wait ? Actor.ActorStatus.Running : Actor.ActorStatus.Finished, parentCheckpoint.Status);
+                        Assert.Equal(wait ? ActorCore.ActorStatus.Running : ActorCore.ActorStatus.Finished, parentCheckpoint.Status);
                         var listed = await PollAsync(() => reads.ListAsync(tenant, children, cancellationToken: token),
                             page => page.Items.Count != 0, token);
                         var childActor = Assert.Single(listed.Items);
-                        Assert.Equal(wait ? parentRef : (Actor.ActorRef?)null, childActor.Header.Parent);
+                        Assert.Equal(wait ? parentRef : (ActorCore.ActorRef?)null, childActor.Header.Parent);
                         if (testRun)
                             Assert.Null(await reads.GetAsync(EmbeddedTenant.Bind(scope.Value), childActor.Header.Ref, token));
                         var checkpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, childActor.Header.Ref, token),
-                            item => item is not null && (item.Parked || item.Status != Actor.ActorStatus.Running ||
+                            item => item is not null && (item.Parked || item.Status != ActorCore.ActorStatus.Running ||
                                 ReadState(item).Waits.Values.Any(wait => wait.Kind == "event")), token);
                         Assert.False(checkpoint!.Parked);
-                        Assert.Equal(Actor.ActorStatus.Running, checkpoint.Status);
+                        Assert.Equal(ActorCore.ActorStatus.Running, checkpoint.Status);
                         Assert.Equal(child.Identity, EngineExecutableSelection.Read(childActor.Header.Type, childActor.Header.TypeData)?.Executable);
                         Assert.Equal(expected.ToString(), ReadState(checkpoint).Mode);
                         if (wait)
@@ -155,7 +156,7 @@ public sealed partial class EnginePublishedExecuteTests
                             Assert.DoesNotContain(parentState.Waits.Values, item => item.Kind == "child");
                         resume.Add((parentRef, childActor.Header.Ref, child.Identity, checkpoint.State!));
 
-                        async Task<Actor.ActorRef> StartPublishedParentAsync()
+                        async Task<ActorCore.ActorRef> StartPublishedParentAsync()
                         {
                             await PublishAsync(services, parent);
                             var slot = app.GetRequiredService<EngineServing>().Slots.Single(item => item.DefinitionId == parent.Identity.DefinitionId);
@@ -189,12 +190,12 @@ public sealed partial class EnginePublishedExecuteTests
                     Assert.Equal(state, (await committed.ReadCommittedStateAsync(reopenedTenant, child, token))?.State);
                     var actor = await reads.GetAsync(reopenedTenant, child, token);
                     Assert.Equal(identity, EngineExecutableSelection.Read(actor!.Header.Type, actor.Header.TypeData)?.Executable);
-                    var delivery = await ingress.SendAsync(reopenedTenant, new Actor.Target.Ref(child), "release-once", NativeKinds.Resume,
+                    var delivery = await ingress.SendAsync(reopenedTenant, new ActorCore.Target.Ref(child), "release-once", NativeKinds.Resume,
                         JsonSerializer.Serialize(new ResumeStimulus(release)), cancellationToken: token);
-                    Assert.Equal(Actor.AdmissionOutcome.Accepted, delivery.Outcome);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, delivery.Outcome);
                     foreach (var reference in new[] { child, parent })
                         await PollAsync(() => reads.GetAsync(reopenedTenant, reference, token),
-                            view => view?.Header.Status == Actor.ActorStatus.Finished, token);
+                            view => view?.Header.Status == ActorCore.ActorStatus.Finished, token);
                 }
             }
             finally { await StopRegisteredModeShellAsync(nextShell); }
@@ -203,7 +204,7 @@ public sealed partial class EnginePublishedExecuteTests
         Actor.BoundScope ChildModeTenant(IServiceProvider app) =>
             testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedTenant.Bind(scope.Value);
 
-        async Task<Actor.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)
+        async Task<ActorCore.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)
         {
             var now = DateTimeOffset.UtcNow;
             var test = new WorkflowTestScope(Guid.NewGuid().ToString("N"), now.AddMinutes(30), scope.Value, new(scope.Value));

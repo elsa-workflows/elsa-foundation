@@ -92,7 +92,7 @@ internal static class RootPublicEventLiveWaits
             .AnyAsync(row => row.Reference == reference && row.Key == wait.Key && row.Wait == wait.Wait && row.Event == digest, token);
         var message = RootEventAdmission.Deliver(new(wait.Actor, wait.Wait, workflow.Partition, reference, workflow.Revision), wait.Key, eventId,
             publication.Occurrence, (publication.Payload, publication.PayloadEscaped), publication.KeepUntil!.Value);
-        await RootEventAdmission.SendAsync(db, engine, skipped ? [] : await RootEventAdmission.ClaimAsync(engine, publication.Occurrence, [message], token), token);
+        await DeliveryStore.SendAsync(db, engine, skipped ? [] : await RootEventAdmission.ClaimAsync(engine, publication.Occurrence, [message], token), token);
         return true;
     }
 

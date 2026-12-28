@@ -53,7 +53,7 @@ tools/Analyzers/obj/
 # Nuplane reconciliation state and directory-feed contents
 **/.nuplane/
 hosts/src/Elsa.Workbench.Host/packages/
-# Extension Builder runtime workspace (lowercase; source lives in modules/ExtensionBuilder/)
+# Workspace data left by older Workbench installs
 hosts/src/Elsa.Workbench.Host/extension-builder/
 # GitHubCopilotAgent working directory (config.json is regenerated / supplied via mount)
 hosts/src/Elsa.Workbench.Host/.elsa/

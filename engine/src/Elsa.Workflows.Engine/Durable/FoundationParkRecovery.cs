@@ -25,7 +25,7 @@ internal readonly record struct ParkRecoveryCredit(bool GateReady, int Rows, lon
     }
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal ParkPageCursor? FirstUnheldRecoveryInput(InstanceRow actor, ParkRelease release, Predicate<InboxKey> isHeld)
     {

@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -195,7 +195,7 @@ internal static class WorkerDiscoveryBoundaries
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
             var started = await ingress.StartProtectedAsync(new(Tenant, data, spec), Protect, token, token);
-            if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||
+            if (started is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } ||
                 await ingress.ResolveAsync(Tenant, started.Actor.Value.Id, token) is not { } birth || new InstanceRef(birth.Id).Partition != target)
                 throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");
         }
@@ -304,38 +304,38 @@ internal static class WorkerDiscoveryBoundaries
         internal sealed class ControlledHintFailure : Exception;
     }
 
-    private sealed class ProbeActor : Contract.IActorType
+    private sealed class ProbeActor : ActorCore.IActorType
     {
         internal readonly ConcurrentDictionary<string, bool> Entries = new();
         internal readonly ConcurrentDictionary<string, bool> Applied = new();
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             if (!Entries.TryAdd(job.Arguments + "/" + job.Key, true)) throw new InvalidOperationException("Duplicate entry.");
             return ValueTask.FromResult<object?>(job.Key);
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     var count = turn.Header.TypeData switch { "page" => 25, "filler" => 36, "late-filler" => 4, _ => 1 };
                     for (var index = 0; index < count; index++)
                         turn.StartJob("job-" + index, turn.Header.TypeData, TimeSpan.FromSeconds(35));
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Json.Read<Contract.JobFinished>(payload);
+                    var result = Json.Read<ActorCore.JobFinished>(payload);
                     if (result.Error is not null || !Applied.TryAdd(turn.Header.TypeData + "/" + result.Key, true))
                         throw new InvalidOperationException("Duplicate or unsuccessful application.");
-                    if (turn.Header.TypeData != "page") turn.End(Contract.ActorStatus.Finished);
+                    if (turn.Header.TypeData != "page") turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

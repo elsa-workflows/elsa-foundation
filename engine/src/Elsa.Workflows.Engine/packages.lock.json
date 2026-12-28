@@ -38,8 +38,14 @@
           "Microsoft.Extensions.Primitives": "10.0.10"
         }
       },
-      "elsa.workflows.engine.contracts": {
+      "elsa.actors.core": {
         "type": "Project"
+      },
+      "elsa.workflows.engine.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "Microsoft.Extensions.Configuration.Abstractions": {
         "type": "CentralTransitive",

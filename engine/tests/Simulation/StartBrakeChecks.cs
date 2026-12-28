@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -206,7 +206,7 @@ internal static class StartBrakeChecks
         brake.Elsewhere(new HashSet<int> { 4 }, 6);
         check(Refusal(brake.RequireRoom) is null && Refusal(brake.RequireRoomHere) is null && Refusal(() => brake.RequireRoomAt(0)) is null,
             "a host that keeps up refuses no start");
-        check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: Contract.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
+        check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
             "a start for a partition of a host that is behind is refused as NodeBusy, to try again in a second");
         brake.Counted("a", Left, 500);
         check(Refusal(brake.RequireRoomHere) is not null && Refusal(() => brake.RequireRoomAt(1)) is not null,
@@ -216,7 +216,7 @@ internal static class StartBrakeChecks
         brake.Elsewhere(new HashSet<int> { 2, 3, 4, 5 }, 6);
         check(Refusal(brake.RequireRoom) is not null, "a start is refused on arrival once no partition is open");
 
-        static Contract.Admission? Refusal(Action require)
+        static ActorCore.Admission? Refusal(Action require)
         {
             try { require(); return null; }
             catch (RootAdmissionRefused refused) { return refused.Admission; }
@@ -343,16 +343,16 @@ internal static class StartBrakeChecks
         protected override void Turn(ITurn turn, List<int> state) => state.AddRange(turn.Inbox.Select(input => input.Read<int>()));
     }
 
-    private sealed class Started : Contract.IActorType
+    private sealed class Started : ActorCore.IActorType
     {
         public string Type => "start-brake-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             turn.State = "\"ready\"";
             return ValueTask.CompletedTask;

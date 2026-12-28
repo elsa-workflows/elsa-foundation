@@ -66,13 +66,15 @@ internal sealed class HeldWorkflow
     internal static ActorListItemEntity ListItem(EngineDialect dialect, StoredActor row, long listedAt)
     {
         var header = dialect.ReadListHeader(row.Header!);
-        return new()
+        var item = new ActorListItemEntity
         {
             Tenant = row.Tenant!, Reference = row.Reference!, Status = row.Status, Type = header.Type, Labels = header.Labels,
-            DefinitionKey = header.DefinitionKey, CorrelationKey = header.CorrelationKey, SortAt = row.TerminalAt ?? listedAt,
+            SortAt = row.TerminalAt ?? listedAt,
             EndedAt = row.TerminalAt, TerminalRevision = row.TerminalRevision, ParkAt = row.ParkAt, ParkRevision = row.ParkRevision,
             ParkFault = row.ParkAt is null ? null : row.Fault, ParkResolution = ParkResolutionFor(row.ParkClearingKind)
         };
+        WorkflowSearchKeys.Project(item, header.Pairs);
+        return item;
     }
 
     private void UpdateListItem()

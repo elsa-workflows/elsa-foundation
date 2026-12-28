@@ -184,9 +184,14 @@ to another part, such as a folder or view, starts with an empty list. The page i
 | `priority: "low"` on a column | Details that may disappear when the list is narrow. Show them after opening the item. |
 | `detail` on the first column | A quieter second line under the name, such as a description. |
 | `optional` on a column | A column that only some users need. The page lists it in a Columns menu beside the filters; keep the choice yourself, for example in the address. |
-| `filters` | Exact choices such as a type or status, as `options`. Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to put them under More filters. Let the server apply them, so that they cover every item and not only the loaded ones. |
-| `views` | Two to five named parts of the list, such as "Mine" and "All". Start with the first one, and keep the search and filters when the view changes. Give a view an `empty` text when having no items means something, such as "No runs need your attention right now." |
-| `aside` | A part of the list chosen from a tree or a longer list, such as a folder. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
+| `filters` | Exact choices such as a type or status, as `options` (rendered with `StudioToolbarSelect`; single-option empty dropdowns hide automatically while unfiltered). Use `input` for a value the user types, such as an ID or a date, and `control` for a picker of your own. Mark filters that few users need `advanced` to place them behind the inline `Filters` trigger button (with active-count badge when set). Active `options` and `input` filters automatically appear in `StudioActiveFiltersBar` as removable chips; supply human-readable chips for custom `control` filters via `activeChips`. Let the server apply them, so that they cover every item and not only the loaded ones. |
+| `activeChips` | Additional removable filter chips rendered alongside auto-derived `options`/`input` filter chips in `StudioActiveFiltersBar` (for example custom `control` pickers, tag rules or sidebar selections). Clearing from `StudioActiveFiltersBar` resets filters and chips while preserving search text. |
+| `toolbarEnd` | Presentation and persistence controls (such as Sort or a `StudioToolbarMenu` for Saved views) placed at the trailing end of the toolbar, separated from narrowing filters. |
+| `secondaryActions`, `manageItems` | Header actions placed to the left of the rightmost primary CTA (`create`): use `secondaryActions` for secondary buttons (e.g. Import) and `manageItems` for a `Manage` overflow menu (`Manage tags`, `Manage saved views`). |
+| `breadcrumbs` | Optional inline breadcrumb trail rendered inside `StudioPageHeader` above the title. |
+| `advancedFilterLabel`, `advancedOpen`, `onAdvancedOpenChange` | Customize the inline advanced-filters trigger label (default `"Filters"`) or control its open state. |
+| `views` | Two to five named parts of the list, such as "Mine" and "All", rendered as underline tabs above the toolbar (or `variant: "segmented"` when needed). Start with the first one, and keep the search and filters when the view changes. Give a view an `empty` text when having no items means something, such as "No runs need your attention right now." |
+| `aside` | A part of the list chosen from a tree or a longer list, such as a folder or tag sidebar built with `StudioOrganizeSidebar` and `StudioOrganizeSection`. `content` gets a function that closes the panel on a small screen: call it when the user has chosen. Use `filters` for a few exact choices. |
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
 | `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
 | `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
@@ -326,7 +331,12 @@ they should add information rather than repeat navigation.
 
 `StudioCollectionToolbar` wraps controls and retains native Tab order. Put search
 first, followed by domain filters. Collection search updates results as the user types,
-without a Search submit button. Label every control. For an exclusive filter, use
+without a Search submit button. Label every control. For compact single-row toolbar dropdowns
+and menus bound to `--studio-control-height` and `--studio-radius`, use `StudioToolbarSelect`
+(`Label: Value ▾`) and `StudioToolbarMenu` (`Label ▾` or `Label: Value ▾`, with `align="end"`
+on right-aligned triggers) instead of stacked `StudioField` wrappers. Render removable filter
+pills with `StudioActiveFiltersBar`, and compose left-hand organization panels (such as Folders
+and Tags) with `StudioOrganizeSidebar` and `StudioOrganizeSection`. For an exclusive filter, use
 `studio-filter-group` on a named `role="group"` container with native buttons and
 `aria-pressed` for the current choice. A native table plus
 `StudioTableContainer` and `studio-table` is the smallest collection recipe. Give

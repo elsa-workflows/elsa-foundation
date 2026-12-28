@@ -1,11 +1,11 @@
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using Fixture = Elsa.Workflows.Engine.Model.Checks.ServerChildWorkflowChecks.ChildFixtureActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -63,9 +63,9 @@ internal static class SqliteChildWorkflowChecks
             await using var service = StartService(foundation);
             await service.StartAsync(token);
             var ingress = await foundation.OpenIngressAsync(token);
-            var admitted = await ingress.SendAsync(tenant, new Contract.Target.Start(
-                Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("parent"))), "parent-1", Contract.Kinds.Start, cancellationToken: token);
-            Check(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the authored parent was admitted");
+            var admitted = await ingress.SendAsync(tenant, new ActorCore.Target.Start(
+                Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("parent"))), "parent-1", ActorCore.Kinds.Start, cancellationToken: token);
+            Check(admitted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the authored parent was admitted");
             var parentRef = admitted.Actor!.Value;
             var waiting = await EventuallyAsync(service, () => store.ReadFirstRootAsync(tenant.Tenant, parentRef.Id, token),
                 row => row is { Status: InstanceStatus.Running, Children: not null });
@@ -74,7 +74,7 @@ internal static class SqliteChildWorkflowChecks
                 SELECT "Reference" AS "Value" FROM "elsa_engine_actor"
                 WHERE "Parent" = {waiting!.Actor.Id} AND "Tenant" = {tenant.Tenant}
                 """).SingleOrDefaultAsync(token), value => value is not null);
-            var childRef = new Contract.ActorRef(childId!);
+            var childRef = new ActorCore.ActorRef(childId!);
             var child = await EventuallyAsync(service, () => store.ReadFirstRootAsync(tenant.Tenant, childRef.Id, token),
                 row => row is { Status: InstanceStatus.Running });
             Check(waiting!.Revision == 1 && child!.Revision == 1 && child.Parent == waiting.Actor.Id,
@@ -110,7 +110,7 @@ internal static class SqliteChildWorkflowChecks
             await successor.StartAsync(token);
             var replacementIngress = await replacement.OpenIngressWithOperatorsAsync(
                 (scope, _, kind) => ReferenceEquals(scope, tenant) &&
-                    kind is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Recover, token);
+                    kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Recover, token);
             await NativeTerminalJobRecallChecks.VerifyReopenAsync(Open, tenant, replacementIngress, reads, terminalRecall, token);
             await NativeChildOutcomeChecks.VerifyAsync(Open, tenant, replacementIngress, reads, token);
             await NativeLeafCancelChecks.VerifyAsync(Open, tenant, replacementIngress, reads, leafCancel, token);
@@ -130,12 +130,12 @@ internal static class SqliteChildWorkflowChecks
             Check(await displaced.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "the replacement epoch can still commit its next exact parent revision");
             var childSelection = (await reads.GetAsync(tenant, childRef, token))!.Selection;
-            await SendAsync(childRef, "recover-child", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(childSelection)));
+            await SendAsync(childRef, "recover-child", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(childSelection)));
             await WaitAsync(childRef, row => row is { Status: InstanceStatus.Running, Revision: 4 });
 
-            Check(await replacementIngress.SendAsync(tenant, new Contract.Target.Ref(childRef), "release-1", NativeKinds.Resume,
+            Check(await replacementIngress.SendAsync(tenant, new ActorCore.Target.Ref(childRef), "release-1", NativeKinds.Resume,
                 Gate.Open("gate"), cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the replacement owner accepts the exact child signal");
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the replacement owner accepts the exact child signal");
             var finished = await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, parentRef.Id, token),
                 row => row is { Status: InstanceStatus.Finished });
             Check(finished is { Revision: 3, Children: null } &&
@@ -150,9 +150,9 @@ internal static class SqliteChildWorkflowChecks
                 await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved,
                 "the committed parent checkpoint disarms the absent issue in the same epoch; child finish alone does not release");
             var terminalChild = (await reads.GetAsync(tenant, childRef, token))!.Selection;
-            await SendAsync(childRef, "delete-child", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(terminalChild)));
+            await SendAsync(childRef, "delete-child", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(terminalChild)));
             await EventuallyAsync(successor, async () => await reads.GetAsync(tenant, childRef, token), view => view is null);
-            Check(await reads.GetAsync(tenant, parentRef, token) is { Header.Status: Contract.ActorStatus.Finished },
+            Check(await reads.GetAsync(tenant, parentRef, token) is { Header.Status: ActorCore.ActorStatus.Finished },
                 "retiring the attached terminal child preserves the parent continuation");
             Check(await birth.ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.BirthRetired &&
                 await ChildBirthProofChecks.InvalidFingerprint(birth).ConfirmAsync(Open, tenant, token) == FoundationChildBirthProof.Unresolved &&
@@ -176,11 +176,11 @@ internal static class SqliteChildWorkflowChecks
             await SendAsync(middle, "park-middle", Fixture.Fault);
             var retained = await WaitAsync(middle, row => row.ParkAt is not null);
             var target = (await reads.GetAsync(tenant, middle, token))!.Selection;
-            await SendAsync(middle, "delete-attached-park", Contract.Kinds.Delete,
-                Json.Write(new Contract.OperatorCommand(target)));
+            await SendAsync(middle, "delete-attached-park", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(target)));
             await WaitAsync(middle, row => row.ParkAt == retained.ParkAt && row.Revision == retained.Revision + 1);
-            await SendAsync(middle, "delete-after-terminate-attached-park", Contract.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(target, ThenDelete: true, ExpectedTarget: middle)));
+            await SendAsync(middle, "delete-after-terminate-attached-park", ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(target, ThenDelete: true, ExpectedTarget: middle)));
             await WaitAsync(middle, row => row.ParkAt == retained.ParkAt && row.Revision == retained.Revision + 2);
             Check(true, "the SQLite owner durably refuses Delete and compound retirement of an attached Park");
             await SendAsync(nestedParent, "terminate-middle", Fixture.TerminateChild, middle.Id);
@@ -195,7 +195,7 @@ internal static class SqliteChildWorkflowChecks
             await SendAsync(jobChild, "park-job-child", Fixture.Fault);
             var jobPark = await WaitAsync(jobChild, row => row.ParkAt is not null && row.Jobs is not null);
             var parkSelection = (await reads.GetAsync(tenant, jobChild, token))!.Selection;
-            await SendAsync(jobChild, "terminate-job-child", Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(parkSelection)));
+            await SendAsync(jobChild, "terminate-job-child", ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(parkSelection)));
             await WaitAsync(jobChild, row => row is { Status: InstanceStatus.Cancelled, Jobs: null, ParkAt: null });
             await WaitAsync(jobParent, row => row.Children is null);
             await partner.Cancelled.Task.WaitAsync(token);
@@ -232,7 +232,7 @@ internal static class SqliteChildWorkflowChecks
             var bulk = await WaitAsync(bulkParent, row => ChildRegistry.Read(row.Children).Count > CascadeProtocol.PageLimit);
             var lastChild = await ReferenceAsync(ChildRegistry.Read(bulk.Children)[^1]);
             var bulkSelection = (await reads.GetAsync(tenant, bulkParent, token))!.Selection;
-            await SendAsync(bulkParent, "terminate-bulk", Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(bulkSelection)));
+            await SendAsync(bulkParent, "terminate-bulk", ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(bulkSelection)));
             await WaitAsync(bulkParent, row => row is { Status: InstanceStatus.Cancelled, Children: null });
             await WaitAsync(lastChild, row => row.Status == InstanceStatus.Cancelled);
             Check(await db.Database.SqlQuery<long>($"""
@@ -270,23 +270,23 @@ internal static class SqliteChildWorkflowChecks
 
             SqliteEmbeddedFoundation OpenFoundation(string node) => new(path, node, model.Type);
 
-            async Task<Contract.ActorRef> StartAsync(string definition, string operation)
+            async Task<ActorCore.ActorRef> StartAsync(string definition, string operation)
             {
-                var result = await replacementIngress.SendAsync(tenant, new Contract.Target.Start(
-                    Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(definition))), operation, Contract.Kinds.Start, cancellationToken: token);
-                if (result is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference })
+                var result = await replacementIngress.SendAsync(tenant, new ActorCore.Target.Start(
+                    Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(definition))), operation, ActorCore.Kinds.Start, cancellationToken: token);
+                if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference })
                     throw new InvalidOperationException($"The SQLite host returned {result.Outcome} for {operation}: {result.Reason}.");
                 return reference;
             }
 
-            async Task SendAsync(Contract.ActorRef target, string operation, string kind, string? payload = null)
+            async Task SendAsync(ActorCore.ActorRef target, string operation, string kind, string? payload = null)
             {
-                var result = await replacementIngress.SendAsync(tenant, new Contract.Target.Ref(target), operation, kind, payload, cancellationToken: token);
-                if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+                var result = await replacementIngress.SendAsync(tenant, new ActorCore.Target.Ref(target), operation, kind, payload, cancellationToken: token);
+                if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"The SQLite host returned {result.Outcome} for {operation}: {result.Reason}.");
             }
 
-            async Task<(EfStore.RootImage Parent, Contract.ActorRef Child)> ChildAsync(Contract.ActorRef parentRef)
+            async Task<(EfStore.RootImage Parent, ActorCore.ActorRef Child)> ChildAsync(ActorCore.ActorRef parentRef)
             {
                 var parent = await WaitAsync(parentRef, row => row.Children is not null);
                 var exact = ChildRegistry.Read(parent.Children).Single();
@@ -295,11 +295,11 @@ internal static class SqliteChildWorkflowChecks
                 return (parent, childRef);
             }
 
-            async Task<Contract.ActorRef> ReferenceAsync(CreationAddress exact) => new(await db.Database.SqlQuery<string>($"""
+            async Task<ActorCore.ActorRef> ReferenceAsync(CreationAddress exact) => new(await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {exact.Id} AND "Tenant" = {tenant.Tenant}
                 """).SingleAsync(token));
 
-            async Task<EfStore.RootImage> WaitAsync(Contract.ActorRef target, Func<EfStore.RootImage, bool> ready) =>
+            async Task<EfStore.RootImage> WaitAsync(ActorCore.ActorRef target, Func<EfStore.RootImage, bool> ready) =>
                 (await EventuallyAsync(successor, () => store.ReadFirstRootAsync(tenant.Tenant, target.Id, token),
                     row => row is not null && ready(row)))!;
 

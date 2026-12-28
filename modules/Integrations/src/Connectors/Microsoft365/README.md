@@ -12,6 +12,16 @@ Microsoft-specific connection type, no second `DelegatingHandler`, and no Valenc
 The host composes `AddMicrosoft365Connector()` and, for OAuth, `AddOAuth2Connector()`. This package
 does not reference the OAuth2 assembly.
 
+## Microsoft Graph SDK
+
+The connector uses the Microsoft Graph .NET SDK for users, mail, calendars, Teams,
+simple uploads and upload session creation. Activities project responses into Elsa
+records so workflows can persist results without depending on SDK model types.
+
+Elsa applies the connection and retry policy once per request through its own transport.
+Downloads use the HTTP response headers for file metadata. Upload chunks go directly
+to the preauthorized URL as described under [Upload](#upload).
+
 ## Connection settings
 
 Create an `http` connection with scheme `oauth2`:

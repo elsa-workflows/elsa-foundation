@@ -1,9 +1,9 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Download, LoaderCircle, MoreHorizontal, Plus, RotateCcw, Save, Send, Upload } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Download, LoaderCircle, MoreHorizontal, RotateCcw, Save, Scale, Send, Upload } from "lucide-react";
 import { notifyStudioNavigationGuardReleased, qualifyStudioBackendPath, studioNavigationRequestedEvent, useStudioWorkspaceRetainedEffect, useStudioWorkspaceTitle, useStudioWorkspaceWhenActive, type ElsaStudioModuleApi, type StudioNavigationRequest } from "@elsa-workflows/studio-sdk";
-import { StudioNewResourceDialog, StatusChip, PeerViewSwitch, studioRowInteraction, SkeletonRows, StudioAlert, StudioButton, StudioCollectionEmptyState, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioSearchInput, StudioTableContainer, StudioField, OverflowMenu, StudioTabs, StudioTabPanel, StudioTimestamp, StudioShellBreadcrumbs, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { StudioNewResourceDialog, StatusChip, PeerViewSwitch, SkeletonRows, StudioAlert, StudioButton, StudioCollectionPage, StudioPage, StudioResultState, StudioField, OverflowMenu, StudioTabs, StudioTabPanel, StudioTimestamp, StudioShellBreadcrumbs, type OverflowMenuItem, type StudioCollectionPageColumn } from "@elsa-workflows/studio-ui";
 import { can, cloneVersion, createDecision, exportDecision, failureMessage, getDecision, isConflict, listDecisions, listRecycleBin, publishDecision, purgeDecision, recycleDecision, restoreDecision, saveDecision, unpublishDecision, validateDecision, version, versions, type DecisionAsset, type DecisionVersion, type Diagnostic } from "./decisionsApi";
 import { decodeDecisionXml, newDecisionXml, parseTable } from "./decisionXml";
 import { TableEditor } from "./TableEditor";
@@ -34,7 +34,7 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
   const [recycleBin, setRecycleBin] = useState(false), [editorView, setEditorView] = useState<"rules" | "tests" | "settings">("rules");
   const [caseDirty, setCaseDirty] = useState(false), [caseBusy, setCaseBusy] = useState(false), casePending = useRef(false), caseDirtyRef = useRef(false);
   const reportCaseState = useCallback((changed: boolean, pending: boolean) => { setCaseDirty(changed); setCaseBusy(pending); caseDirtyRef.current = changed; casePending.current = pending; }, []);
-  const generation = useRef(0), writing = useRef(false), initialXml = useRef(""), importFile = useRef<HTMLInputElement>(null), heading = useRef<HTMLHeadingElement>(null), collectionCreateButton = useRef<HTMLButtonElement>(null), focusCollectionOnLoad = useRef(false), reviewFocus = useRef<Diagnostic | null>(null);
+  const generation = useRef(0), writing = useRef(false), initialXml = useRef(""), importFile = useRef<HTMLInputElement>(null), heading = useRef<HTMLHeadingElement>(null), createButtonRef = useRef<HTMLButtonElement>(null), focusCollectionOnLoad = useRef(false), reviewFocus = useRef<Diagnostic | null>(null);
   const assetRef = useRef<DecisionAsset | null>(null);
   const latestDraftRef = useRef<DraftSnapshot>({ name: "", description: "", xml: "", isSensitive: false });
   latestDraftRef.current = { name, description, xml, isSensitive: sensitive };
@@ -47,7 +47,6 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
   const cancelAutosaveTimer = useCallback(() => {
     if (autosaveTimerRef.current !== null) { window.clearTimeout(autosaveTimerRef.current); autosaveTimerRef.current = null; }
   }, []);
-  const collectionTabsId = useId();
   const editorTabsId = useId();
   const editor = !!assetId || isNew;
   const canEdit = can(api, "decisions:manage") && (isNew || (!!asset && asset.xml !== null && (!published || published.xml !== null)));
@@ -140,7 +139,11 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
         if (focusCollection) focusCollectionOnLoad.current = false;
         requestAnimationFrame(() => {
           if (ticket !== generation.current) return;
-          const target = editor ? heading.current : focusCollection ? collectionCreateButton.current : null;
+          const target = editor
+            ? heading.current
+            : focusCollection
+              ? createButtonRef.current
+              : null;
           if (!target?.isConnected) return;
           const active = target.ownerDocument.activeElement;
           // A later field selection belongs to the author, even before this frame runs.
@@ -517,56 +520,78 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
     { id: "export", group: "Decision", label: "Export DMN", icon: <Download size={15} aria-hidden="true" />, disabled: busy || !asset || !can(api, "decisions:source"), onSelect: download }
   ];
   const filtered = assets.filter(item => `${item.name} ${item.description ?? ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const collectionColumns: StudioCollectionPageColumn<DecisionAsset>[] = recycleBin
+    ? [
+      { id: "decision", header: "Decision", render: item => item.name, detail: item => item.description ? <span className="decision-muted">{item.description}</span> : null },
+      { id: "recycled", header: "Recycled", render: item => <StudioTimestamp value={item.deletedAt} fallback="Recycled" invalidFallback="Invalid Date" /> }
+    ]
+    : [
+      { id: "decision", header: "Decision", render: item => <button type="button" className="decision-link studio-row-link" onClick={() => navigate(path(item.id))}>{item.name}</button>, detail: item => item.description ? <span className="decision-muted">{item.description}</span> : null },
+      { id: "status", header: "Status", kind: "status", render: item => `${item.publishedVersionId ? "Published · Draft available" : "Unpublished"}${item.isSensitive ? " · Protected" : ""}` },
+      { id: "updated", header: "Updated", render: item => <StudioTimestamp value={item.updatedAt} fallback="—" invalidFallback="Invalid Date" /> }
+    ];
   if (isNew && !metadataEntered) return <StudioPage className="decisions-page" aria-label="New decision">
     {can(api, "decisions:manage") ? <StudioNewResourceDialog title="New decision" onCancel={() => { focusCollectionOnLoad.current = true; navigate(path()); }}
       onCreate={metadata => { setName(metadata.name); setDescription(metadata.description); setMetadataEntered(true); }} />
       : <StudioResultState title="Decision creation unavailable" description="Your account does not have permission to create decisions." />}
   </StudioPage>;
-  return <StudioPage className={`decisions-page${editor ? " studio-authoring-workspace" : ""}`} aria-labelledby={editor ? "decision-title" : "decisions-title"}>
-    {!editor ? <StudioPageHeader title="Decisions" titleId="decisions-title"
-      description="Reusable business policies with versioned decision tables, saved cases and explanations."
-      refresh={{ id: "decisions", label: "Refresh decisions", refreshing: loading, disabled: busy, autoRefresh: true, onRefresh: load }}
-      actions={<>
-        <StudioButton ref={collectionCreateButton} variant="primary" disabled={busy || !can(api, "decisions:manage")} onClick={() => navigate(qualifyStudioBackendPath("/decisions?new=1"))}><Plus size={15} /> New decision</StudioButton>
-        <StudioButton disabled={busy || !can(api, "decisions:manage")} onClick={() => importFile.current?.click()}><Upload size={15} /> Import DMN</StudioButton>
-      </>} /> : null}
-    <input ref={importFile} hidden type="file" accept=".dmn,.xml,application/xml,text/xml" aria-label="Import DMN file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDocument(file); }} />
+  if (!editor) {
+    return <div className="decisions-page">
+      <input ref={importFile} hidden type="file" accept=".dmn,.xml,application/xml,text/xml" aria-label="Import DMN file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDocument(file); }} />
+      <StudioCollectionPage
+        title="Decisions"
+        description="Reusable business policies with versioned decision tables, saved cases and explanations."
+        resource={{ singular: "decision", plural: "decisions" }}
+        items={filtered}
+        getKey={item => item.id}
+        loading={loading}
+        error={error && !assets.length ? error : null}
+        notice={error && assets.length ? <StudioAlert tone="danger">{error}</StudioAlert> : undefined}
+        onRefresh={load}
+        secondaryActions={!recycleBin && can(api, "decisions:manage") ? (
+          <StudioButton disabled={busy} onClick={() => importFile.current?.click()}>
+            <Upload size={15} /> Import DMN
+          </StudioButton>
+        ) : undefined}
+        create={!recycleBin && can(api, "decisions:manage") ? {
+          onCreate: () => navigate(qualifyStudioBackendPath("/decisions?new=1")),
+          disabled: busy,
+          buttonRef: createButtonRef
+        } : undefined}
+        views={{
+          value: recycleBin ? "recycle-bin" : "decisions",
+          options: [
+            { id: "decisions", label: "Decisions" },
+            { id: "recycle-bin", label: "Recycle bin", emptyTitle: "Recycle bin is empty", empty: "Recycled decisions stay here until restored or permanently deleted." }
+          ],
+          onChange: id => { setSearch(""); setRecycleBin(id === "recycle-bin"); }
+        }}
+        search={{ value: search, onChange: setSearch }}
+        onOpen={!recycleBin ? item => navigate(path(item.id)) : undefined}
+        rowActions={{
+          getLabel: item => item.name,
+          getItems: item => recycleBin
+            ? [
+              { id: "restore", label: "Restore", disabled: busy || !can(api, "decisions:manage"), onSelect: () => void restore(item) },
+              { id: "purge", label: "Delete permanently", destructive: true, disabled: busy || !can(api, "decisions:manage"), onSelect: () => void purge(item) }
+            ]
+            : [{ id: "delete", label: "Move to recycle bin", destructive: true, disabled: busy || loading || !can(api, "decisions:manage"), onSelect: () => void recycle(item, true) }]
+        }}
+        empty={{
+          icon: <Scale size={20} />,
+          title: recycleBin ? "Recycle bin is empty" : "No decisions yet",
+          description: recycleBin
+            ? "Recycled decisions stay here until restored or permanently deleted."
+            : "Create a table for eligibility, approval requirements, discounts or another reusable policy."
+        }}
+        columns={collectionColumns}
+      />
+    </div>;
+  }
+  return <StudioPage className="decisions-page studio-authoring-workspace" aria-labelledby="decision-title">
     {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
     {conflict ? <div className="decision-conflict"><p>Your unsaved work is still here. Reload the current server draft or save your work as a separate decision.</p><div className="decision-actions"><StudioButton onClick={() => void api.dialogs.confirm({ title: "Reload decision", message: "Discard your unsaved changes and load the server draft?", confirmLabel: "Reload" }).then(confirmed => { if (!confirmed) return; if (isNew && asset) savedNavigation(path(asset.id)); else void load(); })}>Reload server draft</StudioButton><StudioButton disabled={busy} onClick={() => void work(async ticket => { const copy = await createDecision(api, { name: `${name.trim()} copy`, description, xml, isSensitive: sensitive }); if (ticket === generation.current) savedNavigation(path(copy.id)); })}>Save as a copy</StudioButton></div></div> : null}
-    {!editor ? <>
-      <div className="decision-collection-toolbar">
-        <StudioCollectionToolbar><StudioSearchInput aria-label="Search decisions" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search decisions" /></StudioCollectionToolbar>
-        <PeerViewSwitch baseId={collectionTabsId} ariaLabel="Decision collections" views={[{ id: "decisions", label: "Decisions" }, { id: "recycle-bin", label: "Recycle bin" }]} value={recycleBin ? "recycle-bin" : "decisions"} onChange={id => { setSearch(""); setRecycleBin(id === "recycle-bin"); }} />
-      </div>
-      <StudioTabPanel baseId={collectionTabsId} index={0} hidden={recycleBin}>
-        {loading ? <SkeletonRows label="Loading decisions" /> : !recycleBin ? !assets.length ? error ? <StudioResultState tone="danger" title="Decisions could not be loaded" description="Refresh after the backend or your access is restored." />
-          : <StudioCollectionEmptyState title="No decisions yet" description="Create a table for eligibility, approval requirements, discounts or another reusable policy."
-            actions={can(api, "decisions:manage") ? <StudioButton variant="primary" onClick={() => navigate(qualifyStudioBackendPath("/decisions?new=1"))}><Plus size={15} /> New decision</StudioButton> : undefined} />
-          : !filtered.length ? error ? null : <StudioCollectionEmptyState title="No matching decisions" description="Try another name or clear your search." actions={<StudioButton onClick={() => setSearch("")}>Clear search</StudioButton>} />
-            : <StudioTableContainer role="region" aria-label="Decisions table" tabIndex={0}>
-              <table className="studio-table decision-assets"><thead><tr><th scope="col">Decision</th><th scope="col">Status</th><th scope="col">Updated</th><th scope="col">Actions</th></tr></thead>
-                <tbody>{filtered.map(item => <tr key={item.id} {...studioRowInteraction<HTMLTableRowElement>(() => navigate(path(item.id)))}><th scope="row"><button className="decision-link studio-row-link" onClick={() => navigate(path(item.id))}>{item.name}</button>{item.description ? <p className="decision-muted">{item.description}</p> : null}</th>
-                  <td>{item.publishedVersionId ? "Published · Draft available" : "Unpublished"}{item.isSensitive ? " · Protected" : ""}</td><td><StudioTimestamp value={item.updatedAt} fallback="—" invalidFallback="Invalid Date" /></td>
-                  <td><OverflowMenu ariaLabel={`Actions for ${item.name}`} items={[{ id: "delete", label: "Move to recycle bin", destructive: true, disabled: busy || loading || !can(api, "decisions:manage"), onSelect: () => void recycle(item, true) }]} /></td></tr>)}</tbody>
-              </table>
-            </StudioTableContainer> : null}
-      </StudioTabPanel>
-      <StudioTabPanel baseId={collectionTabsId} index={1} hidden={!recycleBin}>
-        {loading ? <SkeletonRows label="Loading recycled decisions" /> : recycleBin ? !assets.length ? error ? <StudioResultState tone="danger" title="Decisions could not be loaded" description="Refresh after the backend or your access is restored." />
-          : <StudioCollectionEmptyState title="Recycle bin is empty" description="Recycled decisions stay here until restored or permanently deleted." />
-          : !filtered.length ? error ? null : <StudioCollectionEmptyState title="No matching decisions" description="Try another name or clear your search." actions={<StudioButton onClick={() => setSearch("")}>Clear search</StudioButton>} />
-            : <StudioTableContainer role="region" aria-label="Recycled decisions table" tabIndex={0}>
-              <table className="studio-table decision-assets"><thead><tr><th scope="col">Decision</th><th scope="col">Recycled</th><th scope="col">Actions</th></tr></thead>
-                <tbody>{filtered.map(item => <tr key={item.id}><th scope="row">{item.name}{item.description ? <p className="decision-muted">{item.description}</p> : null}</th>
-                  <td><StudioTimestamp value={item.deletedAt} fallback="Recycled" invalidFallback="Invalid Date" /></td>
-                  <td><OverflowMenu ariaLabel={`Actions for ${item.name}`} items={[
-                    { id: "restore", label: "Restore", disabled: busy || !can(api, "decisions:manage"), onSelect: () => void restore(item) },
-                    { id: "purge", label: "Delete permanently", destructive: true, disabled: busy || !can(api, "decisions:manage"), onSelect: () => void purge(item) }
-                  ]} /></td></tr>)}</tbody>
-              </table>
-            </StudioTableContainer> : null}
-      </StudioTabPanel>
-    </> : <div className="decision-editor-workspace">
+    <div className="decision-editor-workspace">
       <header className="decision-draft-bar decision-editor-header">
         <div className="decision-draft-context">
           <><StudioShellBreadcrumbs items={[{ href: path(), label: "Decisions" }]} current={editorTitle}
@@ -640,6 +665,6 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
           </section> : null}
         </StudioTabPanel>
       </>}
-    </div>}
+    </div>
   </StudioPage>;
 }

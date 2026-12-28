@@ -1,7 +1,7 @@
 using Elsa.Agent.Core;
 using Elsa.Agent.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Persistence.Core;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -154,6 +155,7 @@ internal sealed class WorkflowArtifactExportFixture
             PublicationRecords,
             new PublicationPreflightService(),
             new PublicationActivator(coordinator, PublicationRecords, ActivationAuthority, SourceReferences, TimeProvider.System),
+            new InMemoryDistributedLockProvider(),
             TimeProvider.System,
             workflowVersionStore: versionStore,
             expressionValidator: ValidExpressionValidator.Instance);

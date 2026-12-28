@@ -5,7 +5,7 @@ using System.Text.Json;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Persistence.Core;
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

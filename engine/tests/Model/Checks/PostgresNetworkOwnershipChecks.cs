@@ -11,7 +11,8 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -90,9 +91,9 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
 
         var scope = EmbeddedTenant.Bind(Tenant);
         var target = await SelectTargetAsync(foundation, scope, split);
-        var reference = new Contract.ActorRef(target.Reference);
+        var reference = new ActorCore.ActorRef(target.Reference);
         await WaitImageAsync(store, reference, 1);
-        await SendAsync("approval-1", "Ada", Contract.AdmissionOutcome.Accepted);
+        await SendAsync("approval-1", "Ada", ActorCore.AdmissionOutcome.Accepted);
         await WaitImageAsync(store, reference, 2);
         var prefix = await foundation.TailAsync(scope, reference, cancellationToken: stop);
         Require(prefix.Next is not null && prefix.Items.Count(item => DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(item)) == DirectApprovalWorkflow.First) == 1,
@@ -120,7 +121,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         {
             await WriteSignalAsync("arm", Encode(target));
             await WaitSignalAsync("armed");
-            await SendAsync(Second, "Grace", Contract.AdmissionOutcome.Accepted);
+            await SendAsync(Second, "Grace", ActorCore.AdmissionOutcome.Accepted);
             var entered = await WaitSignalAsync("intercepted");
             wedge = Decode<WedgeSample>(entered.Detail);
             start = wedge.SeenAt;
@@ -157,8 +158,8 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             "The old owner epoch accepted a commit with the current position.");
         // The replay names the gate that is still closed: applied, it would be the second approval.
         await ServerMultiRootClient.Send(foundation, scope, reference, "approval-1",
-            Gate.Open(DirectApprovalWorkflow.Second, "replacement"), Contract.AdmissionOutcome.Duplicate, stop);
-        if (scenario == "crash") await SendAsync(Second, "Grace", Contract.AdmissionOutcome.Accepted);
+            Gate.Open(DirectApprovalWorkflow.Second, "replacement"), ActorCore.AdmissionOutcome.Duplicate, stop);
+        if (scenario == "crash") await SendAsync(Second, "Grace", ActorCore.AdmissionOutcome.Accepted);
         var finished = await WaitImageAsync(store, reference, 3);
         var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(finished.State!));
         Require(finished.Status == InstanceStatus.Finished && results.SequenceEqual(["Ada", "Grace"]),
@@ -172,7 +173,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
             SELECT "Position" AS "Value" FROM "elsa_engine_journal" WHERE "Actor" = {target.Actor} ORDER BY "Position"
             """);
         Require(positions.SequenceEqual([1L, 2L, 3L]), "The exact journal does not have three gapless positions.");
-        await SendAsync(Second, "replacement", Contract.AdmissionOutcome.Duplicate);
+        await SendAsync(Second, "replacement", ActorCore.AdmissionOutcome.Duplicate);
 
         await WriteSignalAsync("revive", Encode(peer));
         Log("revive", new { run, scenario, local });
@@ -185,7 +186,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         var revival = (await ChangesAsync()).Where(row => row.At > deaths.Max(death => death.At)).ToArray();
         CheckSet(revival.Where(row => row.Previous == Survivor && row.Owner is null), recoveryGain, "revival give-up");
         CheckSet(revival.Where(row => row.Previous is null && row.Owner == Victim), recoveryGain, "revival gain", died: false);
-        await SendAsync(Second, "another replacement", Contract.AdmissionOutcome.Duplicate);
+        await SendAsync(Second, "another replacement", ActorCore.AdmissionOutcome.Duplicate);
         Require((await foundation.TailAsync(scope, reference, cancellationToken: stop)).Items.SequenceEqual(complete.Items),
             "Exact replay after revival wrote another journal entry.");
         await WriteSignalAsync("stop-revived", "complete");
@@ -195,7 +196,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         Log("passed", new { run, scenario, topology = local ? "local-two-process-smoke" : "distinct-machines", target,
             revived = restarted, positions, staleFenceRefused = true, snapshotReplayed = true });
 
-        Task SendAsync(string id, string input, Contract.AdmissionOutcome expected) => ServerMultiRootClient.Send(foundation,
+        Task SendAsync(string id, string input, ActorCore.AdmissionOutcome expected) => ServerMultiRootClient.Send(foundation,
             scope, reference, id, Gate.Open(id == Second ? DirectApprovalWorkflow.Second : DirectApprovalWorkflow.First, input), expected, stop);
     }
 
@@ -243,7 +244,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         {
             var receipt = await workflow.StartAsync(scope, $"k12-{i}", NativeExecutionModel.Start(DirectApprovalWorkflow.Definition, Modes.Durable),
                 cancellationToken: stop);
-            Require(receipt.Outcome == Contract.AdmissionOutcome.Accepted && receipt.Actor is not null, "Expected an admitted root.");
+            Require(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted && receipt.Actor is not null, "Expected an admitted root.");
             var reference = receipt.Actor!.Value;
             var address = (await admission.ResolveAsync(Tenant, reference.Id, stop))!;
             var actor = new InstanceRef(address.Id);
@@ -252,7 +253,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         throw new InvalidOperationException("No initially victim-owned root was generated.");
     }
 
-    private async Task<EfStore.RootImage> WaitImageAsync(EfStore store, Contract.ActorRef reference, long revision)
+    private async Task<EfStore.RootImage> WaitImageAsync(EfStore store, ActorCore.ActorRef reference, long revision)
     {
         EfStore.RootImage? image = null;
         await WaitAsync(async () =>

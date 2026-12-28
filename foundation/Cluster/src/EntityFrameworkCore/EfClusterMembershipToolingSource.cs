@@ -1,7 +1,7 @@
 using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.Core.Options;
 using Elsa.Cluster.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Cluster.EntityFrameworkCore;

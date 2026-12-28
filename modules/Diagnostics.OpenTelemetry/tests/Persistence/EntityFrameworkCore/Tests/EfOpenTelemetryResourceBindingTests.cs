@@ -3,7 +3,7 @@ using System.Text.Json;
 using CShells;
 using CShells.Lifecycle;
 using Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework.ResourceResolution;
+using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 

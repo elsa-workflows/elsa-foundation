@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Globe } from "lucide-react";
 import { StudioAlert, StudioButton } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { capabilityIds, hasCapabilityLink, resolveCapabilityLink } from "../shared/capabilities";
+import { getPublicWorkflowHttpBaseUrl } from "../test-runs/http/workflowHttpAddress";
 import { copyTextToClipboard } from "../editor/editorHelpers";
 import { getWorkflowHttpBasePath, resolveHttpTestEndpointPath } from "../test-runs/http/httpTestRequest";
 import { allowed, label, useTriggerLoad } from "./shared";
@@ -14,14 +14,8 @@ export async function resolveStandaloneHttpAddress(context: StudioEndpointContex
   const mount = await getWorkflowHttpBasePath(context);
   const path = resolveHttpTestEndpointPath(context.baseUrl, route, mount);
   const connectedUrl = new URL(path, new URL(context.baseUrl).origin).href;
-  const advertised = await hasCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
-  if (!advertised) return { mount, connectedUrl, publicUrl: null };
-  const link = await resolveCapabilityLink(context, capabilityIds.workflowHttpEndpoints, "workflow-http-address");
-  const { publicBaseUrl } = await context.http.getJson<{ publicBaseUrl: string | null }>(link);
-  if (!publicBaseUrl) throw new Error("The configured public HTTP address is unavailable.");
-  const url = new URL(publicBaseUrl);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-    throw new Error("The configured public HTTP address is invalid.");
+  const url = await getPublicWorkflowHttpBaseUrl(context);
+  if (!url) return { mount, connectedUrl, publicUrl: null };
   // The public mount is explicit, including any gateway path. Only display and copy this address.
   const routePath = path.slice(mount.length).split("?", 1)[0];
   url.pathname = url.pathname.replace(/\/+$/, "") + routePath;

@@ -21,7 +21,7 @@ public sealed class ReusableActivityArchitectureTests
         AssertProjectReferences(
             "modules/Activities/src/Graph/Runtime/Elsa.Activities.Graph.Runtime.csproj",
             // ADR 0101 slice 5: Complete returns the registered leaf contract's reusable-body exit.
-            "Elsa.Activities.Contracts",
+            "Elsa.Activities.Core",
             // Boundary expressions use portable evaluator/type contracts, never a concrete language engine.
             "Elsa.Expressions.Core",
             "Elsa.Serialization.Core",
@@ -52,7 +52,7 @@ public sealed class ReusableActivityArchitectureTests
             "modules/Workflows/src/Publishing/Persistence/EntityFrameworkCore/Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.csproj",
             "Elsa.Activities.Design.Persistence.Core",
             "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
-            "Elsa.Persistence.EntityFramework",
+            "Elsa.Persistence.EntityFrameworkCore",
             "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
             "Elsa.Workflows.Publishing.Core",
             "Elsa.Workflows.Runtime.Core",
@@ -66,7 +66,7 @@ public sealed class ReusableActivityArchitectureTests
         AssertProjectReferences(
             "modules/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj",
             "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
-            "Elsa.Persistence.EntityFramework",
+            "Elsa.Persistence.EntityFrameworkCore",
             "Elsa.Serialization.Core",
             "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
             "Elsa.Workflows.Runtime.Core",

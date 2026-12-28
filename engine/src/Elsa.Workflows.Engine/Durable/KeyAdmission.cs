@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Optional memory-only ingress experiment, not a default store/provider guarantee.
 /// KeepForMillis is the proposed reuse window; Due is absolute store time.</summary>
-public sealed record KeyRequest(string Key, string Operation, string Kind, string? Payload = null,
+internal sealed record KeyRequest(string Key, string Operation, string Kind, string? Payload = null,
     StartSpec? Start = null, long KeepForMillis = 0, long? Due = null)
 {
     public bool Creates => Start is not null;
@@ -37,13 +37,13 @@ public sealed record KeyRequest(string Key, string Operation, string Kind, strin
     }
 }
 
-public sealed record KeyDecision(string Outcome, string? RunId, long? KeepUntil);
-public interface IKeyAdmission
+internal sealed record KeyDecision(string Outcome, string? RunId, long? KeepUntil);
+internal interface IKeyAdmission
 {
     ValueTask<KeyDecision> AcceptAsync(KeyRequest request, CancellationToken cancellationToken = default);
 }
 
-public sealed partial class InMemoryStore : IKeyAdmission
+internal sealed partial class InMemoryStore : IKeyAdmission
 {
     private long _keySerial;
     private readonly Dictionary<string, (string Run, long Until)> _keyBindings = new(StringComparer.Ordinal);

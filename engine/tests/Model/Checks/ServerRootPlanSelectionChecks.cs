@@ -1,12 +1,13 @@
 using System.Data.Common;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Model.Migration.SelectionFixture;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -55,18 +56,18 @@ internal static class ServerRootPlanSelectionChecks
         await using var owner = await host.ActivateAsync(0, stop)
             ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         foreach (var actor in new[] { eligible, colliding, differentDefinition })
-            await Drive(blue, actor, Contract.ActorStatus.Running);
-        await Drive(red, foreign, Contract.ActorStatus.Running);
-        await Drive(blue, ended, Contract.ActorStatus.Finished);
+            await Drive(blue, actor, ActorCore.ActorStatus.Running);
+        await Drive(red, foreign, ActorCore.ActorStatus.Running);
+        await Drive(blue, ended, ActorCore.ActorStatus.Finished);
 
         var ephemeralRefused = false;
         try { await runtime.StartAsync(blue, "ephemeral", NativeExecutionModel.Start(Source, Modes.Ephemeral), cancellationToken: stop); }
         catch (NotSupportedException) { ephemeralRefused = true; }
         Check(ephemeralRefused, "the timer profile refuses an ephemeral workflow start");
         var clock = (await reads.GetAsync(blue, eligible, stop))!.AsOf;
-        var future = await ingress.SendAsync(blue, new Contract.Target.Start(PublicActor.Start(NativeSource(complete: false))),
-            "unborn-source", Contract.Kinds.Start, options: new(clock + 120_000), cancellationToken: stop);
-        Check(future is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } futureRef } &&
+        var future = await ingress.SendAsync(blue, new ActorCore.Target.Start(PublicActor.Start(NativeSource(complete: false))),
+            "unborn-source", ActorCore.Kinds.Start, options: new(clock + 120_000), cancellationToken: stop);
+        Check(future is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } futureRef } &&
             await reads.GetAsync(blue, futureRef, stop) is null, "an admitted source without a committed model version is absent from the projection");
         Check((await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop))?.State is not null,
             "the candidate has an authoritative body before the read-path isolation");
@@ -78,11 +79,11 @@ internal static class ServerRootPlanSelectionChecks
         static PublicModel.WorkflowStart NativeSource(bool complete) =>
             NativeExecutionModel.Start(Source, input: new JsonObject { ["complete"] = complete });
 
-        async Task<Contract.ActorRef> Start(Contract.BoundScope scope, string id, PublicModel.WorkflowStart start) =>
+        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string id, PublicModel.WorkflowStart start) =>
             (await runtime.StartAsync(scope, id, start, cancellationToken: stop)).Actor
             ?? throw new InvalidOperationException("The fixture actor was not admitted.");
 
-        async Task Drive(Contract.BoundScope scope, Contract.ActorRef actor, Contract.ActorStatus status)
+        async Task Drive(Contract.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus status)
         {
             for (var pass = 0; pass < 24; pass++)
             {
@@ -137,9 +138,9 @@ internal static class ServerRootPlanSelectionChecks
         public int StateVersion => 1;
         public object CreateState(PublicModel.WorkflowStart start) => "other state";
         public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken cancellationToken) => ValueTask.CompletedTask;
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => 0;
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

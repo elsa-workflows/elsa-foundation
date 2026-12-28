@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -11,13 +11,13 @@ internal static partial class RootEventAdmission
     internal sealed class HeldPublicEventExpired : Exception;
 
     /// <summary>Accepts an event. The owner of its partition delivers it afterwards, in pages.</summary>
-    internal static async Task<Contract.Admission> PublishOutsideAsync(EngineDb db, string tenant, string key, string id,
+    internal static async Task<ActorCore.Admission> PublishOutsideAsync(EngineDb db, string tenant, string key, string id,
         string? payload, long now, TimeSpan retention, TimeSpan receiptWindow, RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var (qualified, operation) = (tenant + "_" + key, FoundationRootCreator.OperationDigest(id));
         if (await RootPublicEventPublications.FindReplayAsync(engine, tenant, qualified, id, operation, now, token) is { } replay)
-            return new(Contract.AdmissionOutcome.Duplicate) { Publication = replay };
+            return new(ActorCore.AdmissionOutcome.Duplicate) { Publication = replay };
         attempt?.RequireCapacity();
 
         var (incarnation, occurrence) = NewOccurrence(qualified);
@@ -34,8 +34,8 @@ internal static partial class RootEventAdmission
         catch (RootEventStarts.FanoutExceeded) { throw FanoutFull(); }
         RootPublicEventPublications.Add(engine, tenant, qualified, id, operation, incarnation, occurrence, payload, now, receiptUntil, keepUntil);
         engine.Add(ticket.NewDispatch());
-        await SendAsync(db, engine, [ticket.NewMessage()], token);
-        return new(Contract.AdmissionOutcome.Accepted) { Publication = new(key, id, incarnation, Contract.PublicationStatus.Pending) };
+        await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
+        return new(ActorCore.AdmissionOutcome.Accepted) { Publication = new(key, id, incarnation, ActorCore.PublicationStatus.Pending) };
     }
 
     /// <summary>Delivers an event at once to the workflows that wait for it, for a caller who waits for their answers. It is not kept.</summary>
@@ -64,11 +64,11 @@ internal static partial class RootEventAdmission
 
         RootPublicEventPublications.Add(engine, tenant, qualified, id, operation, incarnation, occurrence, payload, now, receiptUntil, keepUntil: null);
         attempt?.Require(messages.Select(message => message.Partition).Distinct().ToArray());
-        await SendAsync(db, engine, messages, token);
+        await DeliveryStore.SendAsync(db, engine, messages, token);
         var committedAt = await EngineDialect.For(db).ReadTimeAsync(db, token);
         if (!request.IsOpen || request.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
         request.Caller.ExpectEventRecipients(recipients.Count);
-        if (request.SingleWait) request.Receiver = new Contract.ActorRef(waits[0].Reference);
+        if (request.SingleWait) request.Receiver = new ActorCore.ActorRef(waits[0].Reference);
         return HeldRootAdmission.Accepted;
     }
 

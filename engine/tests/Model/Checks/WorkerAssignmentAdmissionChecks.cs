@@ -5,7 +5,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
 using ResultDisposition = Elsa.Workflows.Engine.Durable.WorkerResultDisposition;
@@ -67,7 +67,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 using var receiptProbe = new BoundReceiptProbe(token);
                 var rootType = immediate ? DeadlineFixture : BoundWakeLongFixture;
                 var primary = await StartAsync("bound-primary", rootType);
-                var routes = new List<Contract.ActorRef>();
+                var routes = new List<ActorCore.ActorRef>();
                 if (immediate)
                     for (var index = 0; index < 16; index++)
                         routes.Add(await StartAsync($"bound-other-{index}", BoundWakeRouteFixture));
@@ -294,10 +294,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     try
                     {
                         var admitted = server
-                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(primary),
                                 HoldResultStop, HoldResultStop, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
-                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
+                        Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
                         await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
                         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
                         var canceled = await SubmitWhileHeldAsync(caller.Token);
@@ -376,7 +376,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     }
                 }
 
-                async Task<Contract.ActorRef> FindOppositeAsync(Elsa.Workflows.Engine.Nodes.RuntimeNode host, int partition)
+                async Task<ActorCore.ActorRef> FindOppositeAsync(Elsa.Workflows.Engine.Nodes.RuntimeNode host, int partition)
                 {
                     foreach (var target in routes)
                     {
@@ -387,7 +387,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     throw new InvalidOperationException("The bounded inputs did not populate both partitions.");
                 }
 
-                async Task<Grant> EnterAsync(Elsa.Workflows.Engine.Nodes.RuntimeNode host, Contract.ActorRef target)
+                async Task<Grant> EnterAsync(Elsa.Workflows.Engine.Nodes.RuntimeNode host, ActorCore.ActorRef target)
                 {
                     await UntilAsync(host, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Revision: 1 });
                     var root = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
@@ -401,7 +401,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
 
                 async Task<long> ConfirmAsync(Elsa.Workflows.Engine.Nodes.RuntimeNode host, QualifiedWorkerResults binding,
-                    Contract.ActorRef target, Grant grant, bool verifyWatchdog = false)
+                    ActorCore.ActorRef target, Grant grant, bool verifyWatchdog = false)
                 {
                     var type = typeof(Elsa.Workflows.Engine.Nodes.RuntimeNode);
                     var scheduler = (TaskScheduler)type.GetField("_scheduler", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
@@ -470,7 +470,7 @@ internal static class WorkerAssignmentAdmissionChecks
 
             var expectedRollback = false;
             Exception? commitError = null;
-            (Grant Grant, Contract.ActorRef Target)? abortRetirement = null;
+            (Grant Grant, ActorCore.ActorRef Target)? abortRetirement = null;
             (Identity Job, Func<Task> CheckRollback)? abortDeadline = null;
             Action? atIdleCutoff = null;
             var proxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
@@ -644,7 +644,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     Check(empty is { Grants.Length: 0, Next: null },
                         "an empty SQLite staged discovery page completes while a separate writer owns the database");
                 }
-                Contract.ActorHeader? withheldHeader = null;
+                ActorCore.ActorHeader? withheldHeader = null;
                 var beforeWithholding = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 var withholdingActor = new FixtureActor(type: Kind)
                 {
@@ -659,7 +659,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 var withheld = await workerStore.WorkerJobs.TryExecuteQualifiedWorkerJobAsync(a, a.Worker, withholdingAdapter, token);
                 var unspent = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 Check(withheld is null && withholdingActor.Entries == 0 &&
-                    withheldHeader is { Status: Contract.ActorStatus.Running, TypeData: "carrier", Parent: null } &&
+                    withheldHeader is { Status: ActorCore.ActorStatus.Running, TypeData: "carrier", Parent: null } &&
                     withheldHeader.Ref.Id == aReference && withheldHeader.Tenant == Tenant && withheldHeader.Type == Kind &&
                     unspent == beforeWithholding && unspent.EnteredAt is null &&
                     (await TimedRowsAsync(a)).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
@@ -842,15 +842,15 @@ internal static class WorkerAssignmentAdmissionChecks
                         await workerStore.WorkerJobs.StageWorkerCompletionAsync(spare, success, token) == Stage.Refused &&
                         await workerStore.WorkerJobs.StageWorkerCompletionAsync(replacement, success, token) == Stage.Staged,
                         "the exact next occurrence keeps the logical job and deadline while the spent attempt stays refused");
-                    var target = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
+                    var target = new ActorCore.ActorRef(await PhysicalReferenceAsync(replacement));
                     await using var cursorDb = Open();
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                     var terminate = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
-                        new Contract.Target.Ref(target), "terminate-staged", Contract.Kinds.Terminate,
-                        Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await ingress.OperateAsync(Tenant, target, "terminate-staged", Contract.Kinds.Terminate, selection, null, null, token);
-                    Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
+                        new ActorCore.Target.Ref(target), "terminate-staged", ActorCore.Kinds.Terminate,
+                        Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                        : await ingress.OperateAsync(Tenant, target, "terminate-staged", ActorCore.Kinds.Terminate, selection, null, null, token);
+                    Check(terminate.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
                     await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
                     Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
                         (await ReadAssignmentsAsync()).All(row => row.Actor != replacement.Job.Actor) && (await TimedRowsAsync(replacement)).Length == 0 &&
@@ -944,7 +944,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task VerifyBindingChangedAsync(bool refuseUpdated)
                 {
                     const string change = "change-worker-binding";
-                    var target = new Contract.ActorRef(aReference);
+                    var target = new ActorCore.ActorRef(aReference);
                     var firstCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     var secondCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     using var resumeFirst = new ManualResetEventSlim();
@@ -989,10 +989,10 @@ internal static class WorkerAssignmentAdmissionChecks
                         await reached.WaitAsync(TimeSpan.FromSeconds(4), token);
                         var payload = Json.Write(label);
                         var admitted = server
-                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
                                 label, change, payload, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, target, label, change, payload, null, null, token);
-                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
+                        Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
                         await DriveAsync(first, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is
                             { Status: InstanceStatus.Running } current && current.Revision == revision);
                         Check(!pending.IsCompleted && (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
@@ -1076,7 +1076,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await using var owner = await TakeAsync(store, proxy, "cascade-owner");
                 await using var read = Open();
                 var parkAttached = cascadeCut?.StartsWith("park-attached", StringComparison.Ordinal) == true;
-                Contract.ActorRef target;
+                ActorCore.ActorRef target;
                 if (parkAttached)
                 {
                     var outer = await StartAsync("outer-cascade", "cascade-outer");
@@ -1099,7 +1099,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(stored is { Status: InstanceStatus.Running, Revision: 1, Children: null, Jobs: null, ParkAt: null },
                     "the parent was running before the ordinary loading turn");
                 var loaded = await SendAsync("load-cascade", "load-cascade", Json.Write(new CascadeLoad(count, cascadeChildren, parkAttached)));
-                Check(loaded.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary load admitted");
+                Check(loaded.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary load admitted");
                 await DriveAsync(owner, async () => (await store.ReadFirstRootAsync(Tenant, target.Id, token))!.Revision > 1);
                 var parent = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                 var jobs = JobRegistry.Read(parent.Jobs);
@@ -1107,7 +1107,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(parent is { Status: InstanceStatus.Running, ParkAt: null, Revision: 2 } &&
                     jobs.SequenceEqual(Enumerable.Range(0, count).Select(i => new JobRegistration($"page-job-{i:D4}", i))) &&
                     children.Count == cascadeChildren, "exact ordered job and child registries committed");
-                List<Contract.ActorRef> childRefs = [];
+                List<ActorCore.ActorRef> childRefs = [];
                 foreach (var child in children)
                 {
                     childRefs.Add(new(await read.Database.SqlQuery<string>($"""
@@ -1135,18 +1135,18 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (parkAttached)
                     return await VerifyAttachedParkAsync();
 
-                Contract.Admission admitted;
+                ActorCore.Admission admitted;
                 if (authoredCascade)
                     admitted = await SendAsync(operation, "author-end", null);
                 else
                 {
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    admitted = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                        operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
+                    admitted = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                        operation, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                        : await ingress.OperateAsync(Tenant, target, operation, ActorCore.Kinds.Terminate, selection, null, null, token);
                 }
-                Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "selected end input was admitted");
+                Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "selected end input was admitted");
                 var acknowledged = new JobFinished(jobs[^1].Key, Json.Write("terminal-receipt"), null);
                 if (cascadeCut is "retained" or "expired")
                 {
@@ -1337,7 +1337,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         entered = await ReadOwnAssignmentsAsync();
                     }
                     else
-                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                             "ordinary unrelated input was admitted to the attached actor");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
                     var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
@@ -1363,10 +1363,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
                     var request = server
-                        ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                            operation, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                        : await ingress.OperateAsync(Tenant, target, operation, Contract.Kinds.Terminate, selection, null, null, token);
-                    Check(request.Outcome == Contract.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
+                        ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                            operation, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                        : await ingress.OperateAsync(Tenant, target, operation, ActorCore.Kinds.Terminate, selection, null, null, token);
+                    Check(request.Outcome == ActorCore.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
 
                     var firstJobs = Math.Min(count, CascadeProtocol.PageLimit);
                     var firstChildren = Math.Min(cascadeChildren, CascadeProtocol.PageLimit - firstJobs);
@@ -1523,8 +1523,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<AdmissionRow[]> ReadOwnAssignmentsAsync() => (await ReadAssignmentsAsync()).Where(row => !parkAttached || row.Actor == parent.Actor.Id)
                     .OrderBy(row => row.Generation).ToArray();
 
-                Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => server
-                    ? new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
+                Task<ActorCore.Admission> SendAsync(string id, string kind, string? payload) => server
+                    ? new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
                     : ingress.SendAsync(Tenant, target, id, kind, payload, null, null, token);
 
                 async Task<bool> FinishedAsync()
@@ -1718,15 +1718,15 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (entered) Check(await store.TryEnterWorkerJobAsync(ended, token) is not null, "A holds its own worker entry before termination");
                 Check(await store.TryEnterWorkerJobAsync(sibling, token) is not null && await AssignAsync(jobs[2], "job-c") is null,
                     "the entered sibling keeps one slot and the third job stays queued at the cap");
-                var target = new Contract.ActorRef(await PhysicalReferenceAsync(ended));
+                var target = new ActorCore.ActorRef(await PhysicalReferenceAsync(ended));
                 await using var cursorDb = Open();
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                 var admitted = server
-                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                        "terminate-" + name, Contract.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                    : await ingress.OperateAsync(Tenant, target, "terminate-" + name, Contract.Kinds.Terminate, selection, null, null, token);
-                Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                        "terminate-" + name, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                    : await ingress.OperateAsync(Tenant, target, "terminate-" + name, ActorCore.Kinds.Terminate, selection, null, null, token);
+                Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
                 abortRetirement = (ended, target);
                 await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: not InstanceStatus.Running });
                 var all = await ReadAssignmentsAsync();
@@ -1911,7 +1911,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
             }
 
-            async Task VerifyIdlePassAsync(Worker owner, Contract.ActorRef target, Grant grant, JobFinished outcome, bool afterIntake)
+            async Task VerifyIdlePassAsync(Worker owner, ActorCore.ActorRef target, Grant grant, JobFinished outcome, bool afterIntake)
             {
                 TimeSpan? idle = TimeSpan.Zero;
                 for (var pass = 0; pass < 6 && idle == TimeSpan.Zero; pass++) idle = await owner.RunAsync(token);
@@ -2198,14 +2198,14 @@ internal static class WorkerAssignmentAdmissionChecks
                     Check(await store.TryEnterWorkerJobAsync(a, token) is not null, "A enters before the authorized suspend command");
                 Check(await store.TryEnterWorkerJobAsync(b, token) is not null && await AssignAsync(jobs[2], "queued-sibling") is null,
                     "the other worker enters and the third job is queued at capacity");
-                var target = new Contract.ActorRef(await PhysicalReferenceAsync(a));
+                var target = new ActorCore.ActorRef(await PhysicalReferenceAsync(a));
                 var api = await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.OpenFoundationWithOperatorsAsync(Open, Kind,
                     (tenant, actorRef, command) => ReferenceEquals(tenant, bound) && actorRef == target &&
-                        command is Contract.Kinds.Suspend or Contract.Kinds.Resume, cancellationToken: token);
+                        command is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume, cancellationToken: token);
                 async Task OperateAsync(string command, bool suspended)
                 {
-                    var reply = await api.SendAsync(bound, new Contract.Target.Ref(target), name + "-" + command, command, cancellationToken: token);
-                    Check(reply.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits the exact suspend or resume command");
+                    var reply = await api.SendAsync(bound, new ActorCore.Target.Ref(target), name + "-" + command, command, cancellationToken: token);
+                    Check(reply.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator admits the exact suspend or resume command");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { } current &&
                         (current.Suspended == suspended || current.ParkAt is not null));
                     Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running, ParkAt: null, Jobs: not null } image &&
@@ -2213,7 +2213,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 }
                 Task<ResultDisposition> SettleAsync(Grant attempt) => store.CommitWorkerJobResultAsync(attempt,
                     new JobFinished(JobKey, Json.Write("resumed"), null), owner.Fences.Single(), TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
-                await OperateAsync(Contract.Kinds.Suspend, suspended: true);
+                await OperateAsync(ActorCore.Kinds.Suspend, suspended: true);
                 var suspended = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                 var before = (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor);
                 var sibling = (await ReadAssignmentsAsync()).Single(row => row.Actor == b.Job.Actor);
@@ -2239,7 +2239,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     "only the worker attempt changes, an independent sibling refills the slot, and new work stays withheld during suspension");
                 while (await store.ReadRootTimedJobPublicationTimeAsync(token) < refill!.LeaseUntil) await Task.Delay(20, token);
                 Check(await store.WorkerJobs.TryExpireWorkerGrantAsync(refill!, token), "the temporary sibling grant releases capacity before resume");
-                await OperateAsync(Contract.Kinds.Resume, suspended: false);
+                await OperateAsync(ActorCore.Kinds.Resume, suspended: false);
                 var replacement = await AssignAsync(jobs[0], "replacement-after-resume");
                 Check(replacement is { AttemptNumber: 2 } && replacement.Job == a.Job && replacement.Deadline == a.Deadline &&
                     replacement.Attempt != a.Attempt && await store.TryEnterWorkerJobAsync(a, token) is null &&
@@ -2411,7 +2411,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     (await TimedRowsAsync(healthy)).Length == 0 && (await TimedRowsAsync(replacement)).Length == 0 &&
                     await SettleAsync(replacement, error) == ResultDisposition.AlreadyAccepted,
                     "the owner applies each recorded result once, preserving success and failure and allowing error replay after consumption");
-                var ended = new Contract.ActorRef(await PhysicalReferenceAsync(replacement));
+                var ended = new ActorCore.ActorRef(await PhysicalReferenceAsync(replacement));
                 await RetireAsync(owner, backing, ended, "retire-settled-workflow");
                 Check(await SettleAsync(replacement, error) == ResultDisposition.AlreadyAccepted &&
                     await backing.ReadFirstRootAsync(Tenant, ended.Id, token) is null &&
@@ -2438,7 +2438,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     """).ToArrayAsync(token);
             }
 
-            async Task<Contract.ActorRef> StartAsync(string operation, string data)
+            async Task<ActorCore.ActorRef> StartAsync(string operation, string data)
             {
                 var spec = new StartSpec(Kind, data);
                 return server ? new((await ingress.AdmitAsync(Tenant, operation, spec, cancellationToken: token)).Reference)
@@ -2460,17 +2460,17 @@ internal static class WorkerAssignmentAdmissionChecks
                 return jobs;
             }
 
-            async Task RetireAsync(Worker owner, EfStore backing, Contract.ActorRef actor, string operation)
+            async Task RetireAsync(Worker owner, EfStore backing, ActorCore.ActorRef actor, string operation)
             {
                 var ended = (await backing.ReadFirstRootAsync(Tenant, actor.Id, token))!;
                 await using var cursorDb = Open();
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
                 var deletion = server
-                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
-                        operation, Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                    : await ingress.OperateAsync(Tenant, actor, operation, Contract.Kinds.Delete, selection, null, null, token);
-                Check(deletion.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(actor),
+                        operation, ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                    : await ingress.OperateAsync(Tenant, actor, operation, ActorCore.Kinds.Delete, selection, null, null, token);
+                Check(deletion.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
                 await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, actor.Id, token) is null);
             }
 
@@ -2750,33 +2750,33 @@ internal static class WorkerAssignmentAdmissionChecks
         }
     }
 
-    private sealed class FixtureActor(bool callbackArguments = false, string type = Kind) : Contract.IActorType
+    private sealed class FixtureActor(bool callbackArguments = false, string type = Kind) : ActorCore.IActorType
     {
         private bool _holdWithholdsAfterTurn;
         internal Action? HoldWithholds { get; set; }
-        internal Func<Contract.ActorHeader, bool>? Withhold { get; init; }
-        internal Func<Contract.IJob, CancellationToken, ValueTask<object?>>? QualifiedCallback { get; set; }
+        internal Func<ActorCore.ActorHeader, bool>? Withhold { get; init; }
+        internal Func<ActorCore.IJob, CancellationToken, ValueTask<object?>>? QualifiedCallback { get; set; }
         internal int Entries { get; private set; }
         internal Dictionary<string, JobFinished> Applied { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, JobFinished> AppliedDeadline { get; } = new(StringComparer.Ordinal);
         public string Type => type;
-        public bool Withholds(Contract.ActorHeader header)
+        public bool Withholds(ActorCore.ActorHeader header)
         {
             if (_holdWithholdsAfterTurn) HoldWithholds?.Invoke();
             return Withhold?.Invoke(header) == true;
         }
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
-            new([], [new Contract.JobSpec(JobKey, null) { Deadline = Json.Read<long>(state) }], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
+            new([], [new ActorCore.JobSpec(JobKey, null) { Deadline = Json.Read<long>(state) }], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Entries++;
             if (QualifiedCallback is { } execute) return execute(job, token);
             throw new InvalidOperationException("An unassigned driver must not enter this actor.");
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.Inbox is [{ Kind: "change-worker-binding", Payload: { } binding }])
             {
@@ -2792,12 +2792,12 @@ internal static class WorkerAssignmentAdmissionChecks
                 turn.Record(HoldResultStop);
                 return ValueTask.CompletedTask;
             }
-            if (turn.Inbox is [{ Kind: Contract.Kinds.Suspend or Contract.Kinds.Resume }]) return ValueTask.CompletedTask;
-            if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
-                turn.End(Contract.ActorStatus.Cancelled);
+            if (turn.Inbox is [{ Kind: ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume }]) return ValueTask.CompletedTask;
+            if (turn.Inbox is [{ Kind: ActorCore.Kinds.Terminate }])
+                turn.End(ActorCore.ActorStatus.Cancelled);
             else if (turn.Header.TypeData == "cascade-outer")
             {
-                if (turn.Inbox is [{ Kind: Contract.Kinds.Start }])
+                if (turn.Inbox is [{ Kind: ActorCore.Kinds.Start }])
                 {
                     turn.Start(new(Kind, "cascade-parent"));
                     turn.State = "0";
@@ -2813,21 +2813,21 @@ internal static class WorkerAssignmentAdmissionChecks
                     if (load.StartsCarrier) turn.Start(new(Kind, "carrier"), detached: true);
                     turn.State = Json.Write(load.Jobs);
                 }
-                else if (turn.Inbox is [{ Kind: "park-cascade" or Contract.Kinds.JobFinished }]) throw new InvalidOperationException("Diagnostic attached Park.");
-                else if (turn.Inbox is [{ Kind: "author-end" }]) turn.End(Contract.ActorStatus.Cancelled);
-                else if (turn.Inbox is [{ Kind: Contract.Kinds.Start }]) turn.State = "0";
+                else if (turn.Inbox is [{ Kind: "park-cascade" or ActorCore.Kinds.JobFinished }]) throw new InvalidOperationException("Diagnostic attached Park.");
+                else if (turn.Inbox is [{ Kind: "author-end" }]) turn.End(ActorCore.ActorStatus.Cancelled);
+                else if (turn.Inbox is [{ Kind: ActorCore.Kinds.Start }]) turn.State = "0";
             }
             else if (turn.Header.TypeData == "cascade-child") turn.State = "0";
             else if (turn.Header.TypeData == "parent")
             {
                 for (var index = 0; index < 3; index++) turn.Start(new(Kind, "carrier"), detached: true);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else if (turn.Header.TypeData == "live-owner-peer")
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             else if (turn.Header.TypeData is DeadlineFixture or LaterDeadlineFixture or BoundWakeLongFixture or BoundWakeRouteFixture)
             {
-                if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } result }])
+                if (turn.Inbox is [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } result }])
                 {
                     AppliedDeadline.Add(turn.Header.Ref.Id, Json.Read<JobFinished>(result));
                     turn.State = result;
@@ -2842,12 +2842,12 @@ internal static class WorkerAssignmentAdmissionChecks
                     turn.State = Json.Write(checked(turn.Now + time));
                 }
             }
-            else if (turn.Inbox is [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }])
+            else if (turn.Inbox is [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } payload }])
             {
                 var outcome = Json.Read<JobFinished>(payload);
                 Applied.Add(turn.Header.Ref.Id, outcome);
                 turn.State = payload;
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else
             {

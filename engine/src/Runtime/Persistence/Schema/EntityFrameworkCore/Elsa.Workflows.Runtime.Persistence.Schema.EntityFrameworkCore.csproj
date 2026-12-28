@@ -12,7 +12,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests" />
     <ProjectReference Include="../../../Core/Elsa.Workflows.Runtime.Core.csproj" />
-    <ProjectReference Include="../../../../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="../../../../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

@@ -25,6 +25,7 @@ namespace Elsa.Versioning.Calculator;
 /// <item>every file its project owns — the longest matching project directory (spec 149 FR-006) — except a Markdown
 /// document none of its build files names (FR-002a); for a project that packs as a tool, every file of every project it
 /// references too, since a tool carries its references' builds inside its own package;</item>
+/// <item>the project's central public API baselines, if present in that commit;</item>
 /// <item>the build files every build of it reads: each <c>Directory.Build.props</c>, <c>Directory.Build.targets</c>,
 /// <c>Directory.Build.rsp</c>, <c>NuGet.config</c>, <c>global.json</c> and non-root <c>Directory.Packages.props</c> in
 /// its directory's ancestors, and every file those and its own MSBuild files import (FR-004);</item>
@@ -161,13 +162,20 @@ internal sealed class CommitSnapshot
         var projects = PacksAsTool(package) ? ReferenceClosure(package) : [package];
         foreach (var project in projects)
         {
+            // Older commits own the pair beside the csproj. Central baselines follow MSBuildProjectName,
+            // including for a library carried by a tool whose package ID differs from its project name.
+            var baseline = $"eng/public-api/{Path.GetFileNameWithoutExtension(project.Path)}/";
+            foreach (var file in byDirectory.GetValueOrDefault(baseline) ?? [])
+                if (Path.GetFileName(file.Path) is "PublicAPI.Shipped.txt" or "PublicAPI.Unshipped.txt")
+                    entries[PackageInputs.FilePrefix + file.Path] = $"{file.Mode} {file.ObjectId}";
+
             var buildFiles = BuildFilesOf(project);
             foreach (var (path, value) in buildFiles)
                 entries.TryAdd(PackageInputs.FilePrefix + path, value);
 
             var readers = buildFiles.Keys.Where(RepositoryPath.IsMsBuildFile).Select(path => (Path: path, File: BuildFile(path))).Where(file => file.File is not null).ToArray();
             var includedFiles = (owned.GetValueOrDefault(project.Path) ?? []).Where(file =>
-                !IsDocumentation(file.Path) || readers.Any(reader => reader.File!.Names(file.Path, project.Directory, reader.Path)));
+                !IsDocumentation(file.Path) || readers.Any(reader => reader.File!.Names(file.Path, project.Path, reader.Path)));
             foreach (var file in includedFiles)
                 entries[PackageInputs.FilePrefix + file.Path] = $"{file.Mode} {file.ObjectId}";
 

@@ -3,7 +3,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -27,11 +28,11 @@ internal static class ServerHeldDirectChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(Build());
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "start", NativeExecutionModel.Start(Definition), cancellationToken: stop);
-        Check(started.Outcome == Contract.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
+        Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
         var actor = started.Actor!.Value;
         var requests = new Requests();
         var transport = new EdgeLink(requests);
@@ -179,8 +180,8 @@ internal static class ServerHeldDirectChecks
     {
         await source.PrepareOwnerAsync(stop);
         var actor = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode()), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
-            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
+        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode(actor, null)), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
+            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
         var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
         return (new DurableHost([worker]), worker);
     }

@@ -2,7 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -56,11 +56,6 @@ internal abstract partial class EngineDialect
     /// <summary>Whether a transaction failed only because of what others did at the same time, so that it can succeed when it runs again.</summary>
     internal virtual bool IsConflict(Exception error) => EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error) ||
         EfRelationalExceptionClassifier.IsTransientWriteConflict(error);
-
-    /// <summary>
-    /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
-    /// </summary>
-    internal abstract string DeleteJobReceipts { get; }
 
     /// <summary>Gives the tenant {0} a horizon that no deleted event has reached, unless it has a horizon already.</summary>
     internal virtual string AddEventHorizon =>

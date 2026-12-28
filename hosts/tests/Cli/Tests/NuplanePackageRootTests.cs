@@ -45,6 +45,20 @@ public sealed class NuplanePackageRootTests : IDisposable
         Assert.Contains("__EFMigrationsHistory_AcmeWidgets", run.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_host_refuses_a_package_set_with_both_persistence_identities()
+    {
+        const string legacy = "Elsa.Persistence.EntityFramework";
+        var installPath = NuplanePackageRootFixture.InstallInto(packages.Path, legacy, "4.0.52-preview", complete: true);
+        File.Copy(Path.Join(DotnetElsa.Host("LegacyHost"), legacy + ".dll"),
+            Path.Join(installPath, "lib", "net10.0", legacy + ".dll"), overwrite: true);
+
+        var run = DotnetElsa.Run("persistence", "list", "--host", DotnetElsa.Host("NuplaneHost"), "--packages", packages.Path);
+
+        Assert.Equal(ToolExitCode.ResolutionFailure, run.ExitCode);
+        Assert.Contains("host-persistence-identity-mismatch", run.Error, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The manifest states where each version came from, and the two sources appear side by side
     /// here: the engine out of the host's dependency file, the module out of the package it resolved from.

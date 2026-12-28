@@ -1,6 +1,6 @@
 using Elsa.Connections.Persistence.EntityFrameworkCore;
 using Elsa.Connections.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 [assembly: EfModule("Connections", typeof(ConnectionsDbContext), HistoryModule = ConnectionsEfModule.HistoryModuleName,

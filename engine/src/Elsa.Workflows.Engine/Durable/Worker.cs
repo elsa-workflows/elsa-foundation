@@ -7,13 +7,13 @@ using Elsa.Workflows.Engine.Turns;
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Where the worker released an emitted item relative to its own store operation. For test observation.</summary>
-public enum ReplyRelease { BeforeCommit, AfterCommit, WriteFree, EphemeralWriteFree }
+internal enum ReplyRelease { BeforeCommit, AfterCommit, WriteFree, EphemeralWriteFree }
 
 internal enum InlineRootDisposition { WriteFree, Committed, Refused, OwnershipLost }
 internal readonly record struct InlineRootResult(InlineRootDisposition Disposition, InstanceStatus? Status = null,
-    Elsa.Workflows.Engine.Contracts.RefusalReason? RefusalReason = null);
+    Elsa.Actors.Core.RefusalReason? RefusalReason = null);
 
-public sealed record WorkerOptions
+internal sealed record WorkerOptions
 {
     /// <summary>The owner's default of 12 November: 10 s. A takeover waits for it to run out, so failover takes about one lease.</summary>
     public TimeSpan Lease { get; init; } = Defaults.Lease;
@@ -137,12 +137,12 @@ public sealed record WorkerOptions
 /// turn did to one committer. Its <see cref="DurableHost"/> activates it for the runtime, which takes the fence; it is
 /// then the scope's <see cref="IScopeActivation"/>, and gives the scope up when disposed.
 /// It is a single-threaded state machine. A pass (<see cref="RunAsync"/>) is <see cref="PollAsync"/> when woken,
-/// <see cref="LoadAsync"/>, <see cref="MeetAsync"/>, <see cref="RunTurn"/> for every instance that is ready, and
-/// <see cref="FlushAsync(CancellationToken)"/>. The simulation calls those pieces one at a time, in any order, and
+/// <see cref="LoadAsync"/>, <see cref="MeetAsync"/>, <see cref="RunTurn"/> for the ready instances that fit its budget of
+/// turns and of time, and <see cref="FlushAsync(CancellationToken)"/>. The simulation calls those pieces one at a time, in any order, and
 /// decides when. Nothing here reads a clock but the one in <see cref="WorkerOptions.Monotonic"/>, starts a thread or
 /// picks at random.
 /// </summary>
-public sealed partial class Worker : IScopeActivation, ITurnServices
+internal sealed partial class Worker : IScopeActivation, ITurnServices
 {
     private readonly object _jobEntry = new();
     private readonly HashSet<CancellationTokenSource> _enteredJobs = [];
@@ -509,7 +509,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 
     /// <summary>
     /// One pass, as the hosts drive a worker: read the inbox if woken, load, read kept events, run a budget of
-    /// ready turns in rotating order, and flush. Zero when the pass found work or received a job result. Otherwise,
+    /// ready turns in rotating order for a quarter of the lease at most, and flush. Zero when the pass found work or received a job result. Otherwise,
     /// return the next delay, capped at a third of the lease so the host can observe completed passes. Null means the scope is
     /// no longer held. A cancelled token stops before the next turn or flush and leaves pending work for a later pass.
     /// </summary>
@@ -627,10 +627,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         await MeetAsync(cancellationToken);
         if (cancellationToken.IsCancellationRequested) return Owns ? TimeSpan.Zero : null;
         var turns = RefreshPassTurns(cancellationToken);
+        // The host renews the lease only while passes complete within it, and the commit of these turns is still to come. So the
+        // turns of one pass get a share of the lease; those that are left stay ready for the next pass.
+        var turnsUntil = _options.Monotonic() + PassShare;
         for (var i = 0; i < turns && !cancellationToken.IsCancellationRequested; i++)
         {
             if (RotatePassTurn() is not { } id) break;
             RunTurn(id, cancellationToken);
+            if (_options.Monotonic() >= turnsUntil) break;
         }
         if (!cancellationToken.IsCancellationRequested)
         {
@@ -1850,8 +1854,9 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     /// epoch, which moves the polls on, but it is neither on trial nor cleared to run. The next owner still suspects it.
     /// </summary>
     private bool Shelf(Delivery suspect) => !Has(Flaw.NoShelf) && _memory.Slots.TryGetValue(Canonical(suspect.Message.Target.Id), out var slot) &&
-        (InputOrder.WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
-        CreationError(slot, suspect.Message) is null;
+        (DifferentActor(Canonical(suspect.Message.Target.Id), slot) ||
+            (InputOrder.WithheldByDrain(suspect, slot) || WaitsForCohortHead(suspect, slot) || Withheld(slot) && !CanSettleWhileWithheld(slot, suspect)) &&
+            CreationError(slot, suspect.Message) is null);
 
     private bool WaitsForCohortHead(Delivery item, Slot slot)
     {
@@ -1921,6 +1926,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         {
             var target = Canonical(suspect.Message.Target.Id);
             var slot = _memory.Slots[target];
+            if (DifferentActor(target, slot)) continue;
             if (!boundaries.TryGetValue(target, out var control))
                 boundaries[target] = control = RecoveryBoundary(slot, now, recovering: true);
 
@@ -1986,8 +1992,14 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
     private bool DiscardedAt(Delivery item, Slot slot) =>
         item.DiscardedAt(slot) || ObsoleteJobAt(item, slot.CurrentRow);
 
+    // A replacement in-memory host can own a partition without hosting every actor in it.
+    // Even private controls bypassing suspension must stay pending for a matching owner.
+    private bool DifferentActor(string instance, Slot slot) =>
+        _type is ActorAdapter adapter && adapter.HostsDifferentActor(instance, slot.Row);
+
     private List<Delivery> Deliverable(string instance, Slot slot, long now)
     {
+        if (DifferentActor(instance, slot)) return [];
         if (slot.CurrentRow is { Status: InstanceStatus.Running, Cascade: { } cascade })
         {
             var next = slot.Inbox.Find(item => item.Message.InboxKey == cascade.Control && !item.Taken);
@@ -2765,7 +2777,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
                     if (scheduled) _options.BeforeScheduledJobCheck?.Invoke();
                     var value = await Enter().ConfigureAwait(false);
                     // Only the job workers run a job again.
-                    if (value is Elsa.Workflows.Engine.Contracts.RetryableJobFailure failure) value = failure.Error is null ? failure.Result : throw failure.Error;
+                    if (value is Elsa.Actors.Core.RetryableJobFailure failure) value = failure.Error is null ? failure.Result : throw failure.Error;
                     result = unbounded ? Json.Write(value) : JobResultEncoding.Value(value);
                 }
                 catch (JobResultEncoding.LimitExceeded) { error = JobResultEncoding.Error; }
@@ -3248,11 +3260,17 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
         if (generation == _generation) _memory.Flushing = false;
     }
 
+    /// <summary>
+    /// The milliseconds that the turns of a pass may take, and its commit: a quarter of the lease each. The pass has to
+    /// complete within the lease, and the other half is for its reads and for a turn or a commit that takes longer than its share.
+    /// </summary>
+    private long PassShare => (long)_options.Lease.TotalMilliseconds / 4;
+
     // A commit that outlasts the lease is lost, and one of the same size would be lost again. The lease also has to cover the rest of the pass,
-    // so a commit that takes a quarter of it is already too large. Marks alone cost little, so they do not show that the database can take more.
+    // so a commit that takes its share of it is already too large. Marks alone cost little, so they do not show that the database can take more.
     private void SizeNextFlush(int turns, int marks, long milliseconds, bool landed)
     {
-        if (milliseconds > _options.Lease.TotalMilliseconds / 4) _flushLimit = Math.Max(1, _flushLimit / 2);
+        if (milliseconds > PassShare) _flushLimit = Math.Max(1, _flushLimit / 2);
         else if (landed && turns > 0 && Math.Max(turns, marks) == _flushLimit) _flushLimit = Math.Min(_options.MaxBatch, _flushLimit * 2);
     }
 
@@ -3367,7 +3385,8 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
             try
             {
                 StoreBatchRules.Validate(batch, ownedSets: _store.OwnedSetsAvailable, supportsJobTrialClear: _store.SupportsJobTrialClear,
-                    supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true, supportsRootTimerRearms: true);
+                    supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true, supportsRootTimerRearms: true,
+                    supportsContributions: true);
                 StoreBatchRules.RequirePhysicalCapability(batch,_store.PhysicalRetirementAvailable);
                 for (var i = 0; i < units.Count; i++)
                     if (units[i].Slot?.Row is { } loaded && loaded.Revision == units[i].Expected) CreationProtocol.ValidateProgress(batch.Turns[i], loaded);
@@ -4079,7 +4098,7 @@ public sealed partial class Worker : IScopeActivation, ITurnServices
 /// own gate, which is per partition only while a worker owns one, as on a store without owned sets. A reset releases the
 /// gate, so a trial in a partition the worker dropped gates nothing it took back.
 /// </summary>
-public sealed class TrialGate
+internal sealed class TrialGate
 {
     // Each selection owns its ordered array. Published arrays are never modified.
     private sealed record Selection(Worker Owner, Delivery[] Tickets);

@@ -3,7 +3,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -18,8 +19,8 @@ internal static class ServerMultiRootClient
         return () => ProductStore.OpenServer(options);
     }
 
-    internal static async Task<Contract.ActorRef> Start(ServerFoundation foundation, Contract.BoundScope scope, string id, CancellationToken token,
-        Contract.AdmissionOutcome expected = Contract.AdmissionOutcome.Accepted)
+    internal static async Task<ActorCore.ActorRef> Start(ServerFoundation foundation, Contract.BoundScope scope, string id, CancellationToken token,
+        ActorCore.AdmissionOutcome expected = ActorCore.AdmissionOutcome.Accepted)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
         var accepted = await workflow.StartAsync(scope, id, NativeExecutionModel.Start(DirectApprovalWorkflow.Definition), cancellationToken: token);
@@ -27,15 +28,15 @@ internal static class ServerMultiRootClient
             : throw new InvalidOperationException("The generated root was not accepted.");
     }
 
-    internal static async Task Send(Contract.IIngress foundation, Contract.BoundScope scope, Contract.ActorRef actor,
-        string id, string payload, Contract.AdmissionOutcome expected, CancellationToken token)
+    internal static async Task Send(Contract.IIngress foundation, Contract.BoundScope scope, ActorCore.ActorRef actor,
+        string id, string payload, ActorCore.AdmissionOutcome expected, CancellationToken token)
     {
-        var receipt = await foundation.SendAsync(scope, new Contract.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
+        var receipt = await foundation.SendAsync(scope, new ActorCore.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
         if (receipt.Outcome != expected || receipt.Actor != actor) throw new InvalidOperationException("Unexpected exact input receipt.");
     }
 
-    internal static async Task CheckReads(ServerFoundation foundation, Contract.BoundScope scope, Contract.ActorRef own,
-        Contract.ActorRef foreign, CancellationToken token)
+    internal static async Task CheckReads(ServerFoundation foundation, Contract.BoundScope scope, ActorCore.ActorRef own,
+        ActorCore.ActorRef foreign, CancellationToken token)
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
         var approvals = journal.Items.Select(e => (e.Revision, Gate: DirectApprovalWorkflow.ApprovalOf(ProductStore.Decode(e)))).Where(e => e.Gate is not null);
@@ -57,7 +58,7 @@ internal static class ServerMultiRootClient
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = limit.Token;
-        var foundation = new ServerFoundation(ingress, new(store, await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var foundation = new ServerFoundation(ingress, store.OpenRootReads(await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         switch (args)
         {
             case ["start"]:
@@ -79,23 +80,23 @@ internal static class ServerMultiRootClient
                 throw new InvalidOperationException("The second tenant used another tenant's list token.");
             case ["operator-resume", var actorRef]:
                 var operatorApi = new ServerFoundation(ingress,
-                    new(store, await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
-                    (request, kind) => ReferenceEquals(request, scope) && kind == Contract.Kinds.Resume);
-                var reply = await operatorApi.SendAsync(scope, new Contract.Target.Ref(new(actorRef)),
-                    ServerRootOperatorChecks.SuspendId, Contract.Kinds.Resume, cancellationToken: token);
-                if (reply.Outcome != Contract.AdmissionOutcome.Accepted || reply.Actor?.Id != actorRef)
+                    store.OpenRootReads(await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+                    (request, kind) => ReferenceEquals(request, scope) && kind == ActorCore.Kinds.Resume);
+                var reply = await operatorApi.SendAsync(scope, new ActorCore.Target.Ref(new(actorRef)),
+                    ServerRootOperatorChecks.SuspendId, ActorCore.Kinds.Resume, cancellationToken: token);
+                if (reply.Outcome != ActorCore.AdmissionOutcome.Accepted || reply.Actor?.Id != actorRef)
                     throw new InvalidOperationException("The second tenant's Resume was not admitted against its actor.");
                 break;
-            case ["start-receipt", var operation, var result] when Enum.TryParse<Contract.AdmissionOutcome>(result, out var required):
+            case ["start-receipt", var operation, var result] when Enum.TryParse<ActorCore.AdmissionOutcome>(result, out var required):
                 Console.WriteLine((await Start(foundation, scope, operation, token, required)).Id);
                 break;
             case ["missing", var hidden]:
-                var unavailable = new Contract.ActorRef(hidden);
+                var unavailable = new ActorCore.ActorRef(hidden);
                 var journal = await foundation.TailAsync(scope, unavailable, cancellationToken: token);
                 if (await foundation.GetAsync(scope, unavailable, token) is not null || journal.Items.Count != 0 || journal.Next is not null)
                     throw new InvalidOperationException("The second tenant can see an unexpected actor or journal.");
                 break;
-            case ["send", var reference, var id, var payload, var expected] when Enum.TryParse<Contract.AdmissionOutcome>(expected, out var outcome):
+            case ["send", var reference, var id, var payload, var expected] when Enum.TryParse<ActorCore.AdmissionOutcome>(expected, out var outcome):
                 await Send(foundation, scope, new(reference), id, payload, outcome, token);
                 break;
             case ["reads", var own, var foreign]:

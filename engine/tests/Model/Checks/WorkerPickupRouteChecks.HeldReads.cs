@@ -3,7 +3,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -19,7 +19,7 @@ internal static partial class WorkerPickupRouteChecks
             var path = await SqliteEmbeddedHosting.InstallShippedFileAsync(Path.Combine(folder.FullName, "pickup.db"),
                 token,
                 new RootPublicEventHost(Kind), ProductStore.MigrateSqliteAsync);
-            var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind("default");
+            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind("default");
             var requests = SqliteEmbeddedHosting.CreateRequests(path, Kind, Kind, protectRootStart: Protect);
             var starts = requests.BindProtectedRootStarts(scope);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(path);
@@ -87,10 +87,10 @@ internal static partial class WorkerPickupRouteChecks
                     "a late positive read after stop grants nothing and leaves the original protected row unassigned");
             }
 
-            async Task<Contract.ActorRef> StartAsync(string data)
+            async Task<ActorCore.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
-                Check(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the job uses protected root admission");
+                Check(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the job uses protected root admission");
                 return result.Actor!.Value;
             }
 
@@ -118,12 +118,12 @@ internal static partial class WorkerPickupRouteChecks
                 finally { hold?.Exited.TrySetResult(); }
             }
 
-            Task<LeaseSnapshot> ReadAsync(Contract.ActorRef target, long generation) =>
+            Task<LeaseSnapshot> ReadAsync(ActorCore.ActorRef target, long generation) =>
                 ReadLeaseAsync(path, scope.Tenant, target, generation, token);
 
-            async Task FinishedAsync(Contract.ActorRef target)
+            async Task FinishedAsync(ActorCore.ActorRef target)
             {
-                while ((await reads.GetAsync(scope, target, token))?.Header.Status != Contract.ActorStatus.Finished)
+                while ((await reads.GetAsync(scope, target, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                     await Task.Delay(20, token);
             }
         }

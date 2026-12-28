@@ -220,7 +220,7 @@ it("tells when tags or saved views could not be loaded, and loads them again", a
   answers = { "/tags": async () => { throw new Error("Down."); } };
   await open("?view=gone");
   await vi.waitFor(() => expect(host.textContent).toContain("Tags and permissions could not be loaded."));
-  expect(field("Saved view").textContent).toContain("Unavailable view");
+  expect(viewsTrigger()!.textContent).toContain("Unavailable view");
   answers = {};
   click(button("Try again"));
   await vi.waitFor(() => expect(host.textContent).not.toContain("could not be loaded"));
@@ -240,12 +240,174 @@ it("scrolls to a failed action also while the tags could not be loaded", async (
 
 it("applies a saved view, and says when the list no longer matches it", async () => {
   await open();
-  const picker = await vi.waitFor(() => { const found = field("Saved view"); expect(found.textContent).toContain("Recent invoices"); return found; });
-  select(picker, "mine");
+  await vi.waitFor(() => expect(viewsTrigger()).toBeTruthy());
+  click(viewsTrigger()!);
+  const recentItem = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find(item => item.textContent?.includes("Recent invoices"));
+    expect(found).toBeDefined();
+    return found!;
+  });
+  click(recentItem);
   await vi.waitFor(() => expect(lastList().searchParams.get("searchTerm")).toBe("invoice"));
   expect(new URLSearchParams(window.location.search).get("view")).toBe("mine");
   select(field("Sort"), "name");
-  expect(field("Saved view").textContent).toContain("Recent invoices (changed)");
+  expect(viewsTrigger()!.textContent).toContain("Recent invoices (changed)");
+});
+
+it("filters by one-click sidebar tags, shows removable tag chips, and surfaces Manage tags/views in Manage menu", async () => {
+  await open();
+  const urgentOption = await vi.waitFor(() => {
+    const found = [...host.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]')].find(item => item.textContent === "Urgent");
+    expect(found).toBeDefined();
+    return found!;
+  });
+  click(urgentOption);
+  await vi.waitFor(() => expect(JSON.parse(lastList().searchParams.get("tagFilters") ?? "[]")).toEqual([{ tagId: "urgent", operator: "exists", valueIds: [] }]));
+  expect(host.querySelector(".studio-active-filters")?.textContent).toContain("Tag: Urgent");
+
+  click(host.querySelector('button[aria-label="Remove Tag: Urgent"]')!);
+  await vi.waitFor(() => expect(lastList().searchParams.has("tagFilters")).toBe(false));
+
+  click(button("Manage"));
+  const manageMenuItems = await vi.waitFor(() => {
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.length).toBeGreaterThan(0);
+    return items.map(item => item.textContent);
+  });
+  expect(manageMenuItems).toEqual(["Manage tags", "Manage saved views"]);
+});
+
+it("clears all active tag rules when Clear filters is clicked with two or more sidebar tags selected", async () => {
+  await open();
+  const findTagOption = (name: string) => vi.waitFor(() => {
+    const found = [...host.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]')].find(item => item.textContent === name);
+    expect(found).toBeDefined();
+    return found!;
+  });
+
+  click(await findTagOption("Urgent"));
+  await vi.waitFor(() => expect(host.querySelector(".studio-active-filters")?.textContent).toContain("Tag: Urgent"));
+  click(await findTagOption("Team"));
+  await vi.waitFor(() => {
+    const text = host.querySelector(".studio-active-filters")?.textContent ?? "";
+    expect(text).toContain("Tag: Urgent");
+    expect(text).toContain("Tag: Team");
+  });
+  expect(JSON.parse(new URLSearchParams(window.location.search).get("tagFilters") ?? "[]")).toHaveLength(2);
+
+  click(button("Clear filters"));
+  await vi.waitFor(() => expect(new URLSearchParams(window.location.search).has("tagFilters")).toBe(false));
+  await vi.waitFor(() => expect(lastList().searchParams.has("tagFilters")).toBe(false));
+  expect(host.querySelector(".studio-active-filters")).toBeNull();
+});
+
+it("keeps advanced missing/value tag rules unselected in the sidebar and does not delete them on sidebar toggle", async () => {
+  const advancedRules = [
+    { tagId: "urgent", operator: "missing" },
+    { tagId: "team", operator: "none", valueIds: ["sales"] }
+  ];
+  await open(`?tagFilters=${encodeURIComponent(JSON.stringify(advancedRules))}`);
+  const urgentOption = await vi.waitFor(() => {
+    const found = [...host.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]')].find(item => item.textContent === "Urgent");
+    expect(found).toBeDefined();
+    return found!;
+  });
+  const teamOption = [...host.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]')].find(item => item.textContent === "Team")!;
+  expect(urgentOption.getAttribute("aria-selected")).toBe("false");
+  expect(teamOption.getAttribute("aria-selected")).toBe("false");
+
+  // Clicking Urgent in the sidebar adds an exists rule without removing the missing/none rules.
+  click(urgentOption);
+  await vi.waitFor(() => expect(urgentOption.getAttribute("aria-selected")).toBe("true"));
+  expect(JSON.parse(new URLSearchParams(window.location.search).get("tagFilters") ?? "[]")).toEqual([
+    { tagId: "urgent", operator: "missing" },
+    { tagId: "team", operator: "none", valueIds: ["sales"] },
+    { tagId: "urgent", operator: "exists" }
+  ]);
+
+  // Clicking Urgent again removes only the exists rule and leaves both advanced rules intact.
+  click(urgentOption);
+  await vi.waitFor(() => expect(urgentOption.getAttribute("aria-selected")).toBe("false"));
+  expect(JSON.parse(new URLSearchParams(window.location.search).get("tagFilters") ?? "[]")).toEqual([
+    { tagId: "urgent", operator: "missing" },
+    { tagId: "team", operator: "none", valueIds: ["sales"] }
+  ]);
+});
+
+it("toggles the advanced Filters panel from the Tags sidebar Rules button", async () => {
+  await open();
+  const rulesButton = await vi.waitFor(() => {
+    const found = button("Rules");
+    expect(found).toBeDefined();
+    return found;
+  });
+  expect(rulesButton.getAttribute("aria-pressed")).toBe("false");
+  expect(host.querySelector('[role="region"][aria-label="Filters"]')).toBeNull();
+
+  click(rulesButton);
+  expect(rulesButton.getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector('[role="region"][aria-label="Filters"]')?.textContent).toContain("Add tag condition");
+
+  click(rulesButton);
+  expect(rulesButton.getAttribute("aria-pressed")).toBe("false");
+  expect(host.querySelector('[role="region"][aria-label="Filters"]')).toBeNull();
+});
+
+it("shows Save view only when the list differs from Default or the applied saved view", async () => {
+  await open();
+  await vi.waitFor(() => expect(viewsTrigger()).toBeTruthy());
+  expect(button("Save view")).toBeUndefined();
+
+  // Modifying the default list marks it dirty and surfaces Save view.
+  select(field("Sort"), "modified");
+  expect(button("Save view")).toBeDefined();
+
+  // Applying a saved view whose query matches the current list hides Save view.
+  click(viewsTrigger()!);
+  const recentItem = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find(item => item.textContent?.includes("Recent invoices"));
+    expect(found).toBeDefined();
+    return found!;
+  });
+  click(recentItem);
+  await vi.waitFor(() => expect(viewsTrigger()!.textContent).toContain("Recent invoices"));
+  expect(viewsTrigger()!.textContent).not.toContain("(changed)");
+  expect(button("Save view")).toBeUndefined();
+
+  // Changing the applied view surfaces Save view again.
+  select(field("Sort"), "name");
+  expect(viewsTrigger()!.textContent).toContain("Recent invoices (changed)");
+  expect(button("Save view")).toBeDefined();
+});
+
+it("shows Loading tags… while tags load, then No tags yet with Create when the user can manage tags", async () => {
+  let resolveTags!: (value: unknown) => void;
+  answers["/tags"] = () => new Promise(resolve => { resolveTags = resolve; });
+  await open();
+  await vi.waitFor(() => expect(host.textContent).toContain("Loading tags…"));
+  expect(host.textContent).not.toContain("No tags yet");
+  expect(button("Create")).toBeUndefined();
+
+  resolveTags({ items: [], permissions: { ...permissions, canManageTags: true } });
+  await vi.waitFor(() => expect(host.textContent).toContain("No tags yet"));
+  expect(button("Create")).toBeDefined();
+  expect(host.querySelector('button[aria-label="Manage tags"]')).not.toBeNull();
+});
+
+it("omits Create and Manage tags when no tags exist and the user cannot manage tags", async () => {
+  answers["/tags"] = async () => ({ items: [], permissions: { ...permissions, canManageTags: false } });
+  await open();
+  await vi.waitFor(() => expect(host.textContent).toContain("No tags yet"));
+  expect(button("Create")).toBeUndefined();
+  expect(host.querySelector('button[aria-label="Manage tags"]')).toBeNull();
+});
+
+it("shows Tags unavailable instead of No tags yet when the tag catalog fails to load", async () => {
+  answers["/tags"] = async () => { throw new Error("Down."); };
+  await open();
+  await vi.waitFor(() => expect(host.textContent).toContain("Tags unavailable"));
+  expect(host.textContent).not.toContain("No tags yet");
+  expect(button("Create")).toBeUndefined();
 });
 
 it("deletes the chosen workflows, and keeps the ones that the server refuses with the reason", async () => {
@@ -505,7 +667,8 @@ const lastList = () => requested.filter(url => url.pathname === "/definitions/pa
 const row = (name: string) => [...host.querySelectorAll<HTMLElement>("tbody tr")].find(item => item.textContent!.includes(name));
 const tab = (label: string) => [...host.querySelectorAll<HTMLElement>("[role=tab]")].find(item => item.textContent === label)!;
 const button = (label: string) => [...host.querySelectorAll<HTMLElement>("button")].find(item => item.textContent === label)!;
-const field = (label: string) => [...host.querySelectorAll<HTMLSelectElement>("select")].find(item => item.closest("label, .studio-form-field")?.textContent?.startsWith(label))!;
+const viewsTrigger = () => host.querySelector<HTMLButtonElement>('button[aria-label^="Views:"]');
+const field = (label: string) => [...host.querySelectorAll<HTMLSelectElement>("select")].find(item => item.closest("label, .studio-form-field, .studio-toolbar-select")?.textContent?.startsWith(label))!;
 
 function click(element: Element) { flushSync(() => (element as HTMLElement).click()); }
 

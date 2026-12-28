@@ -1,6 +1,6 @@
 using Elsa.Foundation.Identity.OpenIddict;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.HostMigration;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.HostMigration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

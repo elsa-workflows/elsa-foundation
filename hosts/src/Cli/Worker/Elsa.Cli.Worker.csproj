@@ -11,7 +11,7 @@
     <IsPackable>false</IsPackable>
     <Description>
       The out-of-process worker behind dotnet-elsa. It runs inside the target host's own dependency closure
-      and reaches Elsa.Persistence.EntityFramework's tooling entry point reflectively (ADR 0076 D1), so it
+      and reaches Elsa.Persistence.EntityFrameworkCore's tooling entry point reflectively (ADR 0076 D1), so it
       carries no persistence reference of its own.
     </Description>
   </PropertyGroup>

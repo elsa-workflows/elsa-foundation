@@ -1,3 +1,5 @@
+using Elsa.Locking.Core;
+using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -12,14 +14,15 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 internal static class PublicationSlots
 {
     public static IPublicationSlotUnpublisher Unpublisher(IWorkflowActivationAuthority authority, IWorkflowActivationCoordinator coordinator,
-        IPublicationRecordStore records, IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references, TimeProvider clock) =>
+        IPublicationRecordStore records, IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references, IDistributedLockProvider locks, TimeProvider clock) =>
         Resolve<IPublicationSlotUnpublisher>(services => services.AddSingleton(authority).AddSingleton(coordinator).AddSingleton(records)
-            .AddSingleton(executables).AddSingleton(references).AddSingleton(clock));
+            .AddSingleton(executables).AddSingleton(references).AddSingleton(locks).AddSingleton(clock));
 
     public static IPublicationSlotRestorer Restorer(IWorkflowActivationAuthority authority, IPublicationRecordStore records, IPublicationActivator activator,
-        IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references, TimeProvider clock) =>
+        IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references, IWorkflowDefinitionVersionStore versions, IDistributedLockProvider locks,
+        TimeProvider clock) =>
         Resolve<IPublicationSlotRestorer>(services => services.AddSingleton(authority).AddSingleton(records).AddSingleton(activator)
-            .AddSingleton(executables).AddSingleton(references).AddSingleton(clock));
+            .AddSingleton(executables).AddSingleton(references).AddSingleton(versions).AddSingleton(locks).AddSingleton(clock));
 
     private static T Resolve<T>(Action<IServiceCollection> compose) where T : notnull
     {
