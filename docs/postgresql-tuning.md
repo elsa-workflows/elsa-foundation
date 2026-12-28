@@ -1,6 +1,6 @@
 # PostgreSQL tuning
 
-This page covers the defaults that make a PostgreSQL host fast without extra settings, and the settings that change them.
+This page covers the defaults that make a PostgreSQL host fast without extra settings, the settings that change them, and what a host then reaches.
 
 ## One connection string
 
@@ -76,3 +76,20 @@ The host-wide [schema](../foundation/Persistence/src/EntityFrameworkCore/README.
 All Elsa modules and the engine apply the same defaults to the same connection string. They therefore keep one pool, and the engine still sees the same connection string as the Runtime store.
 
 SQLite hosts are unchanged.
+
+## What a host reaches
+
+Measured on 26 December 2026 with a 4.0 preview build (commit `a7b71780d2`), in `Balanced` mode with default settings: hosts with 4 dedicated cores each, PostgreSQL 16 on a server of its own with 8 cores, and callers of the Execute API that wait a second after a refusal. Each number is the mean of two rounds.
+
+| Workflow | One host | Two hosts | Host CPU per run | Database CPU per run |
+|---|---|---|---|---|
+| Plain steps with an expression | 387 runs a second | 748 | 7 ms | 4 ms |
+| One **Send HTTP Request** | 104 | 215 | 27 ms | 15 to 20 ms |
+| Three **Send HTTP Request** in a row | 41 | 90 | 65 to 74 ms | 35 to 56 ms |
+
+Use these numbers to size a cluster, not as a promise for other hardware.
+
+- **With one or two hosts, a host is the limit, not the database.** At these rates each host used about 2.8 of its 4 cores, and the database at most 3.7 of its 8. Add hosts for more runs: every workflow has one owning host, and any host runs any background job, so a second host gave about twice the runs (1.9 to 2.2 times). More than two hosts were not measured.
+- **All hosts share the database.** Multiply the runs a second you expect by the database CPU per run, and give the database server about twice that many cores: in these runs it never used more than half of its 8. With one host it used about two cores for every three that the host used, with two hosts about one for every two.
+- **A background activity costs about as much as three plain runs.** Its job is saved with the workflow's turn. A host then takes it and saves its result, and the workflow's owner applies the result, each in a transaction of its own, so that a host that stops at any point leaves work another host can finish.
+- **A host that is offered more than it can finish refuses starts** with `429` and a `Retry-After` header. A workflow's own HTTP endpoint answers `503` with the same header when the host is busy. The host refuses before it writes anything, so a caller can safely try again after that time. [How a workflow executes](how-a-workflow-executes.md) lists the other answers a start can get. The runs above were measured under such an overload.
