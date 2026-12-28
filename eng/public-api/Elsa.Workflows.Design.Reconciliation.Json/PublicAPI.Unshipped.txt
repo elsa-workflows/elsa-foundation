@@ -33,18 +33,9 @@ Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationOpti
 Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationOptions.PublishOnReconcile.set -> void
 Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationOptions.SourceId.get -> string!
 Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationOptions.SourceId.set -> void
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogReader
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogReader.JsonWorkflowCatalogReader(Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogReader!>! logger) -> void
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogReader.Read(string! filePath, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!>!
 Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogWriter
 Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogWriter.JsonWorkflowCatalogWriter(Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogWriter!>! logger) -> void
 Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowCatalogWriter.Write(string! filePath, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!>! models, System.Threading.CancellationToken cancellationToken) -> void
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource.JsonWorkflowReconciliationSource(Elsa.Workflows.Design.Reconciliation.Json.Contracts.IJsonWorkflowCatalogReader! reader, Microsoft.Extensions.Options.IOptions<Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationOptions!>! options, Microsoft.Extensions.Logging.ILogger<Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource!>! logger) -> void
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource.Read(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Reconciliation.Models.WorkflowVersionReconciliationModel!>!>
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource.RequestsPublication.get -> bool
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource.SourceId.get -> string!
-Elsa.Workflows.Design.Reconciliation.Json.Services.JsonWorkflowReconciliationSource.SourceKind.get -> string!
 override Elsa.Workflows.Design.Reconciliation.Json.JsonWorkflowReconciliationFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 override Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationFileOption.Equals(object? obj) -> bool
 override Elsa.Workflows.Design.Reconciliation.Json.Options.JsonWorkflowReconciliationFileOption.GetHashCode() -> int

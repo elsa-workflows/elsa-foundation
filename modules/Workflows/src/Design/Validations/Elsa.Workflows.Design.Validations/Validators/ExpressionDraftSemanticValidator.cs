@@ -10,7 +10,7 @@ using Elsa.Workflows.Design.Validations.Core.Contracts;
 namespace Elsa.Workflows.Design.Validations.Validators;
 
 /// <summary>Runs provider validation over every authored text expression without evaluating it.</summary>
-public sealed class ExpressionDraftSemanticValidator(
+internal sealed class ExpressionDraftSemanticValidator(
     IExpressionToolingProviderResolver providerResolver,
     IExpressionDescriptorRegistry descriptorRegistry,
     IActivityStructureService structureService) : IExpressionDraftSemanticValidator

@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Json.Services;
 /// the system). No raw IO/JSON exception escapes; every failure becomes an
 /// <see cref="InvalidWorkflowCatalogJsonException"/> carrying the offending path.
 /// </summary>
-public sealed class JsonWorkflowCatalogReader(
+internal sealed class JsonWorkflowCatalogReader(
     IPayloadSerializer payloadSerializer,
     ILogger<JsonWorkflowCatalogReader> logger) : IJsonWorkflowCatalogReader
 {

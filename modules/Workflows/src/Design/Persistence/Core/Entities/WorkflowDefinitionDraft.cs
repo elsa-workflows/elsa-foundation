@@ -6,7 +6,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Elsa.Workflows.Design.Persistence.Core.Entities;
 
-public sealed class WorkflowDefinitionDraft : TenantEntity, IWorkflowDefinitionDraft, IStateSourcedEntity
+public sealed class WorkflowDefinitionDraft : TenantEntity, IWorkflowDefinitionDraft
 {
     /// <summary>Persistence-only exact identity hash for the raw draft id.</summary>
     public string IdLookupHash { get; set; } = null!;
