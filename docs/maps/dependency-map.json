@@ -14874,11 +14874,6 @@
           "path": "modules/Workflows/src/Publishing/Core/Elsa.Workflows.Publishing.Core.csproj"
         },
         {
-          "type": "internal",
-          "id": "Elsa.Workflows.Runtime.Api",
-          "path": "modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj"
-        },
-        {
           "type": "external",
           "id": "Microsoft.Extensions.DependencyInjection",
           "version": "10.0.10"
@@ -26317,11 +26312,6 @@
           "type": "internal",
           "id": "Elsa.Foundation.Identity",
           "path": "foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj"
-        },
-        {
-          "type": "internal",
-          "id": "Elsa.Mediator.Core",
-          "path": "foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj"
         },
         {
           "type": "internal",
