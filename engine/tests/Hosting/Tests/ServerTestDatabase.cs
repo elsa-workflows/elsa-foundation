@@ -206,10 +206,12 @@ internal sealed class ServerTestDatabase : IAsyncDisposable
                 SELECT count(*) FROM sys.dm_exec_sessions
                 WHERE database_id = DB_ID('{_name}') AND program_name = '{application}' AND open_transaction_count > 0
                 """,
+            // Not innodb_trx: polled more often than every 100 ms, it keeps returning the rows of an earlier read.
             "MySql" => $"""
-                SELECT count(*) FROM information_schema.innodb_trx open_transaction
-                JOIN performance_schema.session_connect_attrs client ON client.PROCESSLIST_ID = open_transaction.trx_mysql_thread_id
-                WHERE client.ATTR_NAME = '_pid' AND client.ATTR_VALUE = '{processId}'
+                SELECT count(*) FROM performance_schema.events_transactions_current open_transaction
+                JOIN performance_schema.threads session USING (THREAD_ID)
+                JOIN performance_schema.session_connect_attrs client USING (PROCESSLIST_ID)
+                WHERE open_transaction.STATE = 'ACTIVE' AND client.ATTR_NAME = '_pid' AND client.ATTR_VALUE = '{processId}'
                 """,
             _ => $"SELECT count(*) FROM pg_stat_activity WHERE datname = '{_name}' AND application_name = '{application}' AND xact_start IS NOT NULL"
         };

@@ -12,7 +12,8 @@ internal static class ServerChildWorkflowChecks
 {
     internal static async Task<int> RunAsync(bool protectBirths = false)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        // Alone it takes under a minute. On MySQL, beside two other checks on a CI machine, it takes about three.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var token = deadline.Token;
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
