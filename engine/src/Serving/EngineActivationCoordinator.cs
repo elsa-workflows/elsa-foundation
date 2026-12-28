@@ -703,14 +703,13 @@ internal sealed class EngineActivationCoordinator(
 
     // ---- ensuring serving ----------------------------------------------------------------------------------------
 
-    internal bool CanRefreshPeerPublications =>
-        authority is IWorkflowActivationSnapshot { SupportsPeerRefresh: true } && serving.Capabilities.Schedules;
+    internal bool CanRefreshPeerPublications => authority is IWorkflowActivationSnapshot { SupportsPeerRefresh: true };
 
     /// <summary>Reconciles this node's serving projection from the shared publication authority.</summary>
     internal async ValueTask<bool> RefreshPeerPublicationsAsync(CancellationToken cancellationToken)
     {
         if (!CanRefreshPeerPublications || !HasPublicationScope() || authority is not IWorkflowActivationSnapshot snapshot)
-            throw new InvalidOperationException("Peer publication refresh requires a scoped shared activation snapshot and managed schedules.");
+            throw new InvalidOperationException("Peer publication refresh requires a scoped shared activation snapshot.");
 
         if (ServesSnapshot(await snapshot.ListActiveAsync(cancellationToken)))
             return false;

@@ -790,6 +790,26 @@ public sealed class EngineCoordinatorTests
         Assert.True(serving.Registry.Contains("orders@2"));
     }
 
+    /// <summary>Whether hosts run schedules is a choice of their features. The hosts of the Core image run none.</summary>
+    [Fact]
+    public async Task A_peer_that_runs_no_schedules_follows_what_another_host_publishes_and_unpublishes()
+    {
+        using var host = new Host(capabilities: new(Schedules: false));
+        var serving = InstalledServing(new(Schedules: false));
+        var peer = host.NewCoordinator(host.Switch, serving, sharesPublications: true);
+        var orders = Orders("orders@1");
+
+        // A start asks for a publication only where the host can refresh.
+        Assert.True(peer.CanRefreshPeerPublications);
+        Assert.True((await host.ActivateAsync(orders, "orders-1")).Succeeded);
+        await peer.ServePeerPublicationAsync((await host.ReferenceAsync("orders-1"))!, CancellationToken.None);
+        AssertStarts(serving, "orders", "orders@1", "in");
+
+        Assert.True((await host.DeactivateAsync(orders)).Succeeded);
+        Assert.True(await peer.RefreshPeerPublicationsAsync(CancellationToken.None));
+        Assert.Null(serving.HttpStart("POST", "orders"));
+    }
+
     [Fact]
     public async Task A_peer_serves_a_publication_it_is_asked_for_and_keeps_what_it_serves_when_it_cannot()
     {
