@@ -16,13 +16,13 @@ internal sealed partial class InMemoryStore
     private readonly Dictionary<CreationAddress, RecordedOutput> _recordedOutputs = [];
 
     // Owners can be replaced while their store survives. They must agree on the declaration for an actor key.
-    internal void BindContributions(Elsa.Actors.Core.IActorType actor, WorkflowContributions? declaration)
+    internal void BindContributions(Elsa.Actors.Core.IActorType actor, ContributionRules? declaration)
     {
         List<ContributionMapper> mappers = [];
         if (declaration?.Accepts<ActorValueRecord>() == true)
-            mappers.Add(ContributionMapper.For<ActorValueRecord, RecordedValue>(actor.Type, new RecordedValueMapper()));
+            mappers.Add(ContributionMapper.For<ActorValueRecord, RecordedValue>(actor.Type, declaration, new RecordedValueMapper()));
         if (declaration?.Accepts<WorkflowOutputProjection>() == true)
-            mappers.Add(ContributionMapper.For<WorkflowOutputProjection, RecordedOutput>(actor.Type, new WorkflowOutputMapper()));
+            mappers.Add(ContributionMapper.For<WorkflowOutputProjection, RecordedOutput>(actor.Type, declaration, new WorkflowOutputMapper()));
         var bindings = new ContributionBindings([actor], mappers);
         lock (_gate)
         {

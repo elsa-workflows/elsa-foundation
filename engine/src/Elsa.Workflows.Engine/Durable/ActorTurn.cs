@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed partial class ActorAdapter
 {
     private sealed class ContributingTurn(ActorAdapter owner, Durable.TurnInput input, ActorCore.ActorHeader header,
-        object? ambient, WorkflowContributions declaration)
+        object? ambient, ContributionRules declaration)
         : ActorTurn(owner, input, header, ambient), ActorCore.IActorContributionSink
     {
         private readonly Lock _gate = new();
@@ -49,10 +49,7 @@ internal sealed partial class ActorAdapter
             lock (_gate)
             {
                 if (_invocation is { IsCompleted: true }) throw new InvalidOperationException("The actor turn has ended.");
-                ArgumentNullException.ThrowIfNull(data);
-                if (data.GetType() != typeof(T) || !declaration.Accepts<T>())
-                    throw new InvalidOperationException("This actor did not declare that contribution type.");
-                Stage(data);
+                Stage(declaration, data);
             }
         }
     }
@@ -319,10 +316,10 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
-        protected void Stage(object data)
+        protected void Stage<T>(ContributionRules rules, T data) where T : notnull
         {
             var buffer = _contributions ?? new TurnContributions.Builder();
-            buffer.Add(data);
+            buffer.Add(rules, data);
             _contributions = buffer;
         }
 

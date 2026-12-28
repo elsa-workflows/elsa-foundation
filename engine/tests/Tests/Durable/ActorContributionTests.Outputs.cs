@@ -80,8 +80,8 @@ public sealed partial class ActorContributionTests
         var invalid = """{"key":"x"}"""u8.ToArray();
         invalid[8] = 0xff;
         foreach (var bytes in new[] { invalid, """{"key":"\uD800"}"""u8.ToArray(), """{"\uDC00":1}"""u8.ToArray() })
-            Assert.Throws<InvalidOperationException>(() => buffer.Add(new WorkflowOutputProjection(NamesOnly.Names, bytes)));
-        buffer.Add(new WorkflowOutputProjection(NamesOnly.Names, """{"key":"\uD83D\uDCA0"}"""u8.ToArray()));
+            Assert.Throws<InvalidOperationException>(() => buffer.Add(WorkflowRules, new WorkflowOutputProjection(NamesOnly.Names, bytes)));
+        buffer.Add(WorkflowRules, new WorkflowOutputProjection(NamesOnly.Names, """{"key":"\uD83D\uDCA0"}"""u8.ToArray()));
     }
 
     [Fact]
@@ -89,12 +89,12 @@ public sealed partial class ActorContributionTests
     {
         var row = new InstanceRow("actor", "recording", "data", InstanceStatus.Finished, "1", 1, null, Creation: 1);
         var invalid = new TurnContributions.Builder();
-        invalid.Add(NamesOnly);
+        invalid.Add(WorkflowRules, NamesOnly);
         Assert.Throws<InvalidOperationException>(() => invalid.Seal(row with { Status = InstanceStatus.Running }));
         var buffer = new TurnContributions.Builder();
-        buffer.Add(NamesOnly);
+        buffer.Add(WorkflowRules, NamesOnly);
         Assert.False(buffer.RequiresCheckpoint);
-        Assert.Throws<InvalidOperationException>(() => buffer.Add(NamesOnly));
+        Assert.Throws<InvalidOperationException>(() => buffer.Add(WorkflowRules, NamesOnly));
         var contributions = buffer.Seal(row);
         var turn = new TurnCommit(row.Id, row, null, [], [], [], [], [], "end") { Contributions = contributions };
         Assert.True(contributions.Matches(turn));

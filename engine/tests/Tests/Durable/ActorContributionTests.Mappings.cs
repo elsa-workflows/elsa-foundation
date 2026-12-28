@@ -27,9 +27,9 @@ public sealed partial class ActorContributionTests
         var plain = new Actor("counter", _ => { });
         var recording = new Contributor(_ => { });
         var mapper = new Mapper((_, _, _) => { });
-        var binding = ContributionMapper.For<ActorValueRecord, string>(recording.Type, mapper);
-        var unknown = ContributionMapper.For<ActorValueRecord, string>("Recording", mapper);
-        var undeclared = ContributionMapper.For<ActorValueRecord, string>(plain.Type, mapper);
+        var binding = ContributionMapper.For<ActorValueRecord, string>(recording.Type, WorkflowRules, mapper);
+        var unknown = ContributionMapper.For<ActorValueRecord, string>("Recording", WorkflowRules, mapper);
+        var undeclared = ContributionMapper.For<ActorValueRecord, string>(plain.Type, WorkflowRules, mapper);
 
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([recording], []));
         Assert.Throws<NotSupportedException>(() => new ContributionBindings([recording], [binding, binding]));
@@ -62,7 +62,7 @@ public sealed partial class ActorContributionTests
             Assert.Equal(new ActorContributionContext("tenant", "exact", 7, 1234, data.Key == "first" ? 1 : 2), context);
             rows.Stage(data.Key);
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
         var rows = new List<object>();
         bindings.Stage(Values(actor.Type), "tenant", "exact", 7, 1234, rows.Add);
         Assert.Throws<InvalidOperationException>(() => previous!.Stage("late"));
@@ -82,7 +82,7 @@ public sealed partial class ActorContributionTests
             Assert.IsType<InvalidOperationException>(rejected);
             rows.Stage(data.Key);
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
         var staged = new List<object>();
         bindings.Stage(Values(actor.Type), "tenant", "ref", 7, 1234, staged.Add);
         Assert.Equal(new object[] { "first", "second" }, staged);
@@ -98,7 +98,7 @@ public sealed partial class ActorContributionTests
             retained = rows;
             throw new FormatException();
         });
-        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, mapper)]);
+        var bindings = new ContributionBindings([actor], [ContributionMapper.For<ActorValueRecord, string>(actor.Type, WorkflowRules, mapper)]);
         var staged = new List<object>();
         Assert.Throws<FormatException>(() => bindings.Stage(Values(actor.Type), "tenant", "ref", 7, 1234, staged.Add));
         Assert.Throws<InvalidOperationException>(() => retained!.Stage("late"));
@@ -108,8 +108,8 @@ public sealed partial class ActorContributionTests
     private static TurnContributions Values(string actor)
     {
         var buffer = new TurnContributions.Builder();
-        buffer.Add(Omission with { Key = "first" });
-        buffer.Add(Omission with { Key = "second" });
+        buffer.Add(WorkflowRules, Omission with { Key = "first" });
+        buffer.Add(WorkflowRules, Omission with { Key = "second" });
         return buffer.Seal(new InstanceRow("id", actor, "data", InstanceStatus.Running, "1", 7, null, Creation: 1));
     }
 

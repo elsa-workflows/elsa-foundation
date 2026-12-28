@@ -18,13 +18,13 @@ public sealed partial class EfStore
             _ => throw RootShape()
         };
 
-    private static IEnumerable<ContributionMapper> WorkflowMappers(string? actor, WorkflowContributions? declaration)
+    private static IEnumerable<ContributionMapper> WorkflowMappers(string? actor, ContributionRules? declaration)
     {
         if (actor is null || declaration is null) yield break;
         if (declaration.Accepts<ActorValueRecord>())
-            yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor, new RecordedValueMapper());
+            yield return ContributionMapper.For<ActorValueRecord, RecordedValueEntity>(actor, declaration, new RecordedValueMapper());
         if (declaration.Accepts<WorkflowOutputProjection>())
-            yield return ContributionMapper.For<WorkflowOutputProjection, TerminalOutputEntity>(actor, new WorkflowOutputMapper());
+            yield return ContributionMapper.For<WorkflowOutputProjection, TerminalOutputEntity>(actor, declaration, new WorkflowOutputMapper());
     }
 
     internal static void StageContributions(EngineDb db, EngineDbContext engine, TurnContributions? contributions,

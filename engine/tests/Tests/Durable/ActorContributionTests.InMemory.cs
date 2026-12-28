@@ -245,7 +245,7 @@ public sealed partial class ActorContributionTests
         if (checkpoint == "recording")
         {
             var buffer = new TurnContributions.Builder();
-            buffer.Add(Omission);
+            buffer.Add(WorkflowRules, Omission);
             turn = turn with { Contributions = buffer.Seal(row) };
         }
         return (store, turn, creator.InboxKey);

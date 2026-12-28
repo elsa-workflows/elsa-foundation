@@ -1,37 +1,21 @@
 using System.Text.Json;
 using System.Text.Unicode;
-using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Durable;
 
-namespace Elsa.Workflows.Engine.Durable;
+namespace Elsa.Workflows.Engine.Actors;
 
-/// <summary>The composed engine's supported data types, fixed for each actor at registration.</summary>
-internal sealed class WorkflowContributions
+/// <summary>Snapshot and checkpoint policy for the composed engine.</summary>
+internal static class WorkflowContributions
 {
-    private readonly HashSet<Type> _types = [];
+    private static readonly ContributionRule Value = ContributionRule.For<ActorValueRecord>(
+        value => value.Payload is { } bytes ? value with { Payload = [.. bytes] } : value);
+    private static readonly ContributionRule Output = ContributionRule.For<WorkflowOutputProjection>(SnapshotOutput, onFinish: true);
 
-    private WorkflowContributions() { }
-
-    internal static WorkflowContributions? For(Elsa.Actors.Core.IActorType actor)
-    {
-        if (actor is not IActorContributions declaration) return null;
-        if (declaration.ContributionTypes is not { Count: > 0 } types)
-            throw new NotSupportedException($"Actor '{actor.Type}' declared no contribution types.");
-        var rules = new WorkflowContributions();
-        foreach (var type in types)
-            if ((type != typeof(ActorValueRecord) && type != typeof(WorkflowOutputProjection)) || !rules._types.Add(type))
-                throw new NotSupportedException($"Actor '{actor.Type}' requires distinct, supported contribution types.");
-        return rules;
-    }
-
-    internal bool Accepts<T>() => _types.Contains(typeof(T));
-
-    internal static (object Snapshot, bool OnFinish) Snapshot(object data) => data switch
-    {
-        ActorValueRecord { Payload: { } bytes } value => (value with { Payload = [.. bytes] }, false),
-        WorkflowOutputProjection output => (SnapshotOutput(output), true),
-        _ => (data, false)
-    };
+    internal static ContributionRules? For(Elsa.Actors.Core.IActorType actor) =>
+        actor is Elsa.Actors.Core.IActorContributions declaration
+            ? new(actor.Type, declaration.ContributionTypes, Value, Output)
+            : null;
 
     private static WorkflowOutputProjection SnapshotOutput(WorkflowOutputProjection output)
     {
