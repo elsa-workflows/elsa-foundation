@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    private sealed record StoredPublication(string? Payload, bool PayloadEscaped, long? KeepUntil, long? ReceiptUntil, long Ordinal);
+    private sealed record StoredPublication(string? Payload, bool PayloadEscaped, long? KeepUntil, long? ReceiptUntil);
 
     // What an outside event stores: its receipt, the payload it retains for a later wait, and what cleanup leaves of both.
     internal static async Task<int> RunPublicEventPublicationsAsync(string provider)
@@ -152,53 +152,17 @@ internal static partial class EngineAuthoredEventChecks
             await UntilAsync(async () => await ReadAsync(quietKey) is null);
 
             await StopOwnerAsync(successor);
-            await CheckPublicationClockAsync();
             await ReinstallAsync();
             var afterReinstall = await ingress.SendAsync(scope, target, "event\0id", "ignored", "ignored", cancellationToken: token);
             Check(afterReinstall.Outcome == ActorCore.AdmissionOutcome.Duplicate && afterReinstall.Publication?.Incarnation == recreated.Publication.Incarnation,
                 "reinstalling a complete public Event store preserves the exact publication receipt");
             return 0;
 
-            async Task CheckPublicationClockAsync()
-            {
-                await using var db = open();
-                await using var transaction = await db.Database.BeginTransactionAsync(token);
-                if (provider == "server")
-                {
-                    await EngineDialect.For(db).HoldFormatAsync(db, token);
-                    await EngineDialect.For(db).LockKeysAsync(db, [Qualify(key), Qualify(rawKey)], token);
-                }
-                await using var engine = EngineDialect.For(db).Open(db);
-                var previous = await RootPublicEventPublications.FindReplayAsync(engine, scope.Tenant, Qualify(key), "event\0id",
-                    FoundationRootCreator.OperationDigest("event\0id"), 50, token);
-                Check(previous?.Incarnation == recreated.Publication!.Incarnation, "a clock backstep after id reuse returns the newest receipt");
-                var olderPayload = await db.Database.SqlQuery<bool>($"""
-                    SELECT "ReceiptUntil" IS NULL AND "KeepUntil" IS NOT NULL AND "Payload" = {"outside payload"} AS "Value"
-                    FROM "elsa_engine_event_publication" WHERE "Incarnation" = {outside.Publication!.Incarnation.ToString("N")}
-                    """).SingleAsync(token);
-                Check(olderPayload, "superseding a receipt leaves its independent retained payload intact");
-
-                // The owner stopped before it matched this one, so it still waits for its match step.
-                var pending = new ActorCore.Target.Event("pending");
-                await transaction.RollbackAsync(token);
-                await ingress.SendAsync(scope, pending, "pending", "ignored", "pending payload", options, token);
-                await using var sweep = await db.Database.BeginTransactionAsync(token);
-                if (provider == "server")
-                {
-                    await EngineDialect.For(db).HoldFormatAsync(db, token);
-                    await EngineDialect.For(db).LockKeysAsync(db, [Qualify("pending")], token);
-                }
-                var stored = (await ReadAsync("pending"))!;
-                Check(!await RootPublicEventPublications.CleanupAsync(db, [new(Qualify("pending"), stored.Ordinal)],
-                    stored.ReceiptUntil!.Value + 1, token), "the sweep keeps an expired publication that is still waiting for its match step");
-                await sweep.RollbackAsync(token);
-            }
-
             async Task<StoredPublication?> ReadAsync(string correlationKey)
             {
                 await using var db = open();
                 return await db.Database.SqlQuery<StoredPublication>($"""
-                    SELECT "Payload", "PayloadEscaped", "KeepUntil", "ReceiptUntil", "Ordinal" FROM "elsa_engine_event_publication"
+                    SELECT "Payload", "PayloadEscaped", "KeepUntil", "ReceiptUntil" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {Qualify(correlationKey)}
                     """).SingleOrDefaultAsync(token);
             }

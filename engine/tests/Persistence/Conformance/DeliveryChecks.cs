@@ -13,8 +13,9 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// <summary>
 /// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
 /// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
-/// the kept responses, each kind of work that keeps an ended workflow, and what a host puts around its store: the wake of an owner, and the
-/// turns that callers take on a SQLite file.
+/// events that could not be delivered or that an operator skipped, an event that is sent again after its message is gone, the kept responses,
+/// each kind of work that keeps an ended workflow, and what a host puts around its store: the wake of an owner, and the turns that callers
+/// take on a SQLite file.
 /// No case can show from outside which errors pass, or that a commit which has begun waits for the caller only.
 /// </summary>
 internal static partial class DeliveryChecks
@@ -51,6 +52,18 @@ internal static partial class DeliveryChecks
         New("a sweep goes through the ended workflows, oldest first", Sweep),
         New("two sweeps at the same time delete each workflow once", ConcurrentSweeps),
         New("a workflow that got work after a sweep saw it is kept", WorkAfterRead),
+        New("an event reaches the workflows that wait for it, once", Events),
+        New("one of many equal events at the same time is accepted", ConcurrentEvents),
+        New("an event id can be used again once its receipt ended", ReusedEventId),
+        New("a workflow does not end while an event looks for those that wait", NoEndMeanwhile),
+        New("a workflow does not begin to wait while an event is published", NoWaitMeanwhile),
+        New("a kept event reaches a workflow that begins to wait later", KeptEvent),
+        New("a workflow does not end while its wait looks at a kept event", NoEndWhileCatchingUp),
+        New("a wait gets no event that is kept shorter than one that is gone", EventHorizon),
+        New("a kept event goes once its time is over and every wait has looked at it", ExpiredEvents),
+        New("an event with many deliveries is cleaned up in steps", ForgottenDeliveries),
+        New("an event whose publisher waits goes at once to those that wait for it", HeldEvent),
+        New("prepared waits get their deliveries all together, once", PreparedWaits),
     ];
 
     private static Case New(string name, Func<Host, Task> body) => new("deliveries: " + name, Level.Required, async context =>
@@ -394,6 +407,15 @@ internal static partial class DeliveryChecks
             }, default))!;
         }
 
+        /// <summary>Starts a workflow that waits for <paramref name="key"/>.</summary>
+        internal async Task<Admission> WaitForAsync(string key, string operation, string tenant = Tenant)
+        {
+            var started = await StartAsync(operation, tenant);
+            await SendAsync(started, key, Probe.Wait, tenant);
+            await RunUntilAsync(() => ReceivedBy(started).Any(message => message.Kind == Probe.Wait));
+            return started;
+        }
+
         /// <summary>Starts a workflow and ends it.</summary>
         internal async Task<Admission> EndAsync(string operation, string tenant = Tenant)
         {
@@ -459,7 +481,7 @@ internal static partial class DeliveryChecks
     /// <summary>A workflow that remembers what it received. It ends or fails when a message says so.</summary>
     private sealed class Probe(string type) : IActorType
     {
-        internal const string End = "end", Fail = "fail";
+        internal const string End = "end", Fail = "fail", Wait = "wait";
 
         public string Type => type;
         internal List<(ActorRef Actor, Message Message)> Received { get; } = [];
@@ -470,6 +492,7 @@ internal static partial class DeliveryChecks
         {
             if (Fails && turn.Inbox.Any(message => message.Kind == Fail)) throw new InvalidOperationException("The message says so.");
             Received.AddRange(turn.Inbox.Select(message => (turn.Header.Ref, message)));
+            foreach (var message in turn.Inbox.Where(message => message.Kind == Wait)) turn.Subscribe(message.Payload!, "wait", keep: true);
             if (turn.Inbox.Any(message => message.Kind == End)) turn.End(ActorStatus.Finished);
             if (turn.Inbox.Any(message => message.Kind == Kinds.Terminate)) turn.End(ActorStatus.Cancelled);
             return default;

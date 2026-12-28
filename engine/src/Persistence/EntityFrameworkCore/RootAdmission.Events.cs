@@ -5,85 +5,23 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed partial class RootAdmission
 {
+    private EventAdmission Events => new(Store, deduplicationWindow, pressure);
+
+    /// <summary>The events that are kept for workflows that begin to wait. Each host looks after them in the background.</summary>
+    internal KeptEvents KeptEvents => new(_background);
+
     /// <summary>Publishes an event for the caller <paramref name="request"/>, who waits for the answer of the workflow that gets it.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
-    internal async Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token,
-        RootAdmissionPressure.Attempt? reserved = null)
-    {
-        if (!RootEventAdmission.IsValidPublicRequest(request, key, payload)) return HeldRootAdmission.Refused;
-        using var begun = reserved is null ? pressure?.Begin(request.Tenant, RootAdmissionKind.Input) : null;
-        var attempt = reserved ?? begun;
-        try
-        {
-            var admission = await PublishAsync([request.Tenant + "_" + key], attempt, (store, now, ct) =>
-                RootEventAdmission.PublishHeldPublicAsync(store.Db, request, key, payload, now, deduplicationWindow, attempt, ct), token);
-            if (admission == HeldRootAdmission.Accepted) attempt?.Committed();
-            return admission;
-        }
-        catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
-    }
+    internal Task<HeldRootAdmission> PublishRequestAsync(HeldRootRequest request, string key, string? payload, CancellationToken token,
+        RootAdmissionPressure.Attempt? reserved = null) => Events.PublishAsync(request, key, payload, token, reserved);
 
-    internal async Task<ActorCore.Admission> PublishPublicEventAsync(string tenant, string key, string id, string? payload,
-        ActorCore.AddOptions? options, CancellationToken token)
-    {
-        if (RootPublicEventPublications.Validate(key, id, payload, options) is { } refusal) return refusal;
-        using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Input);
-        var admission = await PublishAsync([tenant + "_" + key], attempt, (store, now, ct) => RootEventAdmission.PublishOutsideAsync(store.Db, tenant,
-            key, id, payload, now, options?.KeepFor ?? TimeSpan.Zero, deduplicationWindow, attempt, ct), token);
-        if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
-        return admission;
-    }
+    internal Task<ActorCore.Admission> PublishPublicEventAsync(string tenant, string key, string id, string? payload, ActorCore.AddOptions? options,
+        CancellationToken token) => Events.PublishAsync(tenant, key, id, payload, options, token);
 
-    /// <summary>Delivers events to the waits that an external source prepared for them.</summary>
-    /// <param name="reserved">An attempt that the caller of this method already began.</param>
-    internal async Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
-        IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
-    {
-        if (scope.IsHostIsolated) throw new ArgumentException("A prepared external wait source requires an ordinary tenant.", nameof(scope));
-        var selected = RootEventAdmission.SnapshotPreparedWaitDeliveries(operation, sourceDigest, deliveries);
-        using var begun = reserved is null ? pressure?.Begin(scope.Tenant, RootAdmissionKind.Input) : null;
-        var attempt = reserved ?? begun;
-        var receipt = await PublishAsync(
-            [scope.Tenant + "\u001fprepared-waits:" + operation, .. selected.Select(delivery => scope.Tenant + "_" + delivery.Key)], attempt,
-            (store, now, ct) => RootEventAdmission.DeliverPreparedWaitsAsync(store.Db, scope.Tenant, operation, sourceDigest, selected, allowNew,
-                now, deduplicationWindow, attempt, ct), token);
-        attempt?.Committed();
-        return receipt;
-    }
-
-    /// <summary>
-    /// Runs <paramref name="publish"/> while no other transaction publishes for <paramref name="keys"/> or starts to wait for them.
-    /// </summary>
-    [CrossesPartitions(CrossPartitionWork.EventPublication)]
-    private Task<T> PublishAsync<T>(string[] keys, RootAdmissionPressure.Attempt? attempt, Func<StoreTransaction, long, CancellationToken, Task<T>> publish,
-        CancellationToken token) => Store.RunAsync(async (store, ct) =>
-        {
-            attempt?.RolledBack(); // The store may run this again.
-            await store.Dialect.LockKeysAsync(store.Db, keys, ct);
-            return await publish(store, await store.Dialect.ReadTimeAsync(store.Db, ct), ct);
-        }, token, readOnly: attempt?.IsBusy == true);
-
-    /// <summary>Does one step of the work that published events need in the background. False when there was nothing to do.</summary>
-    [CrossesPartitions(CrossPartitionWork.EventPublication)]
-    internal async Task<bool> MaintainPublicEventsAsync(RootPublicEventMaintenance.Work work, CancellationToken token)
-    {
-        if (work == RootPublicEventMaintenance.Work.Cleanup)
-        {
-            var expired = await _background.RunAsync((store, ct) => RootPublicEventPublications.FindCleanupAsync(store.Db, store.Now, ct), token, readOnly: true);
-            return expired.Count > 0 && await _background.RunAsync(async (store, ct) =>
-            {
-                await store.Dialect.LockKeysAsync(store.Db, [.. expired.Select(publication => publication.Key)], ct);
-                return await RootPublicEventPublications.CleanupAsync(store.Db, expired, await store.Dialect.ReadTimeAsync(store.Db, ct), ct);
-            }, token);
-        }
-
-        var wait = await _background.RunAsync((store, ct) => RootPublicEventLiveWaits.FindAsync(store.Db, ct), token, readOnly: true);
-        return wait is not null && await _background.RunAsync(async (store, ct) =>
-        {
-            await store.Dialect.LockKeysAsync(store.Db, [wait.Key!], ct);
-            return await RootPublicEventLiveWaits.CatchUpAsync(store.Db, wait, ct);
-        }, token);
-    }
+    /// <inheritdoc cref="EventAdmission.DeliverPreparedWaitsAsync"/>
+    internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
+        IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
+        Events.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token, reserved);
 
     /// <summary>The events that workflows of <paramref name="scope"/> published for the host to pass on.</summary>
     internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) => new BoundAuthoredStandaloneEventOutbox(
