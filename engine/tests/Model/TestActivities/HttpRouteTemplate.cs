@@ -1,10 +1,10 @@
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>What one segment of a route template is.</summary>
-public enum HttpRouteSegmentKind { Literal, Parameter, Optional, CatchAll }
+internal enum HttpRouteSegmentKind { Literal, Parameter, Optional, CatchAll }
 
 /// <summary>A segment of a route template: a literal in lower case, or a parameter's name in lower case.</summary>
-public sealed record HttpRouteSegment(HttpRouteSegmentKind Kind, string Text);
+internal sealed record HttpRouteSegment(HttpRouteSegmentKind Kind, string Text);
 
 /// <summary>
 /// An HttpEndpoint's path as a route template: literal segments and whole-segment parameters, <c>{name}</c>,
@@ -14,7 +14,7 @@ public sealed record HttpRouteSegment(HttpRouteSegmentKind Kind, string Text);
 /// keeps its values' case. The model only parses templates and builds
 /// keys from them; matching a request against them is the HTTP edge's work.
 /// </summary>
-public sealed class HttpRouteTemplate
+internal sealed class HttpRouteTemplate
 {
     private HttpRouteTemplate(IReadOnlyList<HttpRouteSegment> segments) => Segments = segments;
 
@@ -121,4 +121,4 @@ public sealed class HttpRouteTemplate
 }
 
 /// <summary>A route template is not one the model accepts, or a wait's route has no value for one of its parameters.</summary>
-public sealed class HttpRouteTemplateException(string message) : ArgumentException(message);
+internal sealed class HttpRouteTemplateException(string message) : ArgumentException(message);

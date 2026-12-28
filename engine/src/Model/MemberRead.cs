@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// </summary>
 /// <param name="Path">The picked names, outermost first.</param>
 /// <param name="AbsentAsNull">Whether the input that reads it is optional and accepts null, so a missing member reads as null.</param>
-public sealed record MemberRead(string Path, bool AbsentAsNull = false)
+internal sealed record MemberRead(string Path, bool AbsentAsNull = false)
 {
     /// <summary>An object on the path has no member of the picked name, and the input needs a value.</summary>
     public const string AbsentCode = "VF-SEL-001";

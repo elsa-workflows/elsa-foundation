@@ -9,15 +9,15 @@ namespace Elsa.Workflows.Engine.Model;
 /// <param name="TurnBytes">The most payload bytes that one turn records. A value that does not fit is recorded without its payload.</param>
 /// <param name="RunBytes">The most payload bytes that one run records over all its turns, so that a run that loops cannot fill the store.</param>
 /// <param name="RetentionDays">The longest that a published workflow's values are kept, and how long they are kept when the workflow names no period.</param>
-public sealed record ValueRecordingLimits(int TurnBytes, int RunBytes, int RetentionDays);
+internal sealed record ValueRecordingLimits(int TurnBytes, int RunBytes, int RetentionDays);
 
 /// <summary>An input, output or variable that a run can record.</summary>
 /// <param name="Key">The key its declaration gives it.</param>
 /// <param name="Source">Where the engine finds the value: an input's name on the node, or an output's path in the result.</param>
 /// <param name="Withheld">Whether the value is recorded without its payload, because it is a secret, is marked sensitive, was computed from one that is, or is kept outside the database.</param>
-public sealed record RecordableValue(string Key, string Source, bool Withheld);
+internal sealed record RecordableValue(string Key, string Source, bool Withheld);
 
-public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IReadOnlyList<RecordableValue> Outputs);
+internal sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IReadOnlyList<RecordableValue> Outputs);
 
 /// <summary>Every value a run of one published workflow can record.</summary>
 /// <param name="Steps">The steps by node id.</param>
@@ -26,7 +26,7 @@ public sealed record RecordableStep(IReadOnlyList<RecordableValue> Inputs, IRead
 /// <param name="SensitiveInputs">The same for the run's own inputs, by name.</param>
 /// <param name="SensitiveOutputs">The workflow outputs that a step sets to a protected value, by name.</param>
 /// <param name="EveryOutputSensitive">Whether a script or an activity that handles a protected value can set outputs. The engine does not look at which ones it sets.</param>
-public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
+internal sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep> Steps, IReadOnlyDictionary<string, RecordableValue> Variables,
     IReadOnlySet<string> SensitiveVariables, IReadOnlySet<string> SensitiveInputs,
     IReadOnlySet<string> SensitiveOutputs, bool EveryOutputSensitive)
 {
@@ -40,9 +40,9 @@ public sealed record RecordableValues(IReadOnlyDictionary<string, RecordableStep
 
 /// <summary>The choice a published workflow makes to record its values.</summary>
 /// <param name="RetentionDays">How long the values are kept, or null for the host's period.</param>
-public sealed record ValueRecording(int? RetentionDays);
+internal sealed record ValueRecording(int? RetentionDays);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     /// <summary>The payload bytes that the run has recorded so far.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

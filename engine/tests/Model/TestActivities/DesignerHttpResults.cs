@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// designer's: each field is an array of values. The edge reads JSON and text bodies only, so the request has no form
 /// fields or files to hold.
 /// </summary>
-public static class DesignerHttpResults
+internal static class DesignerHttpResults
 {
     /// <summary>
     /// The designer's <c>HttpRequestModel</c>: <c>{ path, method, headers, query, body, routeData }</c>. The path is in

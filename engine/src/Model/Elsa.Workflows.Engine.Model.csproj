@@ -14,7 +14,9 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Partitions.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Serving" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
   </ItemGroup>
   <ItemGroup>

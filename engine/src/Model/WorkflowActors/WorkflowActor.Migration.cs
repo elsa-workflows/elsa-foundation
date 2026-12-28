@@ -6,7 +6,7 @@ using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
-public sealed partial class WorkflowActor
+internal sealed partial class WorkflowActor
 {
     internal const int DefinitionLimit = 1_024;
     private const int HeaderLimit = 16 * 1_024;

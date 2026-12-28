@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// The reference workflows of the current core's cost measurement (modules/Activities/tests/Http/IntegrationTests/
 /// CommandBudgets/ReferenceWorkflows.cs), rebuilt as native definitions, and the workflows of the HTTP cases.
 /// </summary>
-public static class Reference
+internal static class Reference
 {
     public const string HttpPath = "budget/http-reference";
     public const string EventName = "budget-resume";

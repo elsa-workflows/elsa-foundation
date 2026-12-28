@@ -34,7 +34,7 @@ public sealed class PublishEventResumeTests
 
         var started = await host.WaitForActorAsync(starterDefinition);
         Assert.Equal(starter.ArtifactId, started.Run.Workflow);
-        Assert.Equal(starter.SourceReferenceId, started.Run.PublishedStart?.SourceReferenceId);
+        Assert.Contains($"\"SourceReferenceId\":\"{starter.SourceReferenceId}\"", started.View.Header.TypeData);
         var settled = await host.WaitForSettledAsync(started.View.Header.Ref.Id);
         Assert.True(settled.Workflow?.Status == WorkflowExecutionStatus.Completed, settled.Describe());
     }

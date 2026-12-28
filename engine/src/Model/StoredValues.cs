@@ -5,7 +5,7 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>Where a declared variable, input or output keeps its value when the run's own state does not.</summary>
-public sealed record NativeValueStorage
+internal sealed record NativeValueStorage
 {
     private NativeValueStorage() { }
 
@@ -23,7 +23,7 @@ public sealed record NativeValueStorage
 }
 
 /// <summary>The storage drivers a host registered. Each keeps a value where it likes and returns what finds it again.</summary>
-public interface INativeValueStorage
+internal interface INativeValueStorage
 {
     /// <summary>Stores <paramref name="value"/>. A turn can run again after a failed commit, so this never replaces what an earlier call stored.</summary>
     ValueTask<JsonNode> EncodeAsync(NativeStoredValue target, JsonNode value, CancellationToken cancellationToken);
@@ -33,15 +33,15 @@ public interface INativeValueStorage
 }
 
 /// <summary>A value a storage driver keeps: the driver's key, the run, and the value's place in the run.</summary>
-public sealed record NativeStoredValue(string Driver, string Instance, string Location);
+internal sealed record NativeStoredValue(string Driver, string Instance, string Location);
 
 /// <summary>What a storage driver returned for a value, with the driver's key, so that a later read asks the same driver.</summary>
 internal sealed record NativeValueEncoding(string Driver, JsonNode Encoding);
 
 /// <summary>A workflow input that the run's own state does not keep, and its declared default.</summary>
-public sealed record NativeStoredInput(NativeValueStorage Storage, JsonNode? Default);
+internal sealed record NativeStoredInput(NativeValueStorage Storage, JsonNode? Default);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     /// <summary>What the storage drivers returned for the values they keep, by location. The value itself is null in the state.</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

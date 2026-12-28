@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// replay checks, the tenant witnesses) keep exercising an External effect through it.
 /// </summary>
 [External]
-public sealed class PostHttp : Activity
+internal sealed class PostHttp : Activity
 {
     [Input] public string Url { get; set; } = "";
     [Input] public string Method { get; set; } = "POST";
@@ -24,7 +24,7 @@ public sealed class PostHttp : Activity
 }
 
 /// <summary>The tests' builder for <see cref="PostHttp"/>.</summary>
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Node Post(string id, Binding url, Binding? body = null, string method = "POST") =>
         body is null ? Node<PostHttp>(id, ("Url", url), ("Method", method)) : Node<PostHttp>(id, ("Url", url), ("Method", method), ("Body", body));

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// then e2 (the lost turn and its successor); run B takes e1 and e2 in one turn (the replacement owner's replay over
 /// the longer inbox). Both start from the same committed waiting state (same id, fresh store).
 /// </summary>
-public static class VariantChecks
+internal static class VariantChecks
 {
     private sealed record Sending(string Node, string Frame, string Path, int Attempt, string Key, string Body);
 

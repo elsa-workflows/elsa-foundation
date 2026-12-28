@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// anything else a time span (<c>00:05:00</c>, or <c>1</c> for a day); at least <see cref="MinInterval"/>. The schedule actor
 /// reads it with the same rule (its <c>RecurringSchedule.TryParseInterval</c>; layer 3 shares no project between the two).
 /// </summary>
-public static class ScheduleIntervals
+internal static class ScheduleIntervals
 {
     /// <summary>The shortest interval: one second.</summary>
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(1);
@@ -27,14 +27,14 @@ public static class ScheduleIntervals
     }
 }
 
-public sealed record TimerResult(string Interval);
+internal sealed record TimerResult(string Interval);
 
 /// <summary>
 /// The old core's Timer: a recurring start trigger that starts a new run every <see cref="Interval"/>, counted from each
 /// occurrence. The host's schedule actor fires it; the run completes it at once with its interval. A definition with one
 /// away from where a run begins is refused, as on the old core (NativeSchedules).
 /// </summary>
-public sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
+internal sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
 {
     [Input] public string Interval { get; set; } = "";
     /// <summary>Whether the result has the designer's shape, <c>{ interval }</c> (spec 1257). The mapper sets it for every published node.</summary>
@@ -46,14 +46,14 @@ public sealed class Timer : StatefulActivity<TimerResult, Unit, JsonNode?>
     private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Timer(Interval)) : Complete(new TimerResult(Interval));
 }
 
-public sealed record CronResult(string Expression);
+internal sealed record CronResult(string Expression);
 
 /// <summary>
 /// The old core's Cron: a recurring start trigger that starts a new run at each occurrence of its <see cref="Expression"/>,
 /// in UTC. The host's schedule actor fires it; the run completes it at once with its expression. A definition with one away
 /// from where a run begins is refused, as on the old core (NativeSchedules).
 /// </summary>
-public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
+internal sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
 {
     [Input] public string Expression { get; set; } = "";
     /// <summary>Whether the result has the designer's shape, <c>{ expression }</c> (spec 1257). The mapper sets it for every published node.</summary>
@@ -65,7 +65,7 @@ public sealed class Cron : StatefulActivity<CronResult, Unit, JsonNode?>
     private Transition Completed() => DesignerResult ? DesignerResults.Complete(DesignerResults.Cron(Expression)) : Complete(new CronResult(Expression));
 }
 
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Node Timer(string id, string interval) => Node<Timer>(id, ("Interval", interval));
     public static Node Cron(string id, string expression) => Node<Cron>(id, ("Expression", expression));

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>Definitions in code: what a designer would produce, without the designer.</summary>
-public static class Wf
+internal static class Wf
 {
     private static Node Node<T>(string id, params (string Input, Binding Value)[] inputs) where T : ActivityBase
     {

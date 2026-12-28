@@ -666,7 +666,7 @@ internal static class WorkerSetChecks
     }
 }
 
-public sealed class TickerState
+internal sealed class TickerState
 {
     public bool Armed { get; set; }
     public int Fired { get; set; }

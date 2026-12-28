@@ -3,10 +3,10 @@ using System.Text.Json.Nodes;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public sealed record DelayState(long Milliseconds);
+internal sealed record DelayState(long Milliseconds);
 
 /// <summary>Elsa 4 wrote a durable timer through a scheduler. Here the trigger becomes a message to self with a due time.</summary>
-public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
+internal sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
 {
     [Input] public long Milliseconds { get; set; }
 
@@ -16,11 +16,11 @@ public sealed class Delay : StatefulActivity<Unit, DelayState, JsonNode?>
     protected override ValueTask<Transition> ResumeAsync(ResumeContext<DelayState, JsonNode?> context) => new(Complete(default));
 }
 
-public sealed record EventResult(string EventName, JsonNode? Payload);
+internal sealed record EventResult(string EventName, JsonNode? Payload);
 
-public sealed record EventWaitState(string EventName);
+internal sealed record EventWaitState(string EventName);
 
-public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
+internal sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNode?>
 {
     [Input] public string EventName { get; set; } = "";
     /// <summary>Whether a published event starts a run where one begins; false, it only waits (StartOption).</summary>
@@ -37,7 +37,7 @@ public sealed class Event : StatefulActivity<EventResult, EventWaitState, JsonNo
 }
 
 /// <summary>Elsa 4 staged the publish through a stager. Here it is an effect: the engine's publish, ticketed in the commit.</summary>
-public sealed class PublishEvent : Activity
+internal sealed class PublishEvent : Activity
 {
     [Input] public string EventName { get; set; } = "";
     [Input] public JsonNode? Payload { get; set; }
@@ -57,7 +57,7 @@ public sealed class PublishEvent : Activity
 /// </param>
 /// <param name="Status">Dispatched, Completed, Faulted or Cancelled: the outcome's name.</param>
 /// <param name="ChildWorkflowExecutionId">The run the Dispatch Workflow started.</param>
-public sealed record DispatchResult(
+internal sealed record DispatchResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonNode? Output,
     string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChildWorkflowExecutionId = null)
@@ -66,13 +66,13 @@ public sealed record DispatchResult(
     internal const string Completed = "Completed";
 }
 
-public sealed record DispatchState(string Workflow);
+internal sealed record DispatchState(string Workflow);
 
-public sealed record ChildDone([property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("output")] JsonNode? Output,
+internal sealed record ChildDone([property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("output")] JsonNode? Output,
     [property: JsonPropertyName("runId")] string Child);
 
 /// <summary>Starts <see cref="Count"/> detached children in one turn.</summary>
-public sealed class DispatchBatch : Activity
+internal sealed class DispatchBatch : Activity
 {
     [Input] public string Workflow { get; set; } = "";
     [Input] public int Count { get; set; }
@@ -87,7 +87,7 @@ public sealed class DispatchBatch : Activity
 /// Elsa 4 read the parent's state, executable and node pin from stores and staged a dispatch record. Here: without a
 /// wait, a detached start effect; with a wait, a child trigger (the engine's Start) and its child-finished message.
 /// </summary>
-public sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
+internal sealed class DispatchWorkflow : StatefulActivity<DispatchResult, DispatchState, ChildDone>
 {
     internal override IReadOnlyList<string> PreserveAbsentCaptures => [nameof(DispatchResult.Output)];
 

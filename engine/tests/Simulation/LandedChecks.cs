@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// landed half would report a false collision. The instance sends once before its wait and once after it. The third case
 /// is the other branch of the same class: a stale refusal, which must leave the new incarnation's pending sending alone.
 /// </summary>
-public static class LandedChecks
+internal static class LandedChecks
 {
     public static int Run()
     {

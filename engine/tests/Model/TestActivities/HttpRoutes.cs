@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// Matching a request against the templates, most specific first (<see cref="HttpRouteTemplate.Compare"/>), is the HTTP
 /// edge's work; it starts on a start route and resolves a wait route to its key with <see cref="WaitKey"/>.
 /// </summary>
-public sealed class HttpRoutes
+internal sealed class HttpRoutes
 {
     /// <summary>A key longer than this many UTF-8 bytes is kept as the SHA-256 of its path.</summary>
     public const int MaxReadableKeyBytes = 512;
@@ -152,7 +152,7 @@ public sealed class HttpRoutes
 }
 
 /// <summary>A start or wait route the HTTP edge matches requests against.</summary>
-public sealed record HttpRoute(string Method, HttpRouteTemplate Template, string Workflow, string Node, bool Start, bool RespondBeforeCommit)
+internal sealed record HttpRoute(string Method, HttpRouteTemplate Template, string Workflow, string Node, bool Start, bool RespondBeforeCommit)
 {
     /// <summary>The request settings the HTTP edge applies to a request on this route.</summary>
     public HttpRouteOptions Options { get; init; } = HttpRouteOptions.None;
@@ -166,7 +166,7 @@ public sealed record HttpRoute(string Method, HttpRouteTemplate Template, string
 /// <param name="SizeLimit">The largest body read when it is smaller than the host's maximum; null leaves the host's.</param>
 /// <param name="Async">Whether a start is answered 202 once admitted, without waiting for the workflow.</param>
 /// <param name="Uploads">The checks of uploaded files.</param>
-public sealed record HttpRouteOptions(TimeSpan? Timeout, long? SizeLimit, bool Async, HttpUploadLimits Uploads)
+internal sealed record HttpRouteOptions(TimeSpan? Timeout, long? SizeLimit, bool Async, HttpUploadLimits Uploads)
 {
     /// <summary>No settings: the host's deadline and body bound, a held reply, and no upload checks.</summary>
     public static HttpRouteOptions None { get; } = new(null, null, false, HttpUploadLimits.None);
@@ -196,7 +196,7 @@ public sealed record HttpRouteOptions(TimeSpan? Timeout, long? SizeLimit, bool A
 /// The checks of a route's uploaded files (spec 1247 D5), each empty or null when unset: the largest file in bytes, the
 /// extensions accepted (with the dot), the extensions refused, and the content types accepted.
 /// </summary>
-public sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string> AllowedFileExtensions,
+internal sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string> AllowedFileExtensions,
     IReadOnlyList<string> BlockedFileExtensions, IReadOnlyList<string> AllowedMimeTypes)
 {
     /// <summary>No checks.</summary>
@@ -217,7 +217,7 @@ public sealed record HttpUploadLimits(long? FileSizeLimit, IReadOnlyList<string>
 }
 
 /// <summary>What two claims on one method and route shape are.</summary>
-public enum HttpRouteConflict
+internal enum HttpRouteConflict
 {
     /// <summary>Two starts: a route starts one workflow at one endpoint.</summary>
     TwoStarts,
@@ -231,7 +231,7 @@ public enum HttpRouteConflict
 /// Two endpoints claim one method and route shape in a way a request cannot tell apart (<see cref="HttpRouteConflict"/>),
 /// so the route table refuses the second claim.
 /// </summary>
-public sealed class HttpRouteConflictException(string method, string path, (string Workflow, string Node) first, (string Workflow, string Node) second,
+internal sealed class HttpRouteConflictException(string method, string path, (string Workflow, string Node) first, (string Workflow, string Node) second,
     HttpRouteConflict kind = HttpRouteConflict.TwoStarts)
     : InvalidOperationException
 {

@@ -1,14 +1,14 @@
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>Where a request goes: a start route, a wait route's resolved key, or (no template matched) its literal path's key.</summary>
-public sealed record NativeHttpRouteMatch(HttpRoute? Route, string Key, IReadOnlyDictionary<string, string> Values);
+internal sealed record NativeHttpRouteMatch(HttpRoute? Route, string Key, IReadOnlyDictionary<string, string> Values);
 
 /// <summary>
 /// An HTTP edge's route matcher over <see cref="HttpRoutes"/>, which keeps templates and keys: a request path is matched
 /// segment by segment against the routes of its method, most specific first; literals ignore case, and a parameter takes
 /// one decoded segment, a catch-all the rest.
 /// </summary>
-public static class HttpRouteMatcher
+internal static class HttpRouteMatcher
 {
     public static NativeHttpRouteMatch Match(HttpRoutes routes, string method, string path)
     {

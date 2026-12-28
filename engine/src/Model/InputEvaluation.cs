@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal NativeInputEvaluation? InputEvaluation { get; set; }

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// child event and the node's inputs as evaluated for it. An exception other than a binding that does not evaluate is
 /// the host's to turn into a fault of the composite.
 /// </summary>
-public interface INativeHostedComposites
+internal interface INativeHostedComposites
 {
     void Execute(NativeHostedComposite composite, CompositeContext context);
     void OnChildCompleted(NativeHostedComposite composite, CompositeContext context, ChildCompleted child);
@@ -36,10 +36,10 @@ public interface INativeHostedComposites
 
 /// <summary>An installed composite as its node pins it: the registration's type key and version, and the outcomes it may complete on.</summary>
 /// <param name="Outcomes">The outcomes the node's registration declares (with those its structure adds); empty to allow any.</param>
-public sealed record NativeHostedComposite(string Activity, string? PinnedVersion, IReadOnlyList<string> Outcomes);
+internal sealed record NativeHostedComposite(string Activity, string? PinnedVersion, IReadOnlyList<string> Outcomes);
 
 /// <summary>One live or scheduled activation of a child: its frame, its node, the tag it was scheduled with and its iteration variables.</summary>
-public sealed record NativeChildActivation(string Frame, string Node, string? Tag, IReadOnlyDictionary<string, JsonNode?>? Scope);
+internal sealed record NativeChildActivation(string Frame, string Node, string? Tag, IReadOnlyDictionary<string, JsonNode?>? Scope);
 
 /// <summary>
 /// The engine's node for an installed composite (<see cref="INativeHostedComposites"/>). It holds no behaviour of its own:

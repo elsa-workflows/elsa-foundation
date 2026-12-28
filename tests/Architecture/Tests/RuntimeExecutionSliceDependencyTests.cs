@@ -9,6 +9,7 @@ using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,7 +80,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void EngineDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
     {
-        Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
+        Type[] engine = [typeof(WorkflowRunHeader),
             typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature), typeof(WorkflowsRuntimeHostingFeature),
             typeof(WorkflowsEngineHostingFeature)];
         var legacy = new HashSet<string>(StringComparer.Ordinal)
@@ -98,7 +99,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void EngineHasNoDecisionActivityOrModuleDependency()
     {
-        Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
+        Type[] engine = [typeof(WorkflowRunHeader),
             typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature), typeof(WorkflowsRuntimeHostingFeature),
             typeof(WorkflowsEngineHostingFeature)];
         foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
@@ -112,7 +113,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void The_engine_composes_no_JavaScript_evaluator_for_registered_activities()
     {
-        Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature),
+        Type[] engine = [typeof(WorkflowRunHeader), typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature),
             typeof(WorkflowsRuntimeHostingFeature), typeof(WorkflowsEngineHostingFeature)];
         foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
             AssertNoReferences(assembly, "Elsa.Expressions.JavaScript");
@@ -122,7 +123,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void NativeEngineHasNoActivityTypeCatalog()
     {
-        var native = typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel).Assembly;
+        var native = typeof(WorkflowRunHeader).Assembly;
         Assert.DoesNotContain(native.GetTypes(), type => type.FullName is
             "Elsa.Workflows.Engine.Model.NativeActivityCatalog" or "Elsa.Workflows.Engine.Model.NativeActivityUnsupportedException");
     }
@@ -163,7 +164,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
         Assembly[] engine =
         [
             typeof(WorkflowExecutable).Assembly,
-            typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel).Assembly,
+            typeof(WorkflowRunHeader).Assembly,
             typeof(Elsa.Workflows.Runtime.Graph.FlowchartEngines).Assembly,
             typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly,
             typeof(WorkflowsEngineHostingFeature).Assembly,
@@ -246,14 +247,15 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void NativeEngineShipsOnlyTheFourWaitsAndFiveEffects()
     {
-        var assemblies = new[] { typeof(Elsa.Workflows.Engine.Model.Trigger).Assembly, typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel).Assembly }.Distinct();
-        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).ToArray();
+        var types = typeof(WorkflowRunHeader).Assembly.GetTypes();
+        var trigger = types.Single(type => type.FullName == "Elsa.Workflows.Engine.Model.Trigger");
+        var effect = types.Single(type => type.FullName == "Elsa.Workflows.Engine.Model.Effect");
 
         Assert.Equal(new[] { "ChildTrigger", "KeyTrigger", "RegisteredWorkTrigger", "TimerTrigger" },
-            types.Where(type => type.IsSubclassOf(typeof(Elsa.Workflows.Engine.Model.Trigger)))
+            types.Where(type => type.IsSubclassOf(trigger))
                 .Select(type => type.Name).Order(StringComparer.Ordinal));
         Assert.Equal(new[] { "DetachedRegisteredWorkEffect", "DispatchEffect", "ExitEffect", "PublishKeyEffect", "RegisteredResponseEffect" },
-            types.Where(type => type.IsSubclassOf(typeof(Elsa.Workflows.Engine.Model.Effect)))
+            types.Where(type => type.IsSubclassOf(effect))
                 .Select(type => type.Name).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(types, type => type.FullName is "Elsa.Workflows.Engine.Model.SendEmail" or "Elsa.Workflows.Engine.Model.NativeOutbound");
     }
