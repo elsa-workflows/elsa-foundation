@@ -7,7 +7,7 @@ using Elsa.Workflows.Publishing.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>The same selected Runtime and durable-storage readiness for draft, Agent and Workflow publication.</summary>
-public sealed class ActivityPublicationReadiness(
+internal sealed class ActivityPublicationReadiness(
     IEnumerable<IRuntimeActivityConsumerCapability> consumers,
     IRuntimeDurableValueStorageDriverRegistry? storageDrivers = null) : IActivityPublicationReadiness
 {

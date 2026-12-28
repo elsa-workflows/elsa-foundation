@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// descriptor as <see cref="ExecutableNodeCompiler"/> does. A registered activity gets its declared profile; any other
 /// consumer, such as a reusable activity, is <see cref="SideEffectProfile.External"/>.
 /// </summary>
-public sealed class ActivitySideEffectProfileReader(IActivityDefinitionVersionStore activityVersions) : IActivitySideEffectProfileReader
+internal sealed class ActivitySideEffectProfileReader(IActivityDefinitionVersionStore activityVersions) : IActivitySideEffectProfileReader
 {
     public async ValueTask<SideEffectProfile?> ReadAsync(string activityVersionId, CancellationToken cancellationToken = default)
     {

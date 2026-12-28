@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// add storage and runtime readiness against the candidate's own subject, and refuse it when validation refused it or any
 /// error remains. Studio drafts and source-owned versions are judged by the same rules.
 /// </summary>
-public sealed class ActivityPublicationCandidateEvaluator(IActivityTemplateCompiler compiler, IActivityPublicationReadiness reviewPolicy) : IActivityPublicationCandidateEvaluator
+internal sealed class ActivityPublicationCandidateEvaluator(IActivityTemplateCompiler compiler, IActivityPublicationReadiness reviewPolicy) : IActivityPublicationCandidateEvaluator
 {
     public async Task<EvaluatedPublicationCandidate> EvaluateAsync(
         ActivityTemplateCompilerRequest request,

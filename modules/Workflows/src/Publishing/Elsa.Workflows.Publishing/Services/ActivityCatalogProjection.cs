@@ -10,7 +10,7 @@ using ActivityInputContract = Elsa.Activities.Design.Core.Models.ActivityInputCo
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Shared read-only catalog projections of a validated public contract and compiled provider output.</summary>
-public sealed class ActivityCatalogProjection : IActivityCatalogProjection
+internal sealed class ActivityCatalogProjection : IActivityCatalogProjection
 {
     public ActivityDefinitionVersion CatalogVersion(ActivityDefinition definition, ActivityContract contract, ActivityProviderManifest provider,
         string versionId, string version, string sourceKind, string sourceId, ExecutableActivityTemplate template, DateTimeOffset now) => new(version, definition.Id)

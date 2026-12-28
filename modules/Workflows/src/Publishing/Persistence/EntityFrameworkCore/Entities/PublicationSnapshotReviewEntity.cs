@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Flat durable representation of an immutable publication snapshot-review authority.</summary>
-public sealed class PublicationSnapshotReviewEntity
+internal sealed class PublicationSnapshotReviewEntity
 {
     public string PreflightToken { get; set; } = "";
     public string Incarnation { get; set; } = "";

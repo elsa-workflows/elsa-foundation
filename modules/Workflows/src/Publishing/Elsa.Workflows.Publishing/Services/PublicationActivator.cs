@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// The journal follows the slot; it never decides serving. It is written after the runtime's commit
 /// (<see cref="IWorkflowActivationSwitch"/>), so a process that stops in between leaves it lagging the slot (#2223), and
 /// <see cref="CompleteAsync"/> brings it back into line: before every activation, on a same-version republish that finds
-/// the journal lagging, and at shell start (<see cref="CompleteInterruptedPublicationsStartupTask"/>). It reads the slot
+/// the journal lagging, and at shell start. It reads the slot
 /// and the source references, which the runtime owns, and writes only publication records.
 /// </para>
 /// </remarks>

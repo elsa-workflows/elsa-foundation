@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// because its presence is what makes permanent deletion possible at all: a host without it cannot answer the
 /// question and refuses.
 /// </summary>
-public sealed class PublishedWorkflowDeletionGuard(IWorkflowActivationAuthority activationAuthority) : IWorkflowDefinitionPublicationDeletionGuard
+internal sealed class PublishedWorkflowDeletionGuard(IWorkflowActivationAuthority activationAuthority) : IWorkflowDefinitionPublicationDeletionGuard
 {
     public async Task EnsureCanDeleteAsync(string definitionId, CancellationToken cancellationToken = default)
     {

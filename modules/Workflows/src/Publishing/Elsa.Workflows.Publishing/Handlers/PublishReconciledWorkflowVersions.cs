@@ -28,7 +28,7 @@ namespace Elsa.Workflows.Publishing.Handlers;
 /// logged as a structured error and the remaining definitions still publish; shell activation is
 /// never failed by a publish failure (the reconcile pass itself already completed).
 /// </remarks>
-public sealed class PublishReconciledWorkflowVersions(
+internal sealed class PublishReconciledWorkflowVersions(
     ILogger<PublishReconciledWorkflowVersions> logger,
     IWorkflowDefinitionStore definitionStore,
     IWorkflowDefinitionVersionStore versionStore,

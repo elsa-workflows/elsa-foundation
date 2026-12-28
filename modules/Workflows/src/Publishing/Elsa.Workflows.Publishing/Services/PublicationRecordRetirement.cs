@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// Retires a publication record from the status it is actually in, shared by everything that takes a publication out of
 /// service (<see cref="PublicationActivator"/> on replacement, the unpublish handler on withdrawal).
 /// </summary>
-public static class PublicationRecordRetirement
+internal static class PublicationRecordRetirement
 {
     /// <summary>
     /// Retires a publication the slot no longer names. A candidate is retired too, with an activation time: a process that
