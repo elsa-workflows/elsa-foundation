@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class SecretRecordConfiguration : IEntityTypeConfiguration<SecretRecord>
+internal sealed class SecretRecordConfiguration : IEntityTypeConfiguration<SecretRecord>
 {
     /// <summary>The longest secret id a deleted row can carry as its tombstone.</summary>
     public const int TombstoneMaximumLength = 64;

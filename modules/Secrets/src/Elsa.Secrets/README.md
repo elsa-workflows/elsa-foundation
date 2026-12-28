@@ -21,7 +21,7 @@ The folder name is the namespace. Contracts that other modules use live in `Elsa
 ## Features
 
 - `Secrets` registers the services, without any HTTP endpoint.
-- `SecretsApi` adds the REST endpoints and the permission catalog. A host without CShells registers the same services and calls `MapSecretsApi` on its endpoint route builder.
+- `SecretsApi` adds the REST endpoints and the permission catalog. A host without CShells registers the same services and calls `new SecretsApiFeature().MapEndpoints(app, app.Environment)`.
 - `SecretsAttention` reports secrets that expire.
 
 ## HTTP surface

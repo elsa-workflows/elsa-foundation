@@ -3,7 +3,7 @@ using Elsa.Primitives.Persistence;
 
 namespace Elsa.Secrets.Management.List;
 
-public sealed class ListSecretsResponse
+internal sealed class ListSecretsResponse
 {
     public ICollection<SecretMetadata> Items { get; set; } = [];
     public long TotalCount { get; set; }

@@ -1,12 +1,12 @@
+using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Stores;
 using Elsa.Secrets.Core.Types;
-using Elsa.Secrets.Stores;
 using Microsoft.Extensions.Options;
 
 namespace Elsa.Secrets.Types;
 
-public sealed class TextSecretTypeProvider : ISecretTypeProvider
+internal sealed class TextSecretTypeProvider : ISecretTypeProvider
 {
     public TextSecretTypeProvider()
         : this(Microsoft.Extensions.Options.Options.Create(new SecretsOptions()))
@@ -43,7 +43,7 @@ public sealed class TextSecretTypeProvider : ISecretTypeProvider
         if (storeName.Equals(SecretStoreNames.Configuration, StringComparison.OrdinalIgnoreCase))
         {
             var key = configurationKey;
-            if (string.IsNullOrWhiteSpace(key) && metadata.TryGetValue(ConfigurationSecretStore.ConfigurationKeyMetadataName, out var metadataKey))
+            if (string.IsNullOrWhiteSpace(key) && metadata.TryGetValue(SecretPayload.ConfigurationKeyMetadataName, out var metadataKey))
                 key = metadataKey;
 
             return string.IsNullOrWhiteSpace(key)

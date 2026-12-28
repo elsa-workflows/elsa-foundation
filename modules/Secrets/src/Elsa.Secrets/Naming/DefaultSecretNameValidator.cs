@@ -3,7 +3,7 @@ using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Naming;
 
-public sealed partial class DefaultSecretNameValidator : ISecretNameValidator
+internal sealed partial class DefaultSecretNameValidator : ISecretNameValidator
 {
     public bool IsValid(string? name, out string? error)
     {

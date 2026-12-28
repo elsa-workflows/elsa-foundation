@@ -2,7 +2,7 @@ using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Management.List;
 
-public sealed record SecretQuery(
+internal sealed record SecretQuery(
     string? Search = null,
     string? TypeName = null,
     IReadOnlyList<string>? TypeNames = null,

@@ -2,7 +2,7 @@ using Elsa.Expressions.Core.Contracts;
 
 namespace Elsa.Secrets.Expressions;
 
-public sealed class SecretExpressionDescriptorProvider : IExpressionDescriptorProvider
+internal sealed class SecretExpressionDescriptorProvider : IExpressionDescriptorProvider
 {
     public IEnumerable<IExpressionDescriptor> GetDescriptors()
     {

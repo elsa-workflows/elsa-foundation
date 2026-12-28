@@ -20,7 +20,7 @@ internal static class SecretPayloads
         };
 
         if (!string.IsNullOrWhiteSpace(configurationKey))
-            payload.Metadata["configurationKey"] = configurationKey.Trim();
+            payload.Metadata[SecretPayload.ConfigurationKeyMetadataName] = configurationKey.Trim();
 
         return payload;
     }

@@ -7,7 +7,7 @@ using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Attention;
 
-public sealed class SecretsAttentionContributor(
+internal sealed class SecretsAttentionContributor(
     ISecretRepository repository,
     TimeProvider? timeProvider = null) : IAttentionContributor
 {

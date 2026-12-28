@@ -288,7 +288,6 @@ Elsa.Secrets.Core.SecretVersion.Status.get -> Elsa.Secrets.Core.SecretStatus
 Elsa.Secrets.Core.SecretVersion.Status.set -> void
 Elsa.Secrets.Core.SecretVersion.Version.get -> int
 Elsa.Secrets.Core.SecretVersion.Version.set -> void
-Elsa.Secrets.Core.SecretsPermissions
 Elsa.Secrets.Core.Stores.DefaultWritableSecretStore
 Elsa.Secrets.Core.Stores.ISecretStore
 Elsa.Secrets.Core.Stores.ISecretStore.DeleteAsync(Elsa.Secrets.Core.Stores.SecretDeleteContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -411,14 +410,7 @@ const Elsa.Secrets.Core.Persistence.SecretRepositoryListRequest.MaximumTake = 25
 const Elsa.Secrets.Core.SecretExpressionTypes.Secret = "Secret" -> string!
 const Elsa.Secrets.Core.SecretNameConstraints.MaximumKeyLength = 450 -> int
 const Elsa.Secrets.Core.SecretNameConstraints.MaximumLength = 256 -> int
-const Elsa.Secrets.Core.SecretsPermissions.Delete = "secrets:delete" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Export = "secrets:export" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Import = "secrets:import" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Read = "secrets:read" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Test = "secrets:test" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.UpdateValue = "secrets:update-value" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Use = "secrets:use" -> string!
-const Elsa.Secrets.Core.SecretsPermissions.Write = "secrets:write" -> string!
+const Elsa.Secrets.Core.SecretPayload.ConfigurationKeyMetadataName = "configurationKey" -> string!
 const Elsa.Secrets.Core.Stores.SecretStoreNames.Configuration = "configuration" -> string!
 const Elsa.Secrets.Core.Stores.SecretStoreNames.Encrypted = "encrypted" -> string!
 const Elsa.Secrets.Core.Types.SecretTypeNames.RsaKey = "rsa-key" -> string!

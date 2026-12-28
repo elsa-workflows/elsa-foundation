@@ -3,7 +3,7 @@ using MinimalEndpoints;
 
 namespace Elsa.Secrets;
 
-public static class SecretsApi
+internal static class SecretsApi
 {
     internal const string OwnerId = "Elsa.Secrets.Api";
 

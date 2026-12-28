@@ -1,5 +1,4 @@
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Secrets.Core;
 using Xunit;
 
 namespace Elsa.Secrets.Tests;

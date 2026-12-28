@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Secrets.Types;
 
-public sealed class X509CertificateSecretTypeProvider : DelegatingSecretTypeProvider
+internal sealed class X509CertificateSecretTypeProvider : DelegatingSecretTypeProvider
 {
     public X509CertificateSecretTypeProvider()
         : base(new(

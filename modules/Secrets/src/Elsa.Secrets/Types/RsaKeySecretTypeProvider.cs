@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Secrets.Types;
 
-public sealed class RsaKeySecretTypeProvider : DelegatingSecretTypeProvider
+internal sealed class RsaKeySecretTypeProvider : DelegatingSecretTypeProvider
 {
     public RsaKeySecretTypeProvider()
         : base(new(

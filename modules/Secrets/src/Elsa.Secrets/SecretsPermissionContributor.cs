@@ -1,10 +1,9 @@
 using Elsa.Foundation.Identity.Core.Authorization;
-using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets;
 
 /// <summary>Contributes the stable permission vocabulary owned by the Secrets API.</summary>
-public sealed class SecretsPermissionContributor : IPermissionContributor
+internal sealed class SecretsPermissionContributor : IPermissionContributor
 {
     public const string Owner = "Elsa.Secrets.Api";
 

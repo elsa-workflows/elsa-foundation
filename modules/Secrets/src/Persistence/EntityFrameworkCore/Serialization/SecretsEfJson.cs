@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Serialization;
 
-public static class SecretsEfJson
+internal static class SecretsEfJson
 {
     public static readonly JsonSerializerOptions Options = Create();
 

@@ -10,7 +10,7 @@ namespace Elsa.Secrets.Encryption;
 /// so misconfiguration fails at startup rather than at the first encrypt. See
 /// <c>docs/secrets-key-rotation.md</c> for the rotation procedure.
 /// </summary>
-public sealed class DefaultSecretKeyRing : ISecretKeyRing
+internal sealed class DefaultSecretKeyRing : ISecretKeyRing
 {
     private readonly Dictionary<string, SecretEncryptionKey> _keys = new(StringComparer.Ordinal);
     private readonly SecretEncryptionKey? _activeKey;

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
-public sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepository
+internal sealed class EfSecretRepository(SecretsDbContext context) : ISecretRepository
 {
     private const int MaximumSubstringSearchCatalogRows = 10_000;
 
