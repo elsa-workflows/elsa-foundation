@@ -50,7 +50,7 @@ internal static class ServerHostWatchdogChecks
         var store = new EfStore(() => Open(data));
         var ingress = new ServerRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
-        var scope = EmbeddedTenant.Bind("preview-host");
+        var scope = EmbeddedActorTenant.Bind("preview-host");
         var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "fixture")),
             "start-external", ActorCore.Kinds.Start, cancellationToken: stop);
         if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } root })

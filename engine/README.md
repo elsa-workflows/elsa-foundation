@@ -27,8 +27,8 @@ A host starts the engine with one of the two features. A program that brings its
 opens an installed store, registers an actor type and starts a node.
 
 `IIngress` takes a `BoundScope` from the trusted host. Both types live in `Elsa.Actors.Core`.
-In production, `EmbeddedActorTenant` in `Elsa.Actors.Hosting` issues the scope. The engine's
-`EmbeddedTenant` forwards to it so both hosts share one configured tenant.
+In production, `EmbeddedActorTenant` in `Elsa.Actors.Hosting` issues the scope. The workflow engine
+binds through it too, so both hosts share one configured tenant.
 
 A host applies the migrations in its Prepare phase. The tables are
 [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40).

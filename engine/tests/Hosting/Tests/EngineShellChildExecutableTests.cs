@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using Elsa.Activities;
@@ -67,7 +68,7 @@ public sealed class EngineShellChildExecutableTests
         WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity,
             source.CreatedAt, source.CompatibilityMetadata, source.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []),
             source.Dependencies, source.RuntimeRequirements, source.StorageDriverRequirements);
-        var scope = EmbeddedTenant.Bind(Scope.Value);
+        var scope = EmbeddedActorTenant.Bind(Scope.Value);
         var definitions = new[] { child, parent };
 
         await using (var publisher = OpenShell())

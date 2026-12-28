@@ -25,7 +25,7 @@ internal static class ServerRootThenDeleteChecks
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var tenant = EmbeddedTenant.Bind("then-delete");
+        var tenant = EmbeddedActorTenant.Bind("then-delete");
         var reads = cold.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 12);
         ActorCore.ActorRef? protectedTarget = null;
         var allowTerminate = true;

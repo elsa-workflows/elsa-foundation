@@ -31,7 +31,7 @@ internal static class RootAuxiliaryOwnerChecks
     {
         const string node = "auxiliary-root-owner";
         const string tenant = "owner-fixture";
-        var scope = EmbeddedTenant.Bind(tenant);
+        var scope = EmbeddedActorTenant.Bind(tenant);
         const string workflowType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
         const string scheduleType = Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor.ActorType;
         var primary = new TimedActor(workflowType, [scheduleType, "unregistered-model"]);

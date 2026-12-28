@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text.Json;
@@ -520,7 +521,7 @@ public sealed class WorkflowActivationStrategyTests
         /// <summary>Waits until each start that a published event asked for was made or refused.</summary>
         internal async Task WaitForEventStartsAsync()
         {
-            var starts = _services.GetRequiredService<EngineShellStorage>().BindEventStarts(EmbeddedTenant.Bind(Scope.Value));
+            var starts = _services.GetRequiredService<EngineShellStorage>().BindEventStarts(EmbeddedActorTenant.Bind(Scope.Value));
             while ((await starts.ListAsync(null, _deadline.Token)).Count > 0) await Task.Delay(20, _deadline.Token);
         }
 
@@ -539,16 +540,16 @@ public sealed class WorkflowActivationStrategyTests
 
         /// <summary>Claims one key for this run, and returns the other run that holds it.</summary>
         internal async Task<string?> ClaimAsync(string run) => (await _services.GetRequiredService<EngineShellStorage>()
-            .ClaimExclusiveKeyAsync(EmbeddedTenant.Bind(Scope.Value), new(run), "key", _deadline.Token))?.Id;
+            .ClaimExclusiveKeyAsync(EmbeddedActorTenant.Bind(Scope.Value), new(run), "key", _deadline.Token))?.Id;
 
         /// <summary>Whether the engine itself knows of a run that still needs this executable.</summary>
         internal ValueTask<bool?> HasLiveExecutableAsync(string executable) => _services.GetRequiredService<EngineShellStorage>()
-            .BindPreparedStartQualification(EmbeddedTenant.Bind(Scope.Value)).HasLiveExecutableAsync(executable, _deadline.Token);
+            .BindPreparedStartQualification(EmbeddedActorTenant.Bind(Scope.Value)).HasLiveExecutableAsync(executable, _deadline.Token);
 
         internal async Task DeleteFinishedRunsAsync()
         {
             var store = await _services.GetRequiredService<EngineShellStorage>().OpenAsync(_deadline.Token);
-            await store.DeleteFinishedRunsAsync(_services, EmbeddedTenant.Bind(Scope.Value), _deadline.Token);
+            await store.DeleteFinishedRunsAsync(_services, EmbeddedActorTenant.Bind(Scope.Value), _deadline.Token);
         }
 
         internal async Task<long> CountAsync(string table)

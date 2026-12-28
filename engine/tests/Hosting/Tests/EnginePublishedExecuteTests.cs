@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Diagnostics;
 using System.Net;
@@ -405,7 +406,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             if (coverage == StandardExecuteCoverage.Recovery)
             {
-                await VerifyFullRecoveryAsync(EmbeddedTenant.Bind(Scope.Value), await shell.ReadAsync(token));
+                await VerifyFullRecoveryAsync(EmbeddedActorTenant.Bind(Scope.Value), await shell.ReadAsync(token));
                 return;
             }
 
@@ -432,7 +433,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 new { sourceReferenceId = WorkflowActivationReferenceIdentity.Create("publish-native-sibling") }, subject: "retract");
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.True(pinBoundary.Retracted);
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
             Assert.Empty((await reads.ListAsync(bound, new(), cancellationToken: token)).Items);
             await using var pinScope = await scopes.CreateAsyncScopeAsync(Scope);
@@ -527,7 +528,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
-                var bound = EmbeddedTenant.Bind(Scope.Value);
+                var bound = EmbeddedActorTenant.Bind(Scope.Value);
                 var reads = await shell.ReadAsync(token);
                 var serving = app.Services.GetRequiredService<EngineServing>();
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
@@ -606,7 +607,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             async Task VerifyInlineAsync()
             {
-                var scope = EmbeddedTenant.Bind(Scope.Value);
+                var scope = EmbeddedActorTenant.Bind(Scope.Value);
                 var read = await shell.ReadAsync(token);
                 var runtimeTables = stores.GetRequiredService<RuntimeDbContext>();
                 var pinRead = stores.GetRequiredService<IRuntimeExecutablePinStore>();
@@ -1763,7 +1764,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 bool stop = false, bool expire = false, bool interruptAfterPin = false)
             {
                 var privateRuns = app.Services.GetRequiredService<EngineTestRuns>().Reads;
-                Assert.Throws<InvalidOperationException>(() => EmbeddedTenant.Bind(privateRuns.Tenant.Tenant));
+                Assert.Throws<InvalidOperationException>(() => EmbeddedActorTenant.Bind(privateRuns.Tenant.Tenant));
                 var real = app.Services.GetRequiredService<EngineRuns>();
                 Assert.NotEqual(real.Tenant.Tenant, privateRuns.Tenant.Tenant);
 

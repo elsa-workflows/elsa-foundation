@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using CShells;
@@ -99,7 +100,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             using var http = HttpFor(app);
             var reads = await shell.ReadAsync(token);
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             await WarmOwnersAsync(shell, http, simple, token);
             await using var engine = ServerTestDatabase.OpenEngine(shared);
             var birthsBefore = await BirthsAsync();
@@ -170,7 +171,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             using var http = HttpFor(app);
             var reads = await shell.ReadAsync(token);
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             await WarmOwnersAsync(shell, http, simple, token);
             await WarmOwnersAsync(shell, http, waiting, token);
             const int callers = 24, each = 12;

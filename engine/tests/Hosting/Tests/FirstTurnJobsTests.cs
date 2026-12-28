@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Actors.Core;
@@ -68,7 +69,7 @@ public sealed class FirstTurnJobsTests
             var receipt = await EngineWorkerClusterNode.ExecuteAsync(http, "jobs", token);
             Assert.Equal(nameof(ActorStatus.Running), receipt.ActorStatus);
             var read = await shell.ReadAsync(token);
-            var (tenant, run) = (EmbeddedTenant.Bind(EngineWorkerClusterNode.Scope.Value), new ActorRef(receipt.WorkflowExecutionId!));
+            var (tenant, run) = (EmbeddedActorTenant.Bind(EngineWorkerClusterNode.Scope.Value), new ActorRef(receipt.WorkflowExecutionId!));
 
             await receiver.WaitForAsync(calls => calls.Length == (parallel ? 2 : 1));
             var revision = await RevisionAsync();

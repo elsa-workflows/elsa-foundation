@@ -88,7 +88,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         CheckSet(joins.Where(row => row.Previous == Survivor && row.Owner is null), moved, "initial give-up");
         CheckSet(joins.Where(row => row.Previous is null && row.Owner == Victim), moved, "initial gain", died: false);
 
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
         var target = await SelectTargetAsync(foundation, scope, split);
         var reference = new ActorCore.ActorRef(target.Reference);
         await WaitImageAsync(store, reference, 1);

@@ -133,7 +133,7 @@ internal static class ShippedWriteBudget
             Check(await host.ActivateAsync(0, token) == worker, "The benchmark owner could not take the partition.");
             await store.PrimeAdmissionPressureAsync(token);
 
-            var scope = EmbeddedTenant.Bind(Node);
+            var scope = EmbeddedActorTenant.Bind(Node);
             var runtime = new WorkflowRuntime(ingress, reads);
             if (forEach is not null)
             {

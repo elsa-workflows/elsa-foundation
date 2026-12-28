@@ -31,7 +31,7 @@ internal static class ShippedScheduleOwnerModeChecks
         const string node = "schedule-mode-first";
         const string definition = "mode-proof";
         const string key = "schedule:mode-proof:trigger";
-        var bound = EmbeddedTenant.Bind("mode-fixture");
+        var bound = EmbeddedActorTenant.Bind("mode-fixture");
         var path = directory is null ? null : Path.Combine(directory, "foundation.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (server)

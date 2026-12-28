@@ -35,7 +35,7 @@ internal static partial class SqliteHostLifetimeChecks
                 new LifetimeActor { Type = "" }, _ => { }, cancellationToken: token),
                 "host startup refuses an empty configured actor type before opening the file");
             await InstallAsync(path, LifetimeKind, token);
-            var scope = EmbeddedTenant.Bind(LifetimeKind);
+            var scope = EmbeddedActorTenant.Bind(LifetimeKind);
             await CheckWideFenceAsync(Path.Combine(directory.FullName, "wide.db"), scope, token);
             await CheckFailedCommitRollsBackAsync(Path.Combine(directory.FullName, "rollback.db"), scope, token);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
@@ -331,7 +331,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
         }
 
-        var scope = EmbeddedTenant.Bind(LifetimeKind);
+        var scope = EmbeddedActorTenant.Bind(LifetimeKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
         var admission = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, "slow")), "slow", ActorCore.Kinds.Start,
             cancellationToken: token);

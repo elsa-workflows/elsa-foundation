@@ -1,5 +1,4 @@
 #nullable enable
-Elsa.Workflows.Engine.Hosting.EmbeddedTenant
 Elsa.Workflows.Engine.Hosting.JobSettings
 Elsa.Workflows.Engine.Hosting.JobSettings.FirstDelay.get -> System.TimeSpan?
 Elsa.Workflows.Engine.Hosting.JobSettings.FirstDelay.set -> void
@@ -58,5 +57,4 @@ Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSec
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.TenantRequestsPerSecond.set -> void
 Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.WorkflowsEngineHostingFeature() -> void
 const Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.FeatureName = "WorkflowsEngineHosting" -> string!
-static Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(string! configuredTenant) -> Elsa.Actors.Core.BoundScope!
 virtual Elsa.Workflows.Engine.Hosting.WorkflowsEngineHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

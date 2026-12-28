@@ -63,7 +63,7 @@ internal static class ServerShippedFormatChecks
         var foundation = await ServerHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             ServerHosting.CreateRequests(Open, Node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var scope = EmbeddedTenant.Bind("shipped");
+        var scope = EmbeddedActorTenant.Bind("shipped");
         var operators = ProductStore.OpenIngress(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             (bound, _) => ReferenceEquals(bound, scope), (bound, _) => ReferenceEquals(bound, scope));
         await store.PrepareOwnerAsync(stop);
@@ -272,7 +272,7 @@ internal static class ServerShippedFormatChecks
     private static async Task CheckQueuedCreatorRecoveryAsync(Func<EngineDb> open, EfStore store, CancellationToken token)
     {
         var actor = new QueuedCreatorActor();
-        var scope = EmbeddedTenant.Bind("shipped");
+        var scope = EmbeddedActorTenant.Bind("shipped");
         const string node = "queued-creator-owner";
         var requests = ServerHosting.CreateRequests(open, node, actor.Type);
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actor.Type,

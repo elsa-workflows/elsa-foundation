@@ -23,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), token);
             var path = Path.Combine(directory.FullName, "timed.db");
             await InstallAsync(path, TimedJobKind, token);
-            var scope = EmbeddedTenant.Bind(TimedJobKind);
+            var scope = EmbeddedActorTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
             var store = new EfStore(() => OpenDb(path));
@@ -116,7 +116,7 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task CheckNativeTimeLimitAsync(string path, CancellationToken token)
     {
         await InstallAsync(path, NativeActor.ActorType, token);
-        var scope = EmbeddedTenant.Bind(TimedJobKind);
+        var scope = EmbeddedActorTenant.Bind(TimedJobKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, NativeActor.ActorType, cancellationToken: token);
         var registry = new Elsa.Workflows.Engine.Model.WorkflowRegistry()
             .Add(Workflow("time-limit", Elsa.Workflows.Engine.Model.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));

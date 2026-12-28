@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using CShells.Lifecycle;
@@ -166,7 +167,7 @@ public sealed partial class EnginePublishedExecuteTests
             do
             {
                 await Task.Delay(50, token);
-                view = await reads.GetAsync(EmbeddedTenant.Bind(Scope.Value), actor, token);
+                view = await reads.GetAsync(EmbeddedActorTenant.Bind(Scope.Value), actor, token);
             } while (view is null || view.Header.Status == ActorCore.ActorStatus.Running);
             Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             return app.Services.GetRequiredService<EngineShellStorage>();

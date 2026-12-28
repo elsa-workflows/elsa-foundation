@@ -27,7 +27,7 @@ internal static partial class SqliteHostLifetimeChecks
             await ProductStore.PrepareAsync(utf16, token);
             Require(await utf16.Database.SqlQueryRaw<string>("""SELECT encoding AS "Value" FROM pragma_encoding""")
                 .SingleAsync(token) == "UTF-16le", "the inspection fixture uses a UTF-16 SQLite file");
-            var scope = EmbeddedTenant.Bind("sqlite-park-inspection");
+            var scope = EmbeddedActorTenant.Bind("sqlite-park-inspection");
             var other = ContractScopes.Bind("sqlite-park-inspection-other");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);

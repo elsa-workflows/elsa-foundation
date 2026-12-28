@@ -23,7 +23,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     {
         using var timeout = new CancellationTokenSource(Lease);
         var token = timeout.Token;
-        var scope = EmbeddedTenant.Bind(Definition);
+        var scope = EmbeddedActorTenant.Bind(Definition);
         var directory = server ? null : Directory.CreateTempSubdirectory(Definition);
         try
         {

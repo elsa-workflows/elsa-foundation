@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>What a run records of its steps' values, and what the store does with it afterwards.</summary>
 public sealed class RecordedValuesTests : IAsyncLifetime
 {
-    private static readonly BoundScope Tenant = EmbeddedTenant.Bind("default");
+    private static readonly BoundScope Tenant = EmbeddedActorTenant.Bind("default");
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("elsa-recorded-values-");
     private SqliteEmbeddedFoundation _store = null!;
 

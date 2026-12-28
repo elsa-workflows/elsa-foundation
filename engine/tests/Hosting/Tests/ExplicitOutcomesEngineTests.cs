@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Expressions.JavaScript.Core.Contracts;
@@ -140,7 +141,7 @@ public sealed class ExplicitOutcomesEngineTests
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(scope.ServiceProvider, call, token)
         };
         var model = new NativeExecutionModel(new WorkflowRegistry().Add(workflow), options);
-        var tenant = EmbeddedTenant.Bind("default");
+        var tenant = EmbeddedActorTenant.Bind("default");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = timeout.Token;
         var directory = Directory.CreateTempSubdirectory("elsa-outcomes-");

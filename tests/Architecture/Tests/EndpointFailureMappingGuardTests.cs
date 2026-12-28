@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -266,7 +267,7 @@ public sealed class EndpointFailureMappingGuardTests
         if (shellFeature is WorkflowsRuntimeApiFeature engine)
         {
             builder.Services.AddSingleton<NormalizedPrincipalValidator>();
-            builder.Services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind("default"),
+            builder.Services.AddSingleton(new EngineRuns(EmbeddedActorTenant.Bind("default"),
                 _ => throw new NotSupportedException("The refusal mapping probe does not read runs.")));
             engine.PostConfigureServices(builder.Services);
         }

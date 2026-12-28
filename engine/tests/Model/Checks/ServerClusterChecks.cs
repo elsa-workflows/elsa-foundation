@@ -68,7 +68,7 @@ internal static class ServerClusterChecks
             return 0;
         }
 
-        var scope = EmbeddedTenant.Bind("cluster");
+        var scope = EmbeddedActorTenant.Bind("cluster");
         var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 64),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var workflow = new WorkflowRuntime(api, api);

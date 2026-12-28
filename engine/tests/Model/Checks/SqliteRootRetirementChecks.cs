@@ -20,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(temp.FullName, "retirement.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retirement-policy", RetirementKind);
             await foundation.InstallAsync(token);
-            var scope = EmbeddedTenant.Bind(RetirementKind);
+            var scope = EmbeddedActorTenant.Bind(RetirementKind);
             var replies = SqliteEmbeddedHosting.CreateRequests(file, "retirement-owner", RetirementKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: replies, cancellationToken: token);

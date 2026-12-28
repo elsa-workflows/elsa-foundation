@@ -88,7 +88,7 @@ internal static class ServerRootParkedOperatorChecks
                 ServerRootIngress.RefusalError("TargetMismatch") == "target" && ServerRootIngress.RefusalError("Ended") == "missing",
             "the ingress reports a held command refused on a parked root as \"parked\", \"park outstanding\" or \"resolution open\"");
 
-        var tenant = EmbeddedTenant.Bind("parked");
+        var tenant = EmbeddedActorTenant.Bind("parked");
         // Each part has its own schema, so any one of them can run alone.
         (string Name, Func<Task> Run)[] parts =
         [

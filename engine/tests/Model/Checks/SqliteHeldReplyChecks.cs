@@ -22,7 +22,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var path = Path.Combine(folder.FullName, "held.db");
             await InstallAsync(path, HeldReplyKind, token);
-            var scope = EmbeddedTenant.Bind(HeldReplyKind);
+            var scope = EmbeddedActorTenant.Bind(HeldReplyKind);
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);

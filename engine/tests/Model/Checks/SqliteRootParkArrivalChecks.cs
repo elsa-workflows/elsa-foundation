@@ -32,7 +32,7 @@ internal static partial class SqliteHostLifetimeChecks
             await using var db = Open();
             var partitions = recovery ? 2 : 1;
             await ProductStore.PrepareAsync(db, token, partitions);
-            var scope = EmbeddedTenant.Bind(fixture);
+            var scope = EmbeddedActorTenant.Bind(fixture);
             var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var store = new EfStore(Open);

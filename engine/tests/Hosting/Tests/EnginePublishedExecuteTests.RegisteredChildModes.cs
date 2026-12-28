@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text.Json;
@@ -141,7 +142,7 @@ public sealed partial class EnginePublishedExecuteTests
                         var childActor = Assert.Single(listed.Items);
                         Assert.Equal(wait ? parentRef : (ActorCore.ActorRef?)null, childActor.Header.Parent);
                         if (testRun)
-                            Assert.Null(await reads.GetAsync(EmbeddedTenant.Bind(scope.Value), childActor.Header.Ref, token));
+                            Assert.Null(await reads.GetAsync(EmbeddedActorTenant.Bind(scope.Value), childActor.Header.Ref, token));
                         var checkpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, childActor.Header.Ref, token),
                             item => item is not null && (item.Parked || item.Status != ActorCore.ActorStatus.Running ||
                                 ReadState(item).Waits.Values.Any(wait => wait.Kind == "event")), token);
@@ -201,7 +202,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
 
         ActorCore.BoundScope ChildModeTenant(IServiceProvider app) =>
-            testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedTenant.Bind(scope.Value);
+            testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedActorTenant.Bind(scope.Value);
 
         async Task<ActorCore.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)
         {

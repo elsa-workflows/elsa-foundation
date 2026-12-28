@@ -59,7 +59,7 @@ public sealed class EngineInstalledEventStartsTests
 {
     private const string Definition = "event-subscriber";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
-    private static readonly ActorCore.BoundScope Tenant = EmbeddedTenant.Bind(PersistenceScope.DefaultValue);
+    private static readonly ActorCore.BoundScope Tenant = EmbeddedActorTenant.Bind(PersistenceScope.DefaultValue);
     private static readonly TriggerScope Scope = new(Persistence, Tenant.Tenant);
 
     [Fact]

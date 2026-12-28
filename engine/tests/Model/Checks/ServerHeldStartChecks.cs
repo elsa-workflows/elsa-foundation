@@ -54,7 +54,7 @@ internal static class ServerHeldStartChecks
         var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var unblock = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var behavior = 0;
-        var scope = EmbeddedTenant.Bind("held-start");
+        var scope = EmbeddedActorTenant.Bind("held-start");
         var edge = protectedStarts
             ? ServerHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: ProtectAsync)
             : ServerHosting.CreateRequests(Open, Node, actor.Type);
@@ -401,7 +401,7 @@ internal static class ServerHeldStartChecks
         await using var service = new ServerHostedService(Open, Node, new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);
         await service.StartAsync(stop);
-        var scope = EmbeddedTenant.Bind("reply-order");
+        var scope = EmbeddedActorTenant.Bind("reply-order");
         int answered = 0, unanswered = 0;
         using var width = new SemaphoreSlim(16);
         try

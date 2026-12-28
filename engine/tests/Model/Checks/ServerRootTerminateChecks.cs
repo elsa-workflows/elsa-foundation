@@ -39,7 +39,7 @@ internal static class ServerRootTerminateChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = cold.OpenRootReads(cursor, 12);
-        var tenant = EmbeddedTenant.Bind("operators");
+        var tenant = EmbeddedActorTenant.Bind("operators");
         var basic = new ServerFoundation(admission, reads, PublicActor.ActorType);
         var api = new ServerFoundation(admission, reads, PublicActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Suspend);

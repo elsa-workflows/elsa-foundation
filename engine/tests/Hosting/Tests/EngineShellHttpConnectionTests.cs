@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Collections.Concurrent;
 using System.Net;
@@ -95,7 +96,7 @@ public sealed class EngineShellHttpConnectionTests
         try
         {
             var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
-            var scope = EmbeddedTenant.Bind(tenant.Value);
+            var scope = EmbeddedActorTenant.Bind(tenant.Value);
             var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Elsa:Secrets:EncryptionKey"] = "engine-http-connection-testing-key"

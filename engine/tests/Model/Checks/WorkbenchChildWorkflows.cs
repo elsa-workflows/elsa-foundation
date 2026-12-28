@@ -73,7 +73,7 @@ internal static partial class WorkbenchChecks
             var reads = postgres
                 ? await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(sqlite!);
-            var tenant = EmbeddedTenant.Bind("default");
+            var tenant = EmbeddedActorTenant.Bind("default");
             var parentView = await reads.GetAsync(tenant, parent, token);
             Require(await reads.GetAsync(tenant, child.Ref, token) is
                 { Header: { Parent: { } recordedParent, EndedAt: { } childEnded } } &&

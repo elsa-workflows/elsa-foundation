@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Net;
@@ -107,7 +108,7 @@ public sealed class EngineStorageOutageTests
         builder.Services.AddSingleton<IWorkflowExecutableStore, InMemoryWorkflowExecutableStore>();
         builder.Services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         builder.Services.AddSingleton<IWorkflowExecutableSourceReferenceStore, InMemoryWorkflowExecutableSourceReferenceStore>();
-        builder.Services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(reads)));
+        builder.Services.AddSingleton(new EngineRuns(EmbeddedActorTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(reads)));
         builder.Services.AddSingleton(new EngineOperatorIngress((_, _) => throw new NotSupportedException(), _ => throw new NotSupportedException()));
         var feature = new WorkflowsRuntimeApiFeature();
         feature.ConfigureServices(builder.Services);

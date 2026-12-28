@@ -28,7 +28,7 @@ internal static class ServerDelayPreview
         {
             await ProductStore.PrepareAsync(Open, stop);
         }
-        var scope = EmbeddedTenant.Bind("preview-delay");
+        var scope = EmbeddedActorTenant.Bind("preview-delay");
         var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 32),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));

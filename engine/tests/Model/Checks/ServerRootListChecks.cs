@@ -28,7 +28,7 @@ internal static class ServerRootListChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
-        var blue = EmbeddedTenant.Bind("list-blue");
+        var blue = EmbeddedActorTenant.Bind("list-blue");
         var query = ApprovalQuery();
         var stateVersion = new NativeExecutionModel(new WorkflowRegistry(), new NativeOptions()).StateVersion;
         await using var db = Open();

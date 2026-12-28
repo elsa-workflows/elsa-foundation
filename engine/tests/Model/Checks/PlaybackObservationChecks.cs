@@ -54,7 +54,7 @@ internal static partial class PlaybackChecks
             ? (IIngress)await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token)
             : await sqliteHost.OpenIngressAsync(token);
         await owner.StartAsync(token);
-        var scope = EmbeddedTenant.Bind("default");
+        var scope = EmbeddedActorTenant.Bind("default");
         var admitted = await ingress.SendAsync(scope, new Target.Start(new ActorCore.StartSpec(actor.Type, "playback")), "start",
             ActorCore.Kinds.Start, cancellationToken: token);
         if (admitted is not { Outcome: AdmissionOutcome.Accepted, Actor: { } exact })
