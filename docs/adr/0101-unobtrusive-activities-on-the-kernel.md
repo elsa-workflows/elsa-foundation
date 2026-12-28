@@ -139,7 +139,8 @@ release:
 - **Kind.** The activity stays a leaf, a waiting activity or a composite, with or without `[Background]`, because a saved run
   waits in the way that belongs to its kind.
 - **Use.** Workflows use added activities, inputs and outputs only after every host has the release. A run that needs one
-  on an older host is set aside as faulted, with nothing lost, and an operator resumes it once the hosts are upgraded.
+  on an older host is set aside as faulted, and an operator can't continue every such run
+  ([clustering](../host-feeds/clustering.md), #7620).
 
 *Amended 2026-12-24 (#7181).* A workflow file pins the same way. Every `activityVersionId`, in files, the catalog and
 the API, is `{type key}@{version}` without build metadata, for example `Elsa.WriteLine@4.0.0`; people write these files
