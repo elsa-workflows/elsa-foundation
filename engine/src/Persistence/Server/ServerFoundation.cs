@@ -26,7 +26,7 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
     /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
     public ServerDirectRequests? Requests => directRequests;
 
-    /// <summary>How long the tenants of this store keep the roots that ended.</summary>
+    /// <summary>How long the tenants of this store keep their ended actors.</summary>
     public ActorCore.IActorRetentionPolicies RetentionPolicies { get; }
 
     internal ServerFoundation(RootAdmission admission, RootReads reads, string actorType,

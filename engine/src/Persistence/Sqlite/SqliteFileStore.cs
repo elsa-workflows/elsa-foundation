@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
 public static partial class SqliteEmbeddedHosting
 {
-    /// <summary>Deliveries to one SQLite file from code that takes no turn behind its writers. Each transaction holds the file only while it runs.</summary>
+    /// <summary>The store that schedules and retention use on a SQLite file. Each transaction holds the file only while it runs.</summary>
     internal sealed class SqliteFileStore(string databasePath, string workflowType, SqliteDirectRequests? requests, bool holdReplyEdge)
         : IDeliveryStore
     {

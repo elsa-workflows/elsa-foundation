@@ -131,7 +131,7 @@ public sealed partial class SqliteEmbeddedFoundation
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
-    /// <summary>How long the tenants of this file keep the roots that ended.</summary>
+    /// <summary>How long the tenants of this file keep their ended actors. Prepare the store first.</summary>
     public ActorCore.IActorRetentionPolicies RetentionPolicies =>
         new RootRetention(new SqliteEmbeddedHosting.SqliteFileStore(InstalledPath, actorType, requests: null, holdReplyEdge: false), actorType);
 

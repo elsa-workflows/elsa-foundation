@@ -16,12 +16,16 @@ internal static partial class DeliveryChecks
 
     private static async Task ConcurrentPolicies(Host host)
     {
-        var changes = await Task.WhenAll(Enumerable.Range(1, 8).Select(days =>
-            Retention(host).TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.FromDays(days)), 0).AsTask()));
-        var applied = changes.Single(change => change.Outcome == ActorRetentionPolicyChangeOutcome.Applied);
-        Equal(7, changes.Count(change => change.Outcome == ActorRetentionPolicyChangeOutcome.Stale), "changes that came too late");
-        Equal(1, applied.Current.Revision, "the revision of the policy");
-        Equal(applied.Current, await Retention(host).ReadRetentionPolicyAsync(Scope), "the policy");
+        for (var revision = 0; revision < 3; revision++)
+        {
+            var changes = await Task.WhenAll(Enumerable.Range(1, 8).Select(days =>
+                Retention(host).TryApplyRetentionPolicyAsync(Scope, revision, new(Finished: TimeSpan.FromDays(10 * revision + days)), 0).AsTask()));
+            var applied = changes.Where(change => change.Outcome == ActorRetentionPolicyChangeOutcome.Applied).ToArray();
+            Equal(1, applied.Length, $"changes of revision {revision} that applied");
+            Equal(7, changes.Count(change => change.Outcome == ActorRetentionPolicyChangeOutcome.Stale), "changes that came too late");
+            Equal(revision + 1, applied[0].Current.Revision, "the revision of the policy");
+            Equal(applied[0].Current, await Retention(host).ReadRetentionPolicyAsync(Scope), "the policy");
+        }
         Equal(new(0, new()), await Retention(host).ReadRetentionPolicyAsync(ContractScopes.Bind("other")), "the policy of another tenant");
     }
 

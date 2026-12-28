@@ -51,5 +51,8 @@ internal interface IRetentionTransaction : IStoreHeadTransaction
     /// Deletes those of <paramref name="seen"/> that are still idle at the revision at which <see cref="ReadIdleAsync"/> found them, and returns
     /// how many. It leaves out a workflow that another transaction holds. A deleted workflow is still known by its reference.
     /// </summary>
+    /// <param name="tenant">Whose workflows these are.</param>
+    /// <param name="seen">The revision by <see cref="IdleRoot.Actor"/>. Not empty.</param>
+    /// <param name="token">Stops the deletion.</param>
     Task<int> DeleteIdleAsync(string tenant, IReadOnlyDictionary<string, long> seen, CancellationToken token);
 }

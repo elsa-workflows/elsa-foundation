@@ -91,11 +91,13 @@ ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, IActorType ac
 
 - [`RootReads`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootReads.cs) in `Elsa.Workflows.Engine`
   implements the five read interfaces shared by the following providers.
+- [`RootRetention`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootRetention.cs) in `Elsa.Workflows.Engine`
+  implements the retention operations for both providers.
 - [SQLite reads](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedReads.cs) supply the read interfaces.
   [`SqliteEmbeddedFoundation`](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedFoundation.cs)
-  supplies retention operations.
-- [`ServerFoundation`](../../../../engine/src/Persistence/Server/ServerFoundation.cs) supplies both reads
-  and retention operations for server stores.
+  binds the retention operations to its file.
+- [`ServerFoundation`](../../../../engine/src/Persistence/Server/ServerFoundation.cs) supplies the reads
+  of server stores and binds the retention operations to them.
 
 ## Implementable contributor interfaces
 
