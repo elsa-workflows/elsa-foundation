@@ -277,7 +277,6 @@ Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.DefinitionId.get -> string!
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.Operation.get -> string!
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.WorkflowDefinitionAuthorizationException(string! definitionId, string! operation, System.Exception! innerException) -> void
-Elsa.Workflows.Design.Core.Extensions.ServiceCollectionExtensions
 Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage
 Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage!
 Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.ActivityChildContractMemberUsage(string! NodeId, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityContractMemberUsage!>! MemberUsage) -> void
@@ -966,8 +965,6 @@ Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Version.init -> void
 Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.VersionId.get -> string!
 Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.VersionId.init -> void
 Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.WorkflowVersionDetails(string! VersionId, string! DefinitionId, string! Version, string! DefinitionName, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State) -> void
-Elsa.Workflows.Design.Core.Reconciliation.IWorkflowVersionReconciler
-Elsa.Workflows.Design.Core.Reconciliation.IWorkflowVersionReconciler.Reconcile(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim
 Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.<Clone>$() -> Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim!
 Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Deconstruct(out string! DefinitionId, out string! Version, out string! SemVerSortKey, out string! SourceId, out string! SourceKind, out bool PublishRequested, out bool Deleted) -> void
@@ -1011,14 +1008,6 @@ Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.RelateChildr
 Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.RemapExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! authoredToExecutableNodeIds) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
 Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ReplaceChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>! childProjections) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
 Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.SupportsScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool
-Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService
-Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ExpressionAuthoringContextService(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextSource!>! sources) -> void
-Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ResolveAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
-Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ResolveForProviderAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
-Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract
-Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.GetShadowingWarnings(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning!>!
-Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.GetVisibleVariables(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string? nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariableView!>!
-Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.ScopedVariableAuthoringContract(Elsa.Workflows.Design.Core.Services.ScopedVariableResolver! scopedVariableResolver, Elsa.Workflows.Design.Core.Services.ScopedVariablePicker! scopedVariablePicker) -> void
 Elsa.Workflows.Design.Core.Services.ScopedVariablePicker
 Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.GetVisibleVariables(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariable!>!
 Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.GetVisibleVariables(System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! variables, Elsa.Workflows.Design.Core.Models.ActivityNode? root, string! nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariable!>!
@@ -1071,21 +1060,6 @@ Elsa.Workflows.Design.Core.Services.VisibleVariableScope.ScopeId.init -> void
 Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>!
 Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Variables.init -> void
 Elsa.Workflows.Design.Core.Services.VisibleVariableScope.VisibleVariableScope(string! ScopeId, System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>! Variables) -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.<Clone>$() -> Elsa.Workflows.Design.Core.Services.VisibleVariableView!
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Deconstruct(out string! ReferenceKey, out string! Name, out string! ScopeId, out bool IsWorkflowScope) -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Equals(Elsa.Workflows.Design.Core.Services.VisibleVariableView? other) -> bool
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.IsWorkflowScope.get -> bool
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.IsWorkflowScope.init -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Name.get -> string!
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Name.init -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.ReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.ReferenceKey.init -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.ScopeId.get -> string!
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.ScopeId.init -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Type.get -> Elsa.Primitives.Models.TypeReference?
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.Type.init -> void
-Elsa.Workflows.Design.Core.Services.VisibleVariableView.VisibleVariableView(string! ReferenceKey, string! Name, string! ScopeId, bool IsWorkflowScope) -> void
 Elsa.Workflows.ExpressionSource<T>
 Elsa.Workflows.ExpressionSource<T>.Language.get -> string!
 Elsa.Workflows.ExpressionSource<T>.Source.get -> string!
@@ -1324,9 +1298,6 @@ override Elsa.Workflows.Design.Core.Services.VisibleVariable.ToString() -> strin
 override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Equals(object? obj) -> bool
 override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.GetHashCode() -> int
 override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.ToString() -> string!
-override Elsa.Workflows.Design.Core.Services.VisibleVariableView.Equals(object? obj) -> bool
-override Elsa.Workflows.Design.Core.Services.VisibleVariableView.GetHashCode() -> int
-override Elsa.Workflows.Design.Core.Services.VisibleVariableView.ToString() -> string!
 static Elsa.Workflows.ActivityArgument.Default<T>() -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument.From<T>(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
 static Elsa.Workflows.ActivityArgument.Null<T>() -> Elsa.Workflows.ActivityArgument<T>
@@ -1341,7 +1312,6 @@ static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.ope
 static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.operator ==(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? left, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? right) -> bool
 static Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.operator !=(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? left, Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? right) -> bool
 static Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.operator ==(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? left, Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? right) -> bool
-static Elsa.Workflows.Design.Core.Extensions.ServiceCollectionExtensions.AddScopedVariableAuthoring(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? left, Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? right) -> bool
 static Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.operator ==(Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? left, Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? right) -> bool
 static Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? left, Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? right) -> bool
@@ -1460,7 +1430,5 @@ static Elsa.Workflows.Design.Core.Services.VisibleVariable.operator !=(Elsa.Work
 static Elsa.Workflows.Design.Core.Services.VisibleVariable.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariable? left, Elsa.Workflows.Design.Core.Services.VisibleVariable? right) -> bool
 static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator !=(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? left, Elsa.Workflows.Design.Core.Services.VisibleVariableScope? right) -> bool
 static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? left, Elsa.Workflows.Design.Core.Services.VisibleVariableScope? right) -> bool
-static Elsa.Workflows.Design.Core.Services.VisibleVariableView.operator !=(Elsa.Workflows.Design.Core.Services.VisibleVariableView? left, Elsa.Workflows.Design.Core.Services.VisibleVariableView? right) -> bool
-static Elsa.Workflows.Design.Core.Services.VisibleVariableView.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariableView? left, Elsa.Workflows.Design.Core.Services.VisibleVariableView? right) -> bool
 static Elsa.Workflows.WorkflowRequestInputs.Read<TRequest>(TRequest request) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
 static Elsa.Workflows.WorkflowRequestInputs.ValueTypes(System.Type! requestType) -> System.Collections.Generic.IEnumerable<System.Type!>!

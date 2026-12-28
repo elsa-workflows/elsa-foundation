@@ -149,16 +149,6 @@ Elsa.Primitives.Models.WorkflowFile.Length.init -> void
 Elsa.Primitives.Models.WorkflowFile.Name.get -> string!
 Elsa.Primitives.Models.WorkflowFile.Name.init -> void
 Elsa.Primitives.Models.WorkflowFile.WorkflowFile(string! Name, string! FileName, string! ContentType, long Length, string! Content) -> void
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.Direction.get -> Elsa.Primitives.Persistence.OrderDirection
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.Direction.set -> void
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.KeySelector.get -> System.Linq.Expressions.Expression<System.Func<T, TProp>!>!
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.KeySelector.set -> void
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.OrderDefinition() -> void
-Elsa.Primitives.Persistence.OrderDefinition<T, TProp>.OrderDefinition(System.Linq.Expressions.Expression<System.Func<T, TProp>!>! keySelector, Elsa.Primitives.Persistence.OrderDirection direction) -> void
-Elsa.Primitives.Persistence.OrderDirection
-Elsa.Primitives.Persistence.OrderDirection.Ascending = 0 -> Elsa.Primitives.Persistence.OrderDirection
-Elsa.Primitives.Persistence.OrderDirection.Descending = 1 -> Elsa.Primitives.Persistence.OrderDirection
 Elsa.Primitives.Persistence.Page
 Elsa.Primitives.Persistence.Page<T>
 Elsa.Primitives.Persistence.Page<T>.<Clone>$() -> Elsa.Primitives.Persistence.Page<T>!

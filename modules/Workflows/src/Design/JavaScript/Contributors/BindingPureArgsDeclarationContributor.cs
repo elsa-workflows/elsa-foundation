@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.JavaScript.Contributors;
 /// built-in and host-registered functions and the variables read by name are completed by the JavaScript expression
 /// tooling (spec 1223); host services, configuration and mutation helpers do not exist on this surface.
 /// </summary>
-public sealed class BindingPureArgsDeclarationContributor : IJavaScriptDeclarationContributor
+internal sealed class BindingPureArgsDeclarationContributor : IJavaScriptDeclarationContributor
 {
     public ValueTask Contribute(IJavaScriptDeclarationsContributionContext context, CancellationToken cancellationToken)
     {

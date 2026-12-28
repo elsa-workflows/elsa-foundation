@@ -34,7 +34,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// checks.
 /// </para>
 /// </summary>
-public sealed class ScriptOutcomeValidator(
+internal sealed class ScriptOutcomeValidator(
     CatalogVersionResolver catalogResolver,
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker,

@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Design.Persistence.Core.Services;
 /// registered in DI: per-diff mutation-event publication is retired until an event-sourcing
 /// consumer exists. Kept as the tested contract to re-wire at that point.
 /// </summary>
-public sealed class DraftStateDiffEngine(IActivityStructureService activityStructureService) : IDraftStateDiffEngine
+internal sealed class DraftStateDiffEngine(IActivityStructureService activityStructureService) : IDraftStateDiffEngine
 {
     public IReadOnlyList<IEvent> Evaluate(
         string draftId,
