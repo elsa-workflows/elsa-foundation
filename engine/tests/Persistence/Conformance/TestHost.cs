@@ -124,10 +124,10 @@ internal sealed class TestHost(HostSide side) : IAsyncDisposable
     }
 
     /// <summary>Has the owner accept the result of a job. Null stands for the result that the worker saved.</summary>
-    internal async Task<WorkerResultDisposition> AcceptAsync(WorkerJobGrant grant, JobFinished? result = null)
+    internal async Task<WorkerResultDisposition> AcceptAsync(WorkerJobGrant grant, JobFinished? result = null, TimeSpan? receiptRetention = null)
     {
         await RunAsync();
-        var accepted = side.AcceptResultAsync(_worker!, grant, result);
+        var accepted = side.AcceptResult(_worker!, grant, result, receiptRetention ?? Window);
         await RunUntilAsync(() => accepted.IsCompleted);
         return await accepted;
     }

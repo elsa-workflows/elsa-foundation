@@ -33,8 +33,8 @@ internal sealed class EfDatabase(EfProvider provider, EfStore store, Func<Engine
         return new(new DeliveryStore(open), store.Reads, store.WorkerAssignments, store,
             (workflow, schedule) => new ActorAdapter(store.WorkerHeaders(store.BindWorkerNode(workflow, schedule)), workflow, store.RootSelfIssuer,
                 store.RootJobHandle, store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, schedule),
-            (owner, grant, result) => owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, store.RootSelfIssuer, (fence, token) =>
-                store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(5), token), default, out _));
+            (owner, grant, result, receiptRetention) => owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, store.RootSelfIssuer, (fence, token) =>
+                store.CommitQualifiedWorkerJobResultAsync(grant, result, fence, TimeSpan.FromSeconds(30), receiptRetention, token), default, out _));
     }
 
     internal Func<EngineDb> CreateAdmin(params IInterceptor[] interceptors) => provider.Factory(admin, interceptors);

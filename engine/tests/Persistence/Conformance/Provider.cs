@@ -106,15 +106,19 @@ public abstract class ProvidedStore : IAsyncDisposable
 /// <param name="Jobs">Hands out the background jobs of the workflows.</param>
 /// <param name="Owner">Runs the workflows.</param>
 /// <param name="Adapt">Puts the code of a workflow and of a schedule behind the owner.</param>
-/// <param name="AcceptResultAsync">Has the owner accept the result of a job. Null stands for the result that the worker saved.</param>
+/// <param name="AcceptResult">Has the owner accept the result of a job.</param>
 internal sealed record HostSide(IDeliveryStore Deliveries, IReadStore Reads, IWorkerAssignmentStore Jobs, IWorkerStore Owner,
-    Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt, Func<Worker, WorkerJobGrant, JobFinished?, Task<WorkerResultDisposition>> AcceptResultAsync)
+    Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt, AcceptJobResult AcceptResult)
 {
     internal const string Workflow = "workflow";
     internal const string Schedule = "schedule";
     /// <summary>The tenant whose events the host hands on to another system.</summary>
     internal const string OutboxTenant = "acme";
 }
+
+/// <param name="result">Null stands for the result that the worker saved.</param>
+/// <param name="receiptRetention">How long the store remembers that it accepted the result.</param>
+internal delegate Task<WorkerResultDisposition> AcceptJobResult(Worker owner, WorkerJobGrant grant, JobFinished? result, TimeSpan receiptRetention);
 
 /// <summary>Counts the store's round trips. <see cref="Read"/> says what was counted since <see cref="Reset"/>.</summary>
 public interface ICostCounter

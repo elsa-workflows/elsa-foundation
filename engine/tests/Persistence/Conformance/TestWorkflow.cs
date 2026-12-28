@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 internal sealed class TestWorkflow(string type) : IActorType, IActorContributions
 {
     internal const string End = "end", Fail = "fail", Wait = "wait", Publish = "publish", Write = "write", Label = "label", Step = "step",
-        Value = "value", ShortValue = "short-value", Job = "job";
+        Value = "value", ShortValue = "short-value", Job = "job", Child = "child";
     internal const string Paid = "event:paid";
     /// <summary>The activity execution that records the values.</summary>
     internal const string Recorder = "recorder";
@@ -47,6 +47,9 @@ internal sealed class TestWorkflow(string type) : IActorType, IActorContribution
             case Value: Record(retention: null); break;
             case ShortValue: Record(retention: 1); break;
             case Job: turn.StartJob(message.Payload!, "arguments of " + message.Payload, TimeSpan.FromHours(1)); break;
+            case Child: turn.Start(new(HostSide.Workflow, "child", message.Payload)); break;
+            // The parent names the job of its child.
+            case Kinds.Start when message.Payload is { } job: turn.StartJob(job, null, TimeSpan.FromHours(1)); break;
             case End:
                 contributions.Add(new WorkflowOutputProjection("""["total"]""", """{"total":1}"""u8.ToArray()));
                 turn.End(ActorStatus.Finished);
