@@ -86,14 +86,6 @@ public interface IRecurringTriggerScheduleStore
         string activationId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Lists, in ordinal order, the activations with at least one active schedule minted for <paramref name="slotId"/>,
-    /// with the same meaning as <see cref="IWorkflowTriggerBindingStore.ListServingActivationIdsAsync"/>.
-    /// </summary>
-    ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(
-        string slotId,
-        CancellationToken cancellationToken = default);
-
     /// <summary>Deletes schedules owned by one activation without affecting another activation of the artifact.</summary>
     ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
         ValueTask.FromException(new NotSupportedException("This recurring-schedule store does not support activation-scoped deletion."));

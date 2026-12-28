@@ -173,24 +173,6 @@ internal sealed partial class InMemoryRecurringTriggerScheduleStore(TimeProvider
         }
     }
 
-    public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(
-        string slotId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            return ValueTask.FromResult<IReadOnlyCollection<string>>(_schedules.Values
-                .Where(schedule => schedule.IsActive && schedule.ActivationId is not null && StringComparer.Ordinal.Equals(schedule.SlotId, slotId))
-                .Select(schedule => schedule.ActivationId!)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray());
-        }
-    }
-
     public ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(activationId);

@@ -87,7 +87,6 @@ public sealed partial class StandaloneTriggerManagementTests
             ValueTask.FromResult<RecurringTriggerSchedule?>(id == observation.Schedule.ScheduleId ? observation.Schedule : null);
         public ValueTask<RecurringTriggerSchedule> SaveAsync(RecurringTriggerSchedule value, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
-        public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask<IReadOnlyCollection<RecurringTriggerOccurrenceClaim>> ClaimDueAsync(RecurringTriggerOccurrenceClaimRequest request, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask<RecurringTriggerOccurrenceClaim?> RenewClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset now, TimeSpan duration, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask<bool> SettleClaimAsync(RecurringTriggerOccurrenceClaim claim, DateTimeOffset next, CancellationToken ct = default) => throw new NotSupportedException();

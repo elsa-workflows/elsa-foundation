@@ -595,24 +595,28 @@ public sealed class EngineActivationLifecycleTests
         await _harness.AssertLiveAsync("activation-1");
     }
 
-    public static TheoryData<string, string> Owners => new()
+    public static TheoryData<string, string, bool> UnservedSlots => new()
     {
-        { "publishing", "Unpublish the slot" },
-        { "artifact reconciliation", "removing the artifact from its mounted set does not" }
+        { "publishing", "Unpublish the slot", false },
+        { "publishing", "Unpublish the slot", true },
+        { "artifact reconciliation", "removing the artifact from its mounted set does not", false },
+        { "artifact reconciliation", "removing the artifact from its mounted set does not", true }
     };
 
     /// <summary>
-    /// A slot whose activation is missing from a store, which only a fault or a manual change leaves, cannot be repaired.
-    /// Nothing builds on it: the same-artifact request, a replacement and a check that it serves all fail naming the remedy
-    /// for the slot's owner, and nothing is repaired. Only Publishing deactivates a slot; the artifact reconciler never does.
+    /// A slot whose activation does not serve, which only a fault or a manual change leaves: its projection is missing,
+    /// or prepared and never switched on. Nothing builds on it or switches it on: the same-artifact request, a replacement
+    /// and a check that it serves all fail naming the remedy for the slot's owner. Only Publishing deactivates a slot; the
+    /// artifact reconciler never does.
     /// </summary>
     [Theory]
-    [MemberData(nameof(Owners))]
-    public async Task A_slot_whose_activation_cannot_be_repaired_is_reported_with_its_owners_remedy(string owner, string remedy)
+    [MemberData(nameof(UnservedSlots))]
+    public async Task A_slot_whose_activation_does_not_serve_is_reported_with_its_owners_remedy(string owner, string remedy, bool prepared)
     {
         var source = owner == "publishing" ? WorkflowActivationSource.Publishing : Importer;
         var first = await _harness.ActivateAsync("activation-1", "artifact-1", source: source);
         var slot = await _harness.NameActivationWithoutProjectionAsync("activation-2", "artifact-2", first.Slot.Revision, source);
+        if (prepared) await _harness.Bindings.PrepareActivationAsync("activation-2", []);
         _harness.ResetCalls();
 
         WorkflowActivationResult[] results =
@@ -627,8 +631,8 @@ public sealed class EngineActivationLifecycleTests
             Assert.Equal(WorkflowActivationOutcome.Failed, result.Outcome);
             Assert.Contains(remedy, result.Diagnostic, StringComparison.Ordinal);
         });
-        Assert.DoesNotContain("switch:repair", _harness.Calls);
         Assert.Equal(["activation-1"], await _harness.ServingAsync());
+        Assert.DoesNotContain(_harness.Calls, call => call.StartsWith("switch:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -845,13 +849,13 @@ public sealed class EngineActivationLifecycleTests
             return RefuseRevert ? ValueTask.FromResult(false) : base.TryRevertAsync(revert, cancellationToken);
         }
 
-        public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
+        public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default)
         {
             calls.Add("switch:deactivate");
             if (Take(ThrowOnDeactivate, value => ThrowOnDeactivate = value) is { } failure)
                 throw failure;
             Cancel(CancelBeforeDeactivate, value => CancelBeforeDeactivate = value, cancellationToken);
-            var transition = await base.TryDeactivateAsync(request, alsoServing, cancellationToken);
+            var transition = await base.TryDeactivateAsync(request, cancellationToken);
             Cancel(CancelAfterDeactivate, value => CancelAfterDeactivate = value, cancellationToken);
             return transition;
         }
@@ -860,12 +864,6 @@ public sealed class EngineActivationLifecycleTests
         {
             calls.Add("switch:discard");
             return base.TryDiscardAsync(activationId, cancellationToken);
-        }
-
-        public override ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
-        {
-            calls.Add("switch:repair");
-            return base.TryRepairAsync(slot, alsoServing, cancellationToken);
         }
 
         private static T? Take<T>(T? value, Action<T?> clear) where T : class
@@ -918,7 +916,6 @@ public sealed class EngineActivationLifecycleTests
         public ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(WorkflowTriggerBindingActivationPageQuery query, CancellationToken cancellationToken = default) => inner.ListByActivationAsync(query, cancellationToken);
         public ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default) => inner.ActivateAsync(activationId, replacedActivationId, cancellationToken);
         public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string activationId, CancellationToken cancellationToken = default) => inner.FindActivationStateAsync(activationId, cancellationToken);
-        public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string slotId, CancellationToken cancellationToken = default) => inner.ListServingActivationIdsAsync(slotId, cancellationToken);
         public ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) => inner.DeleteByActivationAsync(activationId, cancellationToken);
         public ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default) => inner.DeleteByArtifactAsync(artifactId, cancellationToken);
         public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) => inner.ListByStimulusAsync(query, cancellationToken);

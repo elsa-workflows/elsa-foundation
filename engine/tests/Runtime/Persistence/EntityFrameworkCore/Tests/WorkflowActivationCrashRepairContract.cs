@@ -3,7 +3,6 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Testing;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -11,7 +10,6 @@ using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Recovery;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -25,8 +23,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// <remarks>
 /// A process that stops for good once its switch commits is <see cref="PauseAfterSwitch"/> with nothing to resume it; one
 /// that stops before is a switch held at a <see cref="Latch"/> that is never released. Each scenario then works through
-/// another process over the same durable state and checks what serves, through the stimulus router's query and the slot's
-/// active recurring schedules. The property every scenario holds them to: the slot names the activation that serves, it
+/// another process over the same durable state and checks what serves, through the stimulus router's query and each
+/// activation's active recurring schedules. The property every scenario holds them to: the slot names the activation that serves, it
 /// alone serves, its reference is live, and every activation it replaced is switched off and retired.
 /// </remarks>
 internal static partial class WorkflowActivationCrashRepairContract
@@ -39,6 +37,9 @@ internal static partial class WorkflowActivationCrashRepairContract
     internal static readonly DateTimeOffset Now = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
 
+    /// <summary>Every activation a scenario makes, in ordinal order: the schedule store is asked about each.</summary>
+    private static readonly string[] Activations = ["activation-1", "activation-2", "activation-3"];
+
     private static readonly Dictionary<string, Func<Func<ActivationStores>, Task>> Crashes = new()
     {
         ["a-call-that-stops-after-its-switch-leaves-the-activation-whole"] = ACallThatStopsAfterItsSwitchLeavesTheActivationWholeAsync,
@@ -50,21 +51,8 @@ internal static partial class WorkflowActivationCrashRepairContract
         ["a-slot-remembers-the-activation-unpublished-last-and-not-one-that-failed"] = ASlotRemembersTheActivationUnpublishedLastAsync,
         ["a-revert-refused-after-a-later-writer-moved-the-slot-changes-nothing"] = ARevertRefusedAfterALaterWriterMovedTheSlotChangesNothingAsync,
         ["in-flight-activation-and-a-concurrent-check-that-it-serves-agree"] = InFlightActivationAndAConcurrentCheckThatItServesAgreeAsync,
-        ["a-slot-left-half-done-is-repaired-by-the-next-activation-of-its-artifact"] = open => RepairedAsync(open, LeftHalfDoneAsync, ActivateItsArtifactAsync),
-        ["a-slot-left-half-done-is-repaired-by-a-check-that-it-serves"] = open => RepairedAsync(open, LeftHalfDoneAsync, CheckThatItServesAsync),
-        ["a-replacement-repairs-a-slot-left-half-done-before-it-replaces-it"] = open => AReplacementRepairsTheSlotBeforeItReplacesItAsync(open, LeftHalfDoneAsync),
-        ["two-calls-meeting-a-slot-left-half-done-repair-it-once"] = open => TwoCallsMeetingTheSlotRepairItOnceAsync(open, LeftHalfDoneAsync),
-        ["a-slot-left-partly-switched-is-repaired-by-the-next-activation-of-its-artifact"] = open => RepairedAsync(open, LeftPartlySwitchedAsync, ActivateItsArtifactAsync),
-        ["a-slot-left-partly-switched-is-repaired-by-a-check-that-it-serves"] = open => RepairedAsync(open, LeftPartlySwitchedAsync, CheckThatItServesAsync),
-        ["a-replacement-repairs-a-slot-left-partly-switched-before-it-replaces-it"] = open => AReplacementRepairsTheSlotBeforeItReplacesItAsync(open, LeftPartlySwitchedAsync),
-        ["two-calls-meeting-a-slot-left-partly-switched-repair-it-once"] = open => TwoCallsMeetingTheSlotRepairItOnceAsync(open, LeftPartlySwitchedAsync),
-        ["a-stale-repair-changes-nothing"] = AStaleRepairChangesNothingAsync,
-        ["a-repair-of-a-slot-naming-another-activation-changes-nothing"] = ARepairOfASlotNamingAnotherActivationChangesNothingAsync,
-        ["a-repair-of-an-activation-missing-from-a-store-changes-nothing"] = ARepairOfAnActivationMissingFromAStoreChangesNothingAsync,
-        ["a-repair-of-a-replaced-activation-changes-nothing"] = ARepairOfAReplacedActivationChangesNothingAsync,
-        ["a-repair-of-a-serving-activation-changes-nothing"] = ARepairOfAServingActivationChangesNothingAsync,
-        ["a-slot-whose-activation-cannot-be-repaired-is-reported-not-built-on"] = ASlotWhoseActivationCannotBeRepairedIsReportedNotBuiltOnAsync,
-        ["deactivating-a-slot-left-half-done-turns-off-every-activation-serving-it"] = DeactivatingASlotLeftHalfDoneTurnsOffEveryActivationServingItAsync,
+        ["a-slot-whose-activation-does-not-serve-is-reported-not-built-on"] = ASlotWhoseActivationDoesNotServeIsReportedNotBuiltOnAsync,
+        ["deactivating-a-slot-whose-activation-does-not-serve-clears-it"] = DeactivatingASlotWhoseActivationDoesNotServeClearsItAsync,
         ["projection-switch-is-a-no-op-once-made"] = ProjectionSwitchIsANoOpOnceMadeAsync,
         ["projection-switch-is-refused-once-the-replaced-activation-is-off"] = ProjectionSwitchIsRefusedOnceTheReplacedActivationIsOffAsync
     };
@@ -278,163 +266,21 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>
-    /// What a version before #2230 left when it stopped before its projection switches: the slot names activation-2,
-    /// prepared in every store, and activation-1, which it replaced, still serves.
+    /// The direction that would look like success: a slot that names an activation whose projection is not switched on,
+    /// which only a fault or a manual change leaves. Nothing builds on it or reports it active: activating the same
+    /// artifact, replacing it, and checking that it serves all fail naming the remedy, and nothing is switched.
     /// </summary>
-    private static Task<WorkflowActivationSlot> LeftHalfDoneAsync(ActivationNode node) => node.LeaveHalfDoneAsync("activation-2", "artifact-2");
-
-    /// <summary>
-    /// What it left when it stopped between the binding switch and the schedule switch: activation-2 serves through the
-    /// bindings and is prepared in the schedules, and activation-1 serves through the schedules alone.
-    /// </summary>
-    private static async Task<WorkflowActivationSlot> LeftPartlySwitchedAsync(ActivationNode node)
-    {
-        var slot = await LeftHalfDoneAsync(node);
-        await node.Stores.Bindings.ActivateAsync("activation-2", "activation-1");
-        return slot;
-    }
-
-    /// <summary>
-    /// The next activation of the slot's own artifact, or a check that the slot serves, which Publishing makes before it
-    /// publishes and at shell start, repairs the slot in one commit and finds its activation already active: it serves
-    /// alone, the activation that served in its place is deleted and retired, and the slot itself is not written.
-    /// </summary>
-    private static async Task RepairedAsync(
-        Func<ActivationStores> open,
-        Func<ActivationNode, Task<WorkflowActivationSlot>> leave,
-        Func<ActivationNode, Task<WorkflowActivationResult>> call)
+    private static async Task ASlotWhoseActivationDoesNotServeIsReportedNotBuiltOnAsync(Func<ActivationStores> open)
     {
         await ActivateAsync(open, "activation-1", "artifact-1");
         await using var node = Start(open());
-        var slot = await leave(node);
-
-        var result = await call(node);
-
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
-        Assert.Equal(slot, await node.Stores.Authority.FindAsync(DefinitionId, SlotName));
-        await node.AssertRepairedAsync("activation-2", "activation-1");
-    }
-
-    private static Task<WorkflowActivationResult> ActivateItsArtifactAsync(ActivationNode node) => node.ActivateAsync("activation-2", "artifact-2");
-
-    private static Task<WorkflowActivationResult> CheckThatItServesAsync(ActivationNode node) => node.Coordinator.EnsureServingAsync(DefinitionId, SlotName).AsTask();
-
-    /// <summary>
-    /// A publish of another artifact repairs the slot first, then replaces its activation as it would any other: it serves
-    /// alone, and both earlier activations are switched off and retired.
-    /// </summary>
-    private static async Task AReplacementRepairsTheSlotBeforeItReplacesItAsync(Func<ActivationStores> open, Func<ActivationNode, Task<WorkflowActivationSlot>> leave)
-    {
-        await ActivateAsync(open, "activation-1", "artifact-1");
-        await using var node = Start(open());
-        await leave(node);
-
-        var result = await node.ActivateAsync("activation-3", "artifact-3");
-
-        Assert.Equal((WorkflowActivationOutcome.Activated, "activation-2"), (result.Outcome, result.ReplacedActivationId));
-        await node.AssertConsistentAsync("activation-3", "activation-2");
-        await node.AssertProjectionsAsync("activation-1", WorkflowActivationProjectionState.Missing);
-        await node.AssertRetiredAsync("activation-1");
-    }
-
-    /// <summary>
-    /// Two nodes meet the slot at once, as two nodes starting together do. One has decided to repair it when the other
-    /// repairs it first; its own repair is then refused, having changed nothing, and it finds the slot's activation serving.
-    /// The slot is repaired once, and both report it already active.
-    /// </summary>
-    private static async Task TwoCallsMeetingTheSlotRepairItOnceAsync(Func<ActivationStores> open, Func<ActivationNode, Task<WorkflowActivationSlot>> leave)
-    {
-        await ActivateAsync(open, "activation-1", "artifact-1");
-        await using var node = Start(open());
-        await leave(node);
-        var latch = new Latch();
-        var stores = open();
-        await using var held = Start(stores with { Switch = new InterceptedSwitch(stores.Switch) { BeforeRepair = latch.PassAsync } });
-        var holding = CheckThatItServesAsync(held);
-        Assert.Same(latch.Reached, await Task.WhenAny(holding, latch.Reached));
-
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await ActivateItsArtifactAsync(node)).Outcome);
-        latch.Release();
-
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await holding).Outcome);
-        await node.AssertRepairedAsync("activation-2", "activation-1");
-        Assert.Single(node.Log.Entries.Concat(held.Log.Entries), entry => entry.Level == LogLevel.Warning);
-    }
-
-    /// <summary>
-    /// The switch's own fence, met directly rather than through the coordinator's check: a repair that does not apply to
-    /// the slot as it stands, or to its activation's projections, returns false and changes nothing at all.
-    /// </summary>
-    private static async Task ARepairThatDoesNotApplyChangesNothingAsync(
-        Func<ActivationStores> open,
-        Func<ActivationNode, Task<WorkflowActivationSlot>> leave,
-        Func<WorkflowActivationSlot, WorkflowActivationSlot> asRead,
-        params string[] alsoServing)
-    {
-        await ActivateAsync(open, "activation-1", "artifact-1");
-        await using var node = Start(open());
-        var slot = asRead(await leave(node));
-        var before = await node.SnapshotAsync("activation-1", "activation-2", "activation-3");
-
-        Assert.False(await node.Stores.Switch.TryRepairAsync(slot, alsoServing));
-
-        Assert.Equal(before, await node.SnapshotAsync("activation-1", "activation-2", "activation-3"));
-    }
-
-    /// <summary>The slot names activation-2 at a later revision than the repair read.</summary>
-    private static Task AStaleRepairChangesNothingAsync(Func<ActivationStores> open) =>
-        ARepairThatDoesNotApplyChangesNothingAsync(open, LeftHalfDoneAsync, slot => slot with { Revision = slot.Revision - 1 }, "activation-1");
-
-    /// <summary>The repair read the slot naming activation-1, which it no longer names.</summary>
-    private static Task ARepairOfASlotNamingAnotherActivationChangesNothingAsync(Func<ActivationStores> open) =>
-        ARepairThatDoesNotApplyChangesNothingAsync(open, LeftHalfDoneAsync, slot => slot with { ActiveActivationId = "activation-1" });
-
-    /// <summary>Activation-2 is prepared in the bindings and missing from the schedules: a shape no crash leaves.</summary>
-    private static Task ARepairOfAnActivationMissingFromAStoreChangesNothingAsync(Func<ActivationStores> open) =>
-        ARepairThatDoesNotApplyChangesNothingAsync(open, LeftWithoutSchedulesAsync, slot => slot, "activation-1");
-
-    /// <summary>The slot names activation-2 again after activation-3 replaced it, so its projections read as replaced.</summary>
-    private static Task ARepairOfAReplacedActivationChangesNothingAsync(Func<ActivationStores> open) =>
-        ARepairThatDoesNotApplyChangesNothingAsync(open, LeftNamingAReplacedActivationAsync, slot => slot, "activation-3");
-
-    /// <summary>Activation-2 already serves through every store: there is nothing to repair.</summary>
-    private static Task ARepairOfAServingActivationChangesNothingAsync(Func<ActivationStores> open) =>
-        ARepairThatDoesNotApplyChangesNothingAsync(open, ServingAsync, slot => slot);
-
-    private static async Task<WorkflowActivationSlot> LeftWithoutSchedulesAsync(ActivationNode node)
-    {
-        var slot = await LeftHalfDoneAsync(node);
-        await node.Stores.Schedules.DeleteByActivationAsync("activation-2");
-        return slot;
-    }
-
-    private static async Task<WorkflowActivationSlot> LeftNamingAReplacedActivationAsync(ActivationNode node)
-    {
-        await ActivateItsArtifactAsync(node);
-        await node.ActivateAsync("activation-3", "artifact-3");
-        var transition = await node.Stores.Authority.TryActivateAsync(new(DefinitionId, SlotName, "activation-2", WorkflowActivationSource.Publishing, (await node.Stores.Authority.FindAsync(DefinitionId, SlotName))!.Revision, Now));
-        Assert.True(transition.Succeeded);
-        return transition.Slot;
-    }
-
-    private static async Task<WorkflowActivationSlot> ServingAsync(ActivationNode node) => (await ActivateItsArtifactAsync(node)).Slot;
-
-    /// <summary>
-    /// The direction that would look like success: a slot whose activation is missing from a store, which only a fault or a
-    /// manual change leaves, cannot be repaired. Nothing repairs it, builds on it or reports it active: activating the same
-    /// artifact, replacing it, and checking that it serves all fail naming the remedy, and the predecessor keeps serving.
-    /// </summary>
-    private static async Task ASlotWhoseActivationCannotBeRepairedIsReportedNotBuiltOnAsync(Func<ActivationStores> open)
-    {
-        await ActivateAsync(open, "activation-1", "artifact-1");
-        await using var node = Start(open());
-        await LeftWithoutSchedulesAsync(node);
+        await node.NameUnswitchedActivationAsync("activation-2", "artifact-2");
 
         WorkflowActivationResult[] results =
         [
-            await ActivateItsArtifactAsync(node),
+            await node.ActivateAsync("activation-2", "artifact-2"),
             await node.ActivateAsync("activation-3", "artifact-3"),
-            await CheckThatItServesAsync(node)
+            await node.Coordinator.EnsureServingAsync(DefinitionId, SlotName)
         ];
 
         Assert.All(results, result =>
@@ -444,28 +290,25 @@ internal static partial class WorkflowActivationCrashRepairContract
         });
         Assert.Equal("activation-2", await node.SlotActivationAsync());
         await node.AssertServingAsync("activation-1");
-        Assert.Equal(WorkflowActivationProjectionState.Prepared, await node.Stores.Bindings.FindActivationStateAsync("activation-2"));
+        await node.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Prepared);
         await node.AssertProjectionsAsync("activation-3", WorkflowActivationProjectionState.Missing);
     }
 
     /// <summary>
-    /// Deactivating a slot whose activation does not serve turns off its own activation and every other activation that
-    /// serves the slot, here one whose reference was retired elsewhere so that only the projection stores still name it.
-    /// The slot can then be activated cleanly.
+    /// The remedy that failure names works: unpublishing a slot whose activation does not serve empties the slot and
+    /// deletes that activation's projections, and the next activation of the slot is a clean one.
     /// </summary>
-    private static async Task DeactivatingASlotLeftHalfDoneTurnsOffEveryActivationServingItAsync(Func<ActivationStores> open)
+    private static async Task DeactivatingASlotWhoseActivationDoesNotServeClearsItAsync(Func<ActivationStores> open)
     {
-        await ActivateAsync(open, "activation-1", "artifact-1");
         await using var node = Start(open());
-        await node.LeaveHalfDoneAsync("activation-2", "artifact-2");
-        await node.Stores.References.RetireAsync(WorkflowActivationReferenceIdentity.Create("activation-1"), Now, "retired-elsewhere");
+        await node.NameUnswitchedActivationAsync("activation-1", "artifact-1");
 
-        var result = await node.DeactivateAsync("artifact-2");
+        var result = await node.DeactivateAsync("artifact-1");
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
-        await node.AssertNothingServesAsync("activation-1", "activation-2");
-        Assert.Equal(WorkflowActivationOutcome.Activated, (await node.ActivateAsync("activation-3", "artifact-3")).Outcome);
-        await node.AssertConsistentAsync("activation-3");
+        await node.AssertNothingServesAsync("activation-1");
+        Assert.Equal(WorkflowActivationOutcome.Activated, (await node.ActivateAsync("activation-2", "artifact-2")).Outcome);
+        await node.AssertConsistentAsync("activation-2");
     }
 
     /// <summary>
@@ -593,13 +436,11 @@ internal static partial class WorkflowActivationCrashRepairContract
                 _indexer,
                 stores.Bindings,
                 stores.Schedules,
-                observer is null ? null : [observer],
-                Log);
+                observer is null ? null : [observer]);
         }
 
         public ActivationStores Stores { get; }
         public WorkflowActivationCoordinator Coordinator { get; }
-        public RecordingLogger<WorkflowActivationCoordinator> Log { get; } = new();
 
         public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default, string slotName = SlotName)
         {
@@ -643,10 +484,10 @@ internal static partial class WorkflowActivationCrashRepairContract
         }
 
         /// <summary>
-        /// What a version before #2230 left when it stopped between its slot transition and its projection switch: the slot
-        /// names a prepared activation, and the one it replaced still serves.
+        /// A slot that names an activation whose projection is prepared and not switched on, while the one it replaced,
+        /// if any, still serves: a state no switch leaves, since it moves the slot and the projections in one commit.
         /// </summary>
-        public async Task<WorkflowActivationSlot> LeaveHalfDoneAsync(string activationId, string artifactId)
+        public async Task<WorkflowActivationSlot> NameUnswitchedActivationAsync(string activationId, string artifactId)
         {
             await PrepareCandidateAsync(activationId, artifactId);
             var transition = await Stores.Authority.TryActivateAsync(new(DefinitionId, SlotName, activationId, WorkflowActivationSource.Publishing, await RevisionAsync(), Now));
@@ -671,7 +512,7 @@ internal static partial class WorkflowActivationCrashRepairContract
             (await Stores.Authority.FindAsync(DefinitionId, SlotName))?.ActiveActivationId;
 
         /// <summary>
-        /// Asserts which activations serve, through the stimulus router's query and the slot's active schedules. Every
+        /// Asserts which activations serve, through the stimulus router's query and each activation's active schedules. Every
         /// schedule here is due at <see cref="Now"/>, so the active ones are those the recurring pump would claim; reading
         /// them does not claim them (#2198).
         /// </summary>
@@ -680,7 +521,11 @@ internal static partial class WorkflowActivationCrashRepairContract
             var expected = activationIds.Order(StringComparer.Ordinal).ToArray();
             var bindings = await Stores.Bindings.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery(StimulusType, StimulusHash));
             Assert.Equal(expected, bindings.Items.Select(binding => binding.ActivationId!).Order(StringComparer.Ordinal));
-            Assert.Equal(expected, await Stores.Schedules.ListServingActivationIdsAsync(SlotId));
+            var scheduled = new List<string>();
+            foreach (var activationId in Activations)
+                if ((await Stores.Schedules.ListByActivationAsync(activationId)).Any(schedule => schedule.IsActive))
+                    scheduled.Add(activationId);
+            Assert.Equal(expected, scheduled);
         }
 
         public async Task AssertRetiredAsync(string activationId) =>
@@ -699,15 +544,17 @@ internal static partial class WorkflowActivationCrashRepairContract
         /// Asserts that the slot, the projections and the references agree: the slot names <paramref name="activationId"/>,
         /// it alone serves, its reference is live, and each replaced activation is switched off and retired.
         /// </summary>
-        public Task AssertConsistentAsync(string activationId, params string[] replaced) =>
-            AssertServesAloneAsync(activationId, WorkflowActivationProjectionState.Replaced, replaced);
-
-        /// <summary>
-        /// Asserts that a slot left half done was repaired: the slot names <paramref name="activationId"/>, it alone serves,
-        /// its reference is live, and each activation that served in its place is deleted and retired as replaced.
-        /// </summary>
-        public Task AssertRepairedAsync(string activationId, params string[] servedInItsPlace) =>
-            AssertServesAloneAsync(activationId, WorkflowActivationProjectionState.Missing, servedInItsPlace);
+        public async Task AssertConsistentAsync(string activationId, params string[] replaced)
+        {
+            Assert.Equal(activationId, await SlotActivationAsync());
+            await AssertServingAsync(activationId);
+            await AssertLiveAsync(activationId);
+            foreach (var other in replaced)
+            {
+                await AssertProjectionsAsync(other, WorkflowActivationProjectionState.Replaced);
+                await AssertRetiredAsync(other);
+            }
+        }
 
         /// <summary>
         /// The slot, and each activation's state in both projection stores and its reference's retirement: what a refused
@@ -740,18 +587,6 @@ internal static partial class WorkflowActivationCrashRepairContract
             await AssertServingAsync();
             foreach (var activationId in activationIds)
                 await AssertProjectionsAsync(activationId, WorkflowActivationProjectionState.Missing);
-        }
-
-        private async Task AssertServesAloneAsync(string activationId, WorkflowActivationProjectionState othersLeftAs, string[] others)
-        {
-            Assert.Equal(activationId, await SlotActivationAsync());
-            await AssertServingAsync(activationId);
-            await AssertLiveAsync(activationId);
-            foreach (var other in others)
-            {
-                await AssertProjectionsAsync(other, othersLeftAs);
-                await AssertRetiredAsync(other);
-            }
         }
 
         /// <summary>The activation has no projection and its reference is retired as failed: it was discarded.</summary>
@@ -875,19 +710,17 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>
-    /// A switch that runs a hook before an activation's switch, a discard or a repair, once each, and can throw once an
+    /// A switch that runs a hook before an activation's switch or a discard, once each, and can throw once an
     /// activation's switch has committed, as a provider that loses its answer after committing does.
     /// </summary>
     private sealed class InterceptedSwitch(IWorkflowActivationSwitch inner) : ForwardingActivationSwitch(inner)
     {
         private Func<Task>? _beforeActivate;
         private Func<Task>? _beforeDiscard;
-        private Func<Task>? _beforeRepair;
         private Func<Exception>? _afterActivate;
 
         public Func<Task>? BeforeActivate { init => _beforeActivate = value; }
         public Func<Task>? BeforeDiscard { init => _beforeDiscard = value; }
-        public Func<Task>? BeforeRepair { init => _beforeRepair = value; }
         public Func<Exception>? AfterActivate { init => _afterActivate = value; }
 
         public override async ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default)
@@ -903,12 +736,6 @@ internal static partial class WorkflowActivationCrashRepairContract
         {
             await Once(ref _beforeDiscard);
             return await base.TryDiscardAsync(activationId, cancellationToken);
-        }
-
-        public override async ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
-        {
-            await Once(ref _beforeRepair);
-            return await base.TryRepairAsync(slot, alsoServing, cancellationToken);
         }
 
         private static Task Once(ref Func<Task>? hook) => Interlocked.Exchange(ref hook, null)?.Invoke() ?? Task.CompletedTask;

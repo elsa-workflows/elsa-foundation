@@ -73,14 +73,12 @@ public interface IWorkflowActivationSwitch
     ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Empties the slot by compare-and-swap, and in the same commit deletes the projections and retires the source references
-    /// of the activation it named and of each of <paramref name="alsoServing"/>: activations an earlier version left serving
-    /// beside it.
+    /// Empties the slot by compare-and-swap, and in the same commit deletes the projections and retires the source reference
+    /// of the activation it named.
     /// </summary>
     /// <returns>The transition, naming the activation it cleared; or a refusal, which changed nothing.</returns>
     ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
         WorkflowDeactivationSlotRequest request,
-        IReadOnlyCollection<string> alsoServing,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -90,24 +88,4 @@ public interface IWorkflowActivationSwitch
     /// </summary>
     /// <returns><see langword="false"/>, having changed nothing, when the activation serves.</returns>
     ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Repairs a slot a version before #2230 left on its way to serving. That version committed the slot transition before
-    /// the projection switches, one store after the other, so a process that stopped in between left the slot naming an
-    /// activation that is prepared in every projection store, or switched on in some and prepared in the others
-    /// (<c>WorkflowActivationSwitchRules.IsRepairable</c>). In one commit the repair switches
-    /// that activation on where it is prepared, deletes the projections of each of <paramref name="alsoServing"/> and
-    /// retires their references as replaced, and makes the activation's own reference live. The slot itself is not written:
-    /// it already says what serves, so a caller's expected revision stays valid.
-    /// </summary>
-    /// <param name="slot">The slot as its caller read it; the repair is made only while the slot still stands so.</param>
-    /// <param name="alsoServing">The other activations a projection store lists as serving the slot; not the slot's own.</param>
-    /// <returns>
-    /// <see langword="false"/>, having changed nothing, when the slot has moved since <paramref name="slot"/> was read, or
-    /// the activation it names is not on its way to serving: serving everywhere already, or missing or replaced anywhere.
-    /// </returns>
-    ValueTask<bool> TryRepairAsync(
-        WorkflowActivationSlot slot,
-        IReadOnlyCollection<string> alsoServing,
-        CancellationToken cancellationToken = default);
 }

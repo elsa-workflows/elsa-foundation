@@ -111,8 +111,8 @@ Publishing has no projection seam of its own. `PublicationActivator` hands each 
 `IWorkflowActivationCoordinator`, which moves the slot, its serving projections and the replaced publication's source
 reference in one commit; `IWorkflowActivationSwitch` in the
 [Runtime Core](../../../../../engine/src/Runtime/Core/Contracts/IWorkflowActivationSwitch.cs) defines what that commit guarantees
-([#2230](https://github.com/elsa-workflows/elsa-foundation/issues/2230)). Unpublish turns off every activation that
-serves the slot, whatever the slot's history, and retires the
+([#2230](https://github.com/elsa-workflows/elsa-foundation/issues/2230)). Unpublish turns off the activation that
+serves the slot, and retires the
 slot's publication record and every other `Active` record of the slot from the status it is in, a `Candidate` included. Derived
 projection notifications occur only after the durable serving set reaches its final state; Runtime HTTP consumes the
 neutral `IWorkflowTriggerIndexObserver` seam and performs a full refresh when authority changes.
@@ -122,9 +122,8 @@ The publication journal follows the slot the same way
 runtime's switch commits before the journal is written, so a process that dies in between leaves the slot's publication
 serving but a `Candidate`, and the one it replaced `Active` with its source reference retired.
 `IPublicationActivator.CompleteAsync(definition, slot)` first has the coordinator make sure the slot's activation serves
-(`IWorkflowActivationCoordinator.EnsureServingAsync`, which repairs a slot an earlier version left half done where it
-can, and fails where it cannot: a slot whose activation's projection is missing or replaced, which only a fault or a manual
-change leaves, is reported with how to clear it, which for a slot Publishing owns is to unpublish, then publish again). Once the publication serves (the slot still names it at the revision completion read, and its source reference is
+(`IWorkflowActivationCoordinator.EnsureServingAsync`, which fails for a slot whose activation's projection is missing,
+replaced or not switched on, which only a fault or a manual change leaves, and reports how to clear it, which for a slot Publishing owns is to unpublish, then publish again). Once the publication serves (the slot still names it at the revision completion read, and its source reference is
 live), it retires every other `Active` publication of the slot whose source reference the runtime has retired, then
 marks the slot's publication `Active` with an activation time; a `Retired` publication the slot names again, after a
 failed replacement handed the slot back, is marked `Active` the same way, and retired again if the slot has moved

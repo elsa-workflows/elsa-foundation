@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
 /// <summary>
 /// The executable protection rows (#6350) the activation switch keeps in its commit, run against one migrated provider
-/// database: opened by activation and repair, stamped superseded once no slot of the scope serves the artifact, reopened
+/// database: opened by activation, stamped superseded once no slot of the scope serves the artifact, reopened
 /// by a revert, and holding the executable until released.
 /// </summary>
 internal static class EngineExecutableProtectionContract
@@ -112,16 +112,6 @@ internal static class EngineExecutableProtectionContract
         Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
         Assert.Equal("three-shared", (await authority.FindAsync("three", "default"))!.UnpublishedActivationId);
         Assert.Null(await UnpublishedAsync("one"));
-
-        // A repaired slot protects the artifact it serves.
-        await context.EngineExecutableProtections.Where(row => row.ArtifactIdHash == EfRuntimeOperationalStoreSupport.Hash(second.Identity.ArtifactId))
-            .ExecuteDeleteAsync();
-        await bindings.DeleteByActivationAsync("one-second");
-        await schedules.DeleteByActivationAsync("one-second");
-        await bindings.PrepareActivationAsync("one-second", []);
-        await schedules.PrepareActivationAsync("one-second", []);
-        Assert.True((await Coordinator().EnsureServingAsync("one", "default")).Succeeded);
-        Assert.Null((await RowAsync(second))!.SupersededAtUtcTicks);
 
         // Every row not yet released holds its executable, open and superseded alike.
         foreach (var material in new[] { first, second, shared }) Assert.True(await context.IsHeldAsync(material.Identity.ArtifactId));

@@ -55,21 +55,10 @@ public interface IWorkflowTriggerBindingStore
     /// Reports where one activation's projection stands: missing, prepared but never served, serving, or switched off
     /// by the activation that replaced it. It must answer for an activation with no bindings. The activation
     /// coordinator reads it to check that the activation a slot names serves, which a slot and its projections switched
-    /// in one commit always do (#2230), unless a version before #2230 stopped between its slot transition and its switch.
+    /// in one commit always do (#2230).
     /// </summary>
     ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(
         string activationId,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Lists, in ordinal order, the activations with at least one active binding minted for <paramref name="slotId"/>,
-    /// whatever their source references say. Deactivation reads it to turn off every activation that serves a slot,
-    /// including one whose reference is retired, expired or gone (#2193), and so does the repair of a slot left half done
-    /// (<see cref="IWorkflowActivationSwitch.TryRepairAsync"/>). An activation with no bindings serves nothing
-    /// through this store and is not listed.
-    /// </summary>
-    ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(
-        string slotId,
         CancellationToken cancellationToken = default);
 
     /// <summary>Deletes every binding owned by one activation without affecting shared artifacts or other slots.</summary>

@@ -268,7 +268,6 @@ public sealed class PublicationSlotNotFoundEndpointTests : IAsyncLifetime
     {
         public override ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
             WorkflowDeactivationSlotRequest request,
-            IReadOnlyCollection<string> alsoServing,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("The activation authority is unavailable, so the slot does not exist to it right now.");
     }

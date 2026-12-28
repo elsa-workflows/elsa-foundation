@@ -108,7 +108,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                     throw new InvalidOperationException($"Executable '{protectedArtifact}' of activation '{request.ActivationId}' is no longer stored.");
                 if (replaced is not null)
                     await StageSupersedeAsync(scope, replaced, transition.Slot.SlotId, protectedArtifact, cancellationToken);
-                var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
+                var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken);
                 return Step.Commit(transition, afterSave);
             },
             cancellationToken);
@@ -143,7 +143,7 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 await _references.StageMoveAsync(revert.Reference.SourceReferenceId, current => RetireReverted(current, revert.Reference, _timeProvider.GetUtcNow()), cancellationToken);
                 var restoredArtifact = replaced is null ? null : await StageProtectAsync(scope, replaced, cancellationToken);
                 await StageSupersedeAsync(scope, candidate, reverted.Slot.SlotId, restoredArtifact, cancellationToken);
-                var afterSave = await StageReservationsAsync(reverted.Slot, cancellationToken, slotFenced: true);
+                var afterSave = await StageReservationsAsync(reverted.Slot, cancellationToken);
                 return Step.Commit(true, afterSave);
             },
             cancellationToken);
@@ -163,11 +163,9 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
 
     public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
         WorkflowDeactivationSlotRequest request,
-        IReadOnlyCollection<string> alsoServing,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(alsoServing);
         return RunAsync(
             $"Deactivation of definition '{request.WorkflowDefinitionId}' slot '{request.SlotName}'",
             async scope =>
@@ -175,21 +173,15 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 var transition = await _authority.StageDeactivationAsync(request, cancellationToken);
                 if (!transition.Succeeded)
                     return Step.Discard(transition);
-                string?[] serving = [transition.ReplacedActivationId, .. alsoServing];
-                var switchedOff = serving.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-                foreach (var activationId in switchedOff)
-                    if (await StageDeletionAsync(scope, activationId, unlessServing: false, cancellationToken) == ProjectionStaging.Moved)
-                        return Step.Moved<WorkflowActivationTransition>();
-                foreach (var activationId in switchedOff)
-                    await StageSupersedeAsync(scope, activationId, transition.Slot.SlotId, stillServed: null, cancellationToken);
                 if (transition.ReplacedActivationId is { } unpublished)
                 {
+                    if (await StageDeletionAsync(scope, unpublished, unlessServing: false, cancellationToken) == ProjectionStaging.Moved)
+                        return Step.Moved<WorkflowActivationTransition>();
+                    await StageSupersedeAsync(scope, unpublished, transition.Slot.SlotId, stillServed: null, cancellationToken);
                     await StageUnpublishedAsync(scope, unpublished, transition.Slot.SlotId, cancellationToken);
                     await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(unpublished), current => RetireUnpublished(current, request.UpdatedAt), cancellationToken);
                 }
-                foreach (var other in alsoServing)
-                    await _references.StageMoveAsync(WorkflowActivationReferenceIdentity.Create(other), current => RetireReplaced(current, request.UpdatedAt), cancellationToken);
-                var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken, slotFenced: true);
+                var afterSave = await StageReservationsAsync(transition.Slot, cancellationToken);
                 return Step.Commit(transition, afterSave);
             },
             cancellationToken);
@@ -207,44 +199,6 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
                 _ => Step.Commit(true)
             },
             cancellationToken);
-    }
-
-    public ValueTask<bool> TryRepairAsync(
-        WorkflowActivationSlot slot,
-        IReadOnlyCollection<string> alsoServing,
-        CancellationToken cancellationToken = default)
-    {
-        var plan = RepairPlan(slot, alsoServing);
-        return RunAsync(
-            $"Repair of activation '{plan.ActivationId}' of definition '{slot.WorkflowDefinitionId}' slot '{slot.SlotName}'",
-            async scope =>
-            {
-                // The slot row is read, not written: an operation that moves the slot off this activation writes a
-                // projection state this repair writes too, so the two serialize on that state's revision.
-                if (!plan.AppliesTo(
-                        await _authority.StageFindAsync(slot.WorkflowDefinitionId, slot.SlotName, cancellationToken),
-                        await StageStatesAsync(scope, plan.ActivationId, cancellationToken)))
-                    return Step.Discard(false);
-                if (await StageRepairAsync(scope, plan, cancellationToken)) return Step.Moved<bool>();
-                var afterSave = await StageReservationsAsync(slot, cancellationToken);
-                return Step.Commit(true, afterSave);
-            },
-            cancellationToken);
-    }
-
-    private async ValueTask<bool> StageRepairAsync(string scope, WorkflowActivationRepairPlan plan, CancellationToken token)
-    {
-        if (await StageSwitchAsync(scope, plan.ActivationId, null, deleteReplaced: false, token)) return true;
-        foreach (var other in plan.ServingInItsPlace)
-            if (await StageDeletionAsync(scope, other, unlessServing: false, token) == ProjectionStaging.Moved)
-                return true;
-        await _references.StageMoveAsync(plan.ReferenceId, MakeLive, token);
-        foreach (var (referenceId, retire) in plan.Retirements(_timeProvider.GetUtcNow()))
-            await _references.StageMoveAsync(referenceId, retire, token);
-        var protectedArtifact = await StageProtectAsync(scope, plan.ActivationId, token);
-        foreach (var other in plan.ServingInItsPlace)
-            await StageSupersedeAsync(scope, other, plan.Slot.SlotId, protectedArtifact, token);
-        return false;
     }
 
     /// <summary>The activation's projection state in each store, read in the transaction.</summary>

@@ -127,24 +127,6 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
         }
     }
 
-    public ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(
-        string slotId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            return ValueTask.FromResult<IReadOnlyCollection<string>>(_bindings.Values
-                .Where(binding => binding.IsActive && binding.ActivationId is not null && StringComparer.Ordinal.Equals(binding.SlotId, slotId))
-                .Select(binding => binding.ActivationId!)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray());
-        }
-    }
-
     public ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(activationId);

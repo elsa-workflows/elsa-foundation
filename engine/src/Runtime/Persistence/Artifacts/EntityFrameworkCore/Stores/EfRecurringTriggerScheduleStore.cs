@@ -359,26 +359,6 @@ public sealed partial class EfRecurringTriggerScheduleStore(
             : ActivationProjectionStateLifecycle.Read(state.IsActive, state.Revision);
     }
 
-    /// <summary>
-    /// No index covers the slot, so this reads the scope's active schedules once; only deactivation, and the repair of a slot
-    /// left half done, call it. The rows'
-    /// activation ids are deduplicated here rather than with a database <c>DISTINCT</c> over a text column.
-    /// </summary>
-    public async ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string slotId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var scopeHash = Hash(scope);
-        var scopeKey = Encode(scope);
-        var slotKey = Encode(slotId);
-        var activations = await context.RecurringTriggerSchedules.AsNoTracking()
-            .Where(x => x.ScopeKeyHash == scopeHash && x.ScopeKey == scopeKey && x.IsActive && x.SlotId == slotKey && x.ActivationId != null)
-            .Select(x => x.ActivationId!)
-            .ToArrayAsync(cancellationToken);
-        return activations.Select(Decode).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-    }
-
     public async ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
     {
         ValidateIdentity(activationId, nameof(activationId));

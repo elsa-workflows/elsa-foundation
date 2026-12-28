@@ -119,7 +119,7 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
 - A definition serves one scheduled channel in release 1. Its schedules are keyed by definition and trigger, so a
   second slot that would schedule the same trigger is refused at the serving check, and the refusal says to publish
   the scheduled definition to one channel.
-- After each committed activation, deactivation and repair, the coordinator tells the trigger observers, so that Studio's
+- After each committed activation and deactivation, the coordinator tells the trigger observers, so that Studio's
   workflow library refreshes. An engine host's composition (slice 7) leaves out the old core's HTTP route-table observer.
 - A deactivation, and a republish that drops or renames a Timer or Cron, release the schedule's claim and leave its
   control without an owner in the switch's transaction. The schedule owner stops the schedule from that, also when

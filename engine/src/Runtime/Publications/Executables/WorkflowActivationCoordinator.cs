@@ -71,7 +71,7 @@ public sealed partial class WorkflowActivationCoordinator(
         GuardComposition(definitionId, command.SlotName, command.ActivationId, command.NativeWorkflow is not null);
 
         // A same-artifact request is answered from the slot, and a replacement replaces its activation, only once that
-        // activation serves; a slot that a version before #2230 left half done is repaired or reported first.
+        // activation serves; a slot whose activation does not is reported first.
         if (await authority.FindAsync(definitionId, command.SlotName, cancellationToken) is { ActiveActivationId: not null } occupied)
         {
             var (current, unserved) = await CheckServingAsync(occupied, cancellationToken);
@@ -160,17 +160,11 @@ public sealed partial class WorkflowActivationCoordinator(
 
         GuardComposition(definitionId, command.SlotName, activationId, command.NativeWorkflow is not null);
 
-        // The slot's activation is the only one that serves it, unless a version before #2230 stopped part way and left
-        // the activation it replaced, or a stray, serving beside it. Those are turned off in the same commit, whatever the
-        // slot's history: the projection stores name them by slot, so one whose reference is retired is found too.
         WorkflowActivationTransition transition;
-        IReadOnlyCollection<string> others = [];
         try
         {
-            others = await ListOtherServingActivationsAsync(slot.SlotId, activationId, cancellationToken);
             transition = await activationSwitch.TryDeactivateAsync(
                 new(definitionId, command.SlotName, command.Source, command.ExpectedRevision, timeProvider.GetUtcNow()),
-                others,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -212,19 +206,6 @@ public sealed partial class WorkflowActivationCoordinator(
         return new(true, WorkflowActivationOutcome.Deactivated, transition.Slot, ReplacedActivationId: activationId);
     }
 
-    /// <summary>The activations other than <paramref name="activationId"/> that a projection store lists as serving the slot.</summary>
-    private async ValueTask<IReadOnlyCollection<string>> ListOtherServingActivationsAsync(
-        string slotId,
-        string activationId,
-        CancellationToken cancellationToken)
-    {
-        var serving = new SortedSet<string>(await triggerBindingStore!.ListServingActivationIdsAsync(slotId, cancellationToken), StringComparer.Ordinal);
-        if (recurringScheduleStore is not null)
-            serving.UnionWith(await recurringScheduleStore.ListServingActivationIdsAsync(slotId, cancellationToken));
-        serving.Remove(activationId);
-        return serving;
-    }
-
     public async ValueTask<WorkflowActivationResult> EnsureServingAsync(
         string workflowDefinitionId,
         string slotName,
@@ -247,11 +228,8 @@ public sealed partial class WorkflowActivationCoordinator(
 
     /// <summary>
     /// Checks that the activation <paramref name="slot"/> names serves through every projection store, which a switch's
-    /// commit guarantees unless a version before #2230 stopped between the slot transition and the projection switches.
-    /// Such a slot is repaired when the activation is on its way to serving (<see cref="IWorkflowActivationSwitch.TryRepairAsync"/>),
-    /// and the trigger observers are told of it as of an activation; any other shape is reported. The slot is read again
-    /// when the activation does not serve: a slot that moved meanwhile was moved by a switch that made its new activation
-    /// serve, and is answered as it now stands. A repair another call made first is read as serving.
+    /// commit guarantees. The slot is read again when the activation does not serve: a slot that moved meanwhile was moved
+    /// by a switch that made its new activation serve, and is answered as it now stands; any other is reported.
     /// </summary>
     /// <returns>The slot as it now stands, and the failure to report when its activation does not serve or that could not be read.</returns>
     private async ValueTask<(WorkflowActivationSlot Slot, WorkflowActivationResult? Unserved)> CheckServingAsync(
@@ -261,39 +239,21 @@ public sealed partial class WorkflowActivationCoordinator(
         var activationId = slot.ActiveActivationId!;
         try
         {
-            for (var repairs = 0; ; repairs++)
-            {
-                var states = await ProjectionStatesAsync(activationId, cancellationToken);
-                if (states.All(state => state == WorkflowActivationProjectionState.Active))
-                    return (slot, null);
-                var current = await authority.FindAsync(slot.WorkflowDefinitionId, slot.SlotName, cancellationToken) ?? EmptySlot(slot.WorkflowDefinitionId, slot.SlotName);
-                if (current.Revision != slot.Revision)
-                    return (current, null);
-                if (repairs > 0 || !WorkflowActivationSwitchRules.IsRepairable(states))
-                    return (current, NotServing(current));
-
-                var others = await ListOtherServingActivationsAsync(current.SlotId, activationId, cancellationToken);
-                if (!await activationSwitch.TryRepairAsync(current, others, cancellationToken))
-                    continue;
-                logger?.LogWarning(
-                    "Activation {ActivationId} of definition {DefinitionId} slot {SlotName} was named by the slot but did not serve everywhere, because a version before #2230 stopped between its slot transition and its projection switches. It now serves, and activations {ReplacedActivationIds}, which served in its place, are switched off and retired",
-                    activationId,
-                    current.WorkflowDefinitionId,
-                    current.SlotName,
-                    others);
-                await NotifyServingAsync(current, activationId);
-                return (current, null);
-            }
+            var states = await ProjectionStatesAsync(activationId, cancellationToken);
+            if (states.All(state => state == WorkflowActivationProjectionState.Active))
+                return (slot, null);
+            var current = await authority.FindAsync(slot.WorkflowDefinitionId, slot.SlotName, cancellationToken) ?? EmptySlot(slot.WorkflowDefinitionId, slot.SlotName);
+            return current.Revision != slot.Revision ? (current, null) : (current, NotServing(current));
         }
         catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
             logger?.LogError(
                 exception,
-                "Whether activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves could not be checked or repaired",
+                "Whether activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves could not be checked",
                 activationId,
                 slot.WorkflowDefinitionId,
                 slot.SlotName);
-            return (slot, NotServingFailure(slot, $"whether it serves could not be checked or repaired: {SafeMessage(exception)}"));
+            return (slot, NotServingFailure(slot, $"whether it serves could not be checked: {SafeMessage(exception)}"));
         }
     }
 
@@ -306,14 +266,12 @@ public sealed partial class WorkflowActivationCoordinator(
     /// <summary>
     /// Tells the trigger observers that an activation serves, as an activation does, but logs rather than fails when they
     /// cannot be told: the activation already serves, undoing that would serve less, and the observers converge on their
-    /// own. The artifact is read from the activation's reference when the caller does not know it.
+    /// own.
     /// </summary>
-    private async ValueTask NotifyServingAsync(WorkflowActivationSlot slot, string activationId, string? artifactId = null)
+    private async ValueTask NotifyServingAsync(WorkflowActivationSlot slot, string activationId, string artifactId)
     {
         try
         {
-            artifactId ??= (await sourceReferenceStore.FindAsync(WorkflowActivationReferenceIdentity.Create(activationId), CancellationToken.None))?.ArtifactId
-                           ?? throw new InvalidOperationException($"Activation '{activationId}' has no source reference to name its artifact.");
             await NotifyTriggerObserversAsync(slot.WorkflowDefinitionId, activationId, artifactId, CancellationToken.None);
         }
         catch (Exception exception)
@@ -328,20 +286,19 @@ public sealed partial class WorkflowActivationCoordinator(
     }
 
     /// <summary>
-    /// The slot names an activation that does not serve, and is not on its way to serving: its projection is missing or
-    /// replaced in some store, which only a fault or a manual change leaves. Nothing is built on it; the failure names how
-    /// to clear it.
+    /// The slot names an activation that does not serve in some store, which only a fault or a manual change leaves.
+    /// Nothing is built on it; the failure names how to clear it.
     /// </summary>
     private WorkflowActivationResult NotServing(WorkflowActivationSlot slot)
     {
         var remedy = Remedy(slot);
         logger?.LogError(
-            "Activation {ActivationId} of definition {DefinitionId} slot {SlotName} is named by the slot, but its projection is missing or replaced, which only a fault or a manual change leaves, so it cannot be repaired. {Remedy}",
+            "Activation {ActivationId} of definition {DefinitionId} slot {SlotName} is named by the slot, but its projection is missing, replaced or not switched on, which only a fault or a manual change leaves. {Remedy}",
             slot.ActiveActivationId,
             slot.WorkflowDefinitionId,
             slot.SlotName,
             remedy);
-        return NotServingFailure(slot, $"its projection is missing or replaced, which only a fault or a manual change leaves. {remedy}");
+        return NotServingFailure(slot, $"its projection is missing, replaced or not switched on, which only a fault or a manual change leaves. {remedy}");
     }
 
     /// <summary>
@@ -350,7 +307,7 @@ public sealed partial class WorkflowActivationCoordinator(
     /// </summary>
     private static string Remedy(WorkflowActivationSlot slot) =>
         slot.Source is not { } owner || owner.IsSameOwnerAs(WorkflowActivationSource.Publishing)
-            ? "Unpublish the slot, which turns every activation serving it off, then publish again."
+            ? "Unpublish the slot, then publish again."
             : $"No command clears a slot '{owner.Describe()}' owns, and removing the artifact from its mounted set does not: delete the slot, and the activation's projections and source reference, from the runtime's store, and the next pass activates the artifact again.";
 
     private static WorkflowActivationResult NotServingFailure(WorkflowActivationSlot slot, string reason) => new(
