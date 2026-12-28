@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Runtime.Api.Contracts;
 /// <summary>
 /// Resolves separately-authorized raw payload captured for activity-execution value evidence.
 /// </summary>
-public interface IActivityExecutionValuePayloadReader
+internal interface IActivityExecutionValuePayloadReader
 {
     /// <summary>
     /// Resolves one evidence payload without disclosing whether hidden execution state exists.
@@ -18,7 +18,7 @@ public interface IActivityExecutionValuePayloadReader
 }
 
 /// <summary>Represents the non-disclosing terminal result of an evidence-payload resolution attempt.</summary>
-public sealed record ActivityExecutionValuePayloadReadResult(
+internal sealed record ActivityExecutionValuePayloadReadResult(
     ActivityExecutionValuePayloadReadOutcome Outcome,
     ActivityExecutionValuePayloadView? Value)
 {
@@ -29,7 +29,7 @@ public sealed record ActivityExecutionValuePayloadReadResult(
 }
 
 /// <summary>Identifies the terminal result of an evidence-payload resolution attempt.</summary>
-public enum ActivityExecutionValuePayloadReadOutcome
+internal enum ActivityExecutionValuePayloadReadOutcome
 {
     /// <summary>The captured payload was authorized, audited, and resolved.</summary>
     Resolved,

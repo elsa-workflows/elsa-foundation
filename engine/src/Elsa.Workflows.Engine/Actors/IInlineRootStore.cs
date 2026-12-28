@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -13,11 +12,11 @@ internal interface IInlineRootStore
 
     /// <summary>Lets the owner's first turns run before they are stored. Call it once, before the worker is bound.</summary>
     /// <param name="atomicPrimary">When set, the first turns of <paramref name="scope"/> commit together with their executable protection.</param>
-    Task EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
-        TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
+    Task EnableInlineRootsAsync(ActorCore.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
+        TimeSpan receiptWindow, CancellationToken token, ActorCore.BoundScope? additionalScope,
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup);
 
     /// <summary>Gives an exact start to the owner's worker. Null when the worker cannot take it now.</summary>
     (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId, StartSpec start,
-        object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held);
+        object material, Action<InstanceRef>? wake, ActorCore.BoundScope? selectedScope, HeldRootRequest? held);
 }

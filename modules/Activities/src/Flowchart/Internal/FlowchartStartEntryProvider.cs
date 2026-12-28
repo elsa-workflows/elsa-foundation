@@ -1,8 +1,7 @@
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Graph.Internal;
-using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph;
 using Elsa.Workflows.Runtime.Graph.Models;
 using Microsoft.Extensions.DependencyInjection;
 using FlowchartActivity = Elsa.Activities.Flowchart.Activities.Flowchart;
@@ -15,7 +14,7 @@ namespace Elsa.Activities.Flowchart.Internal;
 /// trigger begins at that trigger when it is an entry of this Flowchart (a direct child with no inbound connection, or
 /// the start node), and at the start node when the trigger is deeper.
 /// </summary>
-public sealed class FlowchartStartEntryProvider(
+internal sealed class FlowchartStartEntryProvider(
     [FromKeyedServices(TriggerReach.Request)] IEnumerable<ITriggerIndex> requestStarts,
     [FromKeyedServices(TriggerReach.Recurrence)] IEnumerable<ITriggerIndex> recurringStarts) : IStructuralStartEntryProvider
 {
@@ -71,7 +70,7 @@ public sealed class FlowchartStartEntryProvider(
         try
         {
             var graph = FlowchartGraph.From(children, structure);
-            new FlowchartReachabilityAnalyzer().ValidateLoopJoins(graph);
+            graph.ValidateLoopJoins();
             return graph;
         }
         catch (GraphException exception)

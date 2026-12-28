@@ -42,7 +42,7 @@ public interface IWorkflowActivationAuthority
 }
 
 /// <summary>Reads the committed active slots in one snapshot of the current persistence scope.</summary>
-public interface IWorkflowActivationSnapshot
+internal interface IWorkflowActivationSnapshot
 {
     bool SupportsPeerRefresh { get; }
     ValueTask<IReadOnlyCollection<WorkflowActivationStamp>> ListActiveAsync(CancellationToken cancellationToken = default);

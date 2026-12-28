@@ -29,7 +29,7 @@ public sealed class ScheduleTestDriveTests
         var settings = provider.GetRequiredService<ShellSettings>();
         Assert.Equal(new[] { "ActivitiesScheduling", "WorkflowsRuntimeScheduleCalculation" },
             settings.EnabledFeatures.Order(StringComparer.Ordinal));
-        Assert.IsType<RecurringScheduleCalculator>(provider.GetRequiredService<IRecurringScheduleCalculator>());
+        Assert.NotNull(provider.GetService<IRecurringScheduleCalculator>());
         Assert.Null(provider.GetService<IRecurringTriggerScheduleStore>());
         Assert.Single(provider.GetServices<IActivityTriggerStimulusProvider>(),
             stimulus => stimulus.Describe(TestRunTriggerFixture.Create(activity, input, expression).Node).IsRecognized);

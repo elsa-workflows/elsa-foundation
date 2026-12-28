@@ -58,4 +58,24 @@ internal static class ExpectedApiCapabilities
             new("workflow-version-restore", "design/workflows/versions/{versionId}/restore", true)
         ],
         "WorkflowsDesignApi");
+
+    public static ApiCapabilityDeclaration Publishing { get; } = new(
+        "elsa.api.publishing",
+        1,
+        [
+            new("incident-strategies", "publishing/incident-strategies"),
+            new("publication-snapshot-preflight", "publishing/workflows/preflight"),
+            new("publication-preflight", "publishing/workflows/{versionId}/preflight", true),
+            new("activity-publication-preflight", "design/activities/drafts/{draftId}/publication-preflight", true),
+            new("activity-publication", "design/activities/drafts/{draftId}/publish", true),
+            new("activity-publication-receipt", "design/activities/publications/{idempotencyKey}", true),
+            new("workflow-publish", "publishing/workflows/{versionId}/publish", true),
+            new("publication-slot-unpublish", "publishing/workflows/{definitionId}/slots/{slotName}", true),
+            new("publication-slot-unpublish-reviewed", "publishing/workflows/{definitionId}/slots/{slotName}/unpublish/{expectedRevision}", true),
+            new("publication-slot-restore", "publishing/workflows/{definitionId}/slots/{slotName}/restore", true),
+            new("publication-record", "publishing/publications/{publicationId}", true),
+            new("workflow-executable-export", "publishing/workflows/{versionId}/executable-export", true),
+            new("publication-policy", "publishing/workflows/{definitionId}/policy", true)
+        ],
+        "WorkflowsPublishingApi");
 }

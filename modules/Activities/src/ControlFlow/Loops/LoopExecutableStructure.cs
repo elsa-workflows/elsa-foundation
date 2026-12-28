@@ -8,7 +8,7 @@ namespace Elsa.Activities.ControlFlow.Loops;
 /// slot; this structure records which slot child is the body so the runtime can schedule it each pass without
 /// re-reading the design document.
 /// </summary>
-public sealed class LoopExecutableStructure
+internal sealed class LoopExecutableStructure
 {
     [JsonConstructor]
     public LoopExecutableStructure(string? body = null) => Body = body;

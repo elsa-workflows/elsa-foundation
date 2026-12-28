@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.RuntimePreflight.Run;
 
 [Post("/publishing/preflight")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IRuntimeRequirementPreflight preflight) : ApiEndpoint<RunRuntimeRequirementPreflight, RuntimeRequirementPreflightView>
+internal sealed class Endpoint(IRuntimeRequirementPreflight preflight) : ApiEndpoint<RunRuntimeRequirementPreflight, RuntimeRequirementPreflightView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

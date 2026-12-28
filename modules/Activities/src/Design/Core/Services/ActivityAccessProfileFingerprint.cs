@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Elsa.Activities.Design.Core.Services;
 
-public static class ActivityAccessProfileFingerprint
+internal static class ActivityAccessProfileFingerprint
 {
     public static string Create(string authorizationProfile)
     {

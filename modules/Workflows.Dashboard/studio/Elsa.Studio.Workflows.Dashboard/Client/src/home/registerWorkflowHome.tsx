@@ -60,7 +60,10 @@ export function registerWorkflowHome(api: ElsaStudioModuleApi) {
     defaultVisible: true,
     defaultSize: "M",
     supportedSizes: ["S", "M", "wide"],
-    component: () => createElement(QuickActionsWidget,{runtimeAvailable:evaluateBackendRequirements(api.backendSession,[{id:"elsa.api.runtime",contractVersion:"1"}]).state === "available"})
+    component: () => createElement(QuickActionsWidget, {
+      activitiesAvailable: evaluateBackendRequirements(api.backendSession, [{ id: "elsa.api.activity-design", contractVersion: "1" }]).state === "available",
+      runtimeAvailable: evaluateBackendRequirements(api.backendSession, [{ id: "elsa.api.runtime", contractVersion: "1" }]).state === "available"
+    })
   });
 
   registerHomeWidget(api, {

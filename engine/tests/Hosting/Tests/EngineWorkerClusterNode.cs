@@ -12,7 +12,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -84,7 +83,7 @@ internal static class EngineWorkerClusterNode
         services.AddAuthentication("EngineExecuteFixture").AddScheme<AuthenticationSchemeOptions, EnginePublishedExecuteTests.FixtureAuthentication>("EngineExecuteFixture", _ => { });
         services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
             { "EngineExecuteFixture" });
-        services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        services.AddPermissionContributor<PublishingPermissions>();
         services.AddAuthorization();
         services.AddSingleton<IWorkflowExecutableStartPolicy, AllowStarts>();
         services.AddSingleton<IWellKnownTypeRegistry, EnginePublishedExecuteTests.FixtureTypes>();
@@ -158,7 +157,6 @@ internal static class EngineWorkerClusterNode
             workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null,
             stimulusInput: null, triggerNodeId: null, runKind: WorkflowRunKind.TestRun,
             sourceSelection: new(sourceReferenceId: source.SourceReferenceId),
-            provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
             parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
             authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                 new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),

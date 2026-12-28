@@ -36,7 +36,7 @@ function slot(overrides: Partial<ChildSlot>): ChildSlot {
 
 describe("describeSlotContents", () => {
   it("invites a pick for an empty single-cardinality slot", () => {
-    expect(describeSlotContents(slot({ cardinality: "single", activities: [] }), catalog)).toBe("Empty — click to choose");
+    expect(describeSlotContents(slot({ cardinality: "single", activities: [] }), catalog)).toBe("Empty");
   });
 
   it("shows the child's friendly display name for a filled single slot", () => {

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -18,7 +17,7 @@ internal static class InlineEphemeralChecks
     private sealed class Schedule(string shape, Action<bool, string> check, Flaw flaws)
     {
         private const long Start = 1_703_500_000_000;
-        private readonly Contract.BoundScope _scope = ContractScopes.Bind("inline");
+        private readonly ActorCore.BoundScope _scope = ContractScopes.Bind("inline");
         private long _now = Start;
 
         internal async Task Run()
@@ -54,8 +53,8 @@ internal static class InlineEphemeralChecks
             }
             var worker = MakeOwner("inline-owner");
             await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-            Contract.IIngress ingress = new InMemoryIngress(store, requests, "inline-owner", inlineOwner: worker);
-            Contract.IActorReads reads = new ActorList(store, 5);
+            ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "inline-owner", inlineOwner: worker);
+            ActorCore.IActorReads reads = new ActorList(store, 5);
 
             var recipe = shape is "lost-before" or "lost-after" ? "child" :
                 shape == "handover" ? "promote" :

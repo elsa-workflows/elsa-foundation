@@ -69,7 +69,7 @@ public sealed class IncidentStrategyDiscoveryEndpointTests
     public void Publishing_capability_advertises_the_untemplated_discovery_relation()
     {
         var link = Assert.Single(
-            PublishingApiCapabilities.StaticDeclaration.Links,
+            PublishingApiCapabilities.BaseDeclaration.Links,
             candidate => candidate.Rel == "incident-strategies");
 
         Assert.Equal("publishing/incident-strategies", link.Href);

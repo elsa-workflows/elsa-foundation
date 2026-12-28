@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>The exact published source currently claiming one logical schedule.</summary>
-public sealed record RuntimeScheduleControlOwner(string SlotId, string SlotName, string ActivationId,
+internal sealed record RuntimeScheduleControlOwner(string SlotId, string SlotName, string ActivationId,
     long PublicationRevision, string SourceReferenceId, WorkflowExecutableIdentity Executable)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -13,10 +13,10 @@ public sealed record RuntimeScheduleControlOwner(string SlotId, string SlotName,
 }
 
 /// <summary>A trigger's unchanged publication span and the activation time of its current owner.</summary>
-public sealed record RuntimeScheduleContinuity(string Stamp, string Stimulus, DateTimeOffset FoundationActivatedAt);
+internal sealed record RuntimeScheduleContinuity(string Stamp, string Stimulus, DateTimeOffset FoundationActivatedAt);
 
 /// <summary>A schedule's desired control at one monotone revision, including a retained tombstone after release.</summary>
-public sealed record RuntimeScheduleControl(TriggerScope Scope, string ScheduleKey, string DefinitionId, string TriggerNode,
+internal sealed record RuntimeScheduleControl(TriggerScope Scope, string ScheduleKey, string DefinitionId, string TriggerNode,
     long Revision, RuntimeScheduleControlOwner? Owner)
 {
     /// <summary>Binding metadata entry for the logical key behind a schedule reservation hash.</summary>
@@ -35,10 +35,10 @@ public sealed record RuntimeScheduleControl(TriggerScope Scope, string ScheduleK
             : scope;
 }
 
-public sealed record RuntimeScheduleControlPage(IReadOnlyList<RuntimeScheduleControl> Items, string? Next);
+internal sealed record RuntimeScheduleControlPage(IReadOnlyList<RuntimeScheduleControl> Items, string? Next);
 
 /// <summary>Reads desired schedule controls in the selected Runtime persistence scope and tenant.</summary>
-public interface IRuntimeScheduleControlReader
+internal interface IRuntimeScheduleControlReader
 {
     ValueTask<RuntimeScheduleControl?> FindAsync(TriggerScope scope, string scheduleKey, CancellationToken cancellationToken = default);
 

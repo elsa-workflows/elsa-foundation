@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -702,25 +703,26 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
         return default;
     }
 
-    /// <summary>The retake after a reset: only a row this node still holds at that epoch; one more epoch, no death.</summary>
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        RetakeAsync(partition, node, epoch, lease, countDeaths: false, cancellationToken);
-
-    /// <summary>The retake, counting a death on the previous epoch's unfinished trial messages when asked (a pending partition).</summary>
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
+    /// <summary>A retake of a set, in one transaction: only the rows this node still holds at their epochs.</summary>
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
     {
         lock (_gate)
         {
-            var (row, now) = (Partitions[partition], clock());
+            var (taken, now) = (new List<PartitionFence>(), clock());
             Renew(node, lease, now);    // a retake is a take: it writes the taker's node record first
-            if (row.Owner != node || row.Epoch != epoch) return new((Lease?)null);
-            if (countDeaths)
-                foreach (var message in Messages.Values)
-                    if (message.Trial == row.Epoch && !message.Done && message.Message.Target.Partition == partition && !message.Message.HasFencedEventStep)
-                        message.Attempts++;
-            CountAbandonedParkCatchUpTrials(partition, row.Epoch);
-            row.Epoch++;
-            return new(new Lease(row.Epoch, row.Position, now));
+            foreach (var (partition, epoch, _) in held.OrderBy(fence => fence.Partition))
+            {
+                var row = Partitions[partition];
+                if (row.Owner != node || row.Epoch != epoch) continue;
+                if (countDeaths)
+                    foreach (var message in Messages.Values)
+                        if (message.Trial == epoch && !message.Done && message.Message.Target.Partition == partition && !message.Message.HasFencedEventStep)
+                            message.Attempts++;
+                CountAbandonedParkCatchUpTrials(partition, epoch);
+                row.Epoch++;
+                taken.Add(new(partition, row.Epoch, row.Position));
+            }
+            return new(new OwnedLease(taken, now));
         }
     }
 

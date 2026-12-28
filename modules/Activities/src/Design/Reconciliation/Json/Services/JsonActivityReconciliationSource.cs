@@ -24,7 +24,7 @@ namespace Elsa.Activities.Design.Reconciliation.Json.Services;
 /// <see cref="CredentialInputDeclaration"/> check, is made here rather than in the replaceable
 /// <see cref="IJsonActivityCatalogReader"/>, so a replacement reader cannot skip it.
 /// </remarks>
-public sealed class JsonActivityReconciliationSource(
+internal sealed class JsonActivityReconciliationSource(
     IJsonActivityCatalogReader reader,
     IOptions<JsonReconciliationOptions> options) : IActivityReconciliationSource
 {

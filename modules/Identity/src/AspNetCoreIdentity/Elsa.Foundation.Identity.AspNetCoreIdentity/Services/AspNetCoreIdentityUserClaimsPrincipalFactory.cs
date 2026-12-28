@@ -12,7 +12,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// shared <see cref="IdentityClaimsProjector"/>, so the cookie principal carries the same claims the OIDC
 /// path produces.
 /// </summary>
-public class AspNetCoreIdentityUserClaimsPrincipalFactory(
+internal class AspNetCoreIdentityUserClaimsPrincipalFactory(
     IUserStore users,
     IRoleStore roles,
     ITenantMembershipStore memberships) : IUserClaimsPrincipalFactory<AspNetCoreIdentityUser>

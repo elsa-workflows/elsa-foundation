@@ -1,0 +1,4 @@
+#nullable enable
+Elsa.Actors.Hosting.EmbeddedActorTenant
+static Elsa.Actors.Hosting.EmbeddedActorTenant.Bind(string! configuredTenant) -> Elsa.Actors.Core.BoundScope!
+static Elsa.Actors.Hosting.EmbeddedActorTenant.Isolate(Elsa.Actors.Core.BoundScope! configured, string! purpose) -> Elsa.Actors.Core.BoundScope!

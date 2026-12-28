@@ -1458,12 +1458,10 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
     <>
       <div className="wf-detail-header" role="group" aria-label="Run workspace actions" ref={runHeader}>
         <div className="wf-detail-header__identity">
-          <><StudioShellBreadcrumbs items={[{ href: runHistoryBackLocation, label: "Runs" }]} current={runPageTitle}
-          renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />
-          <>
-            <h2 className="wf-detail-header__title" title={runPageTitle}>{runPageTitle}</h2>
-            {currentData ? <WorkflowStatusBadge status={currentData.details.instance.status} subStatus={currentData.details.instance.subStatus} /> : null}
-          </></>
+          <StudioShellBreadcrumbs items={[{ href: runHistoryBackLocation, label: "Runs" }]}
+            renderLink={item => <StudioLink href={item.href} navigateToStudioPath={navigate}>{item.label}</StudioLink>} />
+          <h2 className="wf-detail-header__title" title={runPageTitle}>{runPageTitle}</h2>
+          {currentData ? <WorkflowStatusBadge status={currentData.details.instance.status} subStatus={currentData.details.instance.subStatus} /> : null}
         </div>
         <div className="studio-page-actions wf-detail-header__actions">
           <StudioRefreshControl refresh={{ id: "run", label: "Refresh execution", refreshing: observation.refreshing || reloadingDetails,

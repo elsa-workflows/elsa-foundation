@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Api.Handlers;
 /// The workflow-instance detail read operation the runtime endpoints dispatch to. A null view means the workflow
 /// execution is missing or the caller may not inspect it.
 /// </summary>
-public interface IWorkflowInstanceDetailsService
+internal interface IWorkflowInstanceDetailsService
 {
     Task<WorkflowInstanceDetailsView?> GetAsync(GetWorkflowInstance request, CancellationToken cancellationToken);
 }

@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -55,7 +54,7 @@ internal static class ServerHeldStartChecks
         var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var unblock = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var behavior = 0;
-        var scope = EmbeddedTenant.Bind("held-start");
+        var scope = EmbeddedActorTenant.Bind("held-start");
         var edge = protectedStarts
             ? ServerHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: ProtectAsync)
             : ServerHosting.CreateRequests(Open, Node, actor.Type);
@@ -220,9 +219,9 @@ internal static class ServerHeldStartChecks
                     await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer!, stop);
                 Require(await ServerHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
-                var policies = (Contract.IActorRetentionPolicies)foundation;
+                var policies = (ActorCore.IActorRetentionPolicies)foundation;
                 Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero),
-                        long.MaxValue, cancellationToken: stop) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
+                        long.MaxValue, cancellationToken: stop) is { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied },
                     "the host enables terminal retention");
                 var retention = new RetentionSweepChecks(policies, actor, scope, Open, stop);
                 foreach (var offer in new[] { finishedOffer, oneWayOffer })
@@ -295,7 +294,7 @@ internal static class ServerHeldStartChecks
 
     // The edge: the route's start, held until the response or the deadline; the root it started, read back by its operation.
     private static async Task<(ActorCore.Reply Reply, ActorCore.ActorRef? Actor)> SendAsync(ServerFoundation foundation,
-        RootAdmission clock, HttpRoutes routes, Contract.BoundScope scope, string method, string path, JsonObject body, string id,
+        RootAdmission clock, HttpRoutes routes, ActorCore.BoundScope scope, string method, string path, JsonObject body, string id,
         long timeout, CancellationToken stop)
     {
         var route = HttpRouteMatcher.Match(routes, method, path).Route!;
@@ -310,7 +309,7 @@ internal static class ServerHeldStartChecks
         return (reply, admitted.Actor);
     }
 
-    private static async Task<EfStore.RootImage?> ReadRootAsync(EfStore store, Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken stop)
+    private static async Task<EfStore.RootImage?> ReadRootAsync(EfStore store, ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken stop)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
@@ -402,7 +401,7 @@ internal static class ServerHeldStartChecks
         await using var service = new ServerHostedService(Open, Node, new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]),
             message => throw new InvalidOperationException(message), new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: requests);
         await service.StartAsync(stop);
-        var scope = EmbeddedTenant.Bind("reply-order");
+        var scope = EmbeddedActorTenant.Bind("reply-order");
         int answered = 0, unanswered = 0;
         using var width = new SemaphoreSlim(16);
         try
@@ -428,7 +427,7 @@ internal static class ServerHeldStartChecks
 
     // The owner would find each message at its next poll, so only this check notices a lost wake hint.
     private static async Task CheckOwnerWakesAsync(Func<EngineDb> open, string actorType, ServerDirectRequests edge,
-        IProtectedRootStarts starts, Contract.BoundScope scope, ActorCore.StartSpec spec, CancellationToken stop)
+        IProtectedRootStarts starts, ActorCore.BoundScope scope, ActorCore.StartSpec spec, CancellationToken stop)
     {
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
         var signal = new InProcessWakeSignal();
@@ -475,7 +474,7 @@ internal static class ServerHeldStartChecks
     }
 
     // Another start removes an expired preparation while cleanup waits for that row. Cleanup must still remove the other one.
-    private static async Task PruneBesideAnotherRemovalAsync(Func<EngineDb> open, Contract.BoundScope scope, string reference, CancellationToken stop)
+    private static async Task PruneBesideAnotherRemovalAsync(Func<EngineDb> open, ActorCore.BoundScope scope, string reference, CancellationToken stop)
     {
         var second = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
         await using var other = open();

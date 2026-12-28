@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.ActivityPublications.GetReceip
 
 [Get("/design/activities/publications/{idempotencyKey}")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<GetActivityPublicationReceipt, ActivityPublicationReceiptView>
+internal sealed class Endpoint(IActivityDefinitionPublisher publisher) : ApiEndpoint<GetActivityPublicationReceipt, ActivityPublicationReceiptView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

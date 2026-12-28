@@ -51,7 +51,7 @@ export function DashboardDependencyReview({ api, resource, mode, onReadyChange }
     })();
     return () => { lifetime.cancel("dependencies"); onReadyChange(false); };
   }, [api, resource.id, resource.revision, lifetime, attempt, onReadyChange]);
-  return <section aria-label="Included question access review">
+  return <section className="named-dependency-review" aria-label="Included question access review">
     <h4>Included questions</h4>
     <p>{mode === "copy" ? "The private dashboard copy will retain these saved question references. It will not copy the questions." : "Sharing this dashboard retains these question references. It does not change their audiences."} Each viewer needs separate question and source-data access. This review does not establish a recipient's data permissions.</p>
     {failed ? <><p role="alert">Included questions could not be reviewed. The dashboard may have changed or current access could not be established. Retry, or close this dialog and reload the dashboard.</p><StudioButton type="button" onClick={() => setAttempt(value => value + 1)}>Retry included question review</StudioButton></> : dependencies === undefined ? <p role="status">Reviewing current included questions…</p> : dependencies.length ? <ul className="named-picker-list">{dependencies.map((dependency, index) => <li key={index}>

@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Api.Handlers;
@@ -222,7 +223,7 @@ public sealed class PublicationActivationTests
     public async Task UnpublishClearsAuthorityRetiresJournalAndReference()
     {
         await SeedActivePublicationAsync("publication-current");
-        var handler = new UnpublishPublicationSlotRequestHandler(
+        var handler = new PublicationSlotUnpublisher(
             _authority,
             NewCoordinator(),
             _publications,
@@ -231,7 +232,7 @@ public sealed class PublicationActivationTests
             _locks,
             new FakeTimeProvider(_now));
 
-        var slot = await handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
+        var slot = await handler.UnpublishAsync("definition-1", "default", CancellationToken.None);
 
         var publication = await _publications.FindAsync("publication-current");
         var reference = await _references.FindAsync(WorkflowActivationReferenceIdentity.Create("publication-current"));
@@ -248,7 +249,7 @@ public sealed class PublicationActivationTests
             "definition-1", "default", "import:artifact-1", owner, 0, _now));
         Assert.True(activated.Succeeded);
 
-        var handler = new UnpublishPublicationSlotRequestHandler(
+        var handler = new PublicationSlotUnpublisher(
             _authority,
             NewCoordinator(),
             _publications,
@@ -257,7 +258,7 @@ public sealed class PublicationActivationTests
             _locks,
             new FakeTimeProvider(_now));
         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() =>
-            handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None));
+            handler.UnpublishAsync("definition-1", "default", CancellationToken.None));
 
         Assert.Equal("slot_owner_conflict", refusal.Code);
         var slot = await _authority.FindAsync("definition-1", "default");
@@ -272,7 +273,7 @@ public sealed class PublicationActivationTests
         // A process that stopped after the slot transition: the slot names the candidate, which nothing has completed.
         await SeedAsync("publication-old", PublicationStatus.Active, ReferenceState.Retired);
         await SeedAsync("publication-new", PublicationStatus.Candidate, occupiesSlot: true);
-        var handler = new UnpublishPublicationSlotRequestHandler(
+        var handler = new PublicationSlotUnpublisher(
             _authority,
             NewCoordinator(),
             _publications,
@@ -281,7 +282,7 @@ public sealed class PublicationActivationTests
             _locks,
             new FakeTimeProvider(_now));
 
-        var slot = await handler.Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
+        var slot = await handler.UnpublishAsync("definition-1", "default", CancellationToken.None);
 
         Assert.Null(slot.ActiveActivationId);
         var unpublished = await _publications.FindAsync("publication-new");
@@ -401,7 +402,7 @@ public sealed class PublicationActivationTests
         // A publish that won the slot in between: active with a live reference, and the slot no longer names the record.
         var winner = await SeedAsync("publication-winner", PublicationStatus.Active);
 
-        await NewUnpublisher().Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
+        await NewUnpublisher().UnpublishAsync("definition-1", "default", CancellationToken.None);
 
         Assert.Equal(PublicationStatus.Retired, (await _publications.FindAsync("publication-current"))!.Status);
         Assert.Equal(winner, await _publications.FindAsync("publication-winner"));
@@ -420,7 +421,7 @@ public sealed class PublicationActivationTests
         };
         await _publications.SaveAsync(otherSlot);
 
-        await NewUnpublisher().Handle(new UnpublishPublicationSlot("definition-1", "default"), CancellationToken.None);
+        await NewUnpublisher().UnpublishAsync("definition-1", "default", CancellationToken.None);
 
         Assert.Equal(PublicationStatus.Retired, (await _publications.FindAsync("publication-current"))!.Status);
         Assert.Equal(failed, await _publications.FindAsync("publication-failed"));
@@ -442,7 +443,7 @@ public sealed class PublicationActivationTests
         };
     }
 
-    private UnpublishPublicationSlotRequestHandler NewUnpublisher() =>
+    private PublicationSlotUnpublisher NewUnpublisher() =>
         new(_authority, NewCoordinator(), _publications, _executables, _references, _locks, new FakeTimeProvider(_now));
 
     private PublicationActivator NewActivator(IWorkflowTriggerIndexer? indexer = null, IWorkflowActivationAuthority? authority = null, IPublicationRecordStore? publications = null) =>
@@ -454,7 +455,7 @@ public sealed class PublicationActivationTests
             _authority,
             ActivationSwitchDecoration.Create(_authority, _references, new FakeTimeProvider(_now)),
             _references,
-            TestRootWriteLeases.Create(_executables),
+            RuntimeDefaults.RootWriteLeases(_executables),
             new FakeTimeProvider(_now),
             indexer ?? new NoopTriggerIndexer(),
             new NoopTriggerBindingStore());

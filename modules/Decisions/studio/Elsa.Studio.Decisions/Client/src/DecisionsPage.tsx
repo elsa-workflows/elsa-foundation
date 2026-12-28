@@ -564,7 +564,12 @@ export function DecisionsPage({ api, navigate, assetId, versionId, isNew = false
             { id: "decisions", label: "Decisions" },
             { id: "recycle-bin", label: "Recycle bin", emptyTitle: "Recycle bin is empty", empty: "Recycled decisions stay here until restored or permanently deleted." }
           ],
-          onChange: id => { setSearch(""); setRecycleBin(id === "recycle-bin"); }
+          onChange: id => {
+            const next = id === "recycle-bin";
+            if (next === recycleBin) return;
+            // The rows of one view must not offer the actions of the other while it loads.
+            setAssets([]); setSearch(""); setRecycleBin(next);
+          }
         }}
         search={{ value: search, onChange: setSearch }}
         onOpen={!recycleBin ? item => navigate(path(item.id)) : undefined}

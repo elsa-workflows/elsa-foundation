@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -292,7 +291,7 @@ internal static class HeldJobResultChecks
         Worker WorkerFor(string node) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Monotonic = () => now - initial, PollLimit = shape == "poll-one" ? 1 : 500, Flaws = flaws });
         var worker = WorkerFor("first-owner");
-        Contract.IIngress edge = new InMemoryIngress(store, requests, "first-owner", (selected, _) => selected == scope, inlineOwner: worker);
+        ActorCore.IIngress edge = new InMemoryIngress(store, requests, "first-owner", (selected, _) => selected == scope, inlineOwner: worker);
         var start = new ActorCore.Target.Start(new(actor.Type, "ready", null, Ephemeral: inline));
         using var http = new CancellationTokenSource();
         var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
@@ -346,7 +345,7 @@ internal static class HeldJobResultChecks
                 var reads = new ActorList(store, 1);
                 var first = await reads.InboxAsync(scope, target.Actor);
                 var second = first.Next is { } next ? await reads.InboxAsync(scope, target.Actor, next) : null;
-                check(first.Items is [{ Kind: ActorCore.Kinds.JobFinished, State: Contract.DeliveryState.Held }] &&
+                check(first.Items is [{ Kind: ActorCore.Kinds.JobFinished, State: ActorCore.DeliveryState.Held }] &&
                     second?.Items is [{ Kind: "release" }] && second.Next is null,
                     "paged inbox inspection agrees with delivery order across the held result and stimulus");
             }

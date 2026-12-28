@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Api.Handlers;
 /// The single-activity-execution inspection operation the runtime endpoints dispatch to. A null view means the
 /// workflow execution or activity execution is missing, or the caller may not inspect it.
 /// </summary>
-public interface IActivityExecutionInspectionService
+internal interface IActivityExecutionInspectionService
 {
     Task<ActivityExecutionInspectionView?> GetAsync(GetActivityExecution request, CancellationToken cancellationToken);
 }

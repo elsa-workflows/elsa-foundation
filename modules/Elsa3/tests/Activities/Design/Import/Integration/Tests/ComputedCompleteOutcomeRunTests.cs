@@ -130,7 +130,7 @@ public sealed class ComputedCompleteOutcomeRunTests(ITestOutputHelper output)
         return await host.PublishWorkflowAsync(Elsa3ImportHost.Required(import.Item("computed-outcome-caller-v1"), "workflowVersionId"));
     }
 
-    private static ActivityExecutionInspectionSummaryProjection Node(RunState run, string nodeId) =>
+    private static RunActivity Node(RunState run, string nodeId) =>
         run.Activities.SingleOrDefault(state => state.AuthoredActivityId == nodeId)
         ?? throw new Xunit.Sdk.XunitException($"Node '{nodeId}' did not run once: {run.Describe()}.");
 }

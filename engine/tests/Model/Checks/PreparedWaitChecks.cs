@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -24,8 +23,8 @@ internal static class PreparedWaitChecks
     private const string HistoricalLiteral = "http:POST:historical/amy";
     private const string OversizedAlias = "http:POST=oversized/amy";
     private static readonly string RouteSuffix = HttpRoutes.PreparedWaitSuffix("orders/{order}");
-    private static readonly Contract.BoundScope Tenant = ContractScopes.Bind("default");
-    private static readonly Contract.BoundScope Other = ContractScopes.Bind("other");
+    private static readonly ActorCore.BoundScope Tenant = ContractScopes.Bind("default");
+    private static readonly ActorCore.BoundScope Other = ContractScopes.Bind("other");
     private static readonly string Source = new('a', 64);
     private static readonly string Zero = new('b', 64);
     private static readonly string Digest = new('c', 64);
@@ -84,7 +83,7 @@ internal static class PreparedWaitChecks
         return 0;
     }
 
-    private static async Task QualifyAsync(IHostedService owner, Contract.IIngress ingress, Contract.IActorReads reads,
+    private static async Task QualifyAsync(IHostedService owner, ActorCore.IIngress ingress, ActorCore.IActorReads reads,
         IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff peer, Func<EngineDb> open, CancellationToken token)
     {
         await owner.StartAsync(token);
@@ -172,7 +171,7 @@ internal static class PreparedWaitChecks
             await owner.StopAsync(stop.Token);
         }
 
-        async Task<ActorCore.ActorRef> InstallWaitAsync(Contract.BoundScope scope, string operation, string key, string suffix = "")
+        async Task<ActorCore.ActorRef> InstallWaitAsync(ActorCore.BoundScope scope, string operation, string key, string suffix = "")
         {
             var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ActorType, key + "\n" + suffix)), operation, ActorCore.Kinds.Start, cancellationToken: token);
             if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
@@ -181,7 +180,7 @@ internal static class PreparedWaitChecks
             return actor;
         }
 
-        async Task<Contract.ActorView> AwaitAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus expected)
+        async Task<ActorCore.ActorView> AwaitAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus expected)
         {
             while (true)
             {

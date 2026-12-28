@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -22,7 +21,7 @@ internal static class InlineTrialChecks
             Monotonic = () => now - start, Transport = new Replies(requests)
         };
         Worker NewOwner(string name) => new(name, 0, store, new ActorAdapter(store, actor, (requests, name)), opts);
-        Contract.IIngress Edge(Worker worker) => new InMemoryIngress(store, requests, worker.Node,
+        ActorCore.IIngress Edge(Worker worker) => new InMemoryIngress(store, requests, worker.Node,
             (bound, _) => bound == scope, worker);
         var reads = new ActorList(store, 10);
         var first = NewOwner("first");

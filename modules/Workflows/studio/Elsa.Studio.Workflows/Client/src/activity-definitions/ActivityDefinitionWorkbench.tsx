@@ -21,6 +21,7 @@ import { ActivityDefinitionForkDialog } from "./ActivityDefinitionForkDialog";
 import { displayActivityDefinitionVersion, hasMigrationProviderChoice } from "./activityDefinitionDraftManagementShared";
 import { formatActivityDefinitionDate as formatDate } from "../shared/workflowFormatting";
 import { StudioLink } from "../shared/StudioLink";
+import { useMayEditActivities } from "../shared/useMayManageActivities";
 import { ActivityVersionDownload } from "./ActivityVersionDownload";
 
 const ActivityDefinitionVersionLifecycleDialog = lazy(async () => {
@@ -178,7 +179,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
     }
     if (!overview || effectiveDraftPrivacyFailure || draftsQuery.error || draftsQuery.isFetching || !draftsQuery.data || draftsQuery.data.hasMore || draftsQuery.data.continuation) return;
     const activeDrafts = draftsQuery.data.items.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active"));
-    if (activeDrafts.length === 1 && isActionAllowed(activeDrafts[0].actions, "edit-draft")) {
+    if (activeDrafts.length === 1) {
       onNavigate({ definitionId, section: "editor", draftId: activeDrafts[0].draft.draftId, versionId: null }, true);
       return;
     }
@@ -223,16 +224,17 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
   const confirmedDrafts = draftRequest.cursor === null && !effectiveDraftPrivacyFailure && !draftsQuery.error && !draftsQuery.isFetching && draftsQuery.data && !draftsQuery.data.hasMore && !draftsQuery.data.continuation
     ? draftsQuery.data.items : null;
   const activeDrafts = confirmedDrafts?.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active"));
-  const editableDraft = activeDrafts?.length === 1 && isActionAllowed(activeDrafts[0].actions, "edit-draft") ? activeDrafts[0] : null;
+  const onlyDraft = activeDrafts?.length === 1 ? activeDrafts[0] : null;
+  const canEditOnlyDraft = Boolean(onlyDraft && isActionAllowed(onlyDraft.actions, "edit-draft"));
   const head = !effectiveVersionPrivacyFailure && !versionsQuery.error && !versionsQuery.isFetching
     ? versionsQuery.data?.items.find(item => item.version.versionId === detail.definition.headVersionId) : undefined;
   const canStartFromHead = canCreateDraft && activeDrafts?.length === 0 && head && isActionAllowed(head.actions, "clone-draft");
-  const editLabel = editableDraft || canStartFromHead ? "Edit" : activeDrafts?.length === 0 && canCreateDraft && detail.definition.headVersionId === null ? "Create draft" : "Open drafts";
+  const editLabel = canEditOnlyDraft || canStartFromHead ? "Edit" : onlyDraft ? "Open draft" : activeDrafts?.length === 0 && canCreateDraft && detail.definition.headVersionId === null ? "Create draft" : "Open drafts";
   const openEditor = (draftId: string) => onNavigate({ definitionId, section: "editor", draftId, versionId: null });
   const openVersionEditor = (versionId: string) => onNavigate({ definitionId, section: "editor", draftId: null, versionId });
   const startEditing = () => {
     if (detailQuery.error) return;
-    if (editableDraft) { openEditor(editableDraft.draft.draftId); return; }
+    if (onlyDraft) { openEditor(onlyDraft.draft.draftId); return; }
     if (canStartFromHead && head) { openVersionEditor(head.version.versionId); return; }
     if (editLabel === "Create draft") setDraftDialogSource(null);
     else navigateSection("drafts");
@@ -257,7 +259,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
         }
       }} actions={<>
         {designOwned ? <StudioButton type="button" variant="primary" disabled={Boolean(detailQuery.error) || (overview && draftsQuery.isPending)} onClick={startEditing}>
-          <Pencil size={16} aria-hidden />{editLabel}
+          {canCreateDraft ? <Pencil size={16} aria-hidden /> : null}{editLabel}
         </StudioButton> : null}
         {canFork ? <StudioButton type="button" onClick={() => setForkDialogOpen(true)}>Fork recommended version</StudioButton> : null}
       </>} />
@@ -270,7 +272,7 @@ export function ActivityDefinitionWorkbench({ agentWorkspace = false, context, d
       aria-labelledby={tabElementIds(tabBaseId, tabs.findIndex(tab => tab.id === activeSection)).tabId}>
       {activeSection === "overview" ? designOwned ? <DesignedOverview detail={detail} activeDrafts={activeDrafts?.length ?? null} onOpen={navigateSection} onOpenWorkflows={onOpenWorkflows} /> : <Overview detail={detail} provider={provider} designOwned={false} versionQuery={exactVersionQuery} onOpen={navigateSection} /> : null}
       {activeSection === "drafts" ? <DraftsSection query={draftsQuery} exactQuery={exactDraftQuery} exactFailure={effectiveDraftSelectionFailure} privacyFailure={effectiveDraftPrivacyFailure} selectedDraftId={selectedDraftId} page={draftCursorIndex + 1} designOwned={designOwned} canCreateDraft={canCreateDraft} publicationReviewRequested={requestedPublicationReview} onCreate={() => setDraftDialogSource(null)} onPrevious={() => setDraftCursorIndex(current => Math.max(0, current - 1))} onNext={() => { const continuation = draftsQuery.data?.continuation; if (!continuation) return; setDraftCursorStack(current => [...current.slice(0, draftCursorIndex + 1), continuation]); setDraftCursorIndex(current => current + 1); }} onRetry={() => { setDraftPrivacyFailure(current => current?.definitionId === definitionId ? null : current); void draftsQuery.refetch(); }} onSelect={draftId => navigateSection("drafts", draftId, null)} onEdit={draftId => onNavigate({ definitionId, section: "editor", draftId, versionId: null })} onReviewPublication={draftId => onNavigate({ definitionId, section: "editor", draftId, versionId: null, publicationReview: true })} /> : null}
-      {activeSection === "versions" ? <VersionsSection context={context} query={versionsQuery} exactQuery={exactVersionQuery} exactFailure={effectiveVersionSelectionFailure} privacyFailure={effectiveVersionPrivacyFailure} selectedVersionId={selectedVersionId} page={versionCursorIndex + 1} designOwned={designOwned} onEditVersion={openVersionEditor} onManage={(action, version) => setLifecycleDialog({ action, version })} onPrevious={() => setVersionCursorIndex(current => Math.max(0, current - 1))} onNext={() => { const continuation = versionsQuery.data?.continuation; if (!continuation) return; setVersionCursorStack(current => [...current.slice(0, versionCursorIndex + 1), continuation]); setVersionCursorIndex(current => current + 1); }} onRetry={() => { setVersionPrivacyFailure(current => current?.definitionId === definitionId ? null : current); void versionsQuery.refetch(); }} onSelect={versionId => navigateSection("versions", null, versionId)} onPlanUpgrade={versionId => onPlanUpgrade(definitionId, versionId)} /> : null}
+      {activeSection === "versions" ? <VersionsSection context={context} query={versionsQuery} exactQuery={exactVersionQuery} exactFailure={effectiveVersionSelectionFailure} privacyFailure={effectiveVersionPrivacyFailure} selectedVersionId={selectedVersionId} page={versionCursorIndex + 1} designOwned={designOwned} onOpenVersion={openVersionEditor} onManage={(action, version) => setLifecycleDialog({ action, version })} onPrevious={() => setVersionCursorIndex(current => Math.max(0, current - 1))} onNext={() => { const continuation = versionsQuery.data?.continuation; if (!continuation) return; setVersionCursorStack(current => [...current.slice(0, versionCursorIndex + 1), continuation]); setVersionCursorIndex(current => current + 1); }} onRetry={() => { setVersionPrivacyFailure(current => current?.definitionId === definitionId ? null : current); void versionsQuery.refetch(); }} onSelect={versionId => navigateSection("versions", null, versionId)} onPlanUpgrade={versionId => onPlanUpgrade(definitionId, versionId)} /> : null}
       {activeSection === "relationships" ? <Suspense fallback={<StudioLoadingStatus>Loading dependency explorer…</StudioLoadingStatus>}><ActivityDefinitionDependencyExplorer context={context} definitionId={definitionId} initialVersionId={!designOwned ? detail.lifecycle.recommendation?.versionId : undefined} initialDirection={!designOwned ? "inbound" : undefined} /></Suspense> : null}
     </section>
     {designOwned ? <details className="ad-technical-disclosure"><summary>Advanced</summary><IdentityDetails detail={detail} provider={provider} /></details> : null}
@@ -333,11 +335,12 @@ function DraftsSection({ query, exactQuery, exactFailure, privacyFailure, select
   const editableDrafts = data && !data.hasMore && !data.continuation
     ? data.items.filter(item => isActivityDefinitionEnumValue(item.draft.status, "Active") && isActionAllowed(item.actions, "edit-draft"))
     : [];
-  return <div><div className="ad-section-heading-row"><SectionHeading icon={<GitBranch size={18} />} title="Drafts" description="Choose a draft to edit. Drafts with the same name have different IDs." />{editableDrafts.length === 1 ? <button type="button" onClick={() => onEdit(editableDrafts[0].draft.draftId)}>Open editor</button> : null}{canCreateDraft ? <StudioButton onClick={onCreate}>Create parallel draft</StudioButton> : null}</div>{publicationReviewRequested && !selectedDraftId && !privacyFailure && !query.error ? <p className="ad-inline-status" role="status">Select an active draft to review for publication.</p> : null}{!designOwned ? <div className="ad-unavailable-note" role="status"><strong>This source has no editable drafts</strong><span>Choose a published version to create your own editable copy.</span></div> : null}{selected ? <SelectedDraft item={query.error ? { ...selected, actions: [] } : selected} onEdit={() => onEdit(selected.draft.draftId)} showPublicationReview={publicationReviewRequested} onReviewPublication={() => onReviewPublication(selected.draft.draftId)} /> : <ExactSelectionState kind="draft" selected={Boolean(selectedDraftId)} query={exactQuery} failure={exactFailure} />}<ChildCollectionState query={query} privacyFailure={privacyFailure} empty="No authorized drafts are available for this definition." onRetry={onRetry} />{data?.items.length ? <div className="ad-child-list" role="group" aria-label="Activity Definition drafts">{data.items.map(item => <button key={item.draft.draftId} type="button" className={item.draft.draftId === selectedDraftId ? "is-selected" : ""} onClick={() => onSelect(item.draft.draftId)}><span><strong>{draftLabel(item)}</strong><small>Revision {item.draft.revision} · {item.draft.status}</small></span><span><strong>{item.draft.providerKey}</strong><small>{formatDate(item.draft.updatedAt)}</small></span></button>)}</div> : null}<CursorPager page={page} data={data} onPrevious={onPrevious} onNext={onNext} /></div>;
+  return <div><div className="ad-section-heading-row"><SectionHeading icon={<GitBranch size={18} />} title="Drafts" description="Choose a draft to open. Drafts with the same name have different IDs." />{editableDrafts.length === 1 ? <button type="button" onClick={() => onEdit(editableDrafts[0].draft.draftId)}>Open editor</button> : null}{canCreateDraft ? <StudioButton onClick={onCreate}>Create parallel draft</StudioButton> : null}</div>{publicationReviewRequested && !selectedDraftId && !privacyFailure && !query.error ? <p className="ad-inline-status" role="status">Select an active draft to review for publication.</p> : null}{!designOwned ? <div className="ad-unavailable-note" role="status"><strong>This source has no editable drafts</strong><span>Choose a published version to create your own editable copy.</span></div> : null}{selected ? <SelectedDraft item={query.error ? { ...selected, actions: [] } : selected} onEdit={() => onEdit(selected.draft.draftId)} showPublicationReview={publicationReviewRequested} onReviewPublication={() => onReviewPublication(selected.draft.draftId)} /> : <ExactSelectionState kind="draft" selected={Boolean(selectedDraftId)} query={exactQuery} failure={exactFailure} />}<ChildCollectionState query={query} privacyFailure={privacyFailure} empty="No authorized drafts are available for this definition." onRetry={onRetry} />{data?.items.length ? <div className="ad-child-list" role="group" aria-label="Activity Definition drafts">{data.items.map(item => <button key={item.draft.draftId} type="button" className={item.draft.draftId === selectedDraftId ? "is-selected" : ""} onClick={() => onSelect(item.draft.draftId)}><span><strong>{draftLabel(item)}</strong><small>Revision {item.draft.revision} · {item.draft.status}</small></span><span><strong>{item.draft.providerKey}</strong><small>{formatDate(item.draft.updatedAt)}</small></span></button>)}</div> : null}<CursorPager page={page} data={data} onPrevious={onPrevious} onNext={onNext} /></div>;
 }
 
-function VersionsSection({ context, query, exactQuery, exactFailure, privacyFailure, selectedVersionId, page, designOwned, onEditVersion, onManage, onPrevious, onNext, onRetry, onSelect, onPlanUpgrade }: { context: StudioEndpointContext; query: ReturnType<typeof useActivityDefinitionVersions>; exactQuery: ReturnType<typeof useActivityDefinitionVersion>; exactFailure: ReturnType<typeof classifyActivityDefinitionReadFailure> | null; privacyFailure: "unavailable" | "forbidden" | "not-found" | null; selectedVersionId: string | null; page: number; designOwned: boolean; onEditVersion(versionId: string): void; onManage(action: ActivityDefinitionVersionLifecycleAction, version: ActivityDefinitionVersionManagementView): void; onPrevious(): void; onNext(): void; onRetry(): void; onSelect(versionId: string | null): void; onPlanUpgrade(versionId: string): void }) {
+function VersionsSection({ context, query, exactQuery, exactFailure, privacyFailure, selectedVersionId, page, designOwned, onOpenVersion, onManage, onPrevious, onNext, onRetry, onSelect, onPlanUpgrade }: { context: StudioEndpointContext; query: ReturnType<typeof useActivityDefinitionVersions>; exactQuery: ReturnType<typeof useActivityDefinitionVersion>; exactFailure: ReturnType<typeof classifyActivityDefinitionReadFailure> | null; privacyFailure: "unavailable" | "forbidden" | "not-found" | null; selectedVersionId: string | null; page: number; designOwned: boolean; onOpenVersion(versionId: string): void; onManage(action: ActivityDefinitionVersionLifecycleAction, version: ActivityDefinitionVersionManagementView): void; onPrevious(): void; onNext(): void; onRetry(): void; onSelect(versionId: string | null): void; onPlanUpgrade(versionId: string): void }) {
   useStudioTimeZone();
+  const mayEdit = useMayEditActivities();
   const data = privacyFailure ? undefined : query.data;
   const listedSelection = data?.items.find(item => item.version.versionId === selectedVersionId);
   const selected = privacyFailure || exactFailure
@@ -345,10 +348,11 @@ function VersionsSection({ context, query, exactQuery, exactFailure, privacyFail
     : exactQuery.data
       ? { ...exactQuery.data, actions: listedSelection?.actions ?? exactQuery.data.actions }
       : listedSelection;
-  const actionAllowed = Boolean(designOwned && listedSelection && isActionAllowed(listedSelection.actions, "clone-draft"));
+  const canStartDraft = Boolean(designOwned && listedSelection && isActionAllowed(listedSelection.actions, "clone-draft"));
+  const openLabel = canStartDraft ? "Edit this version" : mayEdit ? null : "Open this version";
   return <div className="ad-version-history">
     <SectionHeading icon={<Layers3 size={18} />} title="Versions" description={designOwned ? "Every row is an immutable semantic version. Recommendation and lifecycle are reviewed exact-version decisions." : "Versions supplied by the module."} />
-    {selected && !listedSelection ? <SelectedVersion context={context} item={selected} compact={!designOwned} standalone actionLabel="Edit this version" actionAllowed={actionAllowed} onCreate={() => onEditVersion(selected.version.versionId)} onPlanUpgrade={() => onPlanUpgrade(selected.version.versionId)} onManage={action => onManage(action, selected)} /> : null}
+    {selected && !listedSelection ? <SelectedVersion context={context} item={selected} compact={!designOwned} standalone openLabel={openLabel} onOpen={() => onOpenVersion(selected.version.versionId)} onPlanUpgrade={() => onPlanUpgrade(selected.version.versionId)} onManage={action => onManage(action, selected)} /> : null}
     {!selected ? <ExactSelectionState kind="version" selected={Boolean(selectedVersionId)} query={exactQuery} failure={exactFailure} /> : null}
     <ChildCollectionState query={query} privacyFailure={privacyFailure} empty="No authorized versions are available for this definition." onRetry={onRetry} />
     {data?.items.length ? <div className="ad-child-list ad-version-list" role="group" aria-label="Activity Definition versions">{data.items.map(item => {
@@ -361,7 +365,7 @@ function VersionsSection({ context, query, exactQuery, exactFailure, privacyFail
           <span className="ad-version-badges"><StatusChip tone={isActivityDefinitionEnumValue(item.version.lifecycle, "Active") ? "success" : "neutral"}>{item.version.lifecycle}</StatusChip>{item.isRecommended ? <span className="ad-version-recommended">Recommended</span> : null}</span>
           <span className="ad-version-disclosure"><span>{selectedItem ? "Hide details" : "Show details"}</span><ChevronDown size={16} aria-hidden /></span>
         </button>
-        {selectedItem ? <div id={detailsId} className="ad-version-expanded"><SelectedVersion context={context} item={selectedItem} compact={!designOwned} actionLabel="Edit this version" actionAllowed={actionAllowed} onCreate={() => onEditVersion(selectedItem.version.versionId)} onPlanUpgrade={() => onPlanUpgrade(selectedItem.version.versionId)} onManage={action => onManage(action, selectedItem)} /></div> : null}
+        {selectedItem ? <div id={detailsId} className="ad-version-expanded"><SelectedVersion context={context} item={selectedItem} compact={!designOwned} openLabel={openLabel} onOpen={() => onOpenVersion(selectedItem.version.versionId)} onPlanUpgrade={() => onPlanUpgrade(selectedItem.version.versionId)} onManage={action => onManage(action, selectedItem)} /></div> : null}
       </div>;
     })}</div> : null}
     <CursorPager page={page} data={data} onPrevious={onPrevious} onNext={onNext} />
@@ -393,18 +397,19 @@ function CursorPager({ page, data, onPrevious, onNext }: { page: number; data: {
 
 function SectionHeading({ icon, title, description }: { icon: ReactNode; title: string; description: string }) { return <header className="ad-section-heading"><span aria-hidden>{icon}</span><div><h2>{title}</h2><p>{description}</p></div></header>; }
 function SelectedDraft({ item, onEdit, showPublicationReview, onReviewPublication }: { item: ActivityDefinitionDraftManagementView; onEdit(): void; showPublicationReview: boolean; onReviewPublication(): void }) {
-  const canEdit = isActivityDefinitionEnumValue(item.draft.status, "Active") && isActionAllowed(item.actions, "edit-draft");
+  const active = isActivityDefinitionEnumValue(item.draft.status, "Active");
+  const canEdit = active && isActionAllowed(item.actions, "edit-draft");
   return <div className="ad-selected-record" aria-label="Selected exact draft">
     <strong>{draftLabel(item)}</strong>
     <span><code>{item.draft.draftId}</code> · revision {item.draft.revision} · {item.draft.providerKey}</span>
     {!canEdit ? <span className="ad-selected-record-note">This draft is read-only or editing is unavailable for this account.</span> : null}
     <div className="ad-header-actions">
-      {canEdit ? <button type="button" onClick={onEdit}>Open editor</button> : null}
+      {active ? <button type="button" onClick={onEdit}>{canEdit ? "Open editor" : "Open draft"}</button> : null}
       {showPublicationReview && canEdit ? <button type="button" onClick={onReviewPublication}>Review publication</button> : null}
     </div>
   </div>;
 }
-function SelectedVersion({ context, item, compact, standalone = false, actionLabel, actionAllowed, onCreate, onPlanUpgrade, onManage }: { context: StudioEndpointContext; item: ActivityDefinitionVersionManagementView; compact: boolean; standalone?: boolean; actionLabel: string; actionAllowed: boolean; onCreate(): void; onPlanUpgrade(): void; onManage(action: ActivityDefinitionVersionLifecycleAction): void }) {
+function SelectedVersion({ context, item, compact, standalone = false, openLabel, onOpen, onPlanUpgrade, onManage }: { context: StudioEndpointContext; item: ActivityDefinitionVersionManagementView; compact: boolean; standalone?: boolean; openLabel: string | null; onOpen(): void; onPlanUpgrade(): void; onManage(action: ActivityDefinitionVersionLifecycleAction): void }) {
   const lifecycleActions: Array<{ action: ActivityDefinitionVersionLifecycleAction; availability: string; label: string }> = [
     { action: "recommend", availability: "set-recommendation", label: "Make recommended" },
     { action: "retire", availability: "retire-version", label: "Retire" },
@@ -416,7 +421,7 @@ function SelectedVersion({ context, item, compact, standalone = false, actionLab
     (action.action !== "recommend" || !item.isRecommended)
   );
   const downloadable = item.providerKey !== codeActivityProviderKey && !isActivityDefinitionEnumValue(item.version.lifecycle, "Revoked");
-  const actions = actionAllowed || available.length || downloadable ? <div className="ad-header-actions">{actionAllowed ? <button type="button" onClick={onCreate}>{actionLabel}</button> : null}{available.map(action => <button key={action.action} type="button" className={action.action === "revoke" ? "ad-danger-action" : ""} onClick={() => onManage(action.action)}>{action.label}</button>)}{downloadable ? <ActivityVersionDownload key={item.version.versionId} context={context} versionId={item.version.versionId} /> : null}</div> : null;
+  const actions = openLabel || available.length || downloadable ? <div className="ad-header-actions">{openLabel ? <button type="button" onClick={onOpen}>{openLabel}</button> : null}{available.map(action => <button key={action.action} type="button" className={action.action === "revoke" ? "ad-danger-action" : ""} onClick={() => onManage(action.action)}>{action.label}</button>)}{downloadable ? <ActivityVersionDownload key={item.version.versionId} context={context} versionId={item.version.versionId} /> : null}</div> : null;
   return <section className="ad-version-detail" aria-label="Selected exact version">
     {standalone ? <header className="ad-version-detail-heading"><strong>Version {compact ? displayActivityDefinitionVersion(item.version.version) : item.version.version}{item.isRecommended ? " · Recommended" : ""}</strong><span>{item.version.lifecycle} · {formatDate(item.version.publishedAt)}</span></header> : null}
     {!compact ? actions : null}

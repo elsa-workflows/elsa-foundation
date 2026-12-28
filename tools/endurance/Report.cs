@@ -15,6 +15,8 @@ internal sealed class Report(EnduranceSettings settings, OrderChecks checks, Fau
         var text = new StringBuilder()
             .AppendLine($"# Endurance run: {state}, {all.Length} findings")
             .AppendLine()
+            .AppendLine($"Image {settings.Image}{(settings.UpgradeTo is null ? "" : $", with an upgrade to {settings.UpgradeTo}")}.")
+            .AppendLine()
             .AppendLine($"{settings.Hosts} hosts, {settings.Rate} orders per second, {DateTimeOffset.UtcNow - _startedAt:d\\.hh\\:mm\\:ss} so far, seed {settings.Seed}, {(settings.SharedDatabase ? "one shared database" : "a separate engine database")}, faults: {settings.Faults}.")
             .AppendLine();
 

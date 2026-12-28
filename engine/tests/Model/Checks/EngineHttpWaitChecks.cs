@@ -14,7 +14,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
@@ -126,7 +125,7 @@ internal static class EngineHttpWaitChecks
 
         async Task<ActorCore.ActorStatus?> StateAsync(ActorCore.ActorRef actor) => (await reads.GetAsync(scope, actor, token))?.Header.Status;
 
-        async Task<Contract.ActorView> AwaitViewAsync(ActorCore.ActorRef actor, Func<Contract.ActorView, bool> expected)
+        async Task<ActorCore.ActorView> AwaitViewAsync(ActorCore.ActorRef actor, Func<ActorCore.ActorView, bool> expected)
         {
             while (true)
             {
@@ -165,7 +164,7 @@ internal static class EngineHttpWaitChecks
             await AwaitViewAsync(reference, view => view.Header.Status == ActorCore.ActorStatus.Finished);
             Require(await fixture.EventCount(token) == before + 1, "only the successfully matched request retains an event receipt");
 
-            async Task<ActorCore.Reply> PublishAsync(Contract.BoundScope tenant) => await fixture.Ingress.RequestAsync(tenant,
+            async Task<ActorCore.Reply> PublishAsync(ActorCore.BoundScope tenant) => await fixture.Ingress.RequestAsync(tenant,
                 new ActorCore.Target.Event(key), operation, ActorCore.Kinds.Terminate, payload, null,
                 new(null, await fixture.Clock(token) + 5_000), token);
         }
@@ -212,7 +211,7 @@ internal static class EngineHttpWaitChecks
 
     }
 
-    private sealed record WaitFixture(IAsyncDisposable Owner, Contract.IIngress Ingress, Contract.IActorReads Reads,
+    private sealed record WaitFixture(IAsyncDisposable Owner, ActorCore.IIngress Ingress, ActorCore.IActorReads Reads,
         Func<CancellationToken, ValueTask<long>> Clock, Func<CancellationToken, Task<int>> EventCount,
         Func<bool> NoPendingCallers, Func<Task>? Pump = null, ServerEventRace? EventRace = null);
 
@@ -294,7 +293,7 @@ internal static class EngineHttpWaitChecks
                     """).SingleAsync(token);
         }
 
-        static bool Authorize(Contract.BoundScope scope, ActorCore.ActorRef _, string kind) =>
+        static bool Authorize(ActorCore.BoundScope scope, ActorCore.ActorRef _, string kind) =>
             scope.Tenant == "engine-http-waits" && kind == ActorCore.Kinds.Recover;
     }
 

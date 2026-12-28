@@ -13,7 +13,7 @@ export async function activityDefinitionTitleJourney(page: Page, info: TestInfo,
     const graph = provider.locator('option[value^="elsa.activity-graph|"]');
     await provider.selectOption((await graph.first().getAttribute("value"))!);
   }
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
+  await page.getByRole("radio", { name: "Sequence", exact: true }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   const title = editorTitle(page);
   await expect(title).toHaveText(name);

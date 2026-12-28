@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 
-public sealed class AspNetCoreIdentityUserManager(IUserStore users, IExternalIdentityStore externalIdentities) : IUserManager
+internal sealed class AspNetCoreIdentityUserManager(IUserStore users, IExternalIdentityStore externalIdentities) : IUserManager
 {
     public async ValueTask<UserRecord> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken = default)
     {

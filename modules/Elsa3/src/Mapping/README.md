@@ -435,7 +435,6 @@ A catalog target takes its highest valid-SemVer version; the Elsa 3 integer vers
   - Several start triggers stay in one flowchart. Elsa 4 starts a run at the trigger that fired (spec 238). A start
     trigger that another activity leads into, and that is not the start node, is
     `ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`: Elsa 4 cannot begin a run there.
-  - Conversion assumes the host's default `deadPathJoin` flowchart join option.
 - **Imported reusable activities are published after the import commits** (spec 246). The commit writes each new
   activity definition with no head and the draft of its first selected version; the import's publish phase then
   publishes every selected version through the activity publisher under the plan's version id, dependencies first and

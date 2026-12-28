@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Core;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

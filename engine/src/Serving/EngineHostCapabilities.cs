@@ -3,8 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// What an engine host's foundation runs. A workflow that needs a capability the host lacks is refused where it is mapped
-/// (<see cref="NativeExecutableMapper.Map(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable, EngineHostCapabilities)"/>),
+/// What an engine host's foundation runs. A workflow that needs a capability the host lacks is refused where it is mapped,
 /// so publishing reports it as <c>definition_unsupported</c>, naming the node and what to change.
 /// </summary>
 /// <param name="Schedules">Managed recurrence for publication triggers.</param>
@@ -16,7 +15,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <c>NativeExecutionOptions.SelfSends</c> from it: without them the Native model runs a burst on to its next wait, within its
 /// bounds, past which the workflow faults (<c>native.burst.limit</c>).
 /// </param>
-public sealed record EngineHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
+internal sealed record EngineHostCapabilities(bool Schedules = true, bool Timers = true, bool Children = true, bool SelfSends = true,
     bool RequestWaits = true)
 {
     /// <summary>A host whose foundation runs the complete built-in workflow capability set.</summary>
@@ -33,8 +32,4 @@ public sealed record EngineHostCapabilities(bool Schedules = true, bool Timers =
 
     /// <summary>The portable languages installed in this shell. Null permits reconstructing material without admission.</summary>
     internal Func<string, bool>? SupportsExpressionLanguage { get; init; }
-
-    /// <summary>Why a recurrence is refused on a host without schedule actors.</summary>
-    public const string SchedulesUnavailable =
-        "This host does not support managed recurring starts. Remove the recurring trigger or use another workflow start.";
 }

@@ -1,6 +1,4 @@
 .wf-folder-panel { display: grid; gap: 8px; min-width: 0; }
-.wf-folder-panel-heading { display: flex; align-items: center; gap: 4px; }
-.wf-folder-panel-heading h3 { margin-inline-end: auto; }
 
 .wf-folder-delete-choice {
   display: flex;

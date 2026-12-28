@@ -52,6 +52,29 @@ Elsa.Actors.Core.ActorJournalRow.Revision.get -> long
 Elsa.Actors.Core.ActorJournalRow.Revision.init -> void
 Elsa.Actors.Core.ActorLifecycle
 Elsa.Actors.Core.ActorLifecycle.Migrated = 0 -> Elsa.Actors.Core.ActorLifecycle
+Elsa.Actors.Core.ActorListOrder
+Elsa.Actors.Core.ActorListOrder.NewestFirst = 2 -> Elsa.Actors.Core.ActorListOrder
+Elsa.Actors.Core.ActorListOrder.OldestFirst = 1 -> Elsa.Actors.Core.ActorListOrder
+Elsa.Actors.Core.ActorListOrder.Reference = 0 -> Elsa.Actors.Core.ActorListOrder
+Elsa.Actors.Core.ActorQuery
+Elsa.Actors.Core.ActorQuery.<Clone>$() -> Elsa.Actors.Core.ActorQuery!
+Elsa.Actors.Core.ActorQuery.ActorQuery(string? Type = null, Elsa.Actors.Core.ActorStatus? Status = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Labels = null, long? From = null, long? To = null, bool? Parked = null, Elsa.Actors.Core.ActorListOrder Order = Elsa.Actors.Core.ActorListOrder.Reference) -> void
+Elsa.Actors.Core.ActorQuery.Deconstruct(out string? Type, out Elsa.Actors.Core.ActorStatus? Status, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Labels, out long? From, out long? To, out bool? Parked, out Elsa.Actors.Core.ActorListOrder Order) -> void
+Elsa.Actors.Core.ActorQuery.Equals(Elsa.Actors.Core.ActorQuery? other) -> bool
+Elsa.Actors.Core.ActorQuery.From.get -> long?
+Elsa.Actors.Core.ActorQuery.From.init -> void
+Elsa.Actors.Core.ActorQuery.Labels.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Actors.Core.ActorQuery.Labels.init -> void
+Elsa.Actors.Core.ActorQuery.Order.get -> Elsa.Actors.Core.ActorListOrder
+Elsa.Actors.Core.ActorQuery.Order.init -> void
+Elsa.Actors.Core.ActorQuery.Parked.get -> bool?
+Elsa.Actors.Core.ActorQuery.Parked.init -> void
+Elsa.Actors.Core.ActorQuery.Status.get -> Elsa.Actors.Core.ActorStatus?
+Elsa.Actors.Core.ActorQuery.Status.init -> void
+Elsa.Actors.Core.ActorQuery.To.get -> long?
+Elsa.Actors.Core.ActorQuery.To.init -> void
+Elsa.Actors.Core.ActorQuery.Type.get -> string?
+Elsa.Actors.Core.ActorQuery.Type.init -> void
 Elsa.Actors.Core.ActorRef
 Elsa.Actors.Core.ActorRef.ActorRef() -> void
 Elsa.Actors.Core.ActorRef.ActorRef(string! Id) -> void
@@ -59,6 +82,88 @@ Elsa.Actors.Core.ActorRef.Deconstruct(out string! Id) -> void
 Elsa.Actors.Core.ActorRef.Equals(Elsa.Actors.Core.ActorRef other) -> bool
 Elsa.Actors.Core.ActorRef.Id.get -> string!
 Elsa.Actors.Core.ActorRef.Id.init -> void
+Elsa.Actors.Core.ActorRetentionCursor
+Elsa.Actors.Core.ActorRetentionCursor.<Clone>$() -> Elsa.Actors.Core.ActorRetentionCursor!
+Elsa.Actors.Core.ActorRetentionCursor.ActorRetentionCursor(long EndedAt, string! Reference) -> void
+Elsa.Actors.Core.ActorRetentionCursor.Deconstruct(out long EndedAt, out string! Reference) -> void
+Elsa.Actors.Core.ActorRetentionCursor.EndedAt.get -> long
+Elsa.Actors.Core.ActorRetentionCursor.EndedAt.init -> void
+Elsa.Actors.Core.ActorRetentionCursor.Equals(Elsa.Actors.Core.ActorRetentionCursor? other) -> bool
+Elsa.Actors.Core.ActorRetentionCursor.Reference.get -> string!
+Elsa.Actors.Core.ActorRetentionCursor.Reference.init -> void
+Elsa.Actors.Core.ActorRetentionPage
+Elsa.Actors.Core.ActorRetentionPage.<Clone>$() -> Elsa.Actors.Core.ActorRetentionPage!
+Elsa.Actors.Core.ActorRetentionPage.ActorRetentionPage(int Deleted, int Unreadable, Elsa.Actors.Core.ActorRetentionCursor? Next) -> void
+Elsa.Actors.Core.ActorRetentionPage.Deconstruct(out int Deleted, out int Unreadable, out Elsa.Actors.Core.ActorRetentionCursor? Next) -> void
+Elsa.Actors.Core.ActorRetentionPage.Deleted.get -> int
+Elsa.Actors.Core.ActorRetentionPage.Deleted.init -> void
+Elsa.Actors.Core.ActorRetentionPage.Equals(Elsa.Actors.Core.ActorRetentionPage? other) -> bool
+Elsa.Actors.Core.ActorRetentionPage.Next.get -> Elsa.Actors.Core.ActorRetentionCursor?
+Elsa.Actors.Core.ActorRetentionPage.Next.init -> void
+Elsa.Actors.Core.ActorRetentionPage.Unreadable.get -> int
+Elsa.Actors.Core.ActorRetentionPage.Unreadable.init -> void
+Elsa.Actors.Core.ActorRetentionPolicy
+Elsa.Actors.Core.ActorRetentionPolicy.<Clone>$() -> Elsa.Actors.Core.ActorRetentionPolicy!
+Elsa.Actors.Core.ActorRetentionPolicy.ActorRetentionPolicy(long Revision, Elsa.Actors.Core.ActorRetentionWindows! Windows) -> void
+Elsa.Actors.Core.ActorRetentionPolicy.Deconstruct(out long Revision, out Elsa.Actors.Core.ActorRetentionWindows! Windows) -> void
+Elsa.Actors.Core.ActorRetentionPolicy.Equals(Elsa.Actors.Core.ActorRetentionPolicy? other) -> bool
+Elsa.Actors.Core.ActorRetentionPolicy.Revision.get -> long
+Elsa.Actors.Core.ActorRetentionPolicy.Revision.init -> void
+Elsa.Actors.Core.ActorRetentionPolicy.Windows.get -> Elsa.Actors.Core.ActorRetentionWindows!
+Elsa.Actors.Core.ActorRetentionPolicy.Windows.init -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange
+Elsa.Actors.Core.ActorRetentionPolicyChange.<Clone>$() -> Elsa.Actors.Core.ActorRetentionPolicyChange!
+Elsa.Actors.Core.ActorRetentionPolicyChange.ActorRetentionPolicyChange(Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome Outcome, Elsa.Actors.Core.ActorRetentionPolicy! Current, Elsa.Actors.Core.ActorRetentionQuote! Quote, string? Confirmation = null) -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange.Confirmation.get -> string?
+Elsa.Actors.Core.ActorRetentionPolicyChange.Confirmation.init -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange.Current.get -> Elsa.Actors.Core.ActorRetentionPolicy!
+Elsa.Actors.Core.ActorRetentionPolicyChange.Current.init -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange.Deconstruct(out Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome Outcome, out Elsa.Actors.Core.ActorRetentionPolicy! Current, out Elsa.Actors.Core.ActorRetentionQuote! Quote, out string? Confirmation) -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange.Equals(Elsa.Actors.Core.ActorRetentionPolicyChange? other) -> bool
+Elsa.Actors.Core.ActorRetentionPolicyChange.Outcome.get -> Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionPolicyChange.Outcome.init -> void
+Elsa.Actors.Core.ActorRetentionPolicyChange.Quote.get -> Elsa.Actors.Core.ActorRetentionQuote!
+Elsa.Actors.Core.ActorRetentionPolicyChange.Quote.init -> void
+Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome.Applied = 0 -> Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome.OverLimit = 3 -> Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome.Stale = 2 -> Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome.Unchanged = 1 -> Elsa.Actors.Core.ActorRetentionPolicyChangeOutcome
+Elsa.Actors.Core.ActorRetentionQuote
+Elsa.Actors.Core.ActorRetentionQuote.<Clone>$() -> Elsa.Actors.Core.ActorRetentionQuote!
+Elsa.Actors.Core.ActorRetentionQuote.ActorRetentionQuote(long NewlyEligible, long AsOf) -> void
+Elsa.Actors.Core.ActorRetentionQuote.AsOf.get -> long
+Elsa.Actors.Core.ActorRetentionQuote.AsOf.init -> void
+Elsa.Actors.Core.ActorRetentionQuote.Deconstruct(out long NewlyEligible, out long AsOf) -> void
+Elsa.Actors.Core.ActorRetentionQuote.Equals(Elsa.Actors.Core.ActorRetentionQuote? other) -> bool
+Elsa.Actors.Core.ActorRetentionQuote.NewlyEligible.get -> long
+Elsa.Actors.Core.ActorRetentionQuote.NewlyEligible.init -> void
+Elsa.Actors.Core.ActorRetentionWindows
+Elsa.Actors.Core.ActorRetentionWindows.<Clone>$() -> Elsa.Actors.Core.ActorRetentionWindows!
+Elsa.Actors.Core.ActorRetentionWindows.ActorRetentionWindows(System.TimeSpan? Finished = null, System.TimeSpan? Cancelled = null, System.TimeSpan? Faulted = null) -> void
+Elsa.Actors.Core.ActorRetentionWindows.Cancelled.get -> System.TimeSpan?
+Elsa.Actors.Core.ActorRetentionWindows.Cancelled.init -> void
+Elsa.Actors.Core.ActorRetentionWindows.Deconstruct(out System.TimeSpan? Finished, out System.TimeSpan? Cancelled, out System.TimeSpan? Faulted) -> void
+Elsa.Actors.Core.ActorRetentionWindows.Equals(Elsa.Actors.Core.ActorRetentionWindows? other) -> bool
+Elsa.Actors.Core.ActorRetentionWindows.Faulted.get -> System.TimeSpan?
+Elsa.Actors.Core.ActorRetentionWindows.Faulted.init -> void
+Elsa.Actors.Core.ActorRetentionWindows.Finished.get -> System.TimeSpan?
+Elsa.Actors.Core.ActorRetentionWindows.Finished.init -> void
+Elsa.Actors.Core.ActorSequencedJournalPage
+Elsa.Actors.Core.ActorSequencedJournalPage.<Clone>$() -> Elsa.Actors.Core.ActorSequencedJournalPage!
+Elsa.Actors.Core.ActorSequencedJournalPage.ActorSequencedJournalPage(System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.SequencedJournalEntry!>! Items, long RetainedFromSequence, long UpperSequence, long ScannedThroughSequence, long AsOf) -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.AsOf.get -> long
+Elsa.Actors.Core.ActorSequencedJournalPage.AsOf.init -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.SequencedJournalEntry!>! Items, out long RetainedFromSequence, out long UpperSequence, out long ScannedThroughSequence, out long AsOf) -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.Equals(Elsa.Actors.Core.ActorSequencedJournalPage? other) -> bool
+Elsa.Actors.Core.ActorSequencedJournalPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.SequencedJournalEntry!>!
+Elsa.Actors.Core.ActorSequencedJournalPage.Items.init -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.RetainedFromSequence.get -> long
+Elsa.Actors.Core.ActorSequencedJournalPage.RetainedFromSequence.init -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.ScannedThroughSequence.get -> long
+Elsa.Actors.Core.ActorSequencedJournalPage.ScannedThroughSequence.init -> void
+Elsa.Actors.Core.ActorSequencedJournalPage.UpperSequence.get -> long
+Elsa.Actors.Core.ActorSequencedJournalPage.UpperSequence.init -> void
 Elsa.Actors.Core.ActorStartSettings
 Elsa.Actors.Core.ActorStartSettings.ActorStartSettings() -> void
 Elsa.Actors.Core.ActorStartSettings.ActorStartSettings(bool Ephemeral, Elsa.Actors.Core.History History) -> void
@@ -73,6 +178,23 @@ Elsa.Actors.Core.ActorStatus.Cancelled = 3 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Faulted = 2 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Finished = 1 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Running = 0 -> Elsa.Actors.Core.ActorStatus
+Elsa.Actors.Core.ActorView
+Elsa.Actors.Core.ActorView.<Clone>$() -> Elsa.Actors.Core.ActorView!
+Elsa.Actors.Core.ActorView.ActorView(Elsa.Actors.Core.ActorHeader! Header, string? Selection, Elsa.Actors.Core.ParkView? Park, long AsOf) -> void
+Elsa.Actors.Core.ActorView.AsOf.get -> long
+Elsa.Actors.Core.ActorView.AsOf.init -> void
+Elsa.Actors.Core.ActorView.Continuation.get -> Elsa.Actors.Core.PageToken?
+Elsa.Actors.Core.ActorView.Continuation.init -> void
+Elsa.Actors.Core.ActorView.Deconstruct(out Elsa.Actors.Core.ActorHeader! Header, out string? Selection, out Elsa.Actors.Core.ParkView? Park, out long AsOf) -> void
+Elsa.Actors.Core.ActorView.Equals(Elsa.Actors.Core.ActorView? other) -> bool
+Elsa.Actors.Core.ActorView.Header.get -> Elsa.Actors.Core.ActorHeader!
+Elsa.Actors.Core.ActorView.Header.init -> void
+Elsa.Actors.Core.ActorView.ListedAt.get -> long?
+Elsa.Actors.Core.ActorView.ListedAt.init -> void
+Elsa.Actors.Core.ActorView.Park.get -> Elsa.Actors.Core.ParkView?
+Elsa.Actors.Core.ActorView.Park.init -> void
+Elsa.Actors.Core.ActorView.Selection.get -> string?
+Elsa.Actors.Core.ActorView.Selection.init -> void
 Elsa.Actors.Core.AddOptions
 Elsa.Actors.Core.AddOptions.<Clone>$() -> Elsa.Actors.Core.AddOptions!
 Elsa.Actors.Core.AddOptions.AddOptions(long? DueAt = null, System.TimeSpan? KeepFor = null) -> void
@@ -101,6 +223,9 @@ Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Accepted = 0 -> Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Duplicate = 1 -> Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.AdmissionOutcome.Refused = 2 -> Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.BoundScope
+Elsa.Actors.Core.BoundScope.IsHostIsolated.get -> bool
+Elsa.Actors.Core.BoundScope.Tenant.get -> string!
 Elsa.Actors.Core.ChildFinished
 Elsa.Actors.Core.ChildFinished.<Clone>$() -> Elsa.Actors.Core.ChildFinished!
 Elsa.Actors.Core.ChildFinished.Child.get -> Elsa.Actors.Core.ActorRef
@@ -116,6 +241,43 @@ Elsa.Actors.Core.ChildFinished.Output.get -> string?
 Elsa.Actors.Core.ChildFinished.Output.init -> void
 Elsa.Actors.Core.ChildFinished.Status.get -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ChildFinished.Status.init -> void
+Elsa.Actors.Core.CommittedActorCheckpoint
+Elsa.Actors.Core.CommittedActorCheckpoint.<Clone>$() -> Elsa.Actors.Core.CommittedActorCheckpoint!
+Elsa.Actors.Core.CommittedActorCheckpoint.CommittedActorCheckpoint(string? State, Elsa.Actors.Core.ActorStatus Status, bool Parked) -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.Deconstruct(out string? State, out Elsa.Actors.Core.ActorStatus Status, out bool Parked) -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.Equals(Elsa.Actors.Core.CommittedActorCheckpoint? other) -> bool
+Elsa.Actors.Core.CommittedActorCheckpoint.Parked.get -> bool
+Elsa.Actors.Core.CommittedActorCheckpoint.Parked.init -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.State.get -> string?
+Elsa.Actors.Core.CommittedActorCheckpoint.State.init -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.Status.get -> Elsa.Actors.Core.ActorStatus
+Elsa.Actors.Core.CommittedActorCheckpoint.Status.init -> void
+Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryState.Arrived = 3 -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryState.Consumed = 2 -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryState.Held = 1 -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryState.Pending = 0 -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryView
+Elsa.Actors.Core.DeliveryView.<Clone>$() -> Elsa.Actors.Core.DeliveryView!
+Elsa.Actors.Core.DeliveryView.Attempts.get -> int
+Elsa.Actors.Core.DeliveryView.Attempts.init -> void
+Elsa.Actors.Core.DeliveryView.Deconstruct(out string! Handle, out string! Id, out string! Kind, out Elsa.Actors.Core.ActorRef? Sender, out long? Due, out Elsa.Actors.Core.DeliveryState State, out int Attempts, out long Size) -> void
+Elsa.Actors.Core.DeliveryView.DeliveryView(string! Handle, string! Id, string! Kind, Elsa.Actors.Core.ActorRef? Sender, long? Due, Elsa.Actors.Core.DeliveryState State, int Attempts, long Size) -> void
+Elsa.Actors.Core.DeliveryView.Due.get -> long?
+Elsa.Actors.Core.DeliveryView.Due.init -> void
+Elsa.Actors.Core.DeliveryView.Equals(Elsa.Actors.Core.DeliveryView? other) -> bool
+Elsa.Actors.Core.DeliveryView.Handle.get -> string!
+Elsa.Actors.Core.DeliveryView.Handle.init -> void
+Elsa.Actors.Core.DeliveryView.Id.get -> string!
+Elsa.Actors.Core.DeliveryView.Id.init -> void
+Elsa.Actors.Core.DeliveryView.Kind.get -> string!
+Elsa.Actors.Core.DeliveryView.Kind.init -> void
+Elsa.Actors.Core.DeliveryView.Sender.get -> Elsa.Actors.Core.ActorRef?
+Elsa.Actors.Core.DeliveryView.Sender.init -> void
+Elsa.Actors.Core.DeliveryView.Size.get -> long
+Elsa.Actors.Core.DeliveryView.Size.init -> void
+Elsa.Actors.Core.DeliveryView.State.get -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.DeliveryView.State.init -> void
 Elsa.Actors.Core.EventDelivered
 Elsa.Actors.Core.EventDelivered.<Clone>$() -> Elsa.Actors.Core.EventDelivered!
 Elsa.Actors.Core.EventDelivered.Deconstruct(out string! Key, out string! Id, out string! Wait) -> void
@@ -131,6 +293,10 @@ Elsa.Actors.Core.History
 Elsa.Actors.Core.History.Full = 0 -> Elsa.Actors.Core.History
 Elsa.Actors.Core.History.Minimal = 2 -> Elsa.Actors.Core.History
 Elsa.Actors.Core.History.State = 1 -> Elsa.Actors.Core.History
+Elsa.Actors.Core.IActorCommittedRetirementReads
+Elsa.Actors.Core.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Actors.Core.IActorCommittedStateReads
+Elsa.Actors.Core.IActorCommittedStateReads.ReadCommittedStateAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.CommittedActorCheckpoint?>
 Elsa.Actors.Core.IActorContributionMapper<T>
 Elsa.Actors.Core.IActorContributionMapper<T>.Map(T data, Elsa.Actors.Core.ActorContributionContext context, Elsa.Actors.Core.IActorRowStager! rows) -> void
 Elsa.Actors.Core.IActorContributionSink
@@ -139,8 +305,22 @@ Elsa.Actors.Core.IActorContributions
 Elsa.Actors.Core.IActorContributions.ContributionTypes.get -> System.Collections.Generic.IReadOnlyList<System.Type!>!
 Elsa.Actors.Core.IActorJournalProjector
 Elsa.Actors.Core.IActorJournalProjector.Project(Elsa.Actors.Core.ActorJournalRow journal, Elsa.Actors.Core.IActorRowStager! rows) -> void
+Elsa.Actors.Core.IActorParkInboxReads
+Elsa.Actors.Core.IActorParkInboxReads.CanRetryParkDeliveryAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Actors.Core.IActorParkInboxReads.ReadParkInboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ParkInboxEntry!>?>
+Elsa.Actors.Core.IActorReads
+Elsa.Actors.Core.IActorReads.GetAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorView?>
+Elsa.Actors.Core.IActorReads.InboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.DeliveryView!>!>
+Elsa.Actors.Core.IActorReads.ListAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorQuery! query, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ActorView!>!>
+Elsa.Actors.Core.IActorReads.TailAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.JournalEntry!>!>
+Elsa.Actors.Core.IActorRetentionPolicies
+Elsa.Actors.Core.IActorRetentionPolicies.DeleteExpiredAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.IActorType! actor, int limit, Elsa.Actors.Core.ActorRetentionCursor? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorRetentionPage!>
+Elsa.Actors.Core.IActorRetentionPolicies.ReadRetentionPolicyAsync(Elsa.Actors.Core.BoundScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorRetentionPolicy!>
+Elsa.Actors.Core.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(Elsa.Actors.Core.BoundScope! scope, long expectedRevision, Elsa.Actors.Core.ActorRetentionWindows! proposed, long automaticNewlyEligibleLimit, string? confirmation = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorRetentionPolicyChange!>
 Elsa.Actors.Core.IActorRowStager
 Elsa.Actors.Core.IActorRowStager.Stage<TRow>(TRow row) -> void
+Elsa.Actors.Core.IActorSequencedJournalReads
+Elsa.Actors.Core.IActorSequencedJournalReads.ReadSequencedJournalAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, long afterSequence, long? upperSequence, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorSequencedJournalPage?>
 Elsa.Actors.Core.IActorTerminalDeletionGuard
 Elsa.Actors.Core.IActorTerminalDeletionGuard.HasExternalDeletionGuard.get -> bool
 Elsa.Actors.Core.IActorTerminalDeletionGuard.ProtectsTerminalDeletionAsync(Elsa.Actors.Core.ActorHeader! header, string! state, long now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
@@ -177,6 +357,9 @@ Elsa.Actors.Core.IActorType.TerminalGrowth(Elsa.Actors.Core.ActorHeader! header,
 Elsa.Actors.Core.IActorType.TurnAsync(Elsa.Actors.Core.IActorTurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Actors.Core.IActorType.Type.get -> string!
 Elsa.Actors.Core.IActorType.Withholds(Elsa.Actors.Core.ActorHeader! header) -> bool
+Elsa.Actors.Core.IIngress
+Elsa.Actors.Core.IIngress.RequestAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload, Elsa.Actors.Core.AddOptions? add, Elsa.Actors.Core.RequestOptions! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+Elsa.Actors.Core.IIngress.SendAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload = null, Elsa.Actors.Core.AddOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Admission!>
 Elsa.Actors.Core.IJob
 Elsa.Actors.Core.IJob.Actor.get -> Elsa.Actors.Core.ActorRef
 Elsa.Actors.Core.IJob.Arguments.get -> string?
@@ -212,6 +395,26 @@ Elsa.Actors.Core.JobSpec.Key.get -> string!
 Elsa.Actors.Core.JobSpec.Key.init -> void
 Elsa.Actors.Core.JobSpec.Pool.get -> string?
 Elsa.Actors.Core.JobSpec.Pool.init -> void
+Elsa.Actors.Core.JournalCancellation
+Elsa.Actors.Core.JournalCancellation.<Clone>$() -> Elsa.Actors.Core.JournalCancellation!
+Elsa.Actors.Core.JournalCancellation.At.get -> long
+Elsa.Actors.Core.JournalCancellation.At.init -> void
+Elsa.Actors.Core.JournalCancellation.Deconstruct(out long Revision, out long At) -> void
+Elsa.Actors.Core.JournalCancellation.Equals(Elsa.Actors.Core.JournalCancellation? other) -> bool
+Elsa.Actors.Core.JournalCancellation.JournalCancellation(long Revision, long At) -> void
+Elsa.Actors.Core.JournalCancellation.Revision.get -> long
+Elsa.Actors.Core.JournalCancellation.Revision.init -> void
+Elsa.Actors.Core.JournalEntry
+Elsa.Actors.Core.JournalEntry.<Clone>$() -> Elsa.Actors.Core.JournalEntry!
+Elsa.Actors.Core.JournalEntry.CommitOrdinal.get -> int?
+Elsa.Actors.Core.JournalEntry.CommitOrdinal.init -> void
+Elsa.Actors.Core.JournalEntry.Deconstruct(out long Revision, out string! Entry) -> void
+Elsa.Actors.Core.JournalEntry.Entry.get -> string!
+Elsa.Actors.Core.JournalEntry.Entry.init -> void
+Elsa.Actors.Core.JournalEntry.Equals(Elsa.Actors.Core.JournalEntry? other) -> bool
+Elsa.Actors.Core.JournalEntry.JournalEntry(long Revision, string! Entry) -> void
+Elsa.Actors.Core.JournalEntry.Revision.get -> long
+Elsa.Actors.Core.JournalEntry.Revision.init -> void
 Elsa.Actors.Core.Kinds
 Elsa.Actors.Core.Message
 Elsa.Actors.Core.Message.<Clone>$() -> Elsa.Actors.Core.Message!
@@ -248,6 +451,54 @@ Elsa.Actors.Core.OperatorCommand.Selection.get -> string?
 Elsa.Actors.Core.OperatorCommand.Selection.init -> void
 Elsa.Actors.Core.OperatorCommand.ThenDelete.get -> bool
 Elsa.Actors.Core.OperatorCommand.ThenDelete.init -> void
+Elsa.Actors.Core.Page<T>
+Elsa.Actors.Core.Page<T>.<Clone>$() -> Elsa.Actors.Core.Page<T>!
+Elsa.Actors.Core.Page<T>.AsOf.get -> long
+Elsa.Actors.Core.Page<T>.AsOf.init -> void
+Elsa.Actors.Core.Page<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out Elsa.Actors.Core.PageToken? Next, out long AsOf) -> void
+Elsa.Actors.Core.Page<T>.Equals(Elsa.Actors.Core.Page<T>? other) -> bool
+Elsa.Actors.Core.Page<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
+Elsa.Actors.Core.Page<T>.Items.init -> void
+Elsa.Actors.Core.Page<T>.JournalCancellation.get -> Elsa.Actors.Core.JournalCancellation?
+Elsa.Actors.Core.Page<T>.JournalCancellation.init -> void
+Elsa.Actors.Core.Page<T>.JournalCatchUpToken.get -> Elsa.Actors.Core.PageToken?
+Elsa.Actors.Core.Page<T>.JournalCatchUpToken.init -> void
+Elsa.Actors.Core.Page<T>.JournalHeadRevision.get -> long?
+Elsa.Actors.Core.Page<T>.JournalHeadRevision.init -> void
+Elsa.Actors.Core.Page<T>.Next.get -> Elsa.Actors.Core.PageToken?
+Elsa.Actors.Core.Page<T>.Next.init -> void
+Elsa.Actors.Core.Page<T>.Page(System.Collections.Generic.IReadOnlyList<T>! Items, Elsa.Actors.Core.PageToken? Next, long AsOf) -> void
+Elsa.Actors.Core.PageToken
+Elsa.Actors.Core.PageToken.Deconstruct(out string! Value) -> void
+Elsa.Actors.Core.PageToken.Equals(Elsa.Actors.Core.PageToken other) -> bool
+Elsa.Actors.Core.PageToken.PageToken() -> void
+Elsa.Actors.Core.PageToken.PageToken(string! Value) -> void
+Elsa.Actors.Core.PageToken.Value.get -> string!
+Elsa.Actors.Core.PageToken.Value.init -> void
+Elsa.Actors.Core.ParkInboxEntry
+Elsa.Actors.Core.ParkInboxEntry.<Clone>$() -> Elsa.Actors.Core.ParkInboxEntry!
+Elsa.Actors.Core.ParkInboxEntry.Attempts.get -> int
+Elsa.Actors.Core.ParkInboxEntry.Attempts.init -> void
+Elsa.Actors.Core.ParkInboxEntry.Deconstruct(out string! Handle, out string! Kind, out Elsa.Actors.Core.DeliveryState State, out long? Due, out int Attempts) -> void
+Elsa.Actors.Core.ParkInboxEntry.Due.get -> long?
+Elsa.Actors.Core.ParkInboxEntry.Due.init -> void
+Elsa.Actors.Core.ParkInboxEntry.Equals(Elsa.Actors.Core.ParkInboxEntry? other) -> bool
+Elsa.Actors.Core.ParkInboxEntry.Handle.get -> string!
+Elsa.Actors.Core.ParkInboxEntry.Handle.init -> void
+Elsa.Actors.Core.ParkInboxEntry.Kind.get -> string!
+Elsa.Actors.Core.ParkInboxEntry.Kind.init -> void
+Elsa.Actors.Core.ParkInboxEntry.ParkInboxEntry(string! Handle, string! Kind, Elsa.Actors.Core.DeliveryState State, long? Due, int Attempts) -> void
+Elsa.Actors.Core.ParkInboxEntry.State.get -> Elsa.Actors.Core.DeliveryState
+Elsa.Actors.Core.ParkInboxEntry.State.init -> void
+Elsa.Actors.Core.ParkView
+Elsa.Actors.Core.ParkView.<Clone>$() -> Elsa.Actors.Core.ParkView!
+Elsa.Actors.Core.ParkView.At.get -> long
+Elsa.Actors.Core.ParkView.At.init -> void
+Elsa.Actors.Core.ParkView.Deconstruct(out long At, out string? OpenResolution) -> void
+Elsa.Actors.Core.ParkView.Equals(Elsa.Actors.Core.ParkView? other) -> bool
+Elsa.Actors.Core.ParkView.OpenResolution.get -> string?
+Elsa.Actors.Core.ParkView.OpenResolution.init -> void
+Elsa.Actors.Core.ParkView.ParkView(long At, string? OpenResolution) -> void
 Elsa.Actors.Core.Placement
 Elsa.Actors.Core.Placement.Spread = 1 -> Elsa.Actors.Core.Placement
 Elsa.Actors.Core.Placement.WithParent = 0 -> Elsa.Actors.Core.Placement
@@ -337,6 +588,21 @@ Elsa.Actors.Core.RetryableJobFailure.Result.init -> void
 Elsa.Actors.Core.RetryableJobFailure.RetryAfter.get -> System.TimeSpan
 Elsa.Actors.Core.RetryableJobFailure.RetryAfter.init -> void
 Elsa.Actors.Core.RetryableJobFailure.RetryableJobFailure(System.TimeSpan RetryAfter, object? Result = null, System.Exception? Error = null) -> void
+Elsa.Actors.Core.SequencedJournalEntry
+Elsa.Actors.Core.SequencedJournalEntry.<Clone>$() -> Elsa.Actors.Core.SequencedJournalEntry!
+Elsa.Actors.Core.SequencedJournalEntry.CommitOrdinal.get -> int
+Elsa.Actors.Core.SequencedJournalEntry.CommitOrdinal.init -> void
+Elsa.Actors.Core.SequencedJournalEntry.Deconstruct(out long Sequence, out long Revision, out int CommitOrdinal, out string? Entry, out long RecordedAt) -> void
+Elsa.Actors.Core.SequencedJournalEntry.Entry.get -> string?
+Elsa.Actors.Core.SequencedJournalEntry.Entry.init -> void
+Elsa.Actors.Core.SequencedJournalEntry.Equals(Elsa.Actors.Core.SequencedJournalEntry? other) -> bool
+Elsa.Actors.Core.SequencedJournalEntry.RecordedAt.get -> long
+Elsa.Actors.Core.SequencedJournalEntry.RecordedAt.init -> void
+Elsa.Actors.Core.SequencedJournalEntry.Revision.get -> long
+Elsa.Actors.Core.SequencedJournalEntry.Revision.init -> void
+Elsa.Actors.Core.SequencedJournalEntry.Sequence.get -> long
+Elsa.Actors.Core.SequencedJournalEntry.Sequence.init -> void
+Elsa.Actors.Core.SequencedJournalEntry.SequencedJournalEntry(long Sequence, long Revision, int CommitOrdinal, string? Entry, long RecordedAt) -> void
 Elsa.Actors.Core.StartSpec
 Elsa.Actors.Core.StartSpec.<Clone>$() -> Elsa.Actors.Core.StartSpec!
 Elsa.Actors.Core.StartSpec.Deconstruct(out string! Type, out string! TypeData, out string? Input, out bool Ephemeral, out Elsa.Actors.Core.History History, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Labels) -> void
@@ -412,9 +678,36 @@ override Elsa.Actors.Core.ActorHeader.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ActorHeader.GetHashCode() -> int
 override Elsa.Actors.Core.ActorHeader.ToString() -> string!
 override Elsa.Actors.Core.ActorJournalRow.GetHashCode() -> int
+override Elsa.Actors.Core.ActorQuery.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorQuery.GetHashCode() -> int
+override Elsa.Actors.Core.ActorQuery.ToString() -> string!
 override Elsa.Actors.Core.ActorRef.GetHashCode() -> int
 override Elsa.Actors.Core.ActorRef.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionCursor.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionCursor.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionCursor.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionPage.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionPage.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionPage.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionPolicy.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionPolicy.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionPolicy.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionPolicyChange.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionPolicyChange.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionPolicyChange.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionQuote.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionQuote.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionQuote.ToString() -> string!
+override Elsa.Actors.Core.ActorRetentionWindows.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorRetentionWindows.GetHashCode() -> int
+override Elsa.Actors.Core.ActorRetentionWindows.ToString() -> string!
+override Elsa.Actors.Core.ActorSequencedJournalPage.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorSequencedJournalPage.GetHashCode() -> int
+override Elsa.Actors.Core.ActorSequencedJournalPage.ToString() -> string!
 override Elsa.Actors.Core.ActorStartSettings.GetHashCode() -> int
+override Elsa.Actors.Core.ActorView.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ActorView.GetHashCode() -> int
+override Elsa.Actors.Core.ActorView.ToString() -> string!
 override Elsa.Actors.Core.AddOptions.Equals(object? obj) -> bool
 override Elsa.Actors.Core.AddOptions.GetHashCode() -> int
 override Elsa.Actors.Core.AddOptions.ToString() -> string!
@@ -424,6 +717,12 @@ override Elsa.Actors.Core.Admission.ToString() -> string!
 override Elsa.Actors.Core.ChildFinished.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ChildFinished.GetHashCode() -> int
 override Elsa.Actors.Core.ChildFinished.ToString() -> string!
+override Elsa.Actors.Core.CommittedActorCheckpoint.Equals(object? obj) -> bool
+override Elsa.Actors.Core.CommittedActorCheckpoint.GetHashCode() -> int
+override Elsa.Actors.Core.CommittedActorCheckpoint.ToString() -> string!
+override Elsa.Actors.Core.DeliveryView.Equals(object? obj) -> bool
+override Elsa.Actors.Core.DeliveryView.GetHashCode() -> int
+override Elsa.Actors.Core.DeliveryView.ToString() -> string!
 override Elsa.Actors.Core.EventDelivered.Equals(object? obj) -> bool
 override Elsa.Actors.Core.EventDelivered.GetHashCode() -> int
 override Elsa.Actors.Core.EventDelivered.ToString() -> string!
@@ -433,12 +732,28 @@ override Elsa.Actors.Core.JobFinished.ToString() -> string!
 override Elsa.Actors.Core.JobSpec.Equals(object? obj) -> bool
 override Elsa.Actors.Core.JobSpec.GetHashCode() -> int
 override Elsa.Actors.Core.JobSpec.ToString() -> string!
+override Elsa.Actors.Core.JournalCancellation.Equals(object? obj) -> bool
+override Elsa.Actors.Core.JournalCancellation.GetHashCode() -> int
+override Elsa.Actors.Core.JournalCancellation.ToString() -> string!
+override Elsa.Actors.Core.JournalEntry.Equals(object? obj) -> bool
+override Elsa.Actors.Core.JournalEntry.GetHashCode() -> int
+override Elsa.Actors.Core.JournalEntry.ToString() -> string!
 override Elsa.Actors.Core.Message.Equals(object? obj) -> bool
 override Elsa.Actors.Core.Message.GetHashCode() -> int
 override Elsa.Actors.Core.Message.ToString() -> string!
 override Elsa.Actors.Core.OperatorCommand.Equals(object? obj) -> bool
 override Elsa.Actors.Core.OperatorCommand.GetHashCode() -> int
 override Elsa.Actors.Core.OperatorCommand.ToString() -> string!
+override Elsa.Actors.Core.Page<T>.Equals(object? obj) -> bool
+override Elsa.Actors.Core.Page<T>.GetHashCode() -> int
+override Elsa.Actors.Core.Page<T>.ToString() -> string!
+override Elsa.Actors.Core.PageToken.GetHashCode() -> int
+override Elsa.Actors.Core.ParkInboxEntry.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ParkInboxEntry.GetHashCode() -> int
+override Elsa.Actors.Core.ParkInboxEntry.ToString() -> string!
+override Elsa.Actors.Core.ParkView.Equals(object? obj) -> bool
+override Elsa.Actors.Core.ParkView.GetHashCode() -> int
+override Elsa.Actors.Core.ParkView.ToString() -> string!
 override Elsa.Actors.Core.PublicationReceipt.Equals(object? obj) -> bool
 override Elsa.Actors.Core.PublicationReceipt.GetHashCode() -> int
 override Elsa.Actors.Core.PublicationReceipt.ToString() -> string!
@@ -454,6 +769,9 @@ override Elsa.Actors.Core.RestorePlan.ToString() -> string!
 override Elsa.Actors.Core.RetryableJobFailure.Equals(object? obj) -> bool
 override Elsa.Actors.Core.RetryableJobFailure.GetHashCode() -> int
 override Elsa.Actors.Core.RetryableJobFailure.ToString() -> string!
+override Elsa.Actors.Core.SequencedJournalEntry.Equals(object? obj) -> bool
+override Elsa.Actors.Core.SequencedJournalEntry.GetHashCode() -> int
+override Elsa.Actors.Core.SequencedJournalEntry.ToString() -> string!
 override Elsa.Actors.Core.StartSpec.Equals(object? obj) -> bool
 override Elsa.Actors.Core.StartSpec.GetHashCode() -> int
 override Elsa.Actors.Core.StartSpec.ToString() -> string!
@@ -469,27 +787,61 @@ static Elsa.Actors.Core.ActorHeader.operator !=(Elsa.Actors.Core.ActorHeader? le
 static Elsa.Actors.Core.ActorHeader.operator ==(Elsa.Actors.Core.ActorHeader? left, Elsa.Actors.Core.ActorHeader? right) -> bool
 static Elsa.Actors.Core.ActorJournalRow.operator !=(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
 static Elsa.Actors.Core.ActorJournalRow.operator ==(Elsa.Actors.Core.ActorJournalRow left, Elsa.Actors.Core.ActorJournalRow right) -> bool
+static Elsa.Actors.Core.ActorQuery.operator !=(Elsa.Actors.Core.ActorQuery? left, Elsa.Actors.Core.ActorQuery? right) -> bool
+static Elsa.Actors.Core.ActorQuery.operator ==(Elsa.Actors.Core.ActorQuery? left, Elsa.Actors.Core.ActorQuery? right) -> bool
 static Elsa.Actors.Core.ActorRef.operator !=(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
 static Elsa.Actors.Core.ActorRef.operator ==(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
+static Elsa.Actors.Core.ActorRetentionCursor.operator !=(Elsa.Actors.Core.ActorRetentionCursor? left, Elsa.Actors.Core.ActorRetentionCursor? right) -> bool
+static Elsa.Actors.Core.ActorRetentionCursor.operator ==(Elsa.Actors.Core.ActorRetentionCursor? left, Elsa.Actors.Core.ActorRetentionCursor? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPage.operator !=(Elsa.Actors.Core.ActorRetentionPage? left, Elsa.Actors.Core.ActorRetentionPage? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPage.operator ==(Elsa.Actors.Core.ActorRetentionPage? left, Elsa.Actors.Core.ActorRetentionPage? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPolicy.operator !=(Elsa.Actors.Core.ActorRetentionPolicy? left, Elsa.Actors.Core.ActorRetentionPolicy? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPolicy.operator ==(Elsa.Actors.Core.ActorRetentionPolicy? left, Elsa.Actors.Core.ActorRetentionPolicy? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPolicyChange.operator !=(Elsa.Actors.Core.ActorRetentionPolicyChange? left, Elsa.Actors.Core.ActorRetentionPolicyChange? right) -> bool
+static Elsa.Actors.Core.ActorRetentionPolicyChange.operator ==(Elsa.Actors.Core.ActorRetentionPolicyChange? left, Elsa.Actors.Core.ActorRetentionPolicyChange? right) -> bool
+static Elsa.Actors.Core.ActorRetentionQuote.operator !=(Elsa.Actors.Core.ActorRetentionQuote? left, Elsa.Actors.Core.ActorRetentionQuote? right) -> bool
+static Elsa.Actors.Core.ActorRetentionQuote.operator ==(Elsa.Actors.Core.ActorRetentionQuote? left, Elsa.Actors.Core.ActorRetentionQuote? right) -> bool
+static Elsa.Actors.Core.ActorRetentionWindows.operator !=(Elsa.Actors.Core.ActorRetentionWindows? left, Elsa.Actors.Core.ActorRetentionWindows? right) -> bool
+static Elsa.Actors.Core.ActorRetentionWindows.operator ==(Elsa.Actors.Core.ActorRetentionWindows? left, Elsa.Actors.Core.ActorRetentionWindows? right) -> bool
+static Elsa.Actors.Core.ActorSequencedJournalPage.operator !=(Elsa.Actors.Core.ActorSequencedJournalPage? left, Elsa.Actors.Core.ActorSequencedJournalPage? right) -> bool
+static Elsa.Actors.Core.ActorSequencedJournalPage.operator ==(Elsa.Actors.Core.ActorSequencedJournalPage? left, Elsa.Actors.Core.ActorSequencedJournalPage? right) -> bool
 static Elsa.Actors.Core.ActorStartSettings.operator !=(Elsa.Actors.Core.ActorStartSettings left, Elsa.Actors.Core.ActorStartSettings right) -> bool
 static Elsa.Actors.Core.ActorStartSettings.operator ==(Elsa.Actors.Core.ActorStartSettings left, Elsa.Actors.Core.ActorStartSettings right) -> bool
+static Elsa.Actors.Core.ActorView.operator !=(Elsa.Actors.Core.ActorView? left, Elsa.Actors.Core.ActorView? right) -> bool
+static Elsa.Actors.Core.ActorView.operator ==(Elsa.Actors.Core.ActorView? left, Elsa.Actors.Core.ActorView? right) -> bool
 static Elsa.Actors.Core.AddOptions.operator !=(Elsa.Actors.Core.AddOptions? left, Elsa.Actors.Core.AddOptions? right) -> bool
 static Elsa.Actors.Core.AddOptions.operator ==(Elsa.Actors.Core.AddOptions? left, Elsa.Actors.Core.AddOptions? right) -> bool
 static Elsa.Actors.Core.Admission.operator !=(Elsa.Actors.Core.Admission? left, Elsa.Actors.Core.Admission? right) -> bool
 static Elsa.Actors.Core.Admission.operator ==(Elsa.Actors.Core.Admission? left, Elsa.Actors.Core.Admission? right) -> bool
 static Elsa.Actors.Core.ChildFinished.operator !=(Elsa.Actors.Core.ChildFinished? left, Elsa.Actors.Core.ChildFinished? right) -> bool
 static Elsa.Actors.Core.ChildFinished.operator ==(Elsa.Actors.Core.ChildFinished? left, Elsa.Actors.Core.ChildFinished? right) -> bool
+static Elsa.Actors.Core.CommittedActorCheckpoint.operator !=(Elsa.Actors.Core.CommittedActorCheckpoint? left, Elsa.Actors.Core.CommittedActorCheckpoint? right) -> bool
+static Elsa.Actors.Core.CommittedActorCheckpoint.operator ==(Elsa.Actors.Core.CommittedActorCheckpoint? left, Elsa.Actors.Core.CommittedActorCheckpoint? right) -> bool
+static Elsa.Actors.Core.DeliveryView.operator !=(Elsa.Actors.Core.DeliveryView? left, Elsa.Actors.Core.DeliveryView? right) -> bool
+static Elsa.Actors.Core.DeliveryView.operator ==(Elsa.Actors.Core.DeliveryView? left, Elsa.Actors.Core.DeliveryView? right) -> bool
 static Elsa.Actors.Core.EventDelivered.operator !=(Elsa.Actors.Core.EventDelivered? left, Elsa.Actors.Core.EventDelivered? right) -> bool
 static Elsa.Actors.Core.EventDelivered.operator ==(Elsa.Actors.Core.EventDelivered? left, Elsa.Actors.Core.EventDelivered? right) -> bool
 static Elsa.Actors.Core.JobFinished.operator !=(Elsa.Actors.Core.JobFinished? left, Elsa.Actors.Core.JobFinished? right) -> bool
 static Elsa.Actors.Core.JobFinished.operator ==(Elsa.Actors.Core.JobFinished? left, Elsa.Actors.Core.JobFinished? right) -> bool
 static Elsa.Actors.Core.JobSpec.operator !=(Elsa.Actors.Core.JobSpec? left, Elsa.Actors.Core.JobSpec? right) -> bool
 static Elsa.Actors.Core.JobSpec.operator ==(Elsa.Actors.Core.JobSpec? left, Elsa.Actors.Core.JobSpec? right) -> bool
+static Elsa.Actors.Core.JournalCancellation.operator !=(Elsa.Actors.Core.JournalCancellation? left, Elsa.Actors.Core.JournalCancellation? right) -> bool
+static Elsa.Actors.Core.JournalCancellation.operator ==(Elsa.Actors.Core.JournalCancellation? left, Elsa.Actors.Core.JournalCancellation? right) -> bool
+static Elsa.Actors.Core.JournalEntry.operator !=(Elsa.Actors.Core.JournalEntry? left, Elsa.Actors.Core.JournalEntry? right) -> bool
+static Elsa.Actors.Core.JournalEntry.operator ==(Elsa.Actors.Core.JournalEntry? left, Elsa.Actors.Core.JournalEntry? right) -> bool
 static Elsa.Actors.Core.Kinds.IsCommand(string! kind) -> bool
 static Elsa.Actors.Core.Message.operator !=(Elsa.Actors.Core.Message? left, Elsa.Actors.Core.Message? right) -> bool
 static Elsa.Actors.Core.Message.operator ==(Elsa.Actors.Core.Message? left, Elsa.Actors.Core.Message? right) -> bool
 static Elsa.Actors.Core.OperatorCommand.operator !=(Elsa.Actors.Core.OperatorCommand? left, Elsa.Actors.Core.OperatorCommand? right) -> bool
 static Elsa.Actors.Core.OperatorCommand.operator ==(Elsa.Actors.Core.OperatorCommand? left, Elsa.Actors.Core.OperatorCommand? right) -> bool
+static Elsa.Actors.Core.Page<T>.operator !=(Elsa.Actors.Core.Page<T>? left, Elsa.Actors.Core.Page<T>? right) -> bool
+static Elsa.Actors.Core.Page<T>.operator ==(Elsa.Actors.Core.Page<T>? left, Elsa.Actors.Core.Page<T>? right) -> bool
+static Elsa.Actors.Core.PageToken.operator !=(Elsa.Actors.Core.PageToken left, Elsa.Actors.Core.PageToken right) -> bool
+static Elsa.Actors.Core.PageToken.operator ==(Elsa.Actors.Core.PageToken left, Elsa.Actors.Core.PageToken right) -> bool
+static Elsa.Actors.Core.ParkInboxEntry.operator !=(Elsa.Actors.Core.ParkInboxEntry? left, Elsa.Actors.Core.ParkInboxEntry? right) -> bool
+static Elsa.Actors.Core.ParkInboxEntry.operator ==(Elsa.Actors.Core.ParkInboxEntry? left, Elsa.Actors.Core.ParkInboxEntry? right) -> bool
+static Elsa.Actors.Core.ParkView.operator !=(Elsa.Actors.Core.ParkView? left, Elsa.Actors.Core.ParkView? right) -> bool
+static Elsa.Actors.Core.ParkView.operator ==(Elsa.Actors.Core.ParkView? left, Elsa.Actors.Core.ParkView? right) -> bool
 static Elsa.Actors.Core.PublicationReceipt.operator !=(Elsa.Actors.Core.PublicationReceipt? left, Elsa.Actors.Core.PublicationReceipt? right) -> bool
 static Elsa.Actors.Core.PublicationReceipt.operator ==(Elsa.Actors.Core.PublicationReceipt? left, Elsa.Actors.Core.PublicationReceipt? right) -> bool
 static Elsa.Actors.Core.Reply.operator !=(Elsa.Actors.Core.Reply? left, Elsa.Actors.Core.Reply? right) -> bool
@@ -500,6 +852,8 @@ static Elsa.Actors.Core.RestorePlan.operator !=(Elsa.Actors.Core.RestorePlan? le
 static Elsa.Actors.Core.RestorePlan.operator ==(Elsa.Actors.Core.RestorePlan? left, Elsa.Actors.Core.RestorePlan? right) -> bool
 static Elsa.Actors.Core.RetryableJobFailure.operator !=(Elsa.Actors.Core.RetryableJobFailure? left, Elsa.Actors.Core.RetryableJobFailure? right) -> bool
 static Elsa.Actors.Core.RetryableJobFailure.operator ==(Elsa.Actors.Core.RetryableJobFailure? left, Elsa.Actors.Core.RetryableJobFailure? right) -> bool
+static Elsa.Actors.Core.SequencedJournalEntry.operator !=(Elsa.Actors.Core.SequencedJournalEntry? left, Elsa.Actors.Core.SequencedJournalEntry? right) -> bool
+static Elsa.Actors.Core.SequencedJournalEntry.operator ==(Elsa.Actors.Core.SequencedJournalEntry? left, Elsa.Actors.Core.SequencedJournalEntry? right) -> bool
 static Elsa.Actors.Core.StartSpec.operator !=(Elsa.Actors.Core.StartSpec? left, Elsa.Actors.Core.StartSpec? right) -> bool
 static Elsa.Actors.Core.StartSpec.operator ==(Elsa.Actors.Core.StartSpec? left, Elsa.Actors.Core.StartSpec? right) -> bool
 static Elsa.Actors.Core.SubscriptionSpec.operator !=(Elsa.Actors.Core.SubscriptionSpec? left, Elsa.Actors.Core.SubscriptionSpec? right) -> bool
@@ -513,3 +867,5 @@ static Elsa.Actors.Core.TimerSpec.operator ==(Elsa.Actors.Core.TimerSpec? left, 
 ~override Elsa.Actors.Core.ActorRef.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.ToString() -> string
+~override Elsa.Actors.Core.PageToken.Equals(object obj) -> bool
+~override Elsa.Actors.Core.PageToken.ToString() -> string

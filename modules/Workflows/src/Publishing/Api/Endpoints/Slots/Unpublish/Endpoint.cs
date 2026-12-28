@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Slots.Unpublish;
 
 [Delete("/publishing/workflows/{definitionId}/slots/{slotName}")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IPublicationSlotUnpublisher unpublisher,
     IPublicationRecordStore publicationStore) : ApiEndpoint<UnpublishPublicationSlotRequest, PublicationSlotView>
 {

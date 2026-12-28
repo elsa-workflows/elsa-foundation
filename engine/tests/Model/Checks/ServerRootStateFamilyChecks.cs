@@ -98,7 +98,7 @@ internal static class ServerRootStateFamilyChecks
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
             == DirectResult.Accepted, $"the store admits a direct held request");
         var reads = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
-        var selection = (await reads.GetAsync(EmbeddedTenant.Bind(Tenant), new ActorCore.ActorRef(held.Reference), ct))?.Selection;
+        var selection = (await reads.GetAsync(EmbeddedActorTenant.Bind(Tenant), new ActorCore.ActorRef(held.Reference), ct))?.Selection;
         var deadline = now + 60_000;
         var route = ReplyTo.Of(Node, "stop", deadline);
         Check(await admission.AdmitRootOperatorAsync(Tenant, held.Reference, "stop", Kinds.Terminate, null, null, ct, selection,
@@ -128,7 +128,7 @@ internal static class ServerRootStateFamilyChecks
         var store = new EfStore(open);
         await ProductStore.PrepareAsync(open, ct);
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
         var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var runtime = new WorkflowRuntime(api, api);

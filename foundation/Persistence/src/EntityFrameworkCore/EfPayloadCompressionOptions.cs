@@ -4,7 +4,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// One module's payload-column encoding. Carried on <see cref="Microsoft.EntityFrameworkCore.DbContextOptions"/>
 /// by <see cref="EfPayloadCompressionOptionsExtension"/>, because a derived context is constructed with nothing else.
 /// </summary>
-public sealed class EfPayloadCompressionOptions
+internal sealed class EfPayloadCompressionOptions
 {
     /// <summary>
     /// The length below which a value is written as plaintext without attempting a frame.

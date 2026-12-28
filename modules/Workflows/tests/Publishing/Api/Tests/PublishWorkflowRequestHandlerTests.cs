@@ -1,3 +1,5 @@
+using Elsa.Workflows.Publishing.Testing;
+using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Primitives.Exceptions;
 using Elsa.Locking.Core;
@@ -1096,7 +1098,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var version = WorkflowVersion(Node("write-one", Text("one")));
         var published = await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
 
-        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        await UnpublishAsync();
 
         var reference = await _referenceStore.FindAsync(published.SourceReferenceId!);
         Assert.NotNull(reference?.DeletedAt);
@@ -1115,12 +1117,12 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         var version = WorkflowVersion(Node("write-one", Text("one")));
         var versions = new DeletableVersionStore(version);
         await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
-        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        await UnpublishAsync();
         var deletion = await _locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey("definition-1"));
 
         Task late = operation == "Publish"
             ? Handler(layout: null, TestCompiler.Create(versions, new FakeActivityVersionStore([_writeLineActivity]), _activityStructureService, TestWellKnownTypeRegistry.Create()), versions).Handle(new PublishWorkflow("version-1"), CancellationToken.None)
-            : InvokeSlotLifecycleHandlerAsync("Restore", "definition-1", "default", versions);
+            : RestoreAsync(versions);
         Assert.False(late.IsCompleted);
         versions.IsDeleted = true;
         await deletion.DisposeAsync();
@@ -1135,7 +1137,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         await Handler(WorkflowVersion(Node("write-one", Text("one")))).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
         var deletion = await _locks.AcquireLockAsync(WorkflowDesignPersistenceLockKeys.DefinitionKey("definition-1"));
 
-        var unpublish = InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        var unpublish = UnpublishAsync();
 
         Assert.False(unpublish.IsCompleted);
         Assert.NotNull((await _activationAuthority.FindAsync("definition-1", "default"))!.ActiveActivationId);
@@ -1162,9 +1164,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     {
         var version = WorkflowVersion(Node("write-one", Text("one")));
         var published = await Handler(version).Handle(new PublishWorkflow("version-1"), CancellationToken.None);
-        await InvokeSlotLifecycleHandlerAsync("Unpublish", "definition-1", "default");
+        await UnpublishAsync();
 
-        await InvokeSlotLifecycleHandlerAsync("Restore", "definition-1", "default");
+        await RestoreAsync();
 
         var liveReference = Assert.Single(await _referenceStore.ListAllAsync(
             WorkflowExecutableReferenceScope.Published,
@@ -1683,20 +1685,14 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         return request;
     }
 
-    private async Task InvokeSlotLifecycleHandlerAsync(string operation, string definitionId, string slotName, IWorkflowDefinitionVersionStore? versions = null)
+    private Task UnpublishAsync() => WithPublishingAsync(services => services.GetRequiredService<IPublicationSlotUnpublisher>()
+        .UnpublishAsync("definition-1", "default", CancellationToken.None));
+
+    private Task RestoreAsync(IWorkflowDefinitionVersionStore? versions = null) => WithPublishingAsync(services => services.GetRequiredService<IPublicationSlotRestorer>()
+        .RestoreAsync("definition-1", "default", CancellationToken.None), versions);
+
+    private async Task WithPublishingAsync(Func<IServiceProvider, Task> action, IWorkflowDefinitionVersionStore? versions = null)
     {
-        // The slot-lifecycle handlers stay in the Api assembly; anchor on an Api type, since
-        // PublishWorkflowRequestHandler itself has moved to the engine assembly.
-        var assembly = typeof(WorkflowsPublishingApiFeature).Assembly;
-        var handlerType = assembly.GetType($"Elsa.Workflows.Publishing.Api.Handlers.{operation}PublicationSlotRequestHandler");
-        var requestType = assembly.GetType($"Elsa.Workflows.Publishing.Api.Requests.{operation}PublicationSlot");
-
-        Assert.NotNull(handlerType);
-        Assert.NotNull(requestType);
-
-        var request = Activator.CreateInstance(requestType, definitionId, slotName);
-        Assert.NotNull(request);
-
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowExecutableStore>(_store);
         services.AddSingleton<IWorkflowExecutableSourceReferenceStore>(_referenceStore);
@@ -1704,25 +1700,20 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         services.AddSingleton<IWorkflowActivationAuthority>(_activationAuthority);
         services.AddSingleton<IPublicationRecordStore>(_publicationStore);
         services.AddSingleton<IPublicationPolicyStore>(_policyStore);
-        services.AddSingleton(versions ?? new FakeVersionStore(new WorkflowDefinitionVersion(definitionId, "1.0.0") { Id = "version-1" }));
+        services.AddSingleton(versions ?? new FakeVersionStore(new WorkflowDefinitionVersion("definition-1", "1.0.0") { Id = "version-1" }));
         services.AddSingleton<IDistributedLockProvider>(_locks);
-        services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(TestRootWriteLeases.Create(_store));
+        services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(RuntimeDefaults.RootWriteLeases(_store));
         var extractor = new WorkflowTriggerBindingExtractor([]);
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(extractor);
-        services.AddSingleton<IWorkflowTriggerIndexer>(new WorkflowTriggerIndexer(extractor, _bindingStore));
+        services.AddSingleton<IWorkflowTriggerIndexer>(RuntimeDefaults.TriggerIndexer(extractor, _bindingStore));
         // The publish engine (compiler, stores, the PublishWorkflow handler) moved to the
         // WorkflowsPublishing engine feature; compose it explicitly alongside the transport feature.
         new WorkflowsPublishingFeature().ConfigureServices(services);
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
 
         await using var provider = services.BuildServiceProvider();
-        var handler = ActivatorUtilities.CreateInstance(provider, handlerType);
-        var handleMethod = handlerType.GetMethod("Handle", [requestType, typeof(CancellationToken)]);
-        Assert.NotNull(handleMethod);
-
-        var invocation = handleMethod.Invoke(handler, [request, CancellationToken.None]);
-        var task = Assert.IsAssignableFrom<Task>(invocation);
-        await task;
+        await using var scope = provider.CreateAsyncScope();
+        await action(scope.ServiceProvider);
     }
 
     private PublishWorkflowRequestHandler Handler(WorkflowDefinitionVersion workflowVersion) =>
@@ -1795,9 +1786,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             _activationAuthority,
             ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
             _referenceStore,
-            TestRootWriteLeases.Create(_store),
+            RuntimeDefaults.RootWriteLeases(_store),
             TimeProvider.System,
-            new WorkflowTriggerIndexer(extractor, _bindingStore),
+            RuntimeDefaults.TriggerIndexer(extractor, _bindingStore),
             _bindingStore);
 
     /// <summary>Puts an activation from <paramref name="owner"/> into the empty default slot, as an artifact mount does.</summary>

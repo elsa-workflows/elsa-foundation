@@ -1,8 +1,8 @@
 # Elsa.Workflows.Runtime.Graph: the graph engine
 
 The engine behind the Flowchart activity. Token flow: execution paths with iteration keys, arrivals at joins, BPMN's
-gateway kinds as policies, dead paths, and the dead-path join as the default (`FlowchartOptions.JoinPolicyKind`),
-with the reachability join kept beside it. No runtime or NuGet dependency.
+gateway kinds as policies, dead paths, and the dead-path join as the default,
+with the reachability join kept beside it for the conformance tests. No runtime or NuGet dependency.
 
 `FlowchartStructure` and the types in it are also what an author saves: their JSON names are part of the workflow file.
 

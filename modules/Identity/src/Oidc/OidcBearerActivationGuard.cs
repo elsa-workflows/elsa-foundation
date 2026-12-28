@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.Oidc;
 
 /// <summary>Checks actual hosted and shell-owned handlers, collaborators and ordinary scope before serving requests.</summary>
-public sealed class OidcBearerActivationGuard(
+internal sealed class OidcBearerActivationGuard(
     OidcBearerRegistration registration,
     IOptionsMonitor<OidcAuthenticationOptions> options,
     IOptionsMonitor<JwtBearerOptions> bearer,

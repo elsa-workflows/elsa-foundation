@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Executables.List;
 [Get("runtime/workflows/executables")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("listing workflow executables")]
-public sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<ListWorkflowExecutables, WorkflowExecutablesListView>
+internal sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<ListWorkflowExecutables, WorkflowExecutablesListView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "ListExecutables";
 

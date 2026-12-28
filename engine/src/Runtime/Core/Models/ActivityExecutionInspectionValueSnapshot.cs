@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>One recorded value of an activity execution, without the value itself.</summary>
 /// <param name="CaptureMode">Whether the value is stored and can be read apart from this record.</param>
-public sealed record ActivityExecutionInspectionValueSnapshot(
+internal sealed record ActivityExecutionInspectionValueSnapshot(
     string EvidenceId,
     string Name,
     ActivityExecutionInspectionValueSubject Subject,
@@ -38,7 +38,7 @@ public sealed record ActivityExecutionInspectionValueSnapshot(
     }
 }
 
-public enum ActivityExecutionInspectionValueSubject
+internal enum ActivityExecutionInspectionValueSubject
 {
     ActivityInput,
     ActivityOutput,

@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -19,7 +18,7 @@ internal static class ServerMultiRootClient
         return () => ProductStore.OpenServer(options);
     }
 
-    internal static async Task<ActorCore.ActorRef> Start(ServerFoundation foundation, Contract.BoundScope scope, string id, CancellationToken token,
+    internal static async Task<ActorCore.ActorRef> Start(ServerFoundation foundation, ActorCore.BoundScope scope, string id, CancellationToken token,
         ActorCore.AdmissionOutcome expected = ActorCore.AdmissionOutcome.Accepted)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
@@ -28,14 +27,14 @@ internal static class ServerMultiRootClient
             : throw new InvalidOperationException("The generated root was not accepted.");
     }
 
-    internal static async Task Send(Contract.IIngress foundation, Contract.BoundScope scope, ActorCore.ActorRef actor,
+    internal static async Task Send(ActorCore.IIngress foundation, ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         string id, string payload, ActorCore.AdmissionOutcome expected, CancellationToken token)
     {
         var receipt = await foundation.SendAsync(scope, new ActorCore.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
         if (receipt.Outcome != expected || receipt.Actor != actor) throw new InvalidOperationException("Unexpected exact input receipt.");
     }
 
-    internal static async Task CheckReads(ServerFoundation foundation, Contract.BoundScope scope, ActorCore.ActorRef own,
+    internal static async Task CheckReads(ServerFoundation foundation, ActorCore.BoundScope scope, ActorCore.ActorRef own,
         ActorCore.ActorRef foreign, CancellationToken token)
     {
         var journal = await foundation.TailAsync(scope, own, cancellationToken: token);
@@ -52,7 +51,7 @@ internal static class ServerMultiRootClient
     // Each process has exactly one configured public ingress identity.
     internal static async Task<int> SecondaryAsync(string[] args)
     {
-        var scope = EmbeddedTenant.Bind(Secondary);
+        var scope = EmbeddedActorTenant.Bind(Secondary);
         var open = Database();
         var store = new EfStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));

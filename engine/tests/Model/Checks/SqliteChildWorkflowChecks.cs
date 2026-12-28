@@ -22,7 +22,7 @@ internal static class SqliteChildWorkflowChecks
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection.ToString()).Options;
         EngineDb Open() => new EngineDb(options);
         var store = new EfStore(Open);
-        var tenant = EmbeddedTenant.Bind("workflow-children");
+        var tenant = EmbeddedActorTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, tenant) : null;
         const string creatorFaultChild = "creator-fault-child";
         var aliases = new WorkflowRegistry()

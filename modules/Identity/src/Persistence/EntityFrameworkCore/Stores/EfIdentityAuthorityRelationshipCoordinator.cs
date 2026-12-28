@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
-public enum EfExternalLoginOwnershipPolicy
+internal enum EfExternalLoginOwnershipPolicy
 {
     CreateOrSameOwner,
     RevisionEnforcedRebind
@@ -17,7 +17,7 @@ public enum EfExternalLoginOwnershipPolicy
 /// Atomically mutates Identity relationship rows and the registry/revision of every affected
 /// authority owner. All operations execute through <see cref="EfIdentityAtomicWrite"/>.
 /// </summary>
-public sealed class EfIdentityAuthorityRelationshipCoordinator(
+internal sealed class EfIdentityAuthorityRelationshipCoordinator(
     IdentityIamDbContext context,
     EfIdentityAtomicWrite atomicWrite,
     IPersistenceAccessContextAccessor accessContextAccessor)

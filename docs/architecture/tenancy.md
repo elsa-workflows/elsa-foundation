@@ -60,13 +60,13 @@ Everything below is **proposed and unverified**.
 
 - **At ingress, only from the bound scope.** The engine's ingress API (the delivery seam's add, starts, publishes,
   operator commands, HTTP triggers, ingress adapters) takes a `BoundScope` value. It has no tenant string parameter.
-  `BoundScope` is defined in the engine's contracts package (K2) with an internal constructor, visible only to the
-  engine's Elsa hosting adapter package. That adapter reads the scope ADR 0097's binder bound with
-  `PersistenceAccessContext.Scoped(scope)` in the request's DI scope, checks the tenant-id grammar below, and issues the
-  `BoundScope`. The contracts package references no Elsa persistence package; only the adapter references both. The
-  internal constructor is also visible (`InternalsVisibleTo`) to non-packable test support for store conformance and
-  simulation. The Embedded hosting adapter binds one configured,
-  grammar-checked tenant id for the process, the engine's equivalent of ADR 0097 (g)'s fixed-tenant scope source. A
+  `Elsa.Actors.Core` defines `BoundScope` and `IIngress` without any persistence dependency. Only
+  `Elsa.Actors.Hosting` can construct a scope in production, and the workflow engine binds through the
+  same [actor binding](../../foundation/Actors/src/Hosting/EmbeddedActorTenant.cs). Both hosts
+  share one grammar-checked configured tenant per process, ADR 0097 (g)'s fixed-tenant scope source.
+  Only that binding can derive an isolated scope for host-owned work. The non-packable `Elsa.Actors.Testing`
+  project also has access to the internal constructors for conformance tests and simulation.
+  The request adapter checks ADR 0097's `PersistenceAccessContext.Scoped(scope)` against the host binding. A
   tenant named in a payload, a header or a domain object is verified against the bound scope and never selects it; a
   mismatch is refused (403) without naming the other tenant (ADR 0097 (a), (c)). No bound scope means refusal; the
   engine never defaults a tenant.

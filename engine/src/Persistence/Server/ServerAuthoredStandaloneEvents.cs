@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Core;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 

@@ -1,9 +1,9 @@
+using Elsa.Actors.Hosting;
 using System.Text.Json;
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Api.Capabilities;
 using Elsa.Events;
 using Elsa.Foundation.Identity.Extensions;
@@ -11,7 +11,6 @@ using Elsa.AI.Core.Context;
 using Elsa.AI.Core.Policy;
 using Elsa.AI.Core.Sessions;
 using Elsa.AI.Core.Tools;
-using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
@@ -167,13 +166,12 @@ public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigu
         WorkflowPublicationDefaults.Add(services);
         services.AddFoundationIdentityAbstractions();
         services.AddSingleton<IPersistenceAccessContextAccessor, Access>();
-        services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
+        services.AddSingleton(new EngineRuns(EmbeddedActorTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
         runtime.ConfigureServices(services);
 
         services.Replace(ServiceDescriptor.Scoped<IAssistantToolAuthorizer>(_ => new WorkflowRuntimeAssistantTestHost.Authorizer()));
         services.AddScoped<NoRunInspectionAuthority>();
         services.Replace(ServiceDescriptor.Scoped<IActivityInspectionContextAsync>(sp => sp.GetRequiredService<NoRunInspectionAuthority>()));
-        services.Replace(ServiceDescriptor.Scoped<IWorkflowRuntimeOperatorAccess>(sp => sp.GetRequiredService<NoRunInspectionAuthority>()));
     }
 
     public void PostConfigureServices(IServiceCollection services) => runtime.PostConfigureServices(services);
@@ -220,10 +218,9 @@ public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigu
 }
 
 /// <summary>The run endpoints' per-run authority for a caller it does not admit: no structure, values or payloads.</summary>
-internal sealed class NoRunInspectionAuthority : IActivityInspectionContextAsync, IWorkflowRuntimeOperatorAccess
+internal sealed class NoRunInspectionAuthority : IActivityInspectionContextAsync
 {
     public string? RefusedRunId { get; private set; }
-    public ValueTask<bool> CanManageAsync(WorkflowExecutionState workflowExecution, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
     public string TenantScope => "global";
     public string AuditSubject => string.Empty;
     public string RequestCorrelationId => string.Empty;

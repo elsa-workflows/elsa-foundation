@@ -35,7 +35,7 @@ internal static class RootScheduleControlChecks
         const string definition = "workflow-with-schedule";
         const string key = "schedule:workflow-with-schedule:timer";
         const string raceKey = "schedule:workflow-with-schedule:race";
-        var scope = EmbeddedTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
+        var scope = EmbeddedActorTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
@@ -59,8 +59,8 @@ internal static class RootScheduleControlChecks
         var writes = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
         var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
         var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
-        Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         await ProductStore.BindScheduleOwnerAsync(Open, schedule.Type, token);
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Applied, Actor: null }, "Stop before first Set persists without a root");
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Duplicate, Actor: null }, "identical Stop retries the unbound receipt");

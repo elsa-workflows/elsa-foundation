@@ -17,6 +17,9 @@ internal static class EnduranceRun
         using var log = new RunLog(settings.Output);
         var findings = new Findings(log);
         log.Write($"Starting PostgreSQL and {settings.Hosts} hosts.");
+
+        // Docker also fetches the image here. A wrong name has to show now, not halfway through the run.
+        if (settings.UpgradeTo is { } newer) await Command.RunAsync("docker", "run", "--rm", "--entrypoint", "true", newer);
         await using var postgres = await PostgresServer.StartAsync(settings.PostgresImage, settings.SharedDatabase);
         await using var cluster = new ElsaCluster(settings, postgres);
         var database = new EngineDatabase(postgres, findings);

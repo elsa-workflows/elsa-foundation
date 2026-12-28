@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -103,7 +102,7 @@ internal static class MigratedWorkerPairChecks
         {
             while (!await db.Partitions.AnyAsync(partition => partition.Owner == node, token)) await Task.Delay(20, token);
             var reads = server
-                ? (Contract.IActorReads)await ServerHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
+                ? (ActorCore.IActorReads)await ServerHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(path);
             var start = new ActorCore.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync(Request, start, token);

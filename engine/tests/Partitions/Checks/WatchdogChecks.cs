@@ -15,7 +15,8 @@ public static class WatchdogChecks
     // inner store's (the 5a wrapper bug); the owner-path table below holds the watched ones to the watchdog.
     private static (bool, string) Contract()
     {
-        var missing = typeof(WatchedStore).GetInterfaceMap(typeof(IWorkerStore)).TargetMethods.Concat(typeof(WatchedStore).GetInterfaceMap(typeof(IMembership)).TargetMethods)
+        var missing = typeof(IWorkerStore).GetInterfaces().Prepend(typeof(IWorkerStore))
+            .SelectMany(contract => typeof(WatchedStore).GetInterfaceMap(contract).TargetMethods)
             .Where(m => m.DeclaringType != typeof(WatchedStore)).Select(m => m.Name).ToList();
         return (missing.Count == 0, $"the watched store implements the whole store contract itself: missing [{string.Join(", ", missing)}]");
     }
@@ -23,8 +24,9 @@ public static class WatchdogChecks
     private static readonly (string What, Func<IWorkerStore, Task> Call)[] OwnerPath =
     [
         ("commit", s => s.CommitAsync(null!).AsTask()), ("take", s => s.TakeAsync(0, "n", Lease).AsTask()),
-        ("set take", s => s.TakeAsync([0], "n", Lease).AsTask()), ("retake", s => s.RetakeAsync(0, "n", 1, Lease).AsTask()),
-        ("counting retake", s => s.RetakeAsync(0, "n", 1, Lease, true).AsTask()), ("poll", s => s.PollAsync(0, 1, Lease, 1).AsTask()),
+        ("set take", s => s.TakeAsync([0], "n", Lease).AsTask()), ("retake", s => s.RetakeAsync([new(0, 1, 0)], "n", Lease, countDeaths: false).AsTask()),
+        ("counting retake", s => s.RetakeAsync([new(0, 1, 0)], "n", Lease, countDeaths: true).AsTask()),
+        ("poll", s => s.PollAsync(0, 1, Lease, 1).AsTask()),
         ("set poll", s => s.PollAsync([], Lease, 1).AsTask()), ("load", s => s.LoadAsync([]).AsTask()),
         ("actor load", s => s.LoadActorsAsync([]).AsTask()), ("node heartbeat", s => s.NodeHeartbeatAsync("n", Lease, Lease).AsTask()),
         ("membership heartbeat", s => s.HeartbeatAsync("n", Lease).AsTask()),

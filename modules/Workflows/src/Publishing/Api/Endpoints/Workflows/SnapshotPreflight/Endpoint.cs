@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Workflows.SnapshotPreflight;
 
 [Post("/publishing/workflows/preflight")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     PublicationSnapshotReviewService reviews,
     TimeProvider timeProvider,
     IWorkflowExecutableCompiler compiler,

@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Models;
 
-public sealed record PublicationView(
+internal sealed record PublicationView(
     string PublicationId,
     string DefinitionId,
     string VersionId,
@@ -32,7 +32,7 @@ public sealed record PublicationView(
             publication.Failure);
 }
 
-public sealed record PublicationSlotView(
+internal sealed record PublicationSlotView(
     string SlotId,
     string DefinitionId,
     string SlotName,
@@ -54,7 +54,7 @@ public sealed record PublicationSlotView(
             publication is null ? null : PublicationView.From(publication));
 }
 
-public sealed record PublicationPolicyView(
+internal sealed record PublicationPolicyView(
     string DefinitionId,
     PublicationPolicyDefaultActionView DefaultAction,
     string DefaultSlotName,
@@ -66,13 +66,13 @@ public sealed record PublicationPolicyView(
         new(workflowDefinitionId, PublicationPolicyContract.ToView(policy.DefaultAction), policy.DefaultSlotName, PublicationContract.ToView(source), policy.Revision, policy.UpdatedAt);
 }
 
-public enum PublicationPolicyDefaultActionView
+internal enum PublicationPolicyDefaultActionView
 {
     Replace,
     RequireExplicitSlot
 }
 
-public static class PublicationPolicyContract
+internal static class PublicationPolicyContract
 {
     public static PublicationPolicyDefaultActionView ToView(PublicationPolicyDefaultAction action) => action switch
     {
@@ -89,33 +89,33 @@ public static class PublicationPolicyContract
     };
 }
 
-public enum PublicationActionView
+internal enum PublicationActionView
 {
     Replace,
     SideBySide
 }
 
-public enum PublicationPolicySourceView
+internal enum PublicationPolicySourceView
 {
     Request,
     Workflow,
     Host
 }
 
-public enum PublicationTriggerChangeKindView
+internal enum PublicationTriggerChangeKindView
 {
     Added,
     Removed,
     Retained
 }
 
-public enum PublicationTriggerCardinalityView
+internal enum PublicationTriggerCardinalityView
 {
     Exclusive,
     FanOut
 }
 
-public sealed record PublicationTriggerChangeView(
+internal sealed record PublicationTriggerChangeView(
     PublicationTriggerChangeKindView Change,
     string Key,
     PublicationTriggerCardinalityView Cardinality)
@@ -131,7 +131,7 @@ public sealed record PublicationTriggerChangeView(
     }
 }
 
-public sealed record PublicationTriggerConflictView(
+internal sealed record PublicationTriggerConflictView(
     string Key,
     PublicationTriggerCardinalityView Cardinality,
     string PublicationId,
@@ -150,7 +150,7 @@ public sealed record PublicationTriggerConflictView(
         };
 }
 
-public static class PublicationContract
+internal static class PublicationContract
 {
     public static PublicationStatusView ToView(PublicationStatus status) => status switch
     {
@@ -196,7 +196,7 @@ public static class PublicationContract
         $"{stimulusType.ToLowerInvariant()}:{stimulusHash}";
 }
 
-public static class PublicationIntentContract
+internal static class PublicationIntentContract
 {
     public static PublicationAction ToModel(PublicationActionView action) => action switch
     {
@@ -210,13 +210,13 @@ public static class PublicationIntentContract
 /// The activation source that owns a publication's target slot when it is not publishing, for example an imported or
 /// mounted artifact. Publish refuses such a slot with <c>slot_owner_conflict</c>; ownership transfer is an operator action.
 /// </summary>
-public sealed record PublicationSlotOwnerView(string SourceKind, string? SourceId)
+internal sealed record PublicationSlotOwnerView(string SourceKind, string? SourceId)
 {
     public static PublicationSlotOwnerView? From(WorkflowActivationSource? source) =>
         source is null ? null : new(source.Kind, source.SourceId);
 }
 
-public sealed record PublicationTriggerClaimView(string Key, PublicationTriggerCardinalityView Cardinality)
+internal sealed record PublicationTriggerClaimView(string Key, PublicationTriggerCardinalityView Cardinality)
 {
     public static PublicationTriggerClaimView From(PublicationTriggerClaim claim) =>
         new(PublicationContract.TriggerKey(claim.StimulusType, claim.StimulusHash), PublicationContract.ToView(claim.Cardinality));
@@ -227,7 +227,7 @@ public sealed record PublicationTriggerClaimView(string Key, PublicationTriggerC
 /// <param name="CanActivate">False when <paramref name="Conflicts"/> is non-empty or <paramref name="TargetSlotOwner"/> is set.</param>
 /// <param name="Conflicts">Trigger-claim conflicts only; a foreign slot owner is reported through <paramref name="TargetSlotOwner"/>.</param>
 /// <param name="TargetSlotOwner">The non-publishing owner of the resolved target slot, or <c>null</c> when publishing may take it.</param>
-public sealed record PublicationPreflightView(
+internal sealed record PublicationPreflightView(
     string PreflightToken,
     string CandidateHash,
     string DefinitionId,

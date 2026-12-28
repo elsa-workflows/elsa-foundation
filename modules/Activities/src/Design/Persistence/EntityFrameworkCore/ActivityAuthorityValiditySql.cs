@@ -7,7 +7,7 @@ namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 /// enumeration instead of hand-translating one long predicate, and a gap is a failing contract test rather than a
 /// review miss.
 /// </summary>
-public enum ActivityAuthorityCheck
+internal enum ActivityAuthorityCheck
 {
     /// <summary>The raw authority column holds well-formed JSON. Emitted as the outer guard, never as a body clause.</summary>
     JsonIsWellFormed,
@@ -66,7 +66,7 @@ public enum ActivityAuthorityCheck
 /// record that another clause in the same predicate already does. Several clauses may carry the same check when a
 /// provider needs more than one expression for it.
 /// </summary>
-public sealed record ActivityAuthorityClause
+internal sealed record ActivityAuthorityClause
 {
     private ActivityAuthorityClause(ActivityAuthorityCheck check, string? expression, ActivityAuthorityCheck? provenBy, string? reason)
     {
@@ -109,7 +109,7 @@ public sealed record ActivityAuthorityClause
 /// provider and one shared envelope, so no provider can get the surrounding <c>CASE</c> shape subtly wrong and the
 /// set of properties being proved is legible without reading a single 1600-character predicate.
 /// </summary>
-public static class ActivityAuthorityValiditySql
+internal static class ActivityAuthorityValiditySql
 {
     private const string UnicodeWhitespaceCodes = "9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288";
 

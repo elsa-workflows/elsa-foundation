@@ -4,11 +4,10 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
-internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, Contract.BoundScope scope)
+internal sealed class ChildBirthProtectionChecks(Func<EngineDb> open, ActorCore.BoundScope scope)
 {
     private readonly ConcurrentDictionary<ActorCore.ActorRef, PendingChildBirth> _protected = new();
     private readonly ConcurrentDictionary<ActorCore.ActorRef, int> _attempts = new();

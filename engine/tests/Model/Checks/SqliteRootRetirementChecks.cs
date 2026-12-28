@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using JournalEntryEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.JournalEntryEntity;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -21,7 +20,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(temp.FullName, "retirement.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retirement-policy", RetirementKind);
             await foundation.InstallAsync(token);
-            var scope = EmbeddedTenant.Bind(RetirementKind);
+            var scope = EmbeddedActorTenant.Bind(RetirementKind);
             var replies = SqliteEmbeddedHosting.CreateRequests(file, "retirement-owner", RetirementKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, RetirementKind,
                 (_, _, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete, requests: replies, cancellationToken: token);
@@ -71,7 +70,7 @@ internal static partial class SqliteHostLifetimeChecks
 
                 Require(await sweeps.SweepAsync() is (0, 0, 1), "a sweep without a policy keeps every run");
                 Require((await sweeps.Policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue,
-                    cancellationToken: token)).Outcome == Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the retention policy");
+                    cancellationToken: token)).Outcome == ActorCore.ActorRetentionPolicyChangeOutcome.Applied, "the store records the retention policy");
                 await sweeps.CheckTwoHostsAsync([expired, aged, .. many]);
                 await sweeps.CheckExpiryAsync(reader, expired);
                 Require(await FindsHistoryByKeyAsync(), "a deletion finds the history of its runs with an index on both columns");

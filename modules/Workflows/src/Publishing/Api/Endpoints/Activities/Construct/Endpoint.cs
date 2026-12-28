@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Activities.Construct;
 /// </summary>
 [Get("/publishing/activities/{activityId}/construct")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IActivityDefinitionVersionStore versions) : ApiEndpoint<ConstructActivity, ConstructedActivityView>
+internal sealed class Endpoint(IActivityDefinitionVersionStore versions) : ApiEndpoint<ConstructActivity, ConstructedActivityView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

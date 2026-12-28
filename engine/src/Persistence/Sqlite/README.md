@@ -7,3 +7,13 @@ The database lives on a local filesystem with one process per file. Use the data
 Every hosting connection runs WAL with `synchronous = FULL`, so an acknowledged commit survives power loss. The store refuses a connection below FULL.
 
 The store takes self-sends, actor-owned Delay timers, attached or detached child starts, and sequenced workflow history.
+
+## Cross-domain contributions
+
+`SqliteEmbeddedFoundation.CreateReads` returns the SQLite implementation of the
+[actor read contracts](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core`. It exposes `IActorReads`,
+`IActorParkInboxReads`, `IActorCommittedStateReads`, `IActorCommittedRetirementReads` and
+`IActorSequencedJournalReads` through `RootReads`. The foundation implements `IActorRetentionPolicies`.
+
+`SqliteEmbeddedHosting.Ingress` implements [`IIngress`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-ingress)
+from `Elsa.Actors.Core`. It takes the tenant from the scope supplied by the host.

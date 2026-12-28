@@ -4,18 +4,6 @@ import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
 import { findCompositionActivity, getCompositionKind, getCreateRootActivity } from "../../editor/editorHelpers";
 import { createWorkflowRootOptions, type CreateWorkflowKind } from "../../editor/editorTypes";
 
-// The Flowchart / Sequence title + hint block shared by the two "choose a container" surfaces:
-// CreateWorkflowDialog's radio card and the empty-slot picker's action button. Keeping the copy in one
-// place means both stay in sync with createWorkflowRootOptions.
-function RootOptionBody({ label, hint }: { label: string; hint: string }) {
-  return (
-    <>
-      <span className="wf-root-card-title">{label}</span>
-      <span className="wf-root-card-hint">{hint}</span>
-    </>
-  );
-}
-
 function rootIcon(kind: CreateWorkflowKind) {
   return kind === "flowchart" ? <GitBranch size={15} /> : <ListOrdered size={15} />;
 }
@@ -76,7 +64,7 @@ function getRootAvailabilityReason(catalog: ActivityCatalogItem[], kind: CreateW
 }
 
 // Button variant used by the empty-slot picker (clicking a card immediately drops that container into
-// the current slot). Reuses the same card visual as the dialog.
+// the current slot).
 export function WorkflowRootButtonCards({ onPick }: { onPick(value: CreateWorkflowKind): void }) {
   return (
     <div className="wf-root-cards" role="group" aria-label="Fill this slot">
@@ -88,7 +76,8 @@ export function WorkflowRootButtonCards({ onPick }: { onPick(value: CreateWorkfl
           aria-label={option.label}
           onClick={() => onPick(option.value)}
         >
-          <RootOptionBody label={option.label} hint={option.hint} />
+          <span className="wf-root-card-title">{option.label}</span>
+          <span className="wf-root-card-hint">{option.hint}</span>
         </button>
       ))}
     </div>

@@ -31,7 +31,7 @@ internal static class ShippedScheduleOwnerModeChecks
         const string node = "schedule-mode-first";
         const string definition = "mode-proof";
         const string key = "schedule:mode-proof:trigger";
-        var bound = EmbeddedTenant.Bind("mode-fixture");
+        var bound = EmbeddedActorTenant.Bind("mode-fixture");
         var path = directory is null ? null : Path.Combine(directory, "foundation.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         if (server)
@@ -54,8 +54,8 @@ internal static class ShippedScheduleOwnerModeChecks
         if (sqlite is not null) await sqlite.InstallAsync(token);
         var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
         var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
-        Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
+        ActorCore.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        ActorCore.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         var controls = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
         var occurrences = sqlite?.BindScheduleOccurrences(bound, schedule.Type) ??
             await ServerHosting.OpenScheduleOccurrencesAsync(Open, bound, primary.Type, schedule.Type, requests, token);

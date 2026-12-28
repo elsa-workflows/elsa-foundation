@@ -8,7 +8,6 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
@@ -24,7 +23,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     {
         using var timeout = new CancellationTokenSource(Lease);
         var token = timeout.Token;
-        var scope = EmbeddedTenant.Bind(Definition);
+        var scope = EmbeddedActorTenant.Bind(Definition);
         var directory = server ? null : Directory.CreateTempSubdirectory(Definition);
         try
         {
@@ -173,7 +172,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenServerAsync(Contract.BoundScope scope, CancellationToken token)
+    private static async Task<(Func<EngineDb>, ActorCore.IIngress, ActorCore.IActorReads)> OpenServerAsync(ActorCore.BoundScope scope, CancellationToken token)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
@@ -187,7 +186,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         return (Open, foundation, foundation);
     }
 
-    private static async Task<(Func<EngineDb>, Contract.IIngress, Contract.IActorReads)> OpenSqliteAsync(string path, Contract.BoundScope scope, CancellationToken token)
+    private static async Task<(Func<EngineDb>, ActorCore.IIngress, ActorCore.IActorReads)> OpenSqliteAsync(string path, ActorCore.BoundScope scope, CancellationToken token)
     {
         await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
         var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();

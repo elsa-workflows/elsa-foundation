@@ -75,8 +75,8 @@ internal static partial class WorkbenchChecks
         {
             var actorDatabase = PostgresDatabase("ENGINE_WORKBENCH_ACTOR_POSTGRES");
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(actorDatabase.ConnectionString).Options;
-            var published = EmbeddedTenant.Bind("default");
-            var test = EmbeddedTenant.Isolate(published, "workflow-test-run");
+            var published = EmbeddedActorTenant.Bind("default");
+            var test = EmbeddedActorTenant.Isolate(published, "workflow-test-run");
             EngineDb Open() => ServerHosting.CreateContext(options, WorkflowActorType.ActorType, publisherScope: published);
             var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token);
             Require(await reads.GetAsync(published, new(publishedActor), token) is { Header.Status: Contract.ActorStatus.Finished } &&

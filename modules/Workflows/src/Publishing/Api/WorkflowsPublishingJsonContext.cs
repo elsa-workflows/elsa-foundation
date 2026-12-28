@@ -75,8 +75,6 @@ internal static class WorkflowsPublishingJsonOptions
 [JsonSerializable(typeof(UnpublishPublicationSlotRequest))]
 [JsonSerializable(typeof(UnpublishPublicationSlotAtRevisionRequest))]
 [JsonSerializable(typeof(RestorePublicationSlotRequest))]
-[JsonSerializable(typeof(UnpublishPublicationSlot))]
-[JsonSerializable(typeof(RestorePublicationSlot))]
 [JsonSerializable(typeof(PublishActivityDraft))]
 [JsonSerializable(typeof(RunRuntimeRequirementPreflight))]
 [JsonSerializable(typeof(StartWorkflowTestRun))]

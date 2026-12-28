@@ -416,8 +416,17 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.actors": {
+        "type": "Project"
+      },
       "elsa.actors.core": {
         "type": "Project"
+      },
+      "elsa.actors.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.ai": {
         "type": "Project",
@@ -524,13 +533,6 @@
       "elsa.foundation.identity.core": {
         "type": "Project"
       },
-      "elsa.mediator.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Pipelines.Core": "[4.0.0-dev, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
-        }
-      },
       "elsa.modularity.core": {
         "type": "Project"
       },
@@ -588,6 +590,7 @@
       "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
         }
@@ -603,6 +606,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "Cronos": "[0.13.0, )",
+          "Elsa.Actors.Hosting": "[4.0.0-dev, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
@@ -681,7 +685,6 @@
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
-          "Elsa.Mediator.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Serving": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",

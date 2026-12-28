@@ -49,11 +49,9 @@ internal sealed record EfMigrationPlanFacts(
 /// UTF-8 without a byte-order mark, LF endings, one trailing newline — the exact normalization
 /// <c>script</c> applies to every file it writes. EF builds its script with <c>Environment.NewLine</c>, so
 /// an unnormalized run on Windows would commit CRLF and a run on Linux LF for the same model — which is
-/// exactly the difference <c>script-check</c> would then report as a hand edit. Public so the determinism
-/// this normalizer enforces can be verified directly, the way the rest of the <c>Tooling</c> namespace is
-/// an entry point other processes call into.
+/// exactly the difference <c>script-check</c> would then report as a hand edit.
 /// </summary>
-public static class EfToolingLineEndings
+internal static class EfToolingLineEndings
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 

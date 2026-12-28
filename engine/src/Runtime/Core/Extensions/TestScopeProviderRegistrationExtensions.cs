@@ -8,9 +8,9 @@ namespace Elsa.Workflows.Runtime.Core.Extensions;
 /// Provider features use this guard before replacing the three storage contracts so composition
 /// order cannot silently combine unrelated implementations.
 /// </summary>
-public sealed record WorkflowTestScopeProviderRegistration(Type ProviderType, bool IsInMemoryDefault);
+internal sealed record WorkflowTestScopeProviderRegistration(Type ProviderType, bool IsInMemoryDefault);
 
-public static class TestScopeProviderRegistrationExtensions
+internal static class TestScopeProviderRegistrationExtensions
 {
     /// <summary>
     /// Claims the workflow test-scope provider slot. A durable provider may replace the in-memory

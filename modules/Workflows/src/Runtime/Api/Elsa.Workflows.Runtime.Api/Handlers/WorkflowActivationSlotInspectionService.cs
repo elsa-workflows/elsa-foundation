@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Workflows.Runtime.Api.Handlers;
 
 /// <summary>Read-only projections of the runtime activation authority.</summary>
-public sealed class WorkflowActivationSlotInspectionService(
+internal sealed class WorkflowActivationSlotInspectionService(
     IWorkflowActivationAuthority authority,
     IOptions<ActivationChannelOptions>? channelOptions = null)
 {

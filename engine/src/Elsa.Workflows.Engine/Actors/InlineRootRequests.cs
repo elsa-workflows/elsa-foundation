@@ -1,12 +1,11 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>Binds qualified inline starts to one installed owner, tenant, and host activation.</summary>
-public sealed class InlineRootRequests(Contract.BoundScope scope, string actorType,
+public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorType,
     Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect)
 {
     internal string ActorType => actorType;
@@ -41,7 +40,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     private readonly object _gate = new();
     private CommitGroup? _commitGroup;
-    private readonly Contract.BoundScope? _additionalScope;
+    private readonly ActorCore.BoundScope? _additionalScope;
     private sealed record Owner(IInlineRootStore Store, Worker Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
     private int _nextCommitOwner;
@@ -51,9 +50,9 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
 
     /// <summary>Binds the primary scope and a second host-owned scope, whose runs are always recorded, to the same inline owner.</summary>
     /// <remarks>The installed format must explicitly support the additional scope. Configure it once with a distinct isolated tenant.</remarks>
-    public InlineRootRequests(Contract.BoundScope scope, string actorType,
+    public InlineRootRequests(ActorCore.BoundScope scope, string actorType,
         Func<ActorCore.StartSpec, object, bool> validate, ProtectRootStartAsync protect,
-        Contract.BoundScope additionalScope)
+        ActorCore.BoundScope additionalScope)
         : this(scope, actorType, validate, protect)
     {
         ArgumentNullException.ThrowIfNull(additionalScope);
@@ -187,7 +186,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         return StartHeldCoreAsync(_additionalScope, operationId, start, material, deadline, settle, settleUnqueued, token);
     }
 
-    private async ValueTask<InlineHeldStartOutcome> StartHeldCoreAsync(Contract.BoundScope? selectedScope, string operationId,
+    private async ValueTask<InlineHeldStartOutcome> StartHeldCoreAsync(ActorCore.BoundScope? selectedScope, string operationId,
         ActorCore.StartSpec start, object material, long deadline, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
         Func<InlineStartOutcome, ValueTask<InlineStartOutcome>> settleUnqueued, CancellationToken token)
     {
@@ -261,7 +260,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         static bool LeavesUnanswered(InlineRootResult result) => result.Disposition == InlineRootDisposition.Refused || IsUnsavedFault(result);
     }
 
-    private async ValueTask<InlineStartOutcome> StartCoreAsync(Contract.BoundScope selectedScope, string operationId,
+    private async ValueTask<InlineStartOutcome> StartCoreAsync(ActorCore.BoundScope selectedScope, string operationId,
         ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle, CancellationToken token,
         bool requiresCommit = false)
     {
@@ -286,7 +285,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
     private readonly record struct InlineOffer(InlineStartOutcome Unqueued, Task<InlineStartOutcome>? Receipt = null,
         (ActorCore.ActorRef Actor, Task<InlineRootResult> Result)? Accepted = null);
 
-    private InlineOffer Offer(Contract.BoundScope selectedScope,
+    private InlineOffer Offer(ActorCore.BoundScope selectedScope,
         string operationId, ActorCore.StartSpec start, object material, Func<InlineStartOutcome, ValueTask<InlineStartOutcome>>? settle,
         CancellationToken token, HeldRootRequest? held = null, bool requiresCommit = false)
     {

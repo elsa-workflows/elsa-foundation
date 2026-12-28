@@ -4,13 +4,12 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
 /// <summary>Composes one shipped Embedded owner and its caller interface over a dedicated SQLite file.</summary>
 /// <remarks>Prepare the file with <see cref="PrepareStoreAsync"/> on this instance before starting the owner or using the interfaces.</remarks>
-public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionPolicies
+public sealed partial class SqliteEmbeddedFoundation : ActorCore.IActorRetentionPolicies
 {
     private readonly string path;
     private readonly string node;
@@ -27,7 +26,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     /// <summary>Binds protected root starts and optionally enables the shipped standalone Event publisher.</summary>
     /// <param name="tenantRequestsPerSecond">How many starts, and separately how many messages, one tenant may send per second.</param>
     public static SqliteEmbeddedFoundation WithRootStartProtection(string databasePath, string node, string actorType,
-        ProtectRootStartAsync protectRootStart, int tenantRequestsPerSecond, Contract.BoundScope? publisherScope = null)
+        ProtectRootStartAsync protectRootStart, int tenantRequestsPerSecond, ActorCore.BoundScope? publisherScope = null)
     {
         ArgumentNullException.ThrowIfNull(protectRootStart);
         if (publisherScope is { IsHostIsolated: true })
@@ -38,14 +37,14 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts => requests.Value;
 
     /// <summary>Binds a reader and acknowledgement edge to the installed ordinary publisher scope.</summary>
-    public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(Contract.BoundScope scope)
+    public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return requests.Value.BindAuthoredStandaloneEvents(scope);
     }
 
     private SqliteEmbeddedFoundation(string databasePath, string node, string actorType,
-        ProtectRootStartAsync? protectRootStart, Contract.BoundScope? publisherScope, int tenantRequestsPerSecond)
+        ProtectRootStartAsync? protectRootStart, ActorCore.BoundScope? publisherScope, int tenantRequestsPerSecond)
     {
         path = Path.GetFullPath(databasePath);
         this.node = node;
@@ -90,23 +89,23 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
-    public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Contract.BoundScope scope, ActorCore.ActorRef child,
+    public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(ActorCore.BoundScope scope, ActorCore.ActorRef child,
         string issuance, CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, scope, child, issuance, cancellationToken);
 
-    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
+    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
         CancellationToken token) =>
         await requests.Value.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
 
     /// <summary>Opens durable ingress and held requests routed to this foundation's owner.</summary>
-    public Task<Contract.IIngress> OpenIngressAsync(CancellationToken cancellationToken = default) =>
+    public Task<ActorCore.IIngress> OpenIngressAsync(CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(InstalledPath, actorType, requests.Value, cancellationToken);
 
     /// <summary>Binds one-way protected starts to this installed SQLite file and the host's selected tenant.</summary>
-    public IProtectedRootStarts BindProtectedRootStarts(Contract.BoundScope scope) => requests.Value.BindProtectedRootStarts(scope);
+    public IProtectedRootStarts BindProtectedRootStarts(ActorCore.BoundScope scope) => requests.Value.BindProtectedRootStarts(scope);
 
     /// <summary>Binds the private source-owned handoff to the installed file and selected tenant.</summary>
-    public IPreparedRootStartHandoff BindPreparedRootStartQualification(Contract.BoundScope scope)
+    public IPreparedRootStartHandoff BindPreparedRootStartQualification(ActorCore.BoundScope scope)
     {
         _ = BindProtectedRootStarts(scope);
         var proofs = Proofs(scope);
@@ -118,40 +117,40 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Confirms an exact protected held start under the installed root source.</summary>
-    public Task<RootStartProof> ConfirmPreparedStartAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string issuance,
+    public Task<RootStartProof> ConfirmPreparedStartAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string issuance,
         CancellationToken cancellationToken = default) => Proofs(scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>
-    public Task<int> PrunePreparedStartsAsync(Contract.BoundScope scope, CancellationToken cancellationToken = default) =>
+    public Task<int> PrunePreparedStartsAsync(ActorCore.BoundScope scope, CancellationToken cancellationToken = default) =>
         requests.Value.PrunePreparedStartsAsync(scope, cancellationToken);
 
-    internal PreparedStartProofs Proofs(Contract.BoundScope scope) => requests.Value.Proofs(scope);
+    internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => requests.Value.Proofs(scope);
 
     /// <summary>Opens installed ingress with the host's authorization for each exact operator target.</summary>
-    public Task<Contract.IIngress> OpenIngressWithOperatorsAsync(Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorize,
+    public Task<ActorCore.IIngress> OpenIngressWithOperatorsAsync(Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool> authorize,
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
 
     /// <summary>Creates a paged reader of committed roots, inboxes and journals.</summary>
-    ValueTask<Contract.ActorRetentionPolicy> Contract.IActorRetentionPolicies.ReadRetentionPolicyAsync(
-        Contract.BoundScope scope, CancellationToken cancellationToken) =>
+    ValueTask<ActorCore.ActorRetentionPolicy> ActorCore.IActorRetentionPolicies.ReadRetentionPolicyAsync(
+        ActorCore.BoundScope scope, CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.ReadRootRetentionPolicyAsync(scope, actorType, cancellationToken), cancellationToken);
 
-    ValueTask<Contract.ActorRetentionPolicyChange> Contract.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
-        Contract.BoundScope scope, long expectedRevision, Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
+    ValueTask<ActorCore.ActorRetentionPolicyChange> ActorCore.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
+        ActorCore.BoundScope scope, long expectedRevision, ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
         string? confirmation, CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken),
             cancellationToken);
 
-    ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(Contract.BoundScope scope,
-        ActorCore.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
+    ValueTask<ActorCore.ActorRetentionPage> ActorCore.IActorRetentionPolicies.DeleteExpiredAsync(ActorCore.BoundScope scope,
+        ActorCore.IActorType actor, int limit, ActorCore.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, cancellationToken), cancellationToken);
 
-    public Contract.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize);
+    public ActorCore.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize);
 
     /// <summary>Reads the store clock used to set held-request deadlines.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => requests.Value.ReadClockAsync(cancellationToken);

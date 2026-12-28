@@ -49,7 +49,7 @@ internal static class SqlitePairedLabelChecks
         var token = budget.Token;
         var path = Path.Combine(folder, "labels.db");
         var referencesPath = Path.Combine(folder, "actors.json");
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
         var registry = new WorkflowRegistry();
         foreach (var scenario in Cases)
         {

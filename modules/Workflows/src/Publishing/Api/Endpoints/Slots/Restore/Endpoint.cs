@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Slots.Restore;
 
 [Post("/publishing/workflows/{definitionId}/slots/{slotName}/restore")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IPublicationSlotRestorer restorer,
     IPublicationRecordStore publicationStore) : ApiEndpoint<RestorePublicationSlotRequest, PublicationSlotView>
 {

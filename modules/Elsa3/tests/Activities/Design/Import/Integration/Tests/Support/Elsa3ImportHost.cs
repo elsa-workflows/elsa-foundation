@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Elsa.Cluster.Readability;
 using CShells;
 using CShells.AspNetCore.Configuration;
@@ -42,7 +43,6 @@ using Elsa.Workflows.Design.Validations;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
@@ -114,8 +114,24 @@ public sealed record PublicationEntry(string VersionId, string SourceVersionId, 
         Of(receipt).ToDictionary(entry => entry.SourceVersionId, entry => entry.Status, StringComparer.Ordinal);
 }
 
-/// <summary>A run and its committed activity summaries from the engine journal.</summary>
-public sealed record RunState(IReadOnlyCollection<ActivityExecutionInspectionSummaryProjection> Activities, WorkflowExecutionState? Workflow,
+/// <summary>What the runtime API tells about a run itself.</summary>
+public sealed record RunInstance(string WorkflowExecutionId, string ArtifactId, string DefinitionVersionId, string? SourceReferenceId, WorkflowExecutionStatus Status, string? SubStatus,
+    DateTimeOffset? CompletedAt, string? CorrelationId, string? ParentWorkflowExecutionId, string? InstanceName);
+
+/// <summary>The states of an activity execution, by the names the runtime API returns.</summary>
+public enum ActivityExecutionStatus { Scheduled, Running, Waiting, Suspended, Completed, Faulted, Cancelled, Recovered }
+
+/// <summary>What one attempt of a step changed on its workflow, with the fields these tests read.</summary>
+public sealed record RunStateEffectReceipt(DateTimeOffset AcceptedAt, IReadOnlyCollection<string> Kinds);
+
+/// <summary>One activity execution as the runtime API lists it, with the fields these tests read.</summary>
+public sealed record RunActivity(string ActivityExecutionId, string WorkflowExecutionId, string ExecutableNodeId, string AuthoredActivityId, string ActivityType,
+    ActivityExecutionStatus Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
+    IReadOnlyCollection<string> OutcomeNames, int IncidentCount, IReadOnlyCollection<string> WorkflowStateEffects,
+    IReadOnlyCollection<RunStateEffectReceipt> WorkflowStateEffectReceipts);
+
+/// <summary>A run and its activity executions, as the runtime API returns them.</summary>
+public sealed record RunState(IReadOnlyCollection<RunActivity> Activities, RunInstance? Workflow,
     IReadOnlyDictionary<string, ValueEnvelope>? Variables = null)
 {
     public IReadOnlyList<string> ExecutedNodeIds => Activities.Select(activity => activity.AuthoredActivityId).ToArray();
@@ -138,6 +154,7 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     private const string ImportRoute = "migration/elsa3/reusable-activities";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly JsonSerializerOptions Runs = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     /// <summary>The built-in activities an imported body converts to; reconciliation must have published them.</summary>
     private static readonly string[] RequiredCatalogTypes =
@@ -731,30 +748,21 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// <summary>The exact run and its bounded committed activity summaries.</summary>
     public async Task<RunState> ReadRunAsync(string workflowExecutionId)
     {
-        await using var scope = await Shell.ServiceProvider.GetRequiredService<IPersistenceOperationScopeFactory>()
-            .CreateAsync(new PersistenceScope(TenantId));
-        var source = scope.ServiceProvider.GetRequiredService<IActivityExecutionBrowseSource>();
-        var run = await source.FindWorkflowAsync(workflowExecutionId, CancellationToken.None);
-        if (run is null)
+        var route = $"runtime/workflows/instances/{Uri.EscapeDataString(workflowExecutionId)}";
+        if (await FindJsonAsync(route) is not { } details)
             return new([], null);
-        var result = await run.BrowseAsync(new(workflowExecutionId, RuntimeStorePageRequest.MaximumLimit), null, CancellationToken.None);
-        var variables = await ReadVariablesAsync(run.State);
-        if (result is null)
-            return new([], run.State, variables);
-
-        Assert.Equal(result.Page.TotalCount, result.Page.Items.Count);
-        return new(result.Page.Items.Select(item => item.Execution).ToArray(), run.State, variables);
+        var instance = details["instance"].Deserialize<RunInstance>(Runs)!;
+        // A run has no activity page before its first commit.
+        var page = await FindJsonAsync($"{route}/activity-executions?limit={RuntimeStorePageRequest.MaximumLimit}");
+        var items = page?["items"]!.AsArray() ?? [];
+        Assert.Equal((int?)page?["totalCount"] ?? 0, items.Count);
+        return new(items.Select(item => item!["execution"].Deserialize<RunActivity>(Runs)!).ToArray(), instance,
+            instance.Status == WorkflowExecutionStatus.Running ? null : ReadVariables(details));
     }
 
-    /// <summary>
-    /// The run's workflow variables by key, as the instance details route reads them (spec 1266), once the run no longer
-    /// runs. A redacted variable is left out.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<string, ValueEnvelope>?> ReadVariablesAsync(WorkflowExecutionState state)
+    /// <summary>The run's workflow variables by key (spec 1266). A redacted variable is left out.</summary>
+    private static IReadOnlyDictionary<string, ValueEnvelope>? ReadVariables(JsonNode details)
     {
-        if (state.Status == WorkflowExecutionStatus.Running)
-            return null;
-        var details = await GetJsonAsync($"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}");
         if (details["variables"] is not JsonArray variables)
             return null;
         var type = new ValueTypeDescriptor("Object");
@@ -896,12 +904,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// The value a step's input or output held, by input key or output name, read as an operator reads it: inspection lists
     /// the recorded value and the payload route returns it.
     /// </summary>
-    public async Task<JsonNode?> ReadStepValueAsync(ActivityExecutionInspectionSummaryProjection step, ActivityExecutionInspectionValueSubject subject, string name)
+    public async Task<JsonNode?> ReadStepValueAsync(RunActivity step, string subject, string name)
     {
         var path = $"runtime/workflows/instances/{Uri.EscapeDataString(step.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(step.ActivityExecutionId)}";
         var inspection = await GetJsonAsync(path);
         var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
-                (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
+                (string?)value!["subject"] == subject && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
             ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
         return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload"))["payload"];
     }
@@ -927,6 +935,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     {
         using var response = await Send(HttpMethod.Get, path);
         return await ReadSuccessAsync(response, $"GET {path}");
+    }
+
+    private async Task<JsonNode?> FindJsonAsync(string path)
+    {
+        using var response = await Send(HttpMethod.Get, path);
+        return response.StatusCode == HttpStatusCode.NotFound ? null : await ReadSuccessAsync(response, $"GET {path}");
     }
 
     public async Task<JsonNode> PostAsync(string path, JsonNode body)

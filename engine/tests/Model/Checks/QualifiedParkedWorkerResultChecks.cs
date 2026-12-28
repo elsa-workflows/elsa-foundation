@@ -8,7 +8,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
 
@@ -45,7 +44,7 @@ internal static class QualifiedParkedWorkerResultChecks
 
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
-            var scope = EmbeddedTenant.Bind(Tenant);
+            var scope = EmbeddedActorTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
             var target = server ? new ActorCore.ActorRef((await admission.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(Tenant, "start", initial, null, null, token)).Actor!.Value;
@@ -228,10 +227,10 @@ internal static class QualifiedParkedWorkerResultChecks
             Check(accepted, "the timely result must be committed while parked and win over its original deadline");
             return 0;
 
-            bool Authorize(Contract.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
+            bool Authorize(ActorCore.BoundScope bound, ActorCore.ActorRef actor, string operation) =>
                 bound.Tenant == Tenant && actor == target && operation == ActorCore.Kinds.Recover;
 
-            async Task<(RuntimeNode Node, Contract.IIngress Ingress, Contract.IActorReads Reads)> StartAsync(
+            async Task<(RuntimeNode Node, ActorCore.IIngress Ingress, ActorCore.IActorReads Reads)> StartAsync(
                 string name, ProbeActor actor, QualifiedWorkerResults binding)
             {
                 var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(150), BalanceEvery = TimeSpan.FromMilliseconds(350) };

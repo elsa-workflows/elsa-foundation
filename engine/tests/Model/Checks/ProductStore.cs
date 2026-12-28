@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -75,12 +74,12 @@ internal static class ProductStore
         store.OpenRootReads(await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
     /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
-    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, ActorCore.ActorRef, bool> authorizeTerminate,
-        Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
+    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<ActorCore.BoundScope, ActorCore.ActorRef, bool> authorizeTerminate,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
 
     /// <summary>The text of a journal entry that holds a string, or an empty string for any other entry.</summary>
-    internal static string Decode(Contract.JournalEntry entry)
+    internal static string Decode(ActorCore.JournalEntry entry)
     {
         using var document = JsonDocument.Parse(entry.Entry);
         return document.RootElement.ValueKind == JsonValueKind.String ? document.RootElement.GetString()! : "";

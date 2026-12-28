@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Elsa.Primitives.Exceptions;
-using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -12,11 +11,13 @@ using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Runtime.Api;
 
+/// <summary>Reads run history from the engine's journal, for a caller who may see the exact run.</summary>
 internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRuns host, EngineActivityTimeline timeline,
-    EngineHistoryCursor cursor, IActivityInspectionContextAsync authorization, TimeProvider time) : IRuntimeHistoryReader
+    EngineHistoryCursor cursor, IActivityInspectionContextAsync authorization, TimeProvider time)
 {
     private const string VocabularyLimitation = "History shows activity starts and outcomes, and the cancellation of a run.";
 
+    /// <summary>Returns a page, or null when the run is unavailable to this caller.</summary>
     public async Task<RuntimeHistoryPageView?> ReadAsync(GetRuntimeHistory request, CancellationToken cancellationToken = default) =>
         (await ReadPageAsync(request, currentPermission: null, cancellationToken)).Page;
 
@@ -59,6 +60,7 @@ internal sealed class EngineRuntimeHistoryReader(EngineRunReader runs, EngineRun
         static bool IsOfRun(RuntimeHistoryEventView item) => item.ActivityExecutionId is null;
     }
 
+    /// <summary>Returns one event, or null when the run or the event is unavailable to this caller.</summary>
     public async Task<RuntimeHistoryEventDetailsView?> ReadEventAsync(string workflowExecutionId, string historyEventId,
         CancellationToken cancellationToken = default)
     {

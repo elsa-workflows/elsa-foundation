@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Authentication;
 
 /// <summary>Adds the persisted security stamp to the first-party cookie principal.</summary>
-public sealed class EfCoreIdentityClaimsPrincipalFactory(
+internal sealed class EfCoreIdentityClaimsPrincipalFactory(
     IUserStore users,
     IRoleStore roles,
     ITenantMembershipStore memberships,

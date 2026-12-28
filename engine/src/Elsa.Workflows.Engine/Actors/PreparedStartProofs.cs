@@ -1,5 +1,4 @@
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -7,7 +6,7 @@ namespace Elsa.Workflows.Engine.Actors;
 /// What a store can prove about a prepared start from the issuance its host kept. An issuance that this store did not sign for this
 /// scope and root proves nothing. When the store cannot answer in time, the result says that it does not know.
 /// </summary>
-internal sealed class PreparedStartProofs(IProtectedStartStore store, Contract.BoundScope scope)
+internal sealed class PreparedStartProofs(IProtectedStartStore store, ActorCore.BoundScope scope)
 {
     /// <summary>Whether the root retired, or can never start. A preparation past its deadline is removed first.</summary>
     internal Task<RootStartProof> ConfirmAsync(ActorCore.ActorRef actor, string issuance, CancellationToken token) =>

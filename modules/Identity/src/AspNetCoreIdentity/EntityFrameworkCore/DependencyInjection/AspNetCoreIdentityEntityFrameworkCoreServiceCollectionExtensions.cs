@@ -138,7 +138,7 @@ public static class AspNetCoreIdentityEntityFrameworkCoreServiceCollectionExtens
                 isDevelopmentOrDemo,
                 seed is null
                     ? null
-                    : IdentityEntityFrameworkAdapterSupport.FramedRecordId(
+                    : IdentityEntityFrameworkKey.FramedRecordId(
                         seed.UserName,
                         seed.Password,
                         seed.Email,
@@ -173,7 +173,7 @@ public static class AspNetCoreIdentityEntityFrameworkCoreServiceCollectionExtens
             };
             if (options.AllowedReturnUrlOrigins is not null)
                 values.AddRange(options.AllowedReturnUrlOrigins);
-            return IdentityEntityFrameworkAdapterSupport.FramedRecordId(values.ToArray());
+            return IdentityEntityFrameworkKey.FramedRecordId(values.ToArray());
         }
     }
 }

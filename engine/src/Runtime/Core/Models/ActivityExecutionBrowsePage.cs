@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>A bounded, live-view query over committed activity execution evidence.</summary>
-public sealed record ActivityExecutionBrowseQuery : RuntimeStorePageRequest
+internal sealed record ActivityExecutionBrowseQuery : RuntimeStorePageRequest
 {
     public ActivityExecutionBrowseQuery(string workflowExecutionId, int limit = 50, long? offset = null,
         string? executableNodeId = null, string? parentActivityExecutionId = null,
@@ -30,9 +30,9 @@ public sealed record ActivityExecutionBrowseQuery : RuntimeStorePageRequest
 }
 
 /// <summary>Position and adjacent identities in the entire matching collection, before pagination.</summary>
-public sealed record ActivityExecutionBrowseEntry(ActivityExecutionInspectionSummaryProjection Execution,
+internal sealed record ActivityExecutionBrowseEntry(ActivityExecutionInspectionSummaryProjection Execution,
     long Position, string? PreviousActivityExecutionId, string? NextActivityExecutionId);
 
 /// <summary>Count and bounded entries observed in one consistent read; no cross-request snapshot is promised.</summary>
-public sealed record ActivityExecutionBrowsePage(long TotalCount, long Offset,
+internal sealed record ActivityExecutionBrowsePage(long TotalCount, long Offset,
     IReadOnlyList<ActivityExecutionBrowseEntry> Items);

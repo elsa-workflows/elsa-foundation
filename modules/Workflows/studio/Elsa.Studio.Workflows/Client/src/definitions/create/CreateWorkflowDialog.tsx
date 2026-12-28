@@ -252,7 +252,7 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
         <p className="wf-muted" id="wf-activity-catalog-loading" role="status">Loading available starting activities…</p>
       ) : null}
       {templateError ? <p role="status" className="wf-muted">{templateError}</p> : null}
-      {draft.starter !== "http" && !draft.templateId ? <div className="wf-form-field wf-root-field">
+      {draft.starter !== "http" && !draft.templateId ? <div className="wf-form-field">
         <span className="studio-field-label">Root activity</span>
         <WorkflowRootRadioCards
           catalog={catalog}

@@ -42,7 +42,7 @@ internal static class ServerRootRetentionChecks
             .Add(Wf.Workflow(Wait, TestWf.Node<Gate>("receive")));
         ActorCore.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedRun)]);
-        var policies = (Contract.IActorRetentionPolicies)new ServerFoundation(
+        var policies = (ActorCore.IActorRetentionPolicies)new ServerFoundation(
             new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
@@ -160,14 +160,14 @@ internal static class ServerRootRetentionChecks
                 """, stop);
         }
 
-        async Task ApplyAsync(long revision, Contract.ActorRetentionWindows windows) =>
+        async Task ApplyAsync(long revision, ActorCore.ActorRetentionWindows windows) =>
             Check((await policies.TryApplyRetentionPolicyAsync(blue, revision, windows, long.MaxValue, cancellationToken: stop)).Outcome ==
-                Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
+                ActorCore.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
 
-        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
+        async Task<ActorCore.ActorRef> StartAsync(ActorCore.BoundScope scope, string id, string definition) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        async Task<ActorCore.ActorRef> EndAsync(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> EndAsync(ActorCore.BoundScope scope, string id)
         {
             var run = await StartAsync(scope, id, Done);
             await DriveAsync(scope, run, InstanceStatus.Finished);
@@ -188,7 +188,7 @@ internal static class ServerRootRetentionChecks
             await owner.RunAsync(stop);
         }
 
-        async Task DriveAsync(Contract.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
+        async Task DriveAsync(ActorCore.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is not { } image || image.Status != status) await NextAsync();
         }

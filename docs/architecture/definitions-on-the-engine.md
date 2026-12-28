@@ -27,7 +27,7 @@ K10's definitions-to-engine path in the [program plan](../program-goals/clean-sl
   - The publication preflight (`WorkflowPublicationPreflightReader`, a sealed class) extracts the old core's triggers
     through `IWorkflowTriggerBindingExtractor` and compares them with the old trigger index. An engine host replaces
     that extractor with one that reports no old-core triggers, so the preflight checks only the slot and its policy.
-    A test run (`StartWorkflowTestRunRequestHandler`) reads the same extractor, so on an engine host it sees no
+    A test run (`WorkflowTestRunStarter`) reads the same extractor, so on an engine host it sees no
     old-core triggers either; test runs on the engine are outside this path.
     The engine's own route and schedule checks run in the coordinator (step 2 below). The handler's short-cut for an
     unchanged republish still answers from the slot.
@@ -90,11 +90,12 @@ sequenceDiagram
 4. **Serve.** After the commit, the engine host updates what serves:
    - it adds the workflow to the engine's registry, a host singleton the shells share;
    - it rebuilds the route table from the serving set;
-   - it sets each schedule (`SetAsync`, with the slot's revision as the revision).
+   - it checks that each schedule of the workflow has its active claim. The switch committed the claim and the
+     schedule's control with the slot; the host's schedule owner sets the schedule from that control.
 
    A failure here reverts the switch, as the old coordinator reverts on a failed observer.
-5. **Deactivate.** The coordinator moves the slot off and removes the workflow from the serving set. It calls `StopAsync`
-   for each schedule.
+5. **Deactivate.** The coordinator moves the slot off and removes the workflow from the serving set. The switch
+   releases each schedule's claim, and the schedule owner stops the schedule.
 6. **Ensure serving.** The slot authority lists slots by definition only. So a process that starts reads the
    publication journal's active records, finds each slot and the executable it names, and maps it into the registry.
    `EnsureServingAsync` does the same for one slot when its artifact is missing from the registry, as it is after a
@@ -109,8 +110,8 @@ sequenceDiagram
 - **The serving set** is the artifact each active slot names. Routes and schedules are built from the serving set
   only, so a republished HTTP workflow replaces its route instead of conflicting with its previous artifact's.
 - **Schedules** are keyed by definition and node, not by artifact: the schedule actor's key is
-  `schedule:{definitionId}:{node}`, and so is its start key. A republish points the existing schedule's run at the
-  new artifact and sets its schedule. An unchanged schedule keeps its pending occurrence (#5744). `NativeSchedules`
+  `schedule:{definitionId}:{node}`, and so is its start key. A republish hands the schedule's control to the new
+  artifact, and the schedule owner applies it. An unchanged schedule keeps its pending occurrence (#5744). `NativeSchedules`
   takes the definition id for its keys.
 - **Instance reads by definition.** The workflow actor's `definition` label holds the definition id, which Studio's
   instance lists filter on, and the artifact id moves into the workflow header's type data, where the actor finds the

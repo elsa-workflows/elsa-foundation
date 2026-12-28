@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Workflows.Runtime.Api.Models;
 
 namespace Elsa.Workflows.Runtime.Api.Requests;
 
@@ -15,10 +13,9 @@ namespace Elsa.Workflows.Runtime.Api.Requests;
 /// <see cref="CorrelationId"/> becomes the correlation id of the run. An activation strategy such as Correlated singleton needs one.
 /// The artifact id is bound from the route, the remaining values from the body.
 /// </summary>
-public sealed record ExecuteWorkflow(
+internal sealed record ExecuteWorkflow(
     string ArtifactId,
     IReadOnlyDictionary<string, JsonElement>? Inputs = null,
     string? SourceReferenceId = null,
     string? IdempotencyKey = null,
-    string? CorrelationId = null)
-    : IRequest<WorkflowExecutionStartDispatchView>;
+    string? CorrelationId = null);

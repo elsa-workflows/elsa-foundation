@@ -12,7 +12,8 @@ internal static class ServerChildWorkflowChecks
 {
     internal static async Task<int> RunAsync(bool protectBirths = false)
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        // Alone it takes under a minute. On MySQL, beside two other checks on a CI machine, it takes about three.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var token = deadline.Token;
         const string node = "child-workflow-check";
         const string creatorFaultChild = "creator-fault-child";
@@ -52,7 +53,7 @@ internal static class ServerChildWorkflowChecks
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(aliases,
             new NativeOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
-        var scope = EmbeddedTenant.Bind("workflow-children");
+        var scope = EmbeddedActorTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,
             (bound, _, kind) => ReferenceEquals(bound, scope) && kind == ActorCore.Kinds.Recover,

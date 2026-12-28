@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -29,7 +28,7 @@ internal static class ServerRootOperatorChecks
             await ProductStore.PrepareAsync(Open, ct);
         }
         var journal = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
-        var blue = EmbeddedTenant.Bind("blue");
+        var blue = EmbeddedActorTenant.Bind("blue");
         var basic = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var operatorApi = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, blue) && kind is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);
@@ -135,8 +134,8 @@ internal static class ServerRootOperatorChecks
             Check(await Settled(command), "the resumed checkpoint and exact occurrence share a transaction");
             while ((await Image(root)).Status != InstanceStatus.Finished) await Pass(owner);
             var finished = await Image(root);
-            var entries = new List<Contract.JournalEntry>();
-            Contract.PageToken? from = null;
+            var entries = new List<ActorCore.JournalEntry>();
+            ActorCore.PageToken? from = null;
             do
             {
                 var tail = await basic.TailAsync(blue, root, from, ct);
@@ -357,9 +356,9 @@ internal static class ServerRootOperatorChecks
         Task Approve(ActorCore.ActorRef root, string id, string approval, string name) =>
             ServerMultiRootClient.Send(basic, blue, root, id, Gate.Open(approval, name), ActorCore.AdmissionOutcome.Accepted, ct);
 
-        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef actor, string id, string kind, ActorCore.AddOptions? add = null) =>
+        ValueTask<ActorCore.Admission> Send(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string id, string kind, ActorCore.AddOptions? add = null) =>
             operatorApi.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, options: add, cancellationToken: ct);
-        async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string op) =>
+        async Task<ActorCore.ActorRef> Start(ActorCore.BoundScope scope, string op) =>
             (await runtime.StartAsync(scope, op, NativeExecutionModel.Start(DirectApprovalWorkflow.Definition), cancellationToken: ct)).Actor!.Value;
     }
 

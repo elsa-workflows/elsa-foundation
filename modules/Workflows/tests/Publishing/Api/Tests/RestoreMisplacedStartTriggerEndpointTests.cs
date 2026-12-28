@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -60,16 +61,16 @@ public sealed class RestoreMisplacedStartTriggerEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(new WorkflowTriggerBindingExtractor([new StartTriggerProvider()], [_startEntries]));
         services.RemoveAll<IWorkflowExecutableStore>();
         services.AddSingleton<IWorkflowExecutableStore>(_executables);
         // The capture seams register canned slot lifecycle stubs; this test needs the real handlers.
         services.RemoveAll<IPublicationSlotUnpublisher>();
-        services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+        services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
         services.RemoveAll<IPublicationSlotRestorer>();
-        services.AddScoped<IPublicationSlotRestorer, RestorePublicationSlotRequestHandler>();
+        services.AddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
     }
 
     [Fact]

@@ -30,11 +30,26 @@ even after a later publication changes the slot.
 A caller with workflow execution permission posts to
 `/runtime/workflows/executables/{artifactId}/execute`. The retained Runtime route selects the live
 publication in the shell's tenant, validates the workflow inputs and applies the start policy.
-It rechecks the publication before asking the workflow engine to admit the start.
 
 For a durable start, the workflow engine records the initial message and its execution identity.
 The returned execution ID identifies that run. The admission result and the eventual workflow
 outcome are separate. Read the instance to learn whether the run is still active or has ended.
+
+#### A start beside an unpublish
+
+An unpublish stops new starts on every host from the moment it is committed. A start that had already
+read the publication at that moment counts as having arrived just before the unpublish:
+
+- A start that records its run has the publication checked again as the run is recorded. It is refused
+  with `409` and nothing is recorded.
+- An Ephemeral run records nothing while it runs. It runs from the version the start read and ends
+  normally, also when that version is removed in the meantime. If the run then has to be recorded,
+  because it faults, waits or starts a background step, that record is refused: a run that waits answers
+  `409`, and a fault is reported to the caller but not kept.
+
+A start is in that position for as long as the host takes to validate its inputs and to ask the start
+policy, and an Ephemeral run for as long as it runs without a record. An unpublish on the host that
+receives the start is seen as soon as that host has applied it.
 
 #### Retrying a start with an idempotency key
 

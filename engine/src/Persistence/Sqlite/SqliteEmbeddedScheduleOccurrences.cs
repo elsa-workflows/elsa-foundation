@@ -13,7 +13,7 @@ public sealed partial class SqliteEmbeddedFoundation
     public Contract.IScheduleRootControls BindScheduleControls(string scheduleActorType) => BindSchedules(scheduleActorType, null);
 
     /// <summary>Binds the trusted occurrence relay to this installed file and tenant.</summary>
-    public Contract.IScheduleOccurrenceAdmissions BindScheduleOccurrences(Contract.BoundScope tenant, string scheduleActorType)
+    public Contract.IScheduleOccurrenceAdmissions BindScheduleOccurrences(ActorCore.BoundScope tenant, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         return BindSchedules(scheduleActorType, requests.Value).BindOccurrences(tenant, actorType);

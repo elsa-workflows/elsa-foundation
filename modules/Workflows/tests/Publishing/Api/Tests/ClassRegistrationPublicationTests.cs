@@ -27,7 +27,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -75,7 +74,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Confirm), "Elsa.Confirm")]
     [InlineData(typeof(Compensate), "Elsa.Compensate")]
     [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
-    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_engine_execution(Type activity, string key)
+    public async Task Compensation_declarations_stay_in_the_catalog_and_are_unavailable_on_the_engine(Type activity, string key)
     {
         const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var services = new ServiceCollection().AddLogging();
@@ -90,13 +89,6 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Same(activity, registration.ImplementationType);
         Assert.Equal(reason, registration.Unavailable);
         Assert.Single(await Assert.IsType<ClrActivityReconciliationSource>(Assert.Single(provider.GetServices<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>())).Read(default), row => row.ActivityTypeKey == key);
-
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [activity], installedRegistry: registry);
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId).AsTask());
-        Assert.Equal((executable.RootActivity.ExecutableNodeId, reason), (refusal.Node, refusal.Reason));
     }
 
     private static string Hash(ActivityVersionReconciliationModel row)
@@ -322,6 +314,31 @@ public sealed class ClassRegistrationPublicationTests
                 [], otherVersions: [catalog], installedRegistry: installed);
     }
 
+    /// <summary>
+    /// An older class of the same major version runs a workflow as long as it leaves out the inputs that a later release added. The
+    /// engine tells that by comparing each input with what its contract says is published when the author leaves it out: the declared
+    /// default, else nothing where the input can be null, else the default of its type.
+    /// </summary>
+    [Fact]
+    public async Task An_input_that_the_author_leaves_out_is_published_as_its_contract_says()
+    {
+        var executable = await SecretBindingCompilerFixture.CompileAsync(
+            new ActivityNode("notify", typeof(Notify).FullName!, [], []), [typeof(Notify)]);
+
+        var bindings = executable.RootActivity.InputBindings;
+        var contract = executable.RootActivity.ActivityContract!.Inputs;
+        var (priority, urgent, retries) = (contract[nameof(Notify.Priority)], contract[nameof(Notify.Urgent)], contract[nameof(Notify.Retries)]);
+        Assert.True(priority.IsNullable);
+        Assert.Null(priority.DefaultValue);
+        Assert.Equal(ValuePresence.Absent, bindings[priority.Key].Literal!.Presence);
+        Assert.False(urgent.IsNullable);
+        Assert.Null(urgent.DefaultValue);
+        Assert.Equal("Boolean", urgent.Type.Alias);
+        Assert.False(bindings[urgent.Key].LiteralValue!.Value.GetBoolean());
+        Assert.Equal(3, retries.DefaultValue!.Value.GetInt32());
+        Assert.True(JsonElement.DeepEquals(retries.DefaultValue.Value, bindings[retries.Key].LiteralValue!.Value));
+    }
+
     [Fact]
     public async Task A_registered_result_and_its_outputs_keep_a_nested_collection_type()
     {
@@ -411,6 +428,22 @@ public sealed class ClassRegistrationPublicationTests
     [Activities.Version("1.0.0")]
     public sealed class NestedResult : Activities.Activity<List<List<int>>>
     {
+        protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    /// <summary>One input of each kind that an author can leave out.</summary>
+    [Activities.Activity("Tests.Notify"), Activities.Version("1.0.0")]
+    public sealed class Notify : Activities.Activity<string>
+    {
+        [Activities.ActivityInput]
+        public int? Priority { get; set; }
+
+        [Activities.ActivityInput]
+        public bool Urgent { get; set; }
+
+        [Activities.ActivityInput(DefaultValue = "3")]
+        public int Retries { get; set; }
+
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 

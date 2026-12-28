@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
 import "./StickyActionBar.css";
@@ -51,12 +51,20 @@ export function StudioStickyActionBar({
   const isDiscardDisabled = Boolean(discardDisabled ?? primaryAction.busy);
   const isPrimaryDisabled = Boolean(primaryAction.disabled || primaryAction.busy);
   const Tag = as;
+  // Discarding or saving removes the bar with its focused button. React reports no blur for that.
+  const statusRef = useRef<HTMLSpanElement>(null);
+  const holdsFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (showBar || !holdsFocus.current) return;
+    holdsFocus.current = false;
+    if (document.activeElement === document.body) statusRef.current?.focus({ preventScroll: true });
+  }, [showBar]);
   const hasSummary = visible && summary !== "" && summary != null;
 
   return (
     <>
       {!alwaysMount ? (
-        <span className="studio-sticky-action-bar-live" role="status" aria-live="polite" aria-atomic="true">
+        <span ref={statusRef} tabIndex={-1} className="studio-sticky-action-bar-live" role="status" aria-live="polite" aria-atomic="true">
           {visible ? summary : ""}
         </span>
       ) : null}
@@ -67,6 +75,8 @@ export function StudioStickyActionBar({
           role={as === "footer" ? undefined : "region"}
           aria-label={as === "footer" ? undefined : "Unsaved changes"}
           data-dirty={visible ? "true" : undefined}
+          onFocus={() => { holdsFocus.current = true; }}
+          onBlur={() => { holdsFocus.current = false; }}
         >
           {error ? (
             <div className="studio-sticky-action-bar-error">

@@ -3,6 +3,8 @@ using Elsa.Tasks.Core;
 using Elsa.Tasks.Core.Attributes;
 using Elsa.Tasks.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Elsa.Locking.Database.ProviderTests;
 
@@ -104,6 +106,7 @@ public abstract class DatabaseLockTests(LockDatabase database) : IAsyncDisposabl
     private IDistributedLockProvider Node()
     {
         var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         new DatabaseLockingFeature { Provider = database.Provider, ConnectionString = database.ConnectionString }.ConfigureServices(services);
         var node = services.BuildServiceProvider();
         _nodes.Add(node);

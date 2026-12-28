@@ -11,7 +11,7 @@ using Microsoft.Extensions.Configuration;
 namespace Elsa.Persistence.EntityFrameworkCore.Tooling;
 
 /// <summary>Inspects one captured composition candidate inside its selected host closure.</summary>
-public sealed class EfCandidateInspectionOperation
+internal sealed class EfCandidateInspectionOperation
 {
     internal const int MaximumRequestBytes = 8 * 1024 * 1024;
     internal const int MaximumFileBytes = 1024 * 1024;

@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -224,7 +223,7 @@ internal static partial class EngineAuthoredEventChecks
         return await EngineDialect.For(db).ReadTimeAsync(db, token);
     }
 
-    private static Task WaitForReplySubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, string topic,
+    private static Task WaitForReplySubscriptionsAsync(Func<EngineDb> open, ActorCore.BoundScope scope, string topic,
         int count, CancellationToken token) =>
         UntilReplyAsync(async () =>
         {

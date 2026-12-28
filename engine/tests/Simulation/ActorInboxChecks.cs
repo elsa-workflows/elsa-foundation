@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -12,7 +11,7 @@ internal static class ActorInboxChecks
         const long due = start + 100;
         var now = start;
         var store = new InMemoryStore(1, () => now);
-        Contract.IActorReads reader = new ActorList(store, 1);
+        ActorCore.IActorReads reader = new ActorList(store, 1);
         var scope = ContractScopes.Bind("acme");
         var other = ContractScopes.Bind("other");
         var address = InstanceRef.In(0, "actor-inbox");
@@ -27,14 +26,14 @@ internal static class ActorInboxChecks
         await Pump(owner);
         now++;
         var first = await reader.InboxAsync(scope, initial);
-        check(first is { Items: [{ Id: "work", State: Contract.DeliveryState.Held, Sender: null }], Next: not null } &&
-            pending.Items is [{ State: Contract.DeliveryState.Pending }] && pending.Items[0].Handle == first.Items[0].Handle &&
+        check(first is { Items: [{ Id: "work", State: ActorCore.DeliveryState.Held, Sender: null }], Next: not null } &&
+            pending.Items is [{ State: ActorCore.DeliveryState.Pending }] && pending.Items[0].Handle == first.Items[0].Handle &&
             first.Items[0].Handle.Length == 65 && first.Items[0].Size > 0 && first.AsOf == now,
             "the inbox exposes pending and fenced held states with one opaque handle and its AsOf reading");
         await owner.DisposeAsync();
         await using var successor = await Owner("inbox-successor");
         var second = await reader.InboxAsync(scope, initial, first.Next);
-        check(second is { Items: [{ Id: "later", Due: due, State: Contract.DeliveryState.Pending }], Next: null } &&
+        check(second is { Items: [{ Id: "later", Due: due, State: ActorCore.DeliveryState.Pending }], Next: null } &&
             second.Items[0].Handle != first.Items[0].Handle &&
             (await reader.InboxAsync(other, initial)).Items.Count == 0,
             "an inbox continuation reaches the next committed row across owner change without crossing tenants");
@@ -79,8 +78,8 @@ internal static class ActorInboxChecks
         const long now = 1_701_600_000_000;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
-        Contract.IActorReads reads = new ActorList(store, 16);
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
+        ActorCore.IActorReads reads = new ActorList(store, 16);
         var probe = new HeldProbe();
         var start = new ActorCore.Target.Start(new(probe.Type, "probe"));
         var subject = (await ingress.SendAsync(scope, start, "begin", ActorCore.Kinds.Start)).Actor!.Value;
@@ -93,7 +92,7 @@ internal static class ActorInboxChecks
         await Pump(owner);
         var duplicate = await ingress.SendAsync(scope, target, "a", "fc-hold");
         check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && (await reads.InboxAsync(scope, subject)).Items is
-            [{ Id: "a", State: Contract.DeliveryState.Held }, { Id: "b", State: Contract.DeliveryState.Held }] &&
+            [{ Id: "a", State: ActorCore.DeliveryState.Held }, { Id: "b", State: ActorCore.DeliveryState.Held }] &&
             Applied().Count == 0, "Hold keeps multiple public messages unconsumed in their original order");
 
         await ingress.SendAsync(scope, target, "c", "release");

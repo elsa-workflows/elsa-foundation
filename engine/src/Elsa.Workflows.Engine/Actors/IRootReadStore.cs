@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -17,12 +16,12 @@ internal interface IRootReadStore
     Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token);
 
     /// <summary>The actors the query selects, in its order, after <paramref name="after"/>.</summary>
-    Task<RootListPage> ReadRootActorListAsync(string tenant, Contract.ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
+    Task<RootListPage> ReadRootActorListAsync(string tenant, ActorCore.ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
 
     /// <summary>Commits from <paramref name="fromPosition"/>, that position included.</summary>
     Task<RootJournalPage> ReadRootJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token);
 
-    Task<Contract.ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after, long? upper, int limit,
+    Task<ActorCore.ActorSequencedJournalPage?> ReadRootSequencedJournalAsync(string tenant, string reference, long after, long? upper, int limit,
         CancellationToken token);
 
     Task<RootInboxPage> ReadRootInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token);
@@ -32,11 +31,11 @@ internal interface IRootReadStore
         int limit, CancellationToken token);
     Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
 
-    Task<Contract.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, CancellationToken token);
-    Task<Contract.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(Contract.BoundScope scope, string actorType, long expectedRevision,
-        Contract.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
-    Task<Contract.ActorRetentionPage> DeleteExpiredRootsAsync(Contract.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
-        Contract.ActorRetentionCursor? from, CancellationToken token);
+    Task<ActorCore.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, CancellationToken token);
+    Task<ActorCore.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, long expectedRevision,
+        ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
+    Task<ActorCore.ActorRetentionPage> DeleteExpiredRootsAsync(ActorCore.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
+        ActorCore.ActorRetentionCursor? from, CancellationToken token);
 
 
 }

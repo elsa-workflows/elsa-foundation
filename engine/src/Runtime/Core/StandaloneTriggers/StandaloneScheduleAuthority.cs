@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>Checks that source admission concerns this exact server-owned resource occurrence; it does not replace physical claim fencing.</summary>
-public static class StandaloneScheduleAuthority
+internal static class StandaloneScheduleAuthority
 {
     public static void Validate(RecurringTriggerOccurrenceClaim claim, RuntimeStandaloneIngressSource source)
     {

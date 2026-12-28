@@ -22,7 +22,8 @@ internal static class ShellHttp
     {
         services.AddRouting();
         services.AddSingleton(new ShellSettings { Id = new ShellId("tests") });
-        services.AddSingleton<Elsa.Http.Core.Faults.IHttpEndpointFaultHandler, Elsa.Workflows.Runtime.Http.Faults.HttpEndpointFaultHandler>();
+        services.AddSingleton(typeof(Elsa.Http.Core.Faults.IHttpEndpointFaultHandler),
+            Type.GetType(new Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature().FaultHandlerType, throwOnError: true)!);
         new ActivitiesHttpFeature { SyncRequestTimeout = requestTimeout }.ConfigureServices(services);
     }
 

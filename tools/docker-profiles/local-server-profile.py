@@ -7,12 +7,12 @@ import gzip
 import json
 import os
 from pathlib import Path
-import secrets
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 from server_recipe import LOCKS, SERVER as PROFILE_ROOT, load_assembler, use_package_feed
@@ -137,8 +137,10 @@ def write_environment(lab, source, context, name, platform, encoded_versions, im
 
 
 def build(repo, profile, platform, output_root, env):
-    # Also the image name, which may not start or end a part with the underscore that mkdtemp can put there.
-    lab = Path(output_root or tempfile.gettempdir()) / f"elsa-docker-profiles.{secrets.token_hex(4)}"
+    # Part of every package version. A host refuses workflows that were published with a later version of an activity, so a
+    # later build must also sort later.
+    started = time.strftime("%Y%m%d%H%M%S", time.gmtime())
+    lab = Path(output_root or tempfile.gettempdir()) / f"elsa-docker-profiles.{started}"
     lab.mkdir(mode=0o700)
     source = lab / "source"
     name = lab.name
@@ -151,7 +153,7 @@ def build(repo, profile, platform, output_root, env):
     empty_record.write_text('{"schema_version":1,"last_publish_commit":null,"packages":[]}\n')
     versions = versions_dir / "package-versions.props"
     run("dotnet", "run", "--project", "tools/versioning/Elsa.Versioning.Calculator", "--",
-        "--record", empty_record, "--branch", f"local-{name.rsplit('.', 1)[-1]}-{revision[:12]}",
+        "--record", empty_record, "--branch", f"local-{started}-{revision[:12]}",
         "--output", versions_dir / "computation.json", "--pack-properties", versions, cwd=source, env=env)
     run("dotnet", "run", "--project", "tools/maps/Elsa.Maps.Generator", "--", "dependency-map", cwd=source, env=env)
     solution, feed, context, package_paths = prepare_profile(source, lab, profile, versions)

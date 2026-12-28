@@ -32,7 +32,7 @@ public sealed class ImportedReusableIntrinsicsTests
         Assert.Contains("on-checked", run.ExecutedNodeIds);
         Assert.DoesNotContain("on-unchecked", run.ExecutedNodeIds);
         Assert.Equal("order-7", run.Workflow!.CorrelationId);
-        Assert.Equal("Order 7", run.Workflow.SystemMetadata[Elsa.Workflows.Runtime.Core.Constants.RuntimeMetadataKeys.InstanceName]);
+        Assert.Equal("Order 7", run.Workflow.InstanceName);
         // The engine's timeline lists an intrinsic as a step of its own.
         Assert.Contains("set-draft", run.ExecutedNodeIds);
     }

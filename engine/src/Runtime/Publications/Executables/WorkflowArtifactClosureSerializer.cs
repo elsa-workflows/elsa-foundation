@@ -34,7 +34,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// metadata cache survives between calls.
 /// </para>
 /// </remarks>
-public sealed class WorkflowArtifactClosureSerializer(IPayloadSerializer payloadSerializer) : IWorkflowArtifactClosureSerializer
+internal sealed class WorkflowArtifactClosureSerializer(IPayloadSerializer payloadSerializer) : IWorkflowArtifactClosureSerializer
 {
     private readonly object _optionsLock = new();
     private JsonSerializerOptions? _cachedOptions;

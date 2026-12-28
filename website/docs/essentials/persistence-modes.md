@@ -14,7 +14,7 @@ Side effects are at least once in every mode. Make the systems you call ignore r
 
 - **Durable** for side effects you want repeated as rarely as possible, at the cost of a commit per activity.
 - **Balanced** for most workflows.
-- **Ephemeral** for high-volume, short-lived runs whose history you do not need, and whose loss in a crash the caller can handle.
+- **Ephemeral** for high-volume, short-lived runs whose history you do not need, and whose loss in a crash the caller can handle. It suits workflows whose runs stay in memory. If a workflow runs an activity in the background, such as **Send HTTP Request**, each run is [saved from that moment](#what-ephemeral-saves), and the workflow finishes more runs a second as `Balanced`.
 
 ## Setting the mode
 

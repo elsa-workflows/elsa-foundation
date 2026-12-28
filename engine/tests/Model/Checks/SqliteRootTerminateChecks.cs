@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -20,7 +19,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var path = Path.Combine(folder.FullName, "operators.db");
             await InstallAsync(path, OperatorKind, token);
-            var scope = EmbeddedTenant.Bind(OperatorKind);
+            var scope = EmbeddedActorTenant.Bind(OperatorKind);
             var other = ContractScopes.Bind("different-tenant");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, OperatorKind,
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, cancellationToken: token);
@@ -131,7 +130,7 @@ internal static partial class SqliteHostLifetimeChecks
                 return admitted.Actor!.Value;
             }
 
-            ValueTask<ActorCore.Admission> SendTerminateAsync(Contract.IIngress api, Contract.BoundScope tenant,
+            ValueTask<ActorCore.Admission> SendTerminateAsync(ActorCore.IIngress api, ActorCore.BoundScope tenant,
                 ActorCore.ActorRef target, string operation, string selection, long? dueAt = null) =>
                 api.SendAsync(tenant, new ActorCore.Target.Ref(target), operation, ActorCore.Kinds.Terminate,
                     Json.Write(new ActorCore.OperatorCommand(selection)), new(DueAt: dueAt), token);

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -59,7 +58,7 @@ internal static class OwnershipLossChecks
     {
         await using var world = await World.Start();
         world.PostWithCallers("a", "b");
-        Contract.IIngress ingress = new InMemoryIngress(world.Store, world.Requests, "owner", inlineOwner: world.Worker);
+        ActorCore.IIngress ingress = new InMemoryIngress(world.Store, world.Requests, "owner", inlineOwner: world.Worker);
         var start = ingress.RequestAsync(ContractScopes.Bind("loss"),
             new ActorCore.Target.Start(new ActorCore.StartSpec(World.Root.Type, "recipe", null, Ephemeral: true)), "handed-over",
             ActorCore.Kinds.Start, null, null, new("caller", world.DatabaseClock + 10 * (long)Lease.TotalMilliseconds, Inline: true)).AsTask();

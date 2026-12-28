@@ -26,7 +26,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// </para>
 /// </remarks>
 [SuppressMessage("Usage", "EF1001:Internal EF Core API usage.", Justification = "MigrationsAssembly is the only seam between reading a migration and generating its SQL.")]
-public sealed class EfSchemaMigrationsAssembly : MigrationsAssembly
+internal sealed class EfSchemaMigrationsAssembly : MigrationsAssembly
 {
     private static readonly ConcurrentDictionary<Type, Shape> Shapes = new();
     private readonly string? schema;

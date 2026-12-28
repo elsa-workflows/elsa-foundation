@@ -9,7 +9,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Activities.DispatchWorkflow.Design.Services;
 
 /// <summary>Lists tenant-visible definitions that resolve to exactly one live Published source reference.</summary>
-public sealed class WorkflowDefinitionOptionsProvider(
+internal sealed class WorkflowDefinitionOptionsProvider(
     IWorkflowDefinitionStore definitionStore,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
     TimeProvider timeProvider) : IActivityInputOptionsProvider

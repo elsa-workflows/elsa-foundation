@@ -8,6 +8,95 @@ for delivery and recovery guarantees.
 
 This package registers no default services. The host supplies the turn and job context for each invocation.
 
+### Actor ingress
+
+[`IIngress`](Ingress.cs) is a host-supplied delivery contract *(Core — Elsa.Actors.Core)*.
+A host selects one store and opens its ingress. There is no default registration. Implement it when
+providing a store that accepts messages. Callers use `SendAsync` for admission and `RequestAsync`
+for a reply. Both take the host's `BoundScope`, target, id, kind, payload, options and cancellation
+token. See the [delivery rules](../../../../docs/architecture/foundation-contract.md#ingress-iingress).
+
+**Known implementations** (cross-domain, workflow engine)
+
+- [`SqliteEmbeddedHosting.Ingress`](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedIngress.cs)
+  serves the embedded SQLite host.
+- [`ServerFoundation`](../../../../engine/src/Persistence/Server/ServerFoundation.cs) exposes server ingress.
+  [`ServerRootIngress`](../../../../engine/src/Persistence/EntityFrameworkCore/ServerRootIngress.cs)
+  implements the underlying relational operations.
+
+### Actor reads and retention
+
+Implement these contracts when supplying a store. The host opens the selected store's reads and
+supplies the `BoundScope`. The package registers no default reader or retention service. Each read
+must use one committed snapshot and respect scope isolation. See the [read guarantees](../../../../docs/architecture/foundation-contract.md#read-models-iactorreads).
+
+[`IActorReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Use for point reads, actor lists, journal tails and inbox pages.
+
+```csharp
+ValueTask<ActorView?> GetAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
+ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null,
+    CancellationToken cancellationToken = default);
+ValueTask<Page<JournalEntry>> TailAsync(BoundScope scope, ActorRef actor, PageToken? from = null,
+    CancellationToken cancellationToken = default);
+ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageToken? from = null,
+    CancellationToken cancellationToken = default);
+```
+
+[`IActorParkInboxReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Support operators inspecting a park.
+The retry check defaults to false. The inbox read returns null if the selection changed.
+
+```csharp
+ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+    CancellationToken cancellationToken = default);
+ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,
+    PageToken? from = null, CancellationToken cancellationToken = default);
+```
+
+[`IActorCommittedStateReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Let an actor type project its
+[last committed state](CommittedActorCheckpoint.cs) for inspection.
+
+```csharp
+ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
+    CancellationToken cancellationToken = default);
+```
+
+[`IActorCommittedRetirementReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Let callers confirm deletion
+of an actor known to have existed.
+
+```csharp
+ValueTask<bool> HasCommittedRetirementAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default);
+```
+
+[`IActorSequencedJournalReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Supply sequence bounds and
+retained journal entries together for readers that need a stable snapshot.
+
+```csharp
+ValueTask<ActorSequencedJournalPage?> ReadSequencedJournalAsync(BoundScope scope, ActorRef actor, long afterSequence,
+    long? upperSequence, int limit, CancellationToken cancellationToken = default);
+```
+
+[`IActorRetentionPolicies`](RetentionPolicies.cs) *(Core — Elsa.Actors.Core)*. Expose to trusted hosts that
+change retention windows or sweep expired actors. Check the policy revision on changes and the
+actor's deletion guard on sweeps.
+
+```csharp
+ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, CancellationToken cancellationToken = default);
+ValueTask<ActorRetentionPolicyChange> TryApplyRetentionPolicyAsync(BoundScope scope, long expectedRevision,
+    ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation = null, CancellationToken cancellationToken = default);
+ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, IActorType actor, int limit, ActorRetentionCursor? from = null,
+    CancellationToken cancellationToken = default);
+```
+
+**Known implementations** (cross-domain, workflow engine)
+
+- [`RootReads`](../../../../engine/src/Elsa.Workflows.Engine/Actors/RootReads.cs) in `Elsa.Workflows.Engine`
+  implements the five read interfaces shared by the following providers.
+- [SQLite reads](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedReads.cs) supply the read interfaces.
+  [`SqliteEmbeddedFoundation`](../../../../engine/src/Persistence/Sqlite/SqliteEmbeddedFoundation.cs)
+  supplies retention operations.
+- [`ServerFoundation`](../../../../engine/src/Persistence/Server/ServerFoundation.cs) supplies both reads
+  and retention operations for server stores.
+
 ## Implementable contributor interfaces
 
 There is no fan-in handler. The host selects a single actor type by key. In the composed engine,

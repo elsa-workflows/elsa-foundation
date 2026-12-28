@@ -5,7 +5,6 @@ using Elsa.Activities.Design.Core.Reconciliation;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
-using Elsa.Events.Core.Extensions;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -48,8 +47,8 @@ namespace Elsa.Workflows.Publishing.Api;
 )]
 public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
-    private static readonly ServiceDescriptor WorkflowRuns = ServiceDescriptor.Scoped<IWorkflowTestRunStarter, StartWorkflowTestRunRequestHandler>();
-    private static readonly ServiceDescriptor WorkflowWaits = ServiceDescriptor.Scoped<ITestRunWaitOperations, TestRunWaitOperations>();
+    private static readonly ServiceDescriptor WorkflowRuns = ServiceDescriptor.Scoped<IWorkflowTestRunStarter, WorkflowTestRunStarter>();
+    private static readonly ServiceDescriptor WorkflowWaits = ServiceDescriptor.Scoped<TestRunWaitOperations, TestRunWaitOperations>();
     private static readonly ServiceDescriptor ActivityRuns = ServiceDescriptor.Scoped<IActivityDraftTestRunService, ActivityDraftTestRunService>();
 
     public virtual void ConfigureServices(IServiceCollection services)
@@ -79,8 +78,8 @@ public class WorkflowsPublishingApiFeature : IWebShellFeature, IPostConfigureShe
         // DependsOn; publish is the one operation still dispatched through the mediator. Every other
         // operation's handling lives on its endpoint, backed by these module services.
         services.TryAdd(WorkflowRuns);
-        services.TryAddScoped<Handlers.IPublicationSlotUnpublisher, Handlers.UnpublishPublicationSlotRequestHandler>();
-        services.TryAddScoped<Handlers.IPublicationSlotRestorer, Handlers.RestorePublicationSlotRequestHandler>();
+        services.TryAddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
+        services.TryAddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
         services.TryAddScoped<IRuntimeRequirementPreflight>(provider => provider.GetRequiredService<RuntimeRequirementPreflight>());
         // Export targets are fan-in: a future folder or blob target contributes alongside the safe built-in
         // download target rather than replacing it.

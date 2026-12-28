@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 
 namespace Elsa.Workflows.Runtime.Http.Routes;
 
-public static class HttpRouteTableTelemetry
+internal static class HttpRouteTableTelemetry
 {
     public const string ActivitySourceName = "Elsa.Workflows.Runtime.Http";
     public const string MeterName = ActivitySourceName;

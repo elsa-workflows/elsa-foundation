@@ -65,7 +65,7 @@ public sealed class LoopValueScriptPublishTests(ITestOutputHelper output)
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         var written = new List<string?>();
         foreach (var state in run.Activities.Where(state => state.ActivityType == "Elsa.WriteLine").OrderBy(state => state.StartedAt))
-            written.Add((string?)await host.ReadStepValueAsync(state, ActivityExecutionInspectionValueSubject.ActivityInput, "text"));
+            written.Add((string?)await host.ReadStepValueAsync(state, "ActivityInput", "text"));
         Assert.Equal(expected, written);
     }
 }

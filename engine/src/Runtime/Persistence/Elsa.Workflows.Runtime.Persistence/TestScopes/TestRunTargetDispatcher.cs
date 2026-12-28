@@ -101,7 +101,6 @@ internal sealed class TestRunTargetDispatcher(
             triggerNodeId: target.Binding.ExecutableNodeId,
             runKind: WorkflowRunKind.TestRun,
             sourceSelection: new WorkflowExecutableSourceSelection(sourceReferenceId: target.SourceReferenceId),
-            provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
             parentWorkflowExecutionId: null,
             correlationId: null,
             tenantId: target.Scope.TenantId,

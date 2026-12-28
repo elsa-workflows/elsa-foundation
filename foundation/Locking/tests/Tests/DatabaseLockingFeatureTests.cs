@@ -110,6 +110,7 @@ public sealed class DatabaseLockingFeatureTests
     private IServiceCollection Configure(DatabaseLockingFeature feature)
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(_configuration).Build());
         feature.ConfigureServices(services);
         return services;

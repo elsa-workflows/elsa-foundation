@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// Activity results use their own atomic completion envelope and are not copied into this model.
 /// </summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(DurableValueStateJsonConverter))]
-public sealed record DurableValueState
+internal sealed record DurableValueState
 {
     public DurableValueState(
         string durableValueId,

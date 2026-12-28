@@ -352,6 +352,54 @@ describe("workspace tabs", () => {
     expect(controller.state.tabs).toHaveLength(2);
   });
 
+  describe("when a screen forwards to a resource another tab shows", () => {
+    const write = async (kind: "pushState" | "replaceState", location: string) => {
+      window.history[kind](window.history.state, "", location);
+      await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+    };
+
+    it("returns the tab to the page before that screen", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.activeId).toBe(editorTab);
+
+      await act(async () => controller.activate(listTab));
+      expect(currentLocation()).toBe("/list?page=2");
+      expect(visiblePanel().querySelector(".list")).not.toBeNull();
+      expect(controller.state.tabs).toHaveLength(2);
+    });
+
+    it("remembers the page before that screen while the tab is in the background", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/list?page=2"));
+      const listTab = controller.state.activeId;
+      await write("pushState", "/overview?definition=a");
+      await act(async () => controller.activate(editorTab));
+      await act(async () => controller.activate(listTab));
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.tabs.find(tab => tab.id === listTab)?.location).toBe("/list?page=2");
+    });
+
+    it("shows that screen without its query in a tab that opened on it, also after another tab closed", async () => {
+      await mount("/editor?definition=a");
+      const editorTab = controller.state.activeId;
+      await act(async () => controller.open("/overview?definition=a"));
+      const overviewTab = controller.state.activeId;
+      await act(async () => controller.open("/list"));
+      await write("pushState", "/detail");
+      await act(async () => controller.close(controller.state.activeId));
+      expect(controller.state.activeId).toBe(overviewTab);
+      await write("replaceState", "/editor?definition=a");
+      expect(controller.state.activeId).toBe(editorTab);
+      expect(controller.state.tabs.find(tab => tab.id === overviewTab)?.location).toBe("/overview");
+    });
+  });
+
   it("returns to the tab that owns a history entry on Back, without the visible screen seeing its address", async () => {
     await mount("/list");
     const listTab = controller.state.activeId;

@@ -12,7 +12,7 @@ const previewRows: Record<StudioDashboardWidgetSize, number> = { small: 3, mediu
 
 // Compact, linked records give the author a route back to their work. Status has both an icon
 // and a caption; technical identities remain secondary and can wrap at any widget size.
-export function QuickActionsWidget({ runtimeAvailable = true }: { runtimeAvailable?: boolean }) {
+export function QuickActionsWidget({ activitiesAvailable = true, runtimeAvailable = true }: { activitiesAvailable?: boolean; runtimeAvailable?: boolean }) {
   const openHref = qualifyStudioBackendPath("/workflows/definitions");
   const activitiesHref = qualifyStudioBackendPath("/workflows/activity-definitions");
   const navigateClick = (href: string) => (event: React.MouseEvent<HTMLElement>) => {
@@ -32,7 +32,7 @@ export function QuickActionsWidget({ runtimeAvailable = true }: { runtimeAvailab
           href={openHref}
           onClick={navigateClick(openHref)}
         />
-        <StudioActionCard
+        {activitiesAvailable ? <StudioActionCard
           className="home-action"
           title="Browse activities"
           description="Explore reusable and built-in activities."
@@ -40,7 +40,7 @@ export function QuickActionsWidget({ runtimeAvailable = true }: { runtimeAvailab
           tone="neutral"
           href={activitiesHref}
           onClick={navigateClick(activitiesHref)}
-        />
+        /> : null}
       </StudioActionCardGrid>
       {runtimeAvailable ? <HomeLink href="/workflows/instances" className="home-action-shortcut"><Play size={15} aria-hidden="true" /><span>Inspect workflow runs</span><ArrowRight size={15} aria-hidden="true" /></HomeLink> : null}
     </div>

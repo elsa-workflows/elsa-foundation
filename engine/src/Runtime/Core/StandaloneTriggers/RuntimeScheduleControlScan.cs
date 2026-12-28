@@ -1,14 +1,14 @@
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>A bounded page awaiting acknowledgement from the managed schedule reconciler.</summary>
-public interface IRuntimeScheduleControlScanPage
+internal interface IRuntimeScheduleControlScanPage
 {
     IReadOnlyList<RuntimeScheduleControl> Items { get; }
     bool HasMore { get; }
 }
 
 /// <summary>Retains a finite, restartable pass over desired controls for a bound scope.</summary>
-public interface IRuntimeScheduleControlScanStore
+internal interface IRuntimeScheduleControlScanStore
 {
     /// <summary>Reads the next page of the committed pass, opening a new pass when needed.</summary>
     ValueTask<IRuntimeScheduleControlScanPage?> ReadScanPageAsync(TriggerScope scope, int limit,

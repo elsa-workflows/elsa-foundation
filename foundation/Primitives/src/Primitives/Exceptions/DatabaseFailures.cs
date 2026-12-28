@@ -23,11 +23,14 @@ public static class DatabaseFailures
         return false;
     }
 
-    // Only Npgsql says itself whether a failure is temporary. The other drivers have codes, and this project references no driver.
+    // Npgsql says itself whether a failure is temporary, but for one group. The other drivers only have codes, and this project
+    // references no driver.
     private static bool HasTemporaryCode(DbException failure)
     {
         return failure.GetType().Name switch
         {
+            // PostgreSQL heard nothing from the client for too long and ended the transaction or the session, as when the network is silent.
+            "PostgresException" => failure.SqlState is "25P03" or "57P05",
             // Busy or locked.
             "SqliteException" => Read("SqliteErrorCode") is 5 or 6,
             // From class 20 on, the connection is lost. The rest: a timeout, a lost lock, a database that starts, stops or lacks memory, and the

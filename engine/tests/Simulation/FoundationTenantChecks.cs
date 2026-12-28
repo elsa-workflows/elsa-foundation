@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -75,8 +74,8 @@ internal static class FoundationTenantChecks
             History(second, rightActor) is ["beta/direct", "beta/early", "beta/live"],
             "T3 T13 live and kept events with colliding ids reach only the bound tenant after takeover");
 
-        var leftList = await reads.ListAsync(first, new Contract.ActorQuery());
-        var rightList = await reads.ListAsync(second, new Contract.ActorQuery());
+        var leftList = await reads.ListAsync(first, new ActorCore.ActorQuery());
+        var rightList = await reads.ListAsync(second, new ActorCore.ActorQuery());
         var listedLeft = leftList.Items.Select(view => view.Header.Ref).ToHashSet();
         var listedRight = rightList.Items.Select(view => view.Header.Ref).ToHashSet();
         check(leftList.Items.Count == 3 && rightList.Items.Count == 3 && listedLeft.Count == 3 && listedRight.Count == 3 &&
@@ -158,7 +157,7 @@ internal static class FoundationTenantChecks
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
 
-        List<string>? History(Contract.BoundScope scope, ActorCore.ActorRef actor) =>
+        List<string>? History(ActorCore.BoundScope scope, ActorCore.ActorRef actor) =>
             store.ReadFoundationActor(scope.Tenant, actor.Id).Actor is { } checkpoint
                 ? Json.Read<List<string>>(checkpoint.Row.State) : null;
     }

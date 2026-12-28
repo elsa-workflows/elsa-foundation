@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -101,23 +102,6 @@ public sealed record JournalRow(int Partition, long Position, string Instance, l
     internal long FoundationCreation { get; init; }
 }
 
-public sealed record Lease(long Epoch, long Position, long Now)
-{
-    /// <summary>This lease as one entry of an owned set.</summary>
-    public PartitionFence For(int partition) => new(partition, Epoch, Position);
-}
-
-/// <summary>
-/// One virtual partition as its owner holds it (ownership by a set of virtual partitions): the epoch of the take
-/// and the position the owner believes the partition is at. Each virtual partition has its own fence row, epoch,
-/// position and journal, keyed (virtual partition, position).
-/// </summary>
-public sealed record PartitionFence(int Partition, long Epoch, long Position);
-
-/// <summary>A take of a set: what it got, in ascending partition id, each at its own epoch and position.</summary>
-public sealed record OwnedLease(IReadOnlyList<PartitionFence> Taken, long Now);
-
-
 public sealed record Polled(IReadOnlyList<Stored> Messages, long Now);
 
 // An optional owner read can project bounded ordinal lookups with the inbox page. A null
@@ -129,15 +113,6 @@ internal interface IOwnerPollLookups
     ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> PollLookupsAsync(IReadOnlyCollection<PartitionFence> fences,
         TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups, CancellationToken cancellationToken);
 }
-
-/// <summary>A partition the node heartbeat found owned by its node, at the epoch the store has for it.</summary>
-public sealed record OwnedEpoch(int Partition, long Epoch);
-
-/// <summary>
-/// The node heartbeat's answer: the partitions this node owns, in ascending id; the database time of the renewal,
-/// so the node lease runs until <c>Now</c> plus the lease; and the membership, read after the renewal outside its transaction.
-/// </summary>
-public sealed record NodeBeat(IReadOnlyList<OwnedEpoch> Owned, long Now, ClusterView Cluster);
 
 internal enum ParkKeepReason { Consumed, Arrived, Selected }
 
@@ -359,7 +334,7 @@ internal interface IDueBacklogStore
 /// at once, which a store that spreads partitions over several databases cannot keep.
 /// </remarks>
 [Experimental("ELSAEXP001")]
-public interface IWorkerStore : IMembership
+public interface IWorkerStore : IActorOwnershipStore
 {
     /// <summary>The shared Unix-millisecond source, when the built-in foundation can read it locally.</summary>
     Func<long>? FoundationClock { get; }
@@ -379,18 +354,6 @@ public interface IWorkerStore : IMembership
     bool CommitClockAvailable => false;
 
     /// <summary>
-    /// Take the partition if it is free, expired or already mine. Every take bumps the epoch. A take from another
-    /// owner can only succeed because that owner's lease expired: that is a death, and in the same transaction every
-    /// message the dead owner had on trial gets one more attempt. <paramref name="node"/> must be unique per process
-    /// start, or a restarted process would look like its predecessor taking again. Under the node lease, "expired" is
-    /// the owner's node record, and the take renews its taker.
-    /// </summary>
-    ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default);
-
-    /// <summary>Give the partition up, if this is still its epoch. A release is not a death.</summary>
-    ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// The fenced commit. Throws <see cref="StoreException"/>; anything else thrown counts as an unknown outcome. A batch
     /// over several virtual partitions (<see cref="CommitBatch.Fences"/>) needs <see cref="OwnedSetsAvailable"/>: it
     /// locks the fence rows in ascending partition id, and lands only if every fence matches. Its Seen and Trial marks
@@ -407,81 +370,6 @@ public interface IWorkerStore : IMembership
 
     /// <summary>Whether the store applies <see cref="CommitBatch.ClearJobTrials"/> under the batch's fences.</summary>
     bool SupportsJobTrialClear => false;
-
-    /// <summary>
-    /// The node lease ("The partition record" and "The node's heartbeat" in ownership-and-fencing.md). The lease is
-    /// the node record, <c>Nodes (Id, SeenAt, LeaseUntil)</c> in database time, and covers every partition its process
-    /// owns. A take accepts a free partition, one whose owner's node record is missing or has <c>LeaseUntil</c> before
-    /// database time, or a retake by the recorded owner. The take reads the owners' node records with a plain read that
-    /// holds nothing, then its transaction writes the taker's own record (<c>SeenAt</c> and <c>LeaseUntil</c>, whatever it takes),
-    /// then locks the partition rows in ascending id, each decided by that read; deaths count as before, a missing record
-    /// as expired. A retake writes the taker's record the same way, also when it is refused. A caller does not bound its
-    /// node lease by a take's or retake's database time (an empty take returns none). A Worker whose guard expired keeps
-    /// the partitions it stood down pending and retakes them counting deaths (#4837; the counting retake below). The
-    /// fence renews no lease: <see cref="CommitBatch.Lease"/>
-    /// renews nothing (slice 4 makes it the commit-step deadline), and the fence still checks and locks every fenced
-    /// row, a batch with no journal rows included. Membership's free partitions are those unowned or whose owner's node
-    /// lease has expired. The runtime balances from the cluster last seen by a renewing heartbeat.
-    /// One statement or transaction writes this node's
-    /// record, <c>SeenAt</c> at database time and <c>LeaseUntil</c> at database time plus <paramref name="lease"/>, then
-    /// reads the partitions whose owner is <paramref name="node"/> with their epochs (a read that writes nothing). The
-    /// membership reads (the live-node count for <paramref name="window"/> and the free list) run after it, outside any
-    /// transaction that holds a node record, as <see cref="IMembership.HeartbeatAsync"/> runs them: a heartbeat never
-    /// reads another node record while holding its own. The caller takes its monotonic time just before sending it.
-    /// </summary>
-    ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("This store keeps no node lease.");
-
-    /// <summary>The partitions the database was created with, or null when the store does not say.</summary>
-    ValueTask<int?> PartitionCountAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<int?>(null);
-
-    /// <summary>
-    /// Take a set of virtual partitions. Each is taken, or left out, exactly as the one-partition take decides for it,
-    /// with its own epoch and its own death count; the set need not be contiguous. <c>Now</c> is the store's time when a row was taken; when nothing was, a caller must not read it (every store returns 0).
-    /// The caller bounds the node lease by its monotonic send time.
-    /// The default takes one at a time, k round trips: if one of them fails, the partitions before it are taken already,
-    /// so a failure is an unknown outcome and the caller treats the whole set as it treats a failed take.
-    /// </summary>
-    async ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default)
-    {
-        // Report the earliest database time among the landed takes.
-        var (taken, now) = (new List<PartitionFence>(), long.MaxValue);
-        foreach (var partition in partitions.Distinct().Order())
-        {
-            if (await TakeAsync(partition, node, lease, cancellationToken) is not { } one) continue;
-            taken.Add(one.For(partition));
-            now = Math.Min(now, one.Now);
-        }
-        return new(taken, taken.Count > 0 ? now : 0);
-    }
-
-    /// <summary>Give up each of these partitions that is still at its epoch; positions are not compared. The rest of the set is untouched.</summary>
-    async ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default)
-    {
-        foreach (var fence in owned.OrderBy(f => f.Partition)) await ReleaseAsync(fence.Partition, fence.Epoch, cancellationToken);
-    }
-
-    /// <summary>
-    /// Take one partition again after a reset, only if <paramref name="node"/> still holds it at <paramref name="epoch"/>:
-    /// the take bumps the epoch, keeps the position and is no death. A row that was released (no owner) or taken since,
-    /// by another node or by this node elsewhere (another epoch), is left alone: null. A store with owned sets implements
-    /// it; the default refuses, so a worker drops that partition and its host takes it as usual.
-    /// </summary>
-    ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("This store does not retake a partition at an epoch.");
-
-    /// <summary>
-    /// The retake, deciding as the one above. With <paramref name="countDeaths"/> (#4837: a pending partition retaken
-    /// after the guard expired) a successful retake is a death: in the same transaction every message on trial at the
-    /// previous epoch and not done gets one more attempt, as a take from an expired owner counts it. Without it, it is the
-    /// retake above. There is no set form: a pending row is still this node's at the epoch it held, so a set take would
-    /// read it as a retake by the recorded owner and count nothing; the Worker retakes pending rows one at a time with
-    /// this call, as it retakes after a reset. "A gain or set take that includes a pending partition is its retake"
-    /// (ownership-and-fencing.md) is the Worker's routing: it splits the pending partitions out of the take and retakes
-    /// each with <paramref name="countDeaths"/> set. The default refuses a counting retake.
-    /// </summary>
-    ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
-        countDeaths ? throw new NotSupportedException("This store does not count deaths at a retake.") : RetakeAsync(partition, node, epoch, lease, cancellationToken);
 
     /// <summary>
     /// One poll of an owned set: each partition's rows not yet seen at that partition's epoch, merged in seq order, at most

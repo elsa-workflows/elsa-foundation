@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Net;
@@ -21,7 +22,6 @@ using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -138,7 +138,7 @@ public sealed partial class EnginePublishedExecuteTests
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var reads = await shell.ReadAsync(token);
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             while (await reads.GetAsync(bound, actor, token) is not { Header.Status: ActorCore.ActorStatus.Faulted })
                 await Task.Delay(25, token);
 
@@ -231,7 +231,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // The receipt already carries the committed end of the first burst. A new owner can briefly hold no partition;
@@ -288,7 +288,7 @@ public sealed partial class EnginePublishedExecuteTests
             var durable = await StartAsync(output, HttpStatusCode.OK);
             Assert.NotEqual("Committed", durable.PersistenceOutcome);
             var later = new ActorCore.ActorRef(Assert.IsType<string>(durable.WorkflowExecutionId));
-            Contract.ActorView? ended;
+            ActorCore.ActorView? ended;
             while ((ended = await reads.GetAsync(bound, later, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, later,
@@ -404,7 +404,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // Wait until an owner takes starts inline, so the cases below are known to have run on it.
@@ -422,7 +422,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), recorded.CommandDispatchStatus);
             Assert.NotEqual("Committed", recorded.PersistenceOutcome);
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(recorded.WorkflowExecutionId));
-            Contract.ActorView? ended;
+            ActorCore.ActorView? ended;
             while ((ended = await reads.GetAsync(bound, actor, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
@@ -564,7 +564,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // Both definitions commit inline once, one after the other: the owner holds partitions and each scope's
@@ -767,7 +767,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // A Parallel of WriteLines passes the product gate and its first burst commits on the owner: Finished at
@@ -857,7 +857,7 @@ public sealed partial class EnginePublishedExecuteTests
         var shared = database.ConnectionString;
         var waiting = ExecutableOf("crash-waiting", "crash-waiting", Sequence("sequence",
             Node("delay", Types.Delay, [Literal("Duration", "00:00:04", "TimeSpan")])));
-        var bound = EmbeddedTenant.Bind(Scope.Value);
+        var bound = EmbeddedActorTenant.Bind(Scope.Value);
         string reference;
         long epoch, leaseUntil;
 
@@ -982,7 +982,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             while ((await StartAsync()).PersistenceOutcome != "Committed")
@@ -1080,7 +1080,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // Sample what the owners keep in memory while the starts run.
@@ -1132,7 +1132,7 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.True(unknown <= runs / 20, $"{unknown} of {runs} starts answered outcome unknown");
             foreach (var reference in references.Where((reference, index) => index % 3 == 2 && reference is not null).TakeLast(20))
             {
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 while ((view = await reads.GetAsync(bound, new(reference), token)) is not { Header.Status: not ActorCore.ActorStatus.Running })
                     await Task.Delay(20, token);
                 Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
@@ -1210,7 +1210,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
 
             // Warm up, one run at a time, so every pooled connection has prepared what it sends.

@@ -6,4 +6,8 @@
   <ItemGroup>
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Actors.Hosting" />
+    <InternalsVisibleTo Include="Elsa.Actors.Testing" />
+  </ItemGroup>
 </Project>

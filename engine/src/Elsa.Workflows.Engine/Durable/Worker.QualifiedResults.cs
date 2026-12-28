@@ -1,3 +1,5 @@
+using Elsa.Actors.Ownership;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 internal enum WorkerResultDisposition { Refused, Accepted, AlreadyAccepted }

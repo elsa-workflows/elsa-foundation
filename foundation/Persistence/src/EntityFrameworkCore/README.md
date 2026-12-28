@@ -240,7 +240,7 @@ server's default. `OrdinalCollationMigrationTests` therefore asserts against the
 rather than the model, and `OrdinalCollationProviderTests` proves the ordering on a real SQL Server and a
 real PostgreSQL whose databases are deliberately created with a linguistic default.
 
-## Payload columns (operator setting, not yet reachable)
+## Payload columns (operator setting)
 
 A module's payload column holds its lossless JSON document, with every attribute a query needs lifted into a sibling
 projection column. That separation is what makes an encoding possible: nothing in SQL reads a payload column, so its
@@ -305,7 +305,7 @@ Configuration only, with no C# option on each module's feature, unlike `Schema` 
 because a module can be moved onto its own database or pool while composing a host; the codec is a deployment choice
 about stored bytes, and nothing in composition depends on it. It also keeps the setting out of the Runtime module's
 shared-context agreement, where every participating feature would otherwise have to carry and agree on a value none
-of them acts on. Tests that need a codec in-process call `UseElsaPayloadCompression` on the options builder directly.
+of them acts on.
 
 A host that configures nothing binds **no options extension at all**, so its contexts are byte-identical to what they
 were and do not split EF's model cache. An unknown codec name is refused at startup rather than ignored: a typo that

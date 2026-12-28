@@ -23,7 +23,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public interface IActivityDraftTestRunService
+internal interface IActivityDraftTestRunService
 {
     /// <summary>Prepares or resumes the receipt selected by the request's idempotency key.</summary>
     /// <exception cref="ActivityDraftTestRunStorageException">Wrapper material/source retention failed;
@@ -656,7 +656,6 @@ internal sealed class ActivityDraftTestRunService(
                     triggerNodeId: null,
                     runKind: WorkflowRunKind.TestRun,
                     sourceSelection: new WorkflowExecutableSourceSelection(sourceReferenceId: receipt.SourceReferenceId),
-                    provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                     parentWorkflowExecutionId: null,
                     correlationId: correlationId,
                     tenantId: receipt.TenantId,

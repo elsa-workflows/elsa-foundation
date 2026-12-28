@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Net;
@@ -21,7 +22,6 @@ using Elsa.Foundation.Identity.Extensions;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -133,9 +133,9 @@ public sealed partial class EnginePublishedExecuteTests
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await started.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), receipt.CommandDispatchStatus);
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             do
             {
                 await Task.Delay(50, token);
@@ -231,7 +231,7 @@ public sealed partial class EnginePublishedExecuteTests
         builder.Services.AddAuthentication("EngineExecuteFixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("EngineExecuteFixture", _ => { });
         builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
             { "EngineExecuteFixture" });
-        builder.Services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        builder.Services.AddPermissionContributor<PublishingPermissions>();
         builder.Services.ReplaceCurrentSubjectPermissionAuthorizer<FixtureReadAuthorizer>();
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy());

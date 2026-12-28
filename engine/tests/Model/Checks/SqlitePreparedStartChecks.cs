@@ -7,7 +7,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -195,10 +194,10 @@ internal static class SqlitePreparedStartChecks
             Require(await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
             var reads = foundation.CreateReads();
-            var views = new Dictionary<string, Contract.ActorView>();
+            var views = new Dictionary<string, ActorCore.ActorView>();
             foreach (var (kind, root) in labelled)
             {
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 while ((view = await reads.GetAsync(scope, root, token)) is null ||
                        kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != ActorCore.ActorStatus.Finished)
                     await Task.Delay(25, token);
@@ -212,9 +211,9 @@ internal static class SqlitePreparedStartChecks
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
                     $"a non-retired root keeps its executable present ({kind})");
-            var policies = (Contract.IActorRetentionPolicies)foundation;
+            var policies = (ActorCore.IActorRetentionPolicies)foundation;
             Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token) is
-                { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied }, "the host configures eligibility for terminal retirement");
+                { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied }, "the host configures eligibility for terminal retirement");
             await new RetentionSweepChecks(policies, new TerminalActor(), scope, () => Open(path), token).SweepAsync();
             Require(await foundation.ConfirmPreparedStartAsync(scope, first.Actor, first.Issuance, token) == RootStartProof.BirthRetired &&
                     await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.BirthRetired,
@@ -308,7 +307,7 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
     }
 
-    private static async Task CheckDeliveryAsync(string path, Contract.BoundScope scope, PendingRootStart offer, CancellationToken token)
+    private static async Task CheckDeliveryAsync(string path, ActorCore.BoundScope scope, PendingRootStart offer, CancellationToken token)
     {
         await using var db = Open(path);
         var key = (await StoreIssuer.ReadAsync(db, token)).Key;
@@ -329,7 +328,7 @@ internal static class SqlitePreparedStartChecks
             "delivery to a protected birth before its first turn writes one message and wakes its owner once across retry");
     }
 
-    private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, Contract.BoundScope scope,
+    private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, ActorCore.BoundScope scope,
         CancellationToken token)
     {
         var deadline = await foundation.ReadClockAsync(token) + 2_000;

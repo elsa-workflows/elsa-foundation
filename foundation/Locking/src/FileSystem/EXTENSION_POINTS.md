@@ -7,7 +7,7 @@ The per-domain catalog (framework §2.22.1). Anchored at `Elsa.Locking.FileSyste
 ## Overridable contracts
 
 ### `IDistributedLockProvider` *(Core — `Elsa.Locking.Core`)*
-- **Signature:** `IDistributedSynchronizationHandle? TryAcquireLock(string name)`, `ValueTask<IDistributedSynchronizationHandle?> TryAcquireLockAsync(string name, CancellationToken ct)`, `ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(string name, CancellationToken ct)`. A handle's `HandleLostToken` fires when the lock is lost before it is released; a provider that cannot detect loss returns `CancellationToken.None`.
+- **Signature:** `IDistributedSynchronizationHandle? TryAcquireLock(string name)`, `ValueTask<IDistributedSynchronizationHandle?> TryAcquireLockAsync(string name, CancellationToken ct)`, `ValueTask<IDistributedSynchronizationHandle> AcquireLockAsync(string name, CancellationToken ct)`. A handle's `HandleLostToken` fires when the lock is lost before it is released; a provider that cannot detect loss returns `CancellationToken.None`. Releasing a handle never throws, because that would hide the result or the failure of the work under the lock; a provider logs a release that fails.
 - **Default impl:** `DistributedLockProviderAdaptor` (this feature) — wraps `Medallion.Threading.FileSystem`. Registered as a singleton by `FileSystemLockingFeature`.
 - **Override:** replace with a different distributed lock backend (Redis, SQL Server, Azure Blob, in-memory for tests) by registering your own `IDistributedLockProvider` before or instead of this feature. Pure *replace-one-keep-rest* override — no other system contracts need to change.
 

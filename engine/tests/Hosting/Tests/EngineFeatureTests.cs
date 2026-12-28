@@ -36,11 +36,7 @@ public sealed class EngineFeatureTests
         var services = new ServiceCollection();
         WorkflowPublicationDefaults.Add(services);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowTriggerIndexObserver, LibraryObserver>());
-        if (hostComposesEngine)
-        {
-            services.AddSingleton(new EngineServing());
-            services.AddSingleton<IScheduleActors>(new UnavailableScheduleActors("no schedules here"));
-        }
+        if (hostComposesEngine) services.AddSingleton(new EngineServing());
         return services;
     }
 
@@ -77,7 +73,7 @@ public sealed class EngineFeatureTests
     {
         var refused = Assert.Throws<InvalidOperationException>(() => new WorkflowsEngineFeature().PostConfigureServices(Shell(hostComposesEngine: false)));
 
-        Assert.Contains("EngineServing", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("WorkflowsEngineHosting", refused.Message, StringComparison.Ordinal);
         Assert.Contains("WorkflowsRuntimeHosting", refused.Message, StringComparison.Ordinal);
     }
 
@@ -117,18 +113,6 @@ public sealed class EngineFeatureTests
 
         Assert.Contains(typeof(EngineTriggerBindingExtractor).FullName!, refused.Message, StringComparison.Ordinal);
         Assert.Contains(nameof(IWorkflowTriggerBindingExtractor), refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_feature_is_found_in_the_shell_that_composes_it()
-    {
-        var engine = Shell();
-        new WorkflowsEngineFeature().PostConfigureServices(engine);
-        await using var engineShell = engine.BuildServiceProvider();
-        await using var oldCore = Shell().BuildServiceProvider();
-
-        Assert.True(WorkflowsEngineFeature.IsComposedIn(engineShell));
-        Assert.False(WorkflowsEngineFeature.IsComposedIn(oldCore));
     }
 
     [Fact]

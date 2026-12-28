@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -89,7 +88,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         CheckSet(joins.Where(row => row.Previous == Survivor && row.Owner is null), moved, "initial give-up");
         CheckSet(joins.Where(row => row.Previous is null && row.Owner == Victim), moved, "initial gain", died: false);
 
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
         var target = await SelectTargetAsync(foundation, scope, split);
         var reference = new ActorCore.ActorRef(target.Reference);
         await WaitImageAsync(store, reference, 1);
@@ -236,7 +235,7 @@ internal sealed class PostgresNetworkOwnershipChecks(string connection, Guid run
         }
     }
 
-    private async Task<Target> SelectTargetAsync(ServerFoundation foundation, Contract.BoundScope scope, Partition[] split)
+    private async Task<Target> SelectTargetAsync(ServerFoundation foundation, ActorCore.BoundScope scope, Partition[] split)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));

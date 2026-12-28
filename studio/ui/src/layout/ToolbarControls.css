@@ -109,7 +109,10 @@
   cursor: not-allowed;
 }
 
+/* A long value, such as the name of a view, ends in an ellipsis instead of running off a narrow screen. */
+.studio-overflow-menu:has(> .studio-toolbar-menu-trigger) { min-width: 0; max-width: 100%; }
 .studio-toolbar-menu-trigger {
+  max-width: 100%;
   min-height: var(--studio-control-height);
   height: var(--studio-control-height);
   padding: 0 10px;
@@ -132,6 +135,8 @@
 
 .studio-toolbar-menu-value,
 .studio-toolbar-menu-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--studio-text);
   font-weight: 500;
 }

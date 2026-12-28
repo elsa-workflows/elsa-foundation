@@ -17,7 +17,7 @@ public sealed class ActivityRegistryTests
 
         Assert.Same(latest, registry.Find("Acme.Invoice", "1.1.0"));
         Assert.Same(next, registry.Find("Acme.Invoice", "2.0.0"));
-        Assert.Null(registry.Find("Acme.Invoice", "1.11.0"));
+        Assert.Same(latest, registry.Find("Acme.Invoice", "1.11.0"));
         Assert.Null(registry.Find("Acme.Invoice", "3.0.0"));
         Assert.Null(registry.Find("Acme.invoice", "1.1.0"));
         Assert.Null(registry.Find("Acme.Invoice", "1.1"));

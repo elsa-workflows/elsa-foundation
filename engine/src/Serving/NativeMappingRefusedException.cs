@@ -1,11 +1,11 @@
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// A compiled executable this host does not run, met where <see cref="NativeExecutableMapper"/> turns it into a Native
+/// A compiled executable this host does not run, met where the engine maps it into a Native
 /// workflow. It names the node (by its display name too, where the compiled node has one) and, for a binding, the input,
 /// and its message ends with what the author can change in Studio.
 /// </summary>
-public sealed class NativeMappingRefusedException(string code, string node, string? input, string reason, string? displayName = null)
+internal sealed class NativeMappingRefusedException(string code, string node, string? input, string reason, string? displayName = null)
     : InvalidOperationException($"{Subject(node, displayName, input)}: {reason}")
 {
     /// <summary>The node is an activity, an intrinsic or a structure this host does not run.</summary>
@@ -60,6 +60,12 @@ public sealed class NativeMappingRefusedException(string code, string node, stri
     internal NativeMappingRefusedException Named(string displayName) => new(Code, Node, Input, Reason, displayName)
     {
         IsRegistrationRefusal = IsRegistrationRefusal
+    };
+
+    /// <summary>The same refusal of a workflow that a host with a later release can run.</summary>
+    internal NativeMappingRefusedException ForOtherHost(string? displayName) => new(Code, Node, Input, Reason, DisplayName ?? displayName)
+    {
+        IsRegistrationRefusal = true
     };
 
     private static string Subject(string node, string? displayName, string? input)

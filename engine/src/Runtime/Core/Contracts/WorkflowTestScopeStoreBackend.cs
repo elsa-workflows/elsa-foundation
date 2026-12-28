@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Tracks ownership of the test-scope lifecycle and admission family.</summary>
-public sealed class WorkflowTestScopeStoreBackend
+internal sealed class WorkflowTestScopeStoreBackend
 {
     public const string EntityFramework = "entity-framework";
     public const string InMemory = "in-memory";

@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -17,7 +16,7 @@ internal static class ServerStartBrakeChecks
     private const int Partitions = 8;
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
 
-    private sealed record Host(string Node, RootAdmissionPressure Pressure, EfStore Store, Contract.IIngress Ingress, ServerDirectRequests Requests)
+    private sealed record Host(string Node, RootAdmissionPressure Pressure, EfStore Store, ActorCore.IIngress Ingress, ServerDirectRequests Requests)
     {
         internal StartBrake Brake => Pressure.Brake;
         internal ValueTask<NodeBeat> BeatAsync(CancellationToken token) => Store.NodeHeartbeatAsync(Node, Lease, Lease, token);

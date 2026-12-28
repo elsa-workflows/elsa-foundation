@@ -424,7 +424,7 @@ public sealed record ActivityDependencyConsistency(
     DateTimeOffset? AsOf,
     string? RebuildId = null);
 
-public sealed record ActivityDependencyPage(
+internal sealed record ActivityDependencyPage(
     ActivityDefinitionReference Root,
     ActivityDependencyQuery Query,
     ActivityDependencyConsistency Consistency,

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Identity-owned transactional mutation identity used for durable acknowledgement replay.</summary>
-public sealed record EfIdentityAtomicMutation
+internal sealed record EfIdentityAtomicMutation
 {
     private EfIdentityAtomicMutation(string operationName, string requestFingerprint, string? tenantId, string? idempotencyKey)
     {
@@ -54,7 +54,7 @@ public sealed record EfIdentityAtomicMutation
 /// returns the committed outcome without staging domain writes a second time. Expired receipts are
 /// reclaimed with a CAS and cleanup is bounded so receipt volume cannot grow without limit.
 /// </summary>
-public sealed class EfIdentityAtomicWrite
+internal sealed class EfIdentityAtomicWrite
 {
     private const int CleanupAttemptInterval = 32;
     private const int CleanupBatchSize = 64;
@@ -651,7 +651,7 @@ public sealed class EfIdentityAtomicWrite
 }
 
 /// <summary>Coordinates bounded mutation-receipt cleanup across EF scopes using one process-wide scheduler.</summary>
-public sealed class EfIdentityMutationReceiptCleanupCoordinator
+internal sealed class EfIdentityMutationReceiptCleanupCoordinator
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CleanupWindow> windows = new(StringComparer.Ordinal);
 

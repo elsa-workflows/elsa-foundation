@@ -231,7 +231,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 {
                     Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
                     // A leaf replaces a null by the type's default as it runs, after its inputs are recorded. A loop does it as it reads them.
-                    var value = await host.ReadStepValueAsync(subject, ActivityExecutionInspectionValueSubject.ActivityInput, member);
+                    var value = await host.ReadStepValueAsync(subject, "ActivityInput", member);
                     Assert.Equal(alias == "Int32" ? 0 : null, value?.GetValue<int>());
                     Assert.Equal(alias != "String", (await Warnings(host, run)).Any(warning => (string?)warning["code"] == "VF-NULL-001"));
                 }
@@ -281,7 +281,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
         return warnings;
     }
 
-    private static Task<JsonNode> Inspection(Elsa3ImportHost host, ActivityExecutionInspectionSummaryProjection state) => host.GetJsonAsync(
+    private static Task<JsonNode> Inspection(Elsa3ImportHost host, RunActivity state) => host.GetJsonAsync(
         $"runtime/workflows/instances/{Uri.EscapeDataString(state.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(state.ActivityExecutionId)}");
 
     private static async Task<RunState> Native(Elsa3ImportHost host, string scriptVersion, Case item, bool enabled) =>

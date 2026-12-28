@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Testing;
 using Elsa.Actors.Core;
@@ -12,7 +13,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 public sealed class EngineRetentionWorkerTests
 {
-    private static readonly BoundScope Tenant = EmbeddedTenant.Bind("default");
+    private static readonly BoundScope Tenant = EmbeddedActorTenant.Bind("default");
 
     [Fact]
     public async Task Goes_page_after_page_until_none_is_left()

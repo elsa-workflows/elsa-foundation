@@ -4,11 +4,15 @@ Runs workflows designed in Studio and published through the definitions API on t
 old core's compiled contracts (`Elsa.Workflows.Runtime.Core`), which layer 3 does not reference, and turns them into
 the Native model's definitions.
 
+What is public: `WorkflowsEngineFeature`, which composes the engine into a shell, and `EngineRuns`, the run reads.
+Everything else below is internal. The feature builds the coordinator and the trigger extractor;
+`Elsa.Workflows.Engine.Hosting` registers the `EngineServing` they serve on and says what the host runs.
+
 - `NativeExecutableMapper` maps a `WorkflowExecutable` to a `Elsa.Workflows.Engine.Model.Workflow`, or refuses it with a
   `NativeMappingRefusedException` (`activity-unsupported` or `binding-unsupported`) that names the node and, where it
-  matters, the input. A host passes its installed `IActivityRegistry` to `MapStoredAsync` and uses the result as
-  `NativeExecutionOptions.ResolveWorkflow`: after a restart the registry holds what the slots serve, and an instance
-  started on an earlier version loads that version from the executable store at its next turn.
+  matters, the input. The engine's hosting resolves a workflow through it (`NativeExecutionOptions.ResolveWorkflow`):
+  after a restart the registry holds what the slots serve, and an instance started on an earlier version loads that
+  version from the executable store at its next turn.
 - `EngineActivationCoordinator` is an engine host's `IWorkflowActivationCoordinator`. It maps first, checks the routes
   and schedules over the serving set, moves the slot through `IWorkflowActivationSwitch` with empty projections, and
   then serves. `ServeActiveSlotsAsync` serves every active slot when a host starts.
@@ -16,30 +20,28 @@ the Native model's definitions.
   - the Native `WorkflowRegistry`;
   - the serving set (slot to workflow);
   - each slot's request starts, from the installed trigger indexes, and the `NativeSchedules` over the serving set;
-  - `ServedWorkflow`, which a host passes as `NativeExecutionOptions.ServedWorkflow` so that a Dispatch reaches the
-    version its definition serves.
+  - `ServedWorkflow`, which the engine's hosting passes as `NativeExecutionOptions.ServedWorkflow` so that a Dispatch
+    reaches the version its definition serves.
 - `EngineRuns` is the host-shared run reads: the foundation's reads and the tenant the host binds them to. The
   `WorkflowsRuntimeApi` feature (`Elsa.Workflows.Runtime.Api`) lists an engine shell's runs from it.
-- `IScheduleActors` is how the coordinator reaches the schedule actors. With `RuntimeManagedScheduleActors` the shell
-  applies the schedules that the publication transaction committed.
+- The coordinator sets and stops no schedule. The activation switch commits a claim and a control for each schedule
+  in the slot's transaction, the coordinator checks that the claims of what it serves are active, and the schedule
+  owner of `Elsa.Workflows.Engine.Hosting` (`EngineScheduleReconciliationWorker`) applies the committed controls.
 - `EngineTriggerBindingExtractor` reports no old-core triggers, so the publication preflight checks only the slot.
 - `WorkflowsEngineFeature` (`WorkflowsEngine`) composes the engine into a shell. After every other feature
   has registered, it replaces the old core's default activation coordinator and trigger extractor with the engine's.
   A shell that registers any other implementation of either is refused with that implementation named, since one
   implementation serves per shell. It drops the old core's HTTP route-table observer, and refuses a shell that composes
-  the old core's HTTP feature without an observer of that name. It requires the host to share its `EngineServing`
-  and `IScheduleActors` by instance. `IsComposedIn` tells a host whether a shell composes it: the Workbench hides the
-  activities the engine does not run from that shell's toolbox, since the toolbox's options are a design contract that
-  a runtime project does not reference.
-- A host says what its foundation runs with `EngineHostCapabilities` (`Schedules`, `Timers`, `Children`, `SelfSends`),
-  which it gives its `EngineServing`. A workflow that needs what the host lacks is refused where it is mapped, before
+  the old core's HTTP feature without an observer of that name. It requires an `EngineServing`, which
+  `WorkflowsEngineHosting` or `WorkflowsRuntimeHosting` registers.
+- The engine's hosting says what its foundation runs with `EngineHostCapabilities` (`Schedules`, `Timers`, `Children`,
+  `SelfSends`), which it gives its `EngineServing`. A workflow that needs what the host lacks is refused where it is mapped, before
   anything is minted, so publishing reports `definition_unsupported` naming the node by its display name:
-  - without schedule actors, a Timer or Cron: "Timer and Cron triggers don't run on this host yet. Remove the Timer or
-    Cron, or start the workflow from an HTTP endpoint, an event or a Dispatch."
-  - without timers, a Delay: "Delay doesn't run on this host yet. Remove it, or wait for an event or an HTTP request
-    instead."
-  - without child workflows, a Dispatch Workflow, waited or not: "Dispatch Workflow doesn't run on this host yet. Remove
-    it, or start the other workflow from an HTTP endpoint or an event."
+  - without schedules, a Timer or Cron: "Timer triggers are unavailable on this host. Choose another workflow start."
+    (for Cron: "Cron triggers ...")
+  - without timers, a Delay: "Delay is unavailable on this host. Wait for an event or an HTTP request instead."
+  - without child workflows, a Dispatch Workflow, waited or not: "Dispatch Workflow is unavailable on this host. Start
+    the other workflow from an event or an HTTP endpoint."
   - with an edge that serves no wait routes (`RequestWaits: false`), an HTTP Endpoint that waits: one anywhere but where
     the workflow begins, or one there whose start-a-workflow option (`CanStartWorkflow`) is off, as it is by default on
     the old core: "An HTTP Endpoint that waits for a request doesn't run on this host yet: only one that starts the
@@ -55,9 +57,8 @@ the Native model's definitions.
   matched in the shell pipeline before the engine edge serves authored routes. Both use the shell's HTTP options.
 - `InstalledActivities` runs the .NET activities a host or module installs, and refuses at publish the ones it does not run
   yet; the rules are in [definitions on the engine](../../../docs/architecture/definitions-on-the-engine.md#mapping-rules).
-- `UnavailableScheduleActors` is for a host that runs no schedule actor. Such a host also says `Schedules: false`, so a
-  Timer or Cron never reaches it. Setting a schedule throws the reason; stopping one does nothing, so unpublishing never
-  fails on it.
+- A host whose capabilities say `Schedules: false` runs no schedule owner. A Timer or Cron is refused where it is
+  mapped, so no schedule reaches the serving set.
 
 The contracts this project implements and the seams it adds are in [EXTENSION_POINTS.md](EXTENSION_POINTS.md).
 
@@ -112,22 +113,19 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   references, and their slots from the slot authority. It serves each active slot as `EnsureServingAsync` does. A host
   runs it before its node runs a turn, so a due turn of an instance in flight finds its workflow served.
 - After a restart the registry holds the versions the slots serve. An instance started on an earlier version loads it at
-  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapStoredAsync` with the
-  executable store and the host's installed activity registry). The loaded version joins the registry and serves no route or schedule. A migration's check reads
+  its next turn, through `NativeExecutionOptions.ResolveWorkflow` (`NativeExecutableMapper.MapForRun` on the stored executable, with
+  the host's installed activity registry). The loaded version joins the registry and serves no route or schedule. A migration's check reads
   the registry only, so it names such a version unavailable until a turn has loaded it.
-- A definition serves one scheduled channel in release 1. Its schedule actors are keyed by definition and trigger, so a
+- A definition serves one scheduled channel in release 1. Its schedules are keyed by definition and trigger, so a
   second slot that would schedule the same trigger is refused at the serving check, and the refusal says to publish
   the scheduled definition to one channel.
 - After each committed activation, deactivation and repair, the coordinator tells the trigger observers, so that Studio's
   workflow library refreshes. An engine host's composition (slice 7) leaves out the old core's HTTP route-table observer.
-- A deactivation stops the schedules of what the slot serves, also when this host does not serve it (after a restart):
-  it maps the slot's executable again to find them.
-- A republish that drops or renames a Timer or Cron stops the old schedule after the new version serves. If the process
-  stops between the switch and that stop, or a revert fails, the old schedule actor keeps firing on the old version,
-  and a restart serves only the new version's schedules. Stopping a definition's stray schedules needs a read of its
-  schedule actors by key, which comes later.
+- A deactivation, and a republish that drops or renames a Timer or Cron, release the schedule's claim and leave its
+  control without an owner in the switch's transaction. The schedule owner stops the schedule from that, also when
+  this host did not serve the slot (after a restart).
 - The publish preview shows no route or schedule conflicts on an engine host, because the engine trigger extractor
   reports no triggers. A conflict surfaces as a failed publish (`trigger_conflict`). Showing it in the preview is later
   work.
-- A deactivation stands even when a schedule cannot be stopped. The failure is in its diagnostic and its log, and an
-  operator stops the schedule actor.
+- A deactivation stands even when this host fails to stop serving the slot. The failure is in its diagnostic and its
+  log.

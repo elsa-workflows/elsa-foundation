@@ -8,7 +8,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Provider-neutral tenant-local IAM user store backed by the authoritative EF root row, with deterministic bounded paging.</summary>
-public sealed class EfUserStore(
+internal sealed class EfUserStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAuthorityAggregateCoordinator? aggregateCoordinator = null,

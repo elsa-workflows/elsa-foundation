@@ -379,7 +379,7 @@ internal sealed class HostingTestHost : IAsyncDisposable
                 ["Unrelated"] = "unrelated-sentinel"
             });
             if (withDefaultDecoy) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["CShells:Shells:Default:Features:StudioApi"] = "true" });
-            if (failActivation) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["CShells:Shells:Authoring:Features:FailingStudioTestFeature"] = "true" });
+            if (failActivation) builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [$"CShells:Shells:Authoring:Features:{FailingActivationFeature.Name}"] = "true" });
             builder.Services.AddSingleton(host.Probe);
             host.Studio = builder.AddElsaStudio(options => { options.ShellName = "Authoring"; options.ShellsFile = null; options.IndexFile = "custom.html"; })
                 .ConfigureShells(shells => shells.WithAssemblies(typeof(HostingConsumerFeature).Assembly).ShareSingletonWithShells<HostingProbe>());
@@ -465,6 +465,15 @@ public class HostingConsumerFeature : IWebShellFeature
             Interlocked.Increment(ref probe.HandlerCalls);
             return Results.Text(shell.Id.Name);
         }).RequireAuthorization("hosting-probe");
+}
+
+/// <summary>Fails the activation of a shell that enables it.</summary>
+[ShellFeature(Name)]
+public sealed class FailingActivationFeature : IShellFeature
+{
+    public const string Name = "HostingFailingActivation";
+
+    public void ConfigureServices(IServiceCollection services) => throw new InvalidOperationException("Feature registration failed.");
 }
 
 internal sealed class HostingAuthentication(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

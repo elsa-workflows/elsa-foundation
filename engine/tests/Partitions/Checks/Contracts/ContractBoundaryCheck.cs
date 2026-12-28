@@ -30,14 +30,39 @@ internal static class ContractBoundaryCheck
         Check(foundation, faults);
         Check(model, faults, foundation);
         Check(typeof(WorkflowActor).Assembly, faults, foundation, model);
+        if (typeof(IIngress).Assembly != foundation || typeof(BoundScope).Assembly != foundation)
+            faults.Add("Ingress and its trusted scope must live with actor identity");
         CheckScope(typeof(IIngress), faults);
-        CheckScope(typeof(IActorReads), faults);
+        Type[] actorReads =
+        [
+            typeof(IActorReads), typeof(IActorParkInboxReads), typeof(IActorCommittedStateReads),
+            typeof(IActorCommittedRetirementReads), typeof(IActorSequencedJournalReads), typeof(IActorRetentionPolicies)
+        ];
+        foreach (var contract in actorReads)
+        {
+            if (contract.Assembly != foundation)
+                faults.Add($"{contract.Name} must live with actor identity");
+            CheckScope(contract, faults);
+        }
+        if (typeof(IActorTerminalOutputReads).Assembly != model || typeof(ActorTerminalOutput).Assembly != model ||
+            typeof(IActorPlaybackReads).Assembly != model || typeof(IActorRecordedValues).Assembly != model)
+            faults.Add("Named terminal outputs, playback and recorded values must stay in the workflow engine");
+        // Providers see ownership details. Actor types and execution models must compile without the built-in runtime.
+        Type[] ownership = [typeof(IMembership), typeof(ClusterView), typeof(Lease), typeof(PartitionFence),
+            typeof(OwnedLease), typeof(OwnedEpoch), typeof(NodeBeat), typeof(IActorOwnershipStore)];
+        foreach (var type in ownership)
+            if (type.Assembly.GetName().Name != "Elsa.Actors")
+                faults.Add($"{type.Name} must live in the built-in actor runtime");
+        if (!typeof(IActorOwnershipStore).IsAssignableFrom(typeof(IWorkerStore)) ||
+            !typeof(IMembership).IsAssignableFrom(typeof(IActorOwnershipStore)))
+            faults.Add("The worker store must supply partition ownership and membership");
         CheckModelTenant(faults);
         if (typeof(IActorTurn).GetMethod(nameof(ITurn.RecordValue)) is not null ||
             typeof(ITurn).GetMethod(nameof(ITurn.RecordValue))?.IsAbstract != true)
             faults.Add("Recording a value must be required on workflow turns and absent from ordinary actor turns");
-        if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false)
-            faults.Add("BoundScope must have no public constructor or tenant setter");
+        if (typeof(BoundScope).GetConstructors().Length != 0 || typeof(BoundScope).GetProperty(nameof(BoundScope.Tenant))?.CanWrite != false ||
+            typeof(BoundScope).GetProperty(nameof(BoundScope.IsHostIsolated))?.CanWrite != false)
+            faults.Add("BoundScope must have no public constructor or writable tenant or isolation flag");
         if (foundation == model || typeof(IActorType).Assembly != foundation || typeof(IActorTurn).Assembly != foundation ||
             typeof(IActorContributionSink).Assembly != foundation || typeof(IActorContributions).Assembly != foundation ||
             typeof(IActorContributionMapper<>).Assembly != foundation || typeof(ActorContributionContext).Assembly != foundation ||
@@ -45,7 +70,7 @@ internal static class ContractBoundaryCheck
             typeof(ActorJournalRow).Assembly != foundation)
             faults.Add("Actor turns and their optional contribution capability must live with actor identity, independently of workflow contracts");
         var issuers = typeof(BoundScope).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(a => a.AssemblyName).ToHashSet(StringComparer.Ordinal);
-        if (!issuers.SetEquals(["Elsa.Workflows.Engine.Hosting", "Elsa.Workflows.Engine.Testing"]))
+        if (!issuers.SetEquals(["Elsa.Actors.Hosting", "Elsa.Actors.Testing"]))
             faults.Add("The set of assemblies authorized to construct BoundScope changed");
         BoundScopeChecks.Check(faults);
         foreach (var fault in faults)

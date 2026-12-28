@@ -1,7 +1,7 @@
 name: Nightly suites
 
-# The heavy suites that no pull request, merge-queue entry or push runs. CI's own nightly run covers the test tiers, and
-# engine.yml the engine's checks. `alert` files an issue per failing suite.
+# The heavy suites. Of these, only the Studio browser tests also run on a pull request. CI's own nightly run covers the
+# test tiers, and engine.yml the engine's checks. `alert` files an issue per failing suite.
 # Details: docs/contributing/merging.md#ci-tiers
 
 on:
@@ -23,48 +23,8 @@ permissions:
 jobs:
   studio-browser-tests:
     if: github.event_name == 'schedule' || inputs.suite == 'studio'
-    name: Studio browser tests (Chromium ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
-    # Keep the complete inventory within the budget as it grows; no cases are omitted.
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Setup Studio dependencies
-        uses: ./.github/actions/setup-studio
-
-      - name: Install Chromium
-        uses: ./.github/actions/install-chromium
-        with:
-          working-directory: studio
-
-      - name: Run browser tests
-        id: browser-tests
-        run: pnpm test:browser --shard=${{ matrix.shard }}/4
-        working-directory: studio
-
-      # Playwright retains a trace and error context only for failed cases; specs also write their own screenshots there.
-      # Without this step the job discards the folder. Scoped to the test step so setup failures upload nothing, and
-      # including the cancelled outcome so a shard that hits the 45-minute job timeout still surfaces what failed first.
-      # always() only lifts the implicit success() gate that would otherwise skip this step on a red job; the outcome
-      # checks keep it off on green runs and on setup failures.
-      - name: Upload failed browser traces
-        if: ${{ always() && (steps.browser-tests.outcome == 'failure' || steps.browser-tests.outcome == 'cancelled') }}
-        timeout-minutes: 5
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-failures-${{ matrix.shard }}
-          path: studio/test-results/**
-          if-no-files-found: ignore
-          retention-days: 7
+    name: Studio browser tests
+    uses: ./.github/workflows/studio-browser.yml
 
   studio-ux-plan:
     name: Plan composed Studio UX

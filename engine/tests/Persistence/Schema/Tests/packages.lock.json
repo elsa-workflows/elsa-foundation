@@ -520,8 +520,17 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.actors": {
+        "type": "Project"
+      },
       "elsa.actors.core": {
         "type": "Project"
+      },
+      "elsa.actors.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Actors.Core": "[4.0.0-dev, )"
+        }
       },
       "elsa.events.core": {
         "type": "Project",
@@ -594,6 +603,7 @@
       "elsa.workflows.engine": {
         "type": "Project",
         "dependencies": {
+          "Elsa.Actors": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Hosting.Abstractions": "[10.0.10, )"
         }
@@ -609,6 +619,7 @@
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
           "Cronos": "[0.13.0, )",
+          "Elsa.Actors.Hosting": "[4.0.0-dev, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )",

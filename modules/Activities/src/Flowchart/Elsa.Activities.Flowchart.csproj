@@ -12,4 +12,8 @@
     <ProjectReference Include="..\..\..\..\engine\src\Runtime\Graph\Elsa.Workflows.Runtime.Graph.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Flowchart.Tests" />
+  </ItemGroup>
+
 </Project>

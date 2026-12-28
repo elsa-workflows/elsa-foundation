@@ -63,9 +63,17 @@
 
 .studio-action-card[data-disabled="true"],
 .studio-action-card:disabled {
-  opacity: 0.55;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+/* The description says why the card is disabled, so it stays readable. */
+:is(.studio-action-card[data-disabled="true"], .studio-action-card:disabled) .studio-action-card-icon {
+  opacity: 0.55;
+}
+
+:is(.studio-action-card[data-disabled="true"], .studio-action-card:disabled) .studio-action-card-title {
+  color: var(--studio-text-muted);
 }
 
 .studio-action-card-body {

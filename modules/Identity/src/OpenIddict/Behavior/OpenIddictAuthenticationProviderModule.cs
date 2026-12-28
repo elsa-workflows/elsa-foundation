@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.OpenIddict;
 
-public sealed class OpenIddictAuthenticationProviderModule(IOptions<OpenIddictIdentityOptions> options) : IAuthenticationProviderModule
+internal sealed class OpenIddictAuthenticationProviderModule(IOptions<OpenIddictIdentityOptions> options) : IAuthenticationProviderModule
 {
     private OpenIddictIdentityOptions Options => options.Value;
 

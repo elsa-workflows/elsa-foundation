@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Api.Models;
 
 /// <summary>RFC 7807 response used by Runtime-owned activity execution inspection endpoints.</summary>
-public sealed record ActivityExecutionProblemDetailsView(
+internal sealed record ActivityExecutionProblemDetailsView(
     string Type,
     string Title,
     int Status,
@@ -12,4 +12,4 @@ public sealed record ActivityExecutionProblemDetailsView(
     IReadOnlyList<ActivityExecutionProblemDiagnosticView> Diagnostics);
 
 /// <summary>Safe diagnostic extension point. Inspection request failures currently return an empty list.</summary>
-public sealed record ActivityExecutionProblemDiagnosticView(string Code, string Message, string Severity);
+internal sealed record ActivityExecutionProblemDiagnosticView(string Code, string Message, string Severity);

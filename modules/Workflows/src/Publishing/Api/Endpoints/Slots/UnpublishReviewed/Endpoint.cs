@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Slots.UnpublishReviewed;
 
 [Post("/publishing/workflows/{definitionId}/slots/{slotName}/unpublish/{expectedRevision}")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IPublicationSlotUnpublisher unpublisher,
     IPublicationRecordStore publicationStore) : ApiEndpoint<UnpublishPublicationSlotAtRevisionRequest, PublicationSlotView>
 {

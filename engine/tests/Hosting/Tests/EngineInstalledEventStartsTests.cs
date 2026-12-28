@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Locking.Core;
 using Elsa.Workflows.Engine.Serving;
@@ -13,6 +14,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -57,7 +59,7 @@ public sealed class EngineInstalledEventStartsTests
 {
     private const string Definition = "event-subscriber";
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
-    private static readonly Contract.BoundScope Tenant = EmbeddedTenant.Bind(PersistenceScope.DefaultValue);
+    private static readonly ActorCore.BoundScope Tenant = EmbeddedActorTenant.Bind(PersistenceScope.DefaultValue);
     private static readonly TriggerScope Scope = new(Persistence, Tenant.Tenant);
 
     [Fact]
@@ -756,7 +758,7 @@ public sealed class EngineInstalledEventStartsTests
                 gate.InterruptRevision = interrupted.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
                 await using var scope = await staging.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                var unpublish = scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>();
+                var unpublish = scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>();
                 await Assert.ThrowsAsync<PublicationActivationException>(() => unpublish.UnpublishAsync(Definition, EngineServing.DefaultSlotName, token));
                 Assert.False(await storage.BindEventStarts(Tenant)
                     .ConfirmDrainedAsync(interrupted.Slot.SlotId, interrupted.Slot.Revision, token));
@@ -771,7 +773,7 @@ public sealed class EngineInstalledEventStartsTests
                     var port = final.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant);
                     Assert.True(await port.ConfirmDrainedAsync(interrupted.Slot.SlotId, interrupted.Slot.Revision, token));
                     await using var scope = await final.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                    var unpublish = scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>();
+                    var unpublish = scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>();
                     var tombstone = await unpublish.UnpublishAsync(Definition, EngineServing.DefaultSlotName, token);
                     Assert.Null(tombstone.ActiveActivationId);
                     Assert.Equal(interrupted.Slot.Revision + 1, tombstone.Revision);
@@ -802,7 +804,7 @@ public sealed class EngineInstalledEventStartsTests
                 Assert.False(await port.ConfirmDrainedAsync(registered.Slot.SlotId, registered.Slot.Revision, token));
 
                 await using var scope = await services.CreateAsyncScopeAsync(Persistence);
-                var deactivated = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                var deactivated = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                     .UnpublishAsync(Definition, EngineServing.DefaultSlotName, token);
                 Assert.Null(deactivated.ActiveActivationId);
                 Assert.Equal(pending.Slot.Revision + 1, deactivated.Revision);
@@ -834,7 +836,7 @@ public sealed class EngineInstalledEventStartsTests
                 var services = competition.ServiceProvider;
                 gate.InterruptRevision = published.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
-                await Assert.ThrowsAsync<PublicationActivationException>(() => services.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                await Assert.ThrowsAsync<PublicationActivationException>(() => services.GetRequiredService<IPublicationSlotUnpublisher>()
                     .UnpublishAsync(definition, EngineServing.DefaultSlotName, token));
                 var reviewed = await services.GetRequiredService<IWorkflowActivationAuthority>()
                     .FindAsync(definition, EngineServing.DefaultSlotName, token);
@@ -876,7 +878,7 @@ public sealed class EngineInstalledEventStartsTests
                         await using var serving = await starting.Services.GetRequiredService<IServiceScopeFactory>()
                             .CreateAsyncScopeAsync(Persistence);
                         var currentServices = serving.ServiceProvider;
-                        var unpublish = new UnpublishPublicationSlotRequestHandler(new SlotSnapshot(reviewed),
+                        var unpublish = PublicationSlots.Unpublisher(new SlotSnapshot(reviewed),
                             currentServices.GetRequiredService<IWorkflowActivationCoordinator>(), currentServices.GetRequiredService<IPublicationRecordStore>(),
                             currentServices.GetRequiredService<IWorkflowExecutableStore>(), currentServices.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
                             currentServices.GetRequiredService<IDistributedLockProvider>(), TimeProvider.System);
@@ -908,7 +910,7 @@ public sealed class EngineInstalledEventStartsTests
                 var race = new ApplyRace(pending.Slot.SlotId, pending.Slot.Revision, false, async () =>
                 {
                     await using var scope = await competitorScopes.CreateAsyncScopeAsync(Persistence);
-                    var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                    var withdrawn = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                         .UnpublishAsync(definition, EngineServing.DefaultSlotName, token);
                     Assert.Null(withdrawn.ActiveActivationId);
                     Assert.Equal(pending.Slot.Revision + 1, withdrawn.Revision);
@@ -984,7 +986,7 @@ public sealed class EngineInstalledEventStartsTests
                 var waiting = new Dictionary<string, ActorCore.ActorRef>();
                 var controls = new Dictionary<string, Elsa.Activities.Recurrence>();
                 const string removedBeforeSet = "event:RetiredBeforeSet";
-                var otherTenant = EmbeddedTenant.Isolate(Tenant, "recurring-event-qualification");
+                var otherTenant = EmbeddedActorTenant.Isolate(Tenant, "recurring-event-qualification");
                 long lastDue = 0;
                 Dictionary<string, (string Delivery, long Due)> armed;
                 await using (var app = OpenShell())
@@ -1132,7 +1134,7 @@ public sealed class EngineInstalledEventStartsTests
                     return JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<long>();
                 }
 
-                async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(Contract.IActorReads reads)
+                async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(ActorCore.IActorReads reads)
                 {
                     await using System.Data.Common.DbConnection db = server ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
@@ -1158,7 +1160,7 @@ public sealed class EngineInstalledEventStartsTests
                     var timers = new Dictionary<string, (string Delivery, long Due)>();
                     foreach (var (actor, delivery, due) in selected)
                     {
-                        var view = Assert.IsType<Contract.ActorView>(await reads.GetAsync(Tenant, actor, token));
+                        var view = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(Tenant, actor, token));
                         var header = JsonSerializer.Deserialize<Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader>(view.Header.TypeData)!;
                         timers.Add(header.StartKey, (delivery, due));
                     }
@@ -1261,7 +1263,7 @@ public sealed class EngineInstalledEventStartsTests
                         Assert.False(await starts.ConfirmDrainedAsync(slot.SlotId, slot.Revision, token));
                     }
 
-                    var other = EmbeddedTenant.Isolate(Tenant, "public-event-starts");
+                    var other = EmbeddedActorTenant.Isolate(Tenant, "public-event-starts");
                     var ingress = await shell.IngressAsync(token);
                     var foreign = await ingress.SendAsync(other, new ActorCore.Target.Event(key), "foreign", ActorCore.Kinds.Event,
                         JsonSerializer.Serialize("foreign"), new(KeepFor: TimeSpan.Zero), token);
@@ -1271,7 +1273,7 @@ public sealed class EngineInstalledEventStartsTests
                     var replaced = await PublishAsync(services, newSubscriber, slots[Definition].Revision, Tenant.Tenant);
                     Assert.True(replaced.Succeeded, replaced.Failure?.Message);
                     await using var scope = await services.CreateAsyncScopeAsync(Persistence);
-                    var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                    var withdrawn = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                         .UnpublishAsync(subscribers[1].Identity.DefinitionId, EngineServing.DefaultSlotName, token);
                     Assert.Null(withdrawn.ActiveActivationId);
                     Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
@@ -1416,7 +1418,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
-                services.AddScoped<UnpublishPublicationSlotRequestHandler>();
+                new WorkflowsPublishingApiFeature().ConfigureServices(services);
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, ConnectionString = foundation };
@@ -1556,7 +1558,7 @@ public sealed class EngineInstalledEventStartsTests
             persistenceMode: mode);
     }
 
-    private static bool Completed(Contract.SequencedJournalEntry entry, string node)
+    private static bool Completed(ActorCore.SequencedJournalEntry entry, string node)
     {
         if (entry.Entry is null) return false;
         using var document = JsonDocument.Parse(entry.Entry);

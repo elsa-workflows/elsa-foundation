@@ -3,7 +3,6 @@ using System.Diagnostics;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Nodes;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -149,7 +148,7 @@ internal static class HostT12Checks
             node.StartAsync(DurableHost.ForNode(node.Node, backing, new ActorAdapter(store, probe), partitions,
                 new WorkerOptions { Partitions = partitions, Lease = lease, Horizon = TimeSpan.Zero, Monotonic = () => Volatile.Read(ref now) - startTime }));
 
-        async Task<ActorCore.ActorRef> StartActor(Contract.BoundScope scope, int partition)
+        async Task<ActorCore.ActorRef> StartActor(ActorCore.BoundScope scope, int partition)
         {
             var key = Enumerable.Range(0, 16).Select(i => "root-" + i)
                 .First(candidate => InstanceRef.Spread(scope.Tenant + "_" + candidate, partitions) == partition);
@@ -159,8 +158,8 @@ internal static class HostT12Checks
             return receipt.Actor!.Value;
         }
 
-        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        List<string>? State(Contract.BoundScope scope, ActorCore.ActorRef actor) =>
+        InstanceRow? Checkpoint(ActorCore.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        List<string>? State(ActorCore.BoundScope scope, ActorCore.ActorRef actor) =>
             Checkpoint(scope, actor) is { } row ? Json.Read<List<string>>(row.State) : null;
         (string? Owner, long Epoch, long Position)[] OwnershipImage() => store.Partitions.Select(row => (row.Owner, row.Epoch, row.Position)).ToArray();
         InstanceRow?[] InstanceImage() => [Checkpoint(blue, a), Checkpoint(green, b), Checkpoint(green, a), Checkpoint(blue, b)];

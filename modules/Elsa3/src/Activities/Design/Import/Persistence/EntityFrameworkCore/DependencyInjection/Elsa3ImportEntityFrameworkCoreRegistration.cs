@@ -1,5 +1,4 @@
 using Elsa.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa3.Activities.Design.Import.Composition;
 using Elsa3.Activities.Design.Import.Contracts;
@@ -29,13 +28,6 @@ public static class Elsa3ImportEntityFrameworkCoreRegistration
             AddContext<Elsa3ImportMySqlDbContext>);
         var configuration = Elsa3ImportPersistenceBackend.Fingerprint(provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling.ToString());
         var snapshot = services.ToArray();
-        // A replaced backend may keep declarations in a shared catalog outside the service
-        // collection; snapshotting it through the neutral seam keeps a failed switch all-or-nothing.
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
 
         try
         {
@@ -90,8 +82,6 @@ public static class Elsa3ImportEntityFrameworkCoreRegistration
             services.Clear();
             foreach (var descriptor in snapshot)
                 services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots)
-                registrationSnapshot.Rollback();
             throw;
         }
     }

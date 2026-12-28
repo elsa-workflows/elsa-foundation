@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text.Json;
@@ -22,7 +23,6 @@ using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Actor = Elsa.Workflows.Engine.Core;
 using PersistenceMode = Elsa.Workflows.Runtime.Core.Models.PersistenceMode;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -98,7 +98,7 @@ public sealed partial class EnginePublishedExecuteTests
                 try
                 {
                     var reads = await shell.ReadAsync(token);
-                    var committed = Assert.IsAssignableFrom<Actor.IActorCommittedStateReads>(reads);
+                    var committed = Assert.IsAssignableFrom<ActorCore.IActorCommittedStateReads>(reads);
                     foreach (var (id, parentMode, childMode, expected) in cases)
                     {
                         var child = WithMode(ExecutableOf($"child-{id}", $"child-{id}", Sequence("root",
@@ -119,7 +119,7 @@ public sealed partial class EnginePublishedExecuteTests
                         Assert.Equal(childMode, saved!.PersistenceMode);
                         var births = expected is null ? await CountBirthsAsync() : 0;
                         var parentRef = testRun ? await StartChildModeTestRunAsync(services, parent) : await StartPublishedParentAsync();
-                        var children = new Actor.ActorQuery(Labels: new Dictionary<string, string> { ["definition"] = child.Identity.DefinitionId });
+                        var children = new ActorCore.ActorQuery(Labels: new Dictionary<string, string> { ["definition"] = child.Identity.DefinitionId });
                         var parentCheckpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, parentRef, token),
                             checkpoint => checkpoint is not null && (checkpoint.Parked || checkpoint.Status != ActorCore.ActorStatus.Running ||
                                 wait && expected is not null && ReadState(checkpoint).Waits.Values.Any(item => item.Kind == "child")), token);
@@ -142,7 +142,7 @@ public sealed partial class EnginePublishedExecuteTests
                         var childActor = Assert.Single(listed.Items);
                         Assert.Equal(wait ? parentRef : (ActorCore.ActorRef?)null, childActor.Header.Parent);
                         if (testRun)
-                            Assert.Null(await reads.GetAsync(EmbeddedTenant.Bind(scope.Value), childActor.Header.Ref, token));
+                            Assert.Null(await reads.GetAsync(EmbeddedActorTenant.Bind(scope.Value), childActor.Header.Ref, token));
                         var checkpoint = await PollAsync(() => committed.ReadCommittedStateAsync(tenant, childActor.Header.Ref, token),
                             item => item is not null && (item.Parked || item.Status != ActorCore.ActorStatus.Running ||
                                 ReadState(item).Waits.Values.Any(wait => wait.Kind == "event")), token);
@@ -183,7 +183,7 @@ public sealed partial class EnginePublishedExecuteTests
             try
             {
                 var reads = await nextShell.ReadAsync(token);
-                var committed = Assert.IsAssignableFrom<Actor.IActorCommittedStateReads>(reads);
+                var committed = Assert.IsAssignableFrom<ActorCore.IActorCommittedStateReads>(reads);
                 var ingress = await nextShell.IngressAsync(token);
                 foreach (var (parent, child, identity, state) in resume)
                 {
@@ -201,8 +201,8 @@ public sealed partial class EnginePublishedExecuteTests
             finally { await StopRegisteredModeShellAsync(nextShell); }
         }
 
-        Actor.BoundScope ChildModeTenant(IServiceProvider app) =>
-            testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedTenant.Bind(scope.Value);
+        ActorCore.BoundScope ChildModeTenant(IServiceProvider app) =>
+            testRun ? app.GetRequiredService<EngineTestRuns>().Reads.Tenant : EmbeddedActorTenant.Bind(scope.Value);
 
         async Task<ActorCore.ActorRef> StartChildModeTestRunAsync(IServiceProvider services, WorkflowExecutable parent)
         {
@@ -218,7 +218,7 @@ public sealed partial class EnginePublishedExecuteTests
             var request = new WorkflowExecutionStartDispatchRequest(identity.ArtifactId, "workflow-designer-test-run",
                 workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null, stimulusInput: null,
                 triggerNodeId: null, runKind: WorkflowRunKind.TestRun, sourceSelection: new(sourceReferenceId: test.ScopeId),
-                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference, parentWorkflowExecutionId: null,
+                parentWorkflowExecutionId: null,
                 correlationId: null, tenantId: scope.Value, partition: test.Partition,
                 authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                     new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
@@ -287,7 +287,7 @@ public sealed partial class EnginePublishedExecuteTests
             model.StorageDriverRequirements, mode, model.WorkflowVariables, model.ValuePolicies);
     }
 
-    private static NativeState ReadState(Actor.CommittedActorCheckpoint checkpoint) =>
+    private static NativeState ReadState(ActorCore.CommittedActorCheckpoint checkpoint) =>
         Assert.IsType<NativeState>(JsonSerializer.Deserialize<NativeState>(Assert.IsType<string>(checkpoint.State)));
 
     private static async Task<T> PollAsync<T>(Func<ValueTask<T>> read, Func<T, bool> ready, CancellationToken token)

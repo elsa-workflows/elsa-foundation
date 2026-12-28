@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using ContractEffectKey = Elsa.Workflows.Engine.Core.EffectKey;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -117,15 +116,15 @@ internal static class NativeTenantEffectChecks
             "exact retries returned each original receipt and changed inputs conflicted without new effects or journal entries");
 
         PublicRuntime OpenIngress(string node) => new(new InMemoryIngress(store, new Requests(node), node), reads);
-        ValueTask<ActorCore.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
+        ValueTask<ActorCore.Admission> Start(ActorCore.BoundScope scope, string payload, int delay) =>
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);
-        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        async ValueTask<bool> EmptyTail(Contract.BoundScope scope, ActorCore.ActorRef actor, Contract.PageToken? bookmark) =>
+        InstanceRow? Checkpoint(ActorCore.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        async ValueTask<bool> EmptyTail(ActorCore.BoundScope scope, ActorCore.ActorRef actor, ActorCore.PageToken? bookmark) =>
             bookmark is { } token && await reads.TailAsync(scope, actor, token) is { Items.Count: 0, Next: null };
-        async ValueTask<bool> JournalMatches(Contract.BoundScope scope, ActorCore.ActorRef actor,
-            Contract.Page<Contract.JournalEntry> prefix, Contract.Page<Contract.JournalEntry> suffix) =>
+        async ValueTask<bool> JournalMatches(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+            ActorCore.Page<ActorCore.JournalEntry> prefix, ActorCore.Page<ActorCore.JournalEntry> suffix) =>
             (await reads.TailAsync(scope, actor)).Items.SequenceEqual(prefix.Items.Concat(suffix.Items)) &&
             await EmptyTail(scope, actor, suffix.Next);
 
@@ -150,7 +149,7 @@ internal static class NativeTenantEffectChecks
         }
     }
 
-    private static bool Waiting(InstanceRow? row, Contract.Page<Contract.JournalEntry> prefix) =>
+    private static bool Waiting(InstanceRow? row, ActorCore.Page<ActorCore.JournalEntry> prefix) =>
         row is { Status: InstanceStatus.Running } && prefix.Items.Count > 0 &&
         prefix.Items.All(entry => entry.Revision == row.Revision) &&
         prefix.Items.Any(entry => Json.Read<string>(entry.Entry) == "start");
@@ -160,7 +159,7 @@ internal static class NativeTenantEffectChecks
         (row.Id, row.Creation, row.Revision) == (original.Id, original.Creation, original.Revision + 1) &&
         Json.Read<NativeState>(row.State).Variables["output"]?.GetValue<string>() == output;
 
-    private static bool FinalJournal(InstanceRow? row, Contract.Page<Contract.JournalEntry> suffix)
+    private static bool FinalJournal(InstanceRow? row, ActorCore.Page<ActorCore.JournalEntry> suffix)
     {
         if (row is null || suffix.Items.Any(entry => entry.Revision != row.Revision)) return false;
         var entries = suffix.Items.Select(entry => Json.Read<string>(entry.Entry))

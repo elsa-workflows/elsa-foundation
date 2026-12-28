@@ -1,5 +1,4 @@
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -251,7 +250,7 @@ internal static partial class ContractActorWorkload
             Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"public event {id} was refused");
         }
 
-        async Task<Contract.ActorView> View(ActorCore.ActorRef actor) =>
+        async Task<ActorCore.ActorView> View(ActorCore.ActorRef actor) =>
             await driver.Reads.GetAsync(scope, actor) ?? throw new InvalidOperationException("no actor view after its creator settled");
 
         Task<List<WorkEntry>> Journal(ActorCore.ActorRef actor) => Entries<WorkEntry>(driver, scope, actor, nameof(WorkEntry.Action));
@@ -284,7 +283,7 @@ internal static partial class ContractActorWorkload
             Require((await Journal(actor)).SequenceEqual(new WorkEntry[] { new("baseline") }.Concat(committed)),
                 "a failed turn committed partial effects or applied a job result");
             var retained = (await driver.Reads.InboxAsync(scope, actor)).Items;
-            Require(retained is [{ State: Contract.DeliveryState.Consumed, Kind: var kind }] && kind == consumedKind,
+            Require(retained is [{ State: ActorCore.DeliveryState.Consumed, Kind: var kind }] && kind == consumedKind,
                 $"A Park must retain only the consumed {consumedKind}; found " +
                 $"{string.Join(", ", retained.Select(item => $"{item.Kind}/{item.State}"))}.");
         }

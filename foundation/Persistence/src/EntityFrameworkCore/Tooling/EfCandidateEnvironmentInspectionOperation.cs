@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 namespace Elsa.Persistence.EntityFrameworkCore.Tooling;
 
 /// <summary>Inspects one captured candidate with one explicitly supplied environment document.</summary>
-public sealed class EfCandidateEnvironmentInspectionOperation
+internal sealed class EfCandidateEnvironmentInspectionOperation
 {
     private const int MaximumRequestBytes = EfCandidateInspectionOperation.MaximumRequestBytes;
     private const int MaximumFileBytes = EfCandidateInspectionOperation.MaximumFileBytes;

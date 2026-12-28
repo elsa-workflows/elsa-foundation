@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -51,7 +50,7 @@ internal static class ServerHostWatchdogChecks
         var store = new EfStore(() => Open(data));
         var ingress = new ServerRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
-        var scope = EmbeddedTenant.Bind("preview-host");
+        var scope = EmbeddedActorTenant.Bind("preview-host");
         var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "fixture")),
             "start-external", ActorCore.Kinds.Start, cancellationToken: stop);
         if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } root })
@@ -78,7 +77,7 @@ internal static class ServerHostWatchdogChecks
         await service.StartAsync(stop);
         try
         {
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             while ((view = await reads.GetAsync(scope, root, stop)) is not { Header.Status: ActorCore.ActorStatus.Finished })
             {
                 if (service.LastError is { } error) throw new InvalidOperationException("The host failed before serving the actor.", error);

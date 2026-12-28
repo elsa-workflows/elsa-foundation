@@ -20,7 +20,6 @@ using Microsoft.Extensions.Logging;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -317,7 +316,7 @@ public sealed class EngineShellManagedScheduleTests
 
     private static ExecutableNode Completion(string marker) => WriteLine(After, Literal("text", marker, "String"));
 
-    private static bool IsCompletion(Contract.SequencedJournalEntry item)
+    private static bool IsCompletion(ActorCore.SequencedJournalEntry item)
     {
         if (item.Entry is null) return false;
         using var document = JsonDocument.Parse(item.Entry);

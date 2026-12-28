@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Executables.InputSources;
 [Get("runtime/workflows/executables/{artifactId}/source-references/{sourceReferenceId}/input-sources")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowPublishingRead)]
 [RuntimeProblems("handling runtime request", NotFoundArms = true)]
-public sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutableInputSources, WorkflowExecutableInputSourcesView>
+internal sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutableInputSources, WorkflowExecutableInputSourcesView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetExecutableInputSources";
 

@@ -159,8 +159,7 @@
   vertical-align: middle;
 }
 .studio-table td[data-muted="true"],
-.studio-collection-table [role="cell"][data-muted="true"],
-.studio-cell-muted {
+.studio-collection-table [role="cell"][data-muted="true"] {
   color: var(--studio-text-subtle);
 }
 .studio-collection-table > [role="row"]:first-child { background: var(--studio-surface-sunken); }

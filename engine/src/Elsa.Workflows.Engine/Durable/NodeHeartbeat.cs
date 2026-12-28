@@ -1,3 +1,5 @@
+using Elsa.Actors.Ownership;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>
@@ -24,11 +26,11 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed class NodeHeartbeat
 {
     private readonly string _node;
-    private readonly IWorkerStore _store;
+    private readonly IActorOwnershipStore _store;
     private readonly List<Worker> _workers;
     private readonly TimeSpan _lease, _window;
 
-    public NodeHeartbeat(string node, IWorkerStore store, IReadOnlyList<Worker> workers, TimeSpan lease, TimeSpan window)
+    public NodeHeartbeat(string node, IActorOwnershipStore store, IReadOnlyList<Worker> workers, TimeSpan lease, TimeSpan window)
     {
         (_node, _store, _workers, _lease, _window) = (node, store, [], lease, window);
         foreach (var worker in workers) Add(worker);

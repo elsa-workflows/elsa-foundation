@@ -10,7 +10,6 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
@@ -40,7 +39,7 @@ internal static class ServerRootTerminateChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = cold.OpenRootReads(cursor, 12);
-        var tenant = EmbeddedTenant.Bind("operators");
+        var tenant = EmbeddedActorTenant.Bind("operators");
         var basic = new ServerFoundation(admission, reads, PublicActor.ActorType);
         var api = new ServerFoundation(admission, reads, PublicActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, tenant) && kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Suspend);
@@ -58,8 +57,8 @@ internal static class ServerRootTerminateChecks
         var selectedIngress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
             (scope, target) => ReferenceEquals(scope, tenant) && allowSelected && target == authorized);
         var selectedRuntime = new WorkflowRuntime(selectedIngress, reads);
-        Contract.ActorView? chosen = null;
-        Contract.ActorView? competing = null;
+        ActorCore.ActorView? chosen = null;
+        ActorCore.ActorView? competing = null;
         CommandPause? latePause = null;
         Task<ActorCore.Admission>? lateReceipt = null;
         var secondActor = (await runtime.StartAsync(tenant, "other-selection", NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
@@ -329,7 +328,7 @@ internal static class ServerRootTerminateChecks
                 $"replay keeps its receipt and fresh input is refused {phase}");
         }
 
-        ValueTask<ActorCore.Admission> Control(Contract.BoundScope scope, string id, string kind) =>
+        ValueTask<ActorCore.Admission> Control(ActorCore.BoundScope scope, string id, string kind) =>
             kind == ActorCore.Kinds.Terminate
                 ? selectedRuntime.TerminateAsync(scope, id, chosen!, cancellationToken: stop)
                 : api.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, cancellationToken: stop);

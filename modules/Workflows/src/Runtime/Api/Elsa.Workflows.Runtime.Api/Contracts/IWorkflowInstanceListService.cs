@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Api.Handlers;
 /// The workflow-instance list operation the runtime endpoints dispatch to. The request's paging contract selects
 /// the historical array route's bounds or the additive page route's bounded defaults.
 /// </summary>
-public interface IWorkflowInstanceListService
+internal interface IWorkflowInstanceListService
 {
     Task<WorkflowInstanceListView> ListAsync(ListWorkflowInstances request, CancellationToken cancellationToken);
 }

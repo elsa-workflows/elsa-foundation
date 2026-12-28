@@ -1,6 +1,8 @@
 # Elsa.Workflows.Engine.Core
 
-The contracts of the workflow engine: the one an execution model implements, and the calls that start a run, send to it and
-read it. Reference this package to write an execution model or to call the engine from your own code.
+Reference this package to implement an execution model or read workflow state.
+For actor delivery, reads and retention, use `IIngress`, `IActorReads` and `IActorRetentionPolicies` from
+[`Elsa.Actors.Core`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/README.md).
+The host supplies the bound scope.
 
 [What the engine's packages do](https://github.com/elsa-workflows/elsa-foundation/blob/main/engine/README.md)

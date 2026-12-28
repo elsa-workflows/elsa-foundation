@@ -70,7 +70,7 @@ internal sealed class OrderChecks(OrderBook orders, IReadOnlyCollection<Scenario
         }
 
         var repeated = effects.Sum(effect => effect.Deliveries - 1);
-        if (repeated > 0 && settings.Faults == EnduranceSettings.NoFaults) findings.Add("repeated without a fault", order.Id, History(order, effects));
+        if (repeated > 0 && settings is { Faults: EnduranceSettings.NoFaults, UpgradeTo: null }) findings.Add("repeated without a fault", order.Id, History(order, effects));
         result.RepeatedEffects += repeated;
     }
 

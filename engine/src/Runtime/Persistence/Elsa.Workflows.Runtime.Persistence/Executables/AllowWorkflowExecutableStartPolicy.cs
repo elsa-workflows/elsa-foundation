@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Services.Executables;
 
 /// <summary>Default host policy that permits every start which passed Runtime's structural gates.</summary>
-public sealed class AllowWorkflowExecutableStartPolicy : IWorkflowExecutableStartPolicy
+internal sealed class AllowWorkflowExecutableStartPolicy : IWorkflowExecutableStartPolicy
 {
     public ValueTask<WorkflowExecutableStartDecision> EvaluateAsync(
         WorkflowExecutableStartPolicyContext context,

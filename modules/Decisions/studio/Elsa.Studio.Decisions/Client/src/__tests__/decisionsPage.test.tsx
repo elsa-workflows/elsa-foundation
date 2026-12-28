@@ -371,6 +371,20 @@ describe("Decisions Studio journeys", () => {
     ));
     expect(api.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("restored as an unpublished decision") }));
   });
+  it("lists no live decision as recycled while the recycle bin loads, and stays put when its tab is chosen again", async () => {
+    const api = stubApi(), recycled = { ...asset, name: "Old approval", deletedAt: "2026-11-20T12:00:00Z" };
+    let answer!: (page: unknown) => void;
+    api.backend.http.getJson.mockImplementation((path: string) => path.endsWith("/recycle-bin") ? new Promise(resolve => { answer = resolve; }) : Promise.resolve({ items: [asset] }));
+    const { host } = mount(<DecisionsPage api={api} navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(host.textContent).toContain("Purchase approval"));
+    click(button(host, "Recycle bin"));
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    expect(host.textContent).not.toContain("Purchase approval");
+    answer({ items: [recycled] });
+    await vi.waitFor(() => expect(host.textContent).toContain("Old approval"));
+    click(button(host, "Recycle bin"));
+    expect(host.textContent).toContain("Old approval");
+  });
   it("requires a destructive confirmation before permanently purging a recycled decision", async () => {
     const api = stubApi(), recycled = { ...asset, deletedAt: "2026-11-20T12:00:00Z" };
     api.backend.http.getJson.mockImplementation(async (path: string) => path.endsWith("/recycle-bin") ? { items: [recycled] } : { items: [] });

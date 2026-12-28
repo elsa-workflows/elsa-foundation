@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -29,7 +28,7 @@ internal static class ServerDelayPreview
         {
             await ProductStore.PrepareAsync(Open, stop);
         }
-        var scope = EmbeddedTenant.Bind("preview-delay");
+        var scope = EmbeddedActorTenant.Bind("preview-delay");
         var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 32),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
@@ -108,7 +107,7 @@ internal static class ServerDelayPreview
             var pending = (await admission.ReadPendingDirectAsync(scope.Tenant, actor.Id, stop)).Single();
             Check(pending.Id == "surviving-notice" && pending.Due == restart.Due &&
                 coldState.Waits.Values.Select(w => w.Kind).SequenceEqual(["event"]), "cold restart must preserve the ordinary input and cancelled checkpoint");
-            var bookmark = new Contract.PageToken(restart.Cursor);
+            var bookmark = new ActorCore.PageToken(restart.Cursor);
             await DriveUntil(() => Task.FromResult(ordinary.Count > 0));
             Check(ordinary is [var notice] && notice.Input == pending && notice.Now >= restart.Due && applications.Count == 0, "the original ordinary message must run once after the timer deadline");
             await ApproveAsync(actor, "finish");
@@ -150,7 +149,7 @@ internal static class ServerDelayPreview
         await DriveUntil(async () => (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))?.Status == InstanceStatus.Finished);
         var finished = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         var result = Json.Read<NativeState>(finished.State!);
-        var cursor = new Contract.PageToken(restart.Cursor);
+        var cursor = new ActorCore.PageToken(restart.Cursor);
         var suffix = await api.TailAsync(scope, actor, cursor, stop);
         Check(applications is [var fired] && fired.Input.Id == saved.Value.Key && fired.Input.Due == restart.Due &&
             fired.Input.Sender == cold.Actor.Id && fired.Input.SenderCreation == cold.Actor.Creation && fired.Now >= restart.Due &&

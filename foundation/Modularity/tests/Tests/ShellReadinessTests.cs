@@ -666,7 +666,7 @@ public sealed class ShellReadinessTests
             builder.AddFoundationShellHosting();
             var eagerType = builder.Services
                 .Single(descriptor => descriptor.ServiceType == typeof(IHostedService)
-                                      && descriptor.ImplementationType?.Assembly == typeof(ShellActivationTracker).Assembly)
+                                      && descriptor.ImplementationType?.Name == "EagerShellActivationHostedService")
                 .ImplementationType!;
             return (IHostedService)ActivatorUtilities.CreateInstance(_provider, eagerType);
         }

@@ -59,7 +59,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 await ProductStore.PrepareAsync(db, token, partitions);
             }
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(1));
-            var bound = EmbeddedTenant.Bind(Tenant);
+            var bound = EmbeddedActorTenant.Bind(Tenant);
             if (hostMode is not null)
             {
                 var immediate = hostMode == "normal";

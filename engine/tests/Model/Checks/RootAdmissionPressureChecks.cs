@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -56,11 +55,11 @@ internal static class RootAdmissionPressureChecks
                 PollInterval = TimeSpan.FromMilliseconds(30)
             };
             void Fatal(string cause) => throw new InvalidOperationException(cause);
-            bool Authorize(Contract.BoundScope caller, ActorCore.ActorRef _, string kind) =>
+            bool Authorize(ActorCore.BoundScope caller, ActorCore.ActorRef _, string kind) =>
                 ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate;
 
-            Contract.IIngress ingress;
-            Contract.IActorReads reads;
+            ActorCore.IIngress ingress;
+            ActorCore.IActorReads reads;
             RuntimeNode owner;
             if (server)
             {
@@ -159,7 +158,7 @@ internal static class RootAdmissionPressureChecks
             await owner.StopAsync(token);
             await db.Partitions.Where(partition => partition.Id == 0)
                 .ExecuteUpdateAsync(update => update.SetProperty(partition => partition.Backlog, 10_001), token);
-            Contract.IIngress standalone = server
+            ActorCore.IIngress standalone = server
                 ? await ServerHosting.OpenFoundationAsync(Open, actor.Type, cancellationToken: token)
                 : await SqliteEmbeddedHosting.OpenFoundationAsync(path, actor.Type, cancellationToken: token);
             Check(await standalone.SendAsync(scope, Start("serve"), "cold-edge-start", ActorCore.Kinds.Start, cancellationToken: token) is
@@ -194,7 +193,7 @@ internal static class RootAdmissionPressureChecks
 
             ActorCore.Target.Start Start(string typeData) => new(new(actor.Type, TypeData: typeData));
 
-            async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope tenant, string id, string typeData)
+            async Task<ActorCore.ActorRef> StartAsync(ActorCore.BoundScope tenant, string id, string typeData)
             {
                 var accepted = await ingress.SendAsync(tenant, Start(typeData), id, ActorCore.Kinds.Start, cancellationToken: token);
                 if (accepted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference })

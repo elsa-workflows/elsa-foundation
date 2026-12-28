@@ -7,8 +7,10 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 |---|---|
 | `Elsa.Activities.Core` | What an activity is written against |
 | `Elsa.Workflows.Runtime.Core` | What the modules may use of the engine: executables, runs and their inspection |
-| [`Elsa.Actors.Core`](../foundation/Actors/src/Core/README.md) | Actor identity, messages, turns, jobs and recovery contracts |
-| `Elsa.Workflows.Engine.Core` | The contract between the engine and an execution model, and the calls into the engine: start, send, read |
+| [`Elsa.Actors.Core`](../foundation/Actors/src/Core/README.md) | Actor identity, `BoundScope`, ingress, messages, turns, jobs, recovery, reads and retention contracts |
+| [`Elsa.Actors`](../foundation/Actors/src/Actors/README.md) | Partition ownership and membership for the built-in actor runtime |
+| [`Elsa.Actors.Hosting`](../foundation/Actors/src/Hosting/README.md) | Binds the configured tenant for an embedded actor host |
+| `Elsa.Workflows.Engine.Core` | Execution model contracts, workflow operations, playback, recorded values and named outputs |
 | `Elsa.Workflows.Engine` | Inbox, commits, timers, jobs and journal (`Durable`); which node owns which run (`Partitions`); a node's schedule and lifetime (`Nodes`). It names no database |
 | `Elsa.Workflows.Engine.Model` | The rules of a workflow turn, without I/O |
 | `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |
@@ -22,9 +24,12 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 The HTTP API of runs and the feature for web hosts are in the Workflows module: `Elsa.Workflows.Runtime.Api` and
 `Elsa.Workflows.Runtime.Hosting`.
 
-A host starts the engine with one of the two features. A program that brings its own execution model uses the contracts and a
-database package: it opens an installed store, registers an actor type and starts a node. `BoundScope`, which binds calls to a
-tenant, can only be made by `Elsa.Workflows.Engine.Hosting`, so a caller can't choose its own tenant.
+A host starts the engine with one of the two features. A program that brings its own execution model
+opens an installed store, registers an actor type and starts a node.
+
+`IIngress` takes a `BoundScope` from the trusted host. Both types live in `Elsa.Actors.Core`.
+In production, `EmbeddedActorTenant` in `Elsa.Actors.Hosting` issues the scope. The workflow engine
+binds through it too, so both hosts share one configured tenant.
 
 A host applies the migrations in its Prepare phase. The tables are
 [frozen for 4.0](../tools/ef/README.md#the-schema-is-frozen-for-40).

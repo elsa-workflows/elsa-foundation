@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -25,7 +24,7 @@ internal static class ServerRootInboxChecks
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var blue = EmbeddedTenant.Bind("inbox-blue");
+        var blue = EmbeddedActorTenant.Bind("inbox-blue");
         var red = ContractScopes.Bind("inbox-red");
         var probe = new Probe();
         var read = await ProductStore.OpenReadsAsync(store, Open, stop, pageSize: 1);
@@ -41,7 +40,7 @@ internal static class ServerRootInboxChecks
             "an admitted direct input stays invisible until its creator commits a checkpoint");
 
         long firstEpoch;
-        Contract.Page<Contract.DeliveryView> first;
+        ActorCore.Page<ActorCore.DeliveryView> first;
         const string kind = "escaped\0kind";
         await using (var owner = await Own("inbox-original"))
         {
@@ -54,7 +53,7 @@ internal static class ServerRootInboxChecks
                 await Send(red, foreign, "foreign-input", "work", null, future) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the subject and foreign root admit their queued inputs");
             first = await read.InboxAsync(blue, actor, cancellationToken: stop);
-            Check(first is { Items: [{ Id: "first", Kind: kind, Due: 0, Sender: null, State: Contract.DeliveryState.Pending, Attempts: 0 }],
+            Check(first is { Items: [{ Id: "first", Kind: kind, Due: 0, Sender: null, State: ActorCore.DeliveryState.Pending, Attempts: 0 }],
                     Next: not null } && first.Items[0].Handle.Length == 65 && first.Items[0].Size > 4 && first.AsOf >= databaseTime,
                 "a pending page reports the public id, escaped kind, explicit zero due and database time");
             Check((await read.InboxAsync(red, actor, cancellationToken: stop)).Items.Count == 0 &&
@@ -68,7 +67,7 @@ internal static class ServerRootInboxChecks
                 await RejectToken(blue, actor, new(altered)),
                 "a cursor cannot continue a different tenant, actor or altered page");
             var later = await read.InboxAsync(blue, actor, first.Next, stop);
-            Check(later is { Items: [{ Id: "later", Kind: "timer", State: Contract.DeliveryState.Pending }], Next: null } &&
+            Check(later is { Items: [{ Id: "later", Kind: "timer", State: ActorCore.DeliveryState.Pending }], Next: null } &&
                 later.Items[0].Due == future && later.Items[0].Size >= 500_000 && later.Items[0].Handle != first.Items[0].Handle,
                 "the next page returns future-message metadata and the size of its stored envelope");
         }
@@ -187,14 +186,14 @@ internal static class ServerRootInboxChecks
             throw new InvalidOperationException(description);
         }
 
-        async Task<ActorCore.ActorRef> Birth(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> Birth(ActorCore.BoundScope scope, string id)
         {
             var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "{}")), id,
                 ActorCore.Kinds.Start, cancellationToken: stop);
             return accepted.Actor ?? throw new InvalidOperationException("The fixture birth was refused.");
         }
 
-        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
+        ValueTask<ActorCore.Admission> Send(ActorCore.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
             ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
 
         async Task<Worker> Own(string node)
@@ -216,7 +215,7 @@ internal static class ServerRootInboxChecks
             }
         }
 
-        async Task<bool> RejectToken(Contract.BoundScope scope, ActorCore.ActorRef target, Contract.PageToken token)
+        async Task<bool> RejectToken(ActorCore.BoundScope scope, ActorCore.ActorRef target, ActorCore.PageToken token)
         {
             try { await read.InboxAsync(scope, target, token, stop); }
             catch (ArgumentException error) when (error.ParamName == "from") { return true; }

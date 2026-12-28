@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Activities;
 using Elsa.Activities.Http.Receiving;
@@ -90,7 +91,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
                 WorkflowVersion(TriggerNode("trigger-node", [Input("EventName", "interrupted")])),
                 TriggerActivityVersion(),
                 extractor,
-                new WorkflowTriggerIndexer(extractor, _bindingStore),
+                RuntimeDefaults.TriggerIndexer(extractor, _bindingStore),
                 wrapSwitch: inner => stopping = new PauseAfterSwitch(inner))
             .Handle(new PublishWorkflow("version-1"), CancellationToken.None);
         Assert.Same(stopping!.Paused, await Task.WhenAny(interrupted, stopping.Paused));
@@ -183,7 +184,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
         var workflowVersion = WorkflowVersion(TriggerNode("trigger-node", [Input("EventName", eventName)]));
         var triggerActivity = TriggerActivityVersion();
         var extractor = new WorkflowTriggerBindingExtractor([provider]);
-        return Handler(workflowVersion, triggerActivity, extractor, new WorkflowTriggerIndexer(extractor, _bindingStore));
+        return Handler(workflowVersion, triggerActivity, extractor, RuntimeDefaults.TriggerIndexer(extractor, _bindingStore));
     }
 
     private PublishWorkflowRequestHandler Handler(string activityType, params IActivityTriggerStimulusProvider[] providers)
@@ -191,7 +192,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
         var workflowVersion = WorkflowVersion(TriggerNode("trigger-node"));
         var triggerActivity = TriggerActivityVersion(activityType);
         var extractor = new WorkflowTriggerBindingExtractor(providers);
-        return Handler(workflowVersion, triggerActivity, extractor, new WorkflowTriggerIndexer(extractor, _bindingStore));
+        return Handler(workflowVersion, triggerActivity, extractor, RuntimeDefaults.TriggerIndexer(extractor, _bindingStore));
     }
 
     private PublishWorkflowRequestHandler Handler(
@@ -206,7 +207,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
             _activationAuthority,
             wrapSwitch?.Invoke(activationSwitch) ?? activationSwitch,
             _referenceStore,
-            TestRootWriteLeases.Create(_executableStore),
+            RuntimeDefaults.RootWriteLeases(_executableStore),
             TimeProvider.System,
             indexer,
             _bindingStore);

@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
@@ -26,7 +25,7 @@ internal static class ServerRootThenDeleteChecks
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var tenant = EmbeddedTenant.Bind("then-delete");
+        var tenant = EmbeddedActorTenant.Bind("then-delete");
         var reads = cold.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 12);
         ActorCore.ActorRef? protectedTarget = null;
         var allowTerminate = true;
@@ -197,7 +196,7 @@ internal static class ServerRootThenDeleteChecks
         async Task<ActorCore.ActorRef> Start(string id, string definition = "wait") =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        ValueTask<ActorCore.Admission> Then(string id, Contract.ActorView at) =>
+        ValueTask<ActorCore.Admission> Then(string id, ActorCore.ActorView at) =>
             runtime.TerminateThenDeleteAsync(tenant, id, at, stop);
 
         async Task<IScopeActivation> Own(string node)

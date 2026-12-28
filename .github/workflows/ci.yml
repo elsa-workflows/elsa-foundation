@@ -171,7 +171,6 @@ jobs:
         run: |
           python3 -m unittest discover -s tools/ci -p 'test_workflow_scope.py'
           python3 -m unittest discover -s tools/ci -p 'test_alert_red_main.py'
-          python3 -m unittest discover -s tools/ci -p 'test_studio_gate.py'
           python3 -m unittest discover -s tools/ci -p 'test_run_shard_retry_policy.py'
           python3 tools/ci/test_tiers.py --self-test
           python3 tools/ci/affected_tests.py --self-test
@@ -412,8 +411,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # Before the docs-only fast path: a Studio change that is also documentation-only still needs its Studio checks.
-      # The Studio browser, .NET test and composed UX proofs run nightly, so these checks are the only
-      # Studio proof here. A missing scope fails rather than passes.
+      # The Studio browser tests have their own workflow, studio-browser.yml. A missing scope fails rather than passes.
       - name: Verify the Studio checks before the docs-only fast path
         env:
           PLAN: ${{ needs.plan.result }}

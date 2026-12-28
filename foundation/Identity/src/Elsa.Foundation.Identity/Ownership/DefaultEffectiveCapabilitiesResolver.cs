@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Ownership;
 
 namespace Elsa.Foundation.Identity.Ownership;
 
-public sealed class DefaultEffectiveCapabilitiesResolver : IEffectiveCapabilitiesResolver
+internal sealed class DefaultEffectiveCapabilitiesResolver : IEffectiveCapabilitiesResolver
 {
     public EffectiveProviderCapabilities Resolve(OwnershipConfiguration ownership, ProviderCapabilities providerCapabilities)
     {

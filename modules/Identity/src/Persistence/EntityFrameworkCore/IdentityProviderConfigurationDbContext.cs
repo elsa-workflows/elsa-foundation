@@ -8,8 +8,8 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 /// <summary>Provider-neutral model for the two Identity provider-configuration storage units.</summary>
 public abstract class IdentityProviderConfigurationDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<TenantProviderConfigurationEntity> TenantProviderConfigurations => Set<TenantProviderConfigurationEntity>();
-    public DbSet<GlobalProviderConfigurationEntity> GlobalProviderConfigurations => Set<GlobalProviderConfigurationEntity>();
+    internal DbSet<TenantProviderConfigurationEntity> TenantProviderConfigurations => Set<TenantProviderConfigurationEntity>();
+    internal DbSet<GlobalProviderConfigurationEntity> GlobalProviderConfigurations => Set<GlobalProviderConfigurationEntity>();
 
     protected abstract string ExpectedProviderNameValue { get; }
 

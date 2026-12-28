@@ -12,7 +12,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
@@ -66,11 +65,11 @@ internal static class ShippedDelayRecoveryChecks
             }
             else await ProductStore.InstallSqliteAsync(path, PublicActor.ActorType, token);
 
-            var scope = EmbeddedTenant.Bind("shipped-delay");
-            bool Authorize(Contract.BoundScope caller, ActorCore.ActorRef _, string kind) =>
+            var scope = EmbeddedActorTenant.Bind("shipped-delay");
+            bool Authorize(ActorCore.BoundScope caller, ActorCore.ActorRef _, string kind) =>
                 ReferenceEquals(caller, scope) && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete;
-            Contract.IIngress ingress;
-            Contract.IActorReads reads;
+            ActorCore.IIngress ingress;
+            ActorCore.IActorReads reads;
             if (server)
             {
                 var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
@@ -126,11 +125,11 @@ internal static class ShippedDelayRecoveryChecks
             await using var db = Open();
             var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
             Check(marker.Format == StoreFormat.Current, "the journey verifies its exact store marker");
-            var sequencedPrefixes = new Dictionary<ActorCore.ActorRef, Contract.ActorSequencedJournalPage>();
+            var sequencedPrefixes = new Dictionary<ActorCore.ActorRef, ActorCore.ActorSequencedJournalPage>();
             ActorCore.ActorRef nativeRoot, flowRoot;
-            Contract.Page<Contract.JournalEntry> nativePrefix, flowPrefix;
+            ActorCore.Page<ActorCore.JournalEntry> nativePrefix, flowPrefix;
             DelayWait nativeWait, flowWait;
-            Contract.ActorView nativePark, flowPark;
+            ActorCore.ActorView nativePark, flowPark;
             long originalEpoch;
             await using (var first = await StartOwnerAsync("delay-original"))
             {
@@ -263,7 +262,7 @@ internal static class ShippedDelayRecoveryChecks
                         token, Faulted, SqliteEmbeddedHosting.CreateRequests(path, node, PublicActor.ActorType));
             }
 
-            async Task CheckSequencedStartAsync(ActorCore.ActorRef actor, Contract.Page<Contract.JournalEntry> raw)
+            async Task CheckSequencedStartAsync(ActorCore.ActorRef actor, ActorCore.Page<ActorCore.JournalEntry> raw)
             {
                 var page = await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token);
                 Check(page is { RetainedFromSequence: 1, ScannedThroughSequence: 1,
@@ -271,7 +270,7 @@ internal static class ShippedDelayRecoveryChecks
                     page.UpperSequence == raw.Items.Count && page.Items[0].Entry == raw.Items[0].Entry,
                     "each authored run starts its own stable sequence and a one-entry page keeps the same-snapshot head");
                 sequencedPrefixes.Add(actor, page!);
-                Check(await ((Contract.IActorSequencedJournalReads)reads).ReadSequencedJournalAsync(
+                Check(await ((ActorCore.IActorSequencedJournalReads)reads).ReadSequencedJournalAsync(
                     ContractScopes.Bind("other-tenant"), actor, 0, null, 1, token) is null,
                     "the sequenced journal is scoped to the exact tenant");
             }
@@ -530,14 +529,14 @@ internal static class ShippedDelayRecoveryChecks
                     return new DelayWait(image.Actor.Id, physical, wait.Key, timer!.Due, timer.Sequence);
                 });
 
-            async Task<Contract.ActorView> ParkAsync(ActorCore.ActorRef actor)
+            async Task<ActorCore.ActorView> ParkAsync(ActorCore.ActorRef actor)
             {
                 Check(await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "park", Fault, cancellationToken: token)
                     is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits the faulting input");
                 return await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is { Park: not null } parked ? parked : null);
             }
 
-            ValueTask<ActorCore.Admission> RecoverAsync(string operation, Contract.ActorView parked) =>
+            ValueTask<ActorCore.Admission> RecoverAsync(string operation, ActorCore.ActorView parked) =>
                 ingress.SendAsync(scope, new ActorCore.Target.Ref(parked.Header.Ref), operation, ActorCore.Kinds.Recover,
                     Json.Write(new ActorCore.OperatorCommand(parked.Selection)), cancellationToken: token);
 

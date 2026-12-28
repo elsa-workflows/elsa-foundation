@@ -19,7 +19,7 @@ internal static class RecordedContributionChecks
         var worker = new Worker("recorder", 0, store, new ActorAdapter(store, actor, (requests, "recorder")),
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        Contract.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker);
+        ActorCore.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker);
         var started = await ingress.SendAsync(scope, new ActorCore.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
         await Pass();
         var reference = started.Actor!.Value;
@@ -142,7 +142,7 @@ internal static class RecordedContributionChecks
             return new(prior.Id, next, prior.Revision, [], [], [], [], [], "updated") { Contributions = buffer.Seal(next) };
         }
 
-        void CheckValues(InstanceRow saved, Contract.BoundScope tenant, ActorCore.ActorRef actorRef)
+        void CheckValues(InstanceRow saved, ActorCore.BoundScope tenant, ActorCore.ActorRef actorRef)
         {
             var rows = store.RecordedValuesFor(new(saved.Id, saved.Creation));
             check(rows is [{ Key: "first", Payload: [0x31] }, { Key: "secret", Payload: null, ExpiresAt: null, Status: Contract.ActorRecordedValueStatus.Withheld }] &&

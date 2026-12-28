@@ -11,6 +11,7 @@ internal sealed class PostgresServer : IAsyncDisposable
 
     private readonly string _container;
     private readonly string _engineDatabase;
+    private long _hungUntil;
 
     private PostgresServer(int port, bool sharedDatabase)
     {
@@ -73,10 +74,15 @@ internal sealed class PostgresServer : IAsyncDisposable
 
     public async Task HangAsync(TimeSpan duration)
     {
+        Volatile.Write(ref _hungUntil, long.MaxValue);
         await Command.RunAsync("docker", "pause", _container);
         await Task.Delay(duration);
         await Command.RunAsync("docker", "unpause", _container);
+        Volatile.Write(ref _hungUntil, Environment.TickCount64);
     }
+
+    /// <summary>Whether it was hanging at some time since <paramref name="moment"/>, a value of <see cref="Environment.TickCount64"/>.</summary>
+    public bool HungSince(long moment) => Volatile.Read(ref _hungUntil) >= moment;
 
     /// <summary>Ends the connections of every host inside PostgreSQL, as a failover does.</summary>
     public Task EndSessionsAsync() => Command.RunAsync("docker", "exec", _container, "psql", "--username", "postgres", "--command",

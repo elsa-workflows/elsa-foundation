@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Api.Models;
 /// A page of the Runs list. It can hold fewer runs than asked for, or none, while <paramref name="HasNext"/> says that more
 /// follow: a request reads a bounded number of runs, and some do not match or are hidden from the caller.
 /// </summary>
-public sealed record WorkflowInstanceListView(
+internal sealed record WorkflowInstanceListView(
     IReadOnlyCollection<WorkflowInstanceSummaryView> Items,
     string? NextCursor,
     bool HasNext,
@@ -22,7 +22,7 @@ public sealed record WorkflowInstanceListView(
 /// One run in the Runs list or at the head of its details. <paramref name="ActivityCount"/> and <paramref name="IncidentCount"/>
 /// are null when the host does not count them for its run summaries (an engine host), so a client never reads a missing count as 0.
 /// </summary>
-public sealed record WorkflowInstanceSummaryView(
+internal sealed record WorkflowInstanceSummaryView(
     string WorkflowExecutionId,
     string ArtifactId,
     string DefinitionId,
@@ -101,7 +101,7 @@ public sealed record WorkflowInstanceSummaryView(
 /// an inspection consumer know whether per-activity evidence is exact or folded to a commit boundary, rather than
 /// assuming activity-level fidelity. Both facts are omitted when the effective mode cannot be established.
 /// </summary>
-public sealed record WorkflowInstanceDetailsView(
+internal sealed record WorkflowInstanceDetailsView(
     WorkflowInstanceSummaryView Instance,
     IReadOnlyCollection<ActivityExecutionInspectionSummaryView> Activities,
     IReadOnlyCollection<IncidentStateView> Incidents,
@@ -132,7 +132,7 @@ public sealed record WorkflowInstanceDetailsView(
 /// <c>present</c>, <c>null</c> (it holds JSON <c>null</c>) or <c>absent</c> (it holds nothing). A redacted one
 /// carries its key, name and <see cref="RedactionReason"/>, never its value or presence.
 /// </summary>
-public sealed record WorkflowValueView(
+internal sealed record WorkflowValueView(
     string Key,
     string Name,
     JsonElement? Value,
@@ -170,7 +170,7 @@ public sealed record WorkflowValueView(
 /// A named workflow output on the instance details view. A withheld output keeps its name: <see cref="IsRedacted"/> is
 /// true, <see cref="Value"/> is null and <see cref="RedactionReason"/> says why.
 /// </summary>
-public sealed record WorkflowOutputView(
+internal sealed record WorkflowOutputView(
     JsonElement? Value,
     bool IsRedacted,
     string? RedactionReason,
@@ -180,7 +180,7 @@ public sealed record WorkflowOutputView(
         new(null, true, "Caller is not authorized to inspect sensitive values.", capturedAt);
 }
 
-public sealed record ActivityExecutionInspectionView(
+internal sealed record ActivityExecutionInspectionView(
     string ActivityExecutionId,
     string WorkflowExecutionId,
     string ExecutableNodeId,
@@ -240,7 +240,7 @@ public sealed record ActivityExecutionInspectionView(
     public IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts { get; init; } = [];
 }
 
-public sealed record ActivityExecutionIncidentSummaryView(
+internal sealed record ActivityExecutionIncidentSummaryView(
     string IncidentId,
     string Severity,
     string Status,
@@ -270,7 +270,7 @@ public sealed record ActivityExecutionIncidentSummaryView(
             ActivityExecutionInspectionDisclosure.Metadata(summary.Metadata, canInspectSensitiveValues));
 }
 
-public sealed record ActivityExecutionIncidentCausationView(
+internal sealed record ActivityExecutionIncidentCausationView(
     string IncidentId,
     string ActivityExecutionId,
     string? ExecutableNodeId,
@@ -293,7 +293,7 @@ public sealed record ActivityExecutionIncidentCausationView(
 /// reported as sensitive, and its capture state and access state are always <c>unavailable</c>, whatever payload it
 /// carries beside its marker: there is no value to show or resolve.
 /// </remarks>
-public sealed record ActivityExecutionInspectionValueSnapshotView(
+internal sealed record ActivityExecutionInspectionValueSnapshotView(
     string EvidenceId,
     string Name,
     string Subject,
@@ -348,7 +348,7 @@ public sealed record ActivityExecutionInspectionValueSnapshotView(
     }
 }
 
-public sealed record ActivityExecutionInspectionSummaryView(
+internal sealed record ActivityExecutionInspectionSummaryView(
     string ActivityExecutionId,
     string WorkflowExecutionId,
     string ExecutableNodeId,
@@ -393,7 +393,7 @@ public sealed record ActivityExecutionInspectionSummaryView(
         { WorkflowStateEffects = StepWorkflowStateEffects.Read(projection.Metadata), WorkflowStateEffectReceipts = StepWorkflowStateEffects.ReadReceipts(projection.Metadata) };
 }
 
-public sealed record IncidentStateView(
+internal sealed record IncidentStateView(
     string IncidentId,
     string WorkflowExecutionId,
     string? ActivityExecutionId,
@@ -417,9 +417,9 @@ public sealed record IncidentStateView(
     }
 }
 
-public sealed record IncidentStrategyReferenceView(string Alias, string Version);
+internal sealed record IncidentStrategyReferenceView(string Alias, string Version);
 
-public sealed record IncidentResolutionOutcomeView(
+internal sealed record IncidentResolutionOutcomeView(
     string ActionKind,
     DateTimeOffset AppliedAt,
     IncidentStrategyReferenceView? Strategy,
@@ -459,7 +459,7 @@ internal static class ActivityExecutionInspectionDisclosure
             : null;
 }
 
-public sealed record WorkflowExecutionStartDispatchView(
+internal sealed record WorkflowExecutionStartDispatchView(
     string? WorkflowExecutionId,
     string ArtifactId,
     string ArtifactVersion,
@@ -527,7 +527,7 @@ public sealed record WorkflowExecutionStartDispatchView(
 /// One warning an execution raised (spec 1228): its stable code, severity and message, where it came from (an input
 /// expression or the step), and structured details such as the paths it names. It never carries a value.
 /// </summary>
-public sealed record ExecutionWarningView(
+internal sealed record ExecutionWarningView(
     string Code,
     string Severity,
     string Message,

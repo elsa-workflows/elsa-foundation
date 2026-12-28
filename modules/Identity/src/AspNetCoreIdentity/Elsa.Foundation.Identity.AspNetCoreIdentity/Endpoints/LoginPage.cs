@@ -6,16 +6,10 @@ using Microsoft.AspNetCore.WebUtilities;
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints;
 
 /// <summary>The backend-owned credential presentation. Authentication, CSRF and return-url validation remain in the endpoint.</summary>
-public static class LoginPage
+internal static class LoginPage
 {
-    public static string Render(string returnUrl, bool showError, string? antiforgeryToken = null) =>
-        Render(returnUrl, showError, antiforgeryToken, new LoginPageOptions());
-
     /// <summary>Renders configured presentation or invokes its single host replacement. The return URL must already be sanitized.</summary>
-    public static string Render(string returnUrl, bool showError, string? antiforgeryToken, LoginPageOptions options)
-        => RenderInShell(returnUrl,showError,antiforgeryToken,options,"");
-
-    internal static string RenderInShell(string returnUrl, bool showError, string? antiforgeryToken, LoginPageOptions options, string pathBase,
+    public static string Render(string returnUrl, bool showError, string? antiforgeryToken, LoginPageOptions options, string pathBase,
         LoginMethods? methods = null)
     {
         var form = RenderForm(returnUrl, showError, antiforgeryToken, pathBase, methods);

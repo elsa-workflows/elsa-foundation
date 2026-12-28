@@ -1,7 +1,6 @@
 using Elsa.Workflows.Publishing.Api.Models;
 using System.Text.Json;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Requests;
@@ -14,10 +13,9 @@ namespace Elsa.Workflows.Publishing.Api.Requests;
 public sealed record StartWorkflowTestRun(
     string VersionId,
     IReadOnlyDictionary<string, JsonElement>? Inputs = null,
-    bool AcknowledgeUnavailableExpressionValidation = false)
-    : IRequest<WorkflowTestRunView>;
+    bool AcknowledgeUnavailableExpressionValidation = false);
 
-public sealed record StartWorkflowDraftTestRun : IRequest<WorkflowTestRunView>
+public sealed record StartWorkflowDraftTestRun
 {
     public StartWorkflowDraftTestRun(
         string DefinitionId,
@@ -77,7 +75,7 @@ public sealed record WorkflowTestRunStartSelection(
 }
 
 /// <summary>Captured draft state for read-only trigger and declared-input discovery.</summary>
-public sealed record DraftTestRunOptionsRequest : IRequest<DraftTestRunOptionsView>
+public sealed record DraftTestRunOptionsRequest
 {
     public DraftTestRunOptionsRequest(
         string definitionId,
@@ -103,6 +101,6 @@ public sealed record DraftTestRunOptionsRequest : IRequest<DraftTestRunOptionsVi
     public IReadOnlyCollection<ActivityPresentationRecord> ActivityPresentation { get; }
 }
 
-public sealed record GetWorkflowTestRun(string TestRunId) : IRequest<WorkflowTestRunView>;
+internal sealed record GetWorkflowTestRun(string TestRunId);
 
-public sealed record StopWorkflowTestRun(string TestRunId) : IRequest<WorkflowTestRunView>;
+internal sealed record StopWorkflowTestRun(string TestRunId);

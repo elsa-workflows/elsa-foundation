@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class CredentialEntityConfiguration : IEntityTypeConfiguration<CredentialEntity>
+internal sealed class CredentialEntityConfiguration : IEntityTypeConfiguration<CredentialEntity>
 {
     public void Configure(EntityTypeBuilder<CredentialEntity> builder)
     {

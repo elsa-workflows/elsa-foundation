@@ -466,6 +466,29 @@ int DigestCheck()
         digest.AddEnd(world, null);
         return digest.Close();
     }
+
+    // Two retakes at the same store time can return different fences.
+    static OwnedLease Retake(params PartitionFence[] fences) => new(fences, 8);
+    static string RetakeDigest(OwnedLease result)
+    {
+        var digest = new RunDigest();
+        digest.Add(Wire.Describe(result));
+        return digest.Close();
+    }
+    var firstFence = new PartitionFence(2, 3, 4);
+    var lastFence = new PartitionFence(5, 6, 7);
+    var retaken = Retake(firstFence, lastFence);
+    Check(Wire.Describe(retaken) == "taken [p2 e3 @4, p5 e6 @7] at 8", "a retake reports each returned fence and the store time");
+    Check(Wire.Describe(Retake()) == "taken [] at 8", "a retake can return no partitions");
+    var original = RetakeDigest(retaken);
+    Check(original == RetakeDigest(retaken with { Taken = retaken.Taken.ToList() }), "the collection type does not affect a retake digest");
+    Check(original != RetakeDigest(retaken with { Now = 9 }), "the retake time affects the digest");
+    Check(original != RetakeDigest(Retake(lastFence, firstFence)), "retake order affects the digest");
+    Check(original != RetakeDigest(Retake(firstFence)), "a missing fence affects the digest");
+    Check(original != RetakeDigest(Retake(firstFence, lastFence with { Partition = 9 })), "a returned partition affects the digest");
+    Check(original != RetakeDigest(Retake(firstFence, lastFence with { Epoch = 9 })), "a returned epoch affects the digest");
+    Check(original != RetakeDigest(Retake(firstFence, lastFence with { Position = 9 })), "a returned position affects the digest");
+
     var untouched = After(_ => { });
     Check(untouched != After(world => world.Actors[0].Wire.ReleaseAsync(0, epoch: 99).AsTask().Wait()), "a store call that changes no row changes the digest");
     Check(untouched != After(world => world.Store.AddAsync(new Message("m", InstanceRef.In(0, "c"), "add")).AsTask().Wait()), "a row that no call wrote changes the digest");

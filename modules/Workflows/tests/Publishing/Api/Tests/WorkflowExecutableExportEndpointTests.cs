@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Net;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -56,7 +57,7 @@ public sealed class WorkflowExecutableExportEndpointTests
     {
         // Nothing in the repo cross-checks a capability href against a registered route, so a typo in either of
         // the two strings studio#493 is pinned to would ship silently.
-        var link = Assert.Single(PublishingApiCapabilities.StaticDeclaration.Links, candidate => candidate.Rel == ExportRel);
+        var link = Assert.Single(PublishingApiCapabilities.BaseDeclaration.Links, candidate => candidate.Rel == ExportRel);
         var route = PublishingMinimalApiTestSurface.Named(EndpointName).RoutePattern.RawText!.TrimStart('/');
 
         Assert.True(link.Templated);
@@ -409,7 +410,8 @@ public sealed class WorkflowExecutableExportEndpointTests
         private static readonly DateTimeOffset CreatedAt = new(2026, 8, 17, 9, 0, 0, TimeSpan.Zero);
 
         public static IWorkflowArtifactClosureSerializer Codec() =>
-            new WorkflowArtifactClosureSerializer(SerializationServices.PayloadSerializer());
+            RuntimeDefaults.Resolve<IWorkflowArtifactClosureSerializer>(services =>
+            services.AddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer()));
 
         public static WorkflowArtifactClosure Closure(
             string definitionId = DefinitionId,

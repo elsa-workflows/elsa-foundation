@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Runtime.Api.Authorization;
 
-public static class WorkflowRuntimePermissions
+internal static class WorkflowRuntimePermissions
 {
     public const string WorkflowRuntimeRead = "workflows/runtime:read";
     public const string WorkflowRuntimeExecute = "workflows/runtime:execute";

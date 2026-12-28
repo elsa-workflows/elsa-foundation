@@ -58,18 +58,16 @@ public sealed class ReusableActivityArchitectureTests
             "Elsa.Workflows.Runtime.Core",
             "Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore");
 
-    // The EF bridge commits one import across both Design lanes and its own ledger, and reaches Runtime
-    // only for the persistence access-context contract, so it cannot write Runtime templates or source
-    // references.
+    // The EF bridge commits one import across both Design lanes and its own ledger. It doesn't reference
+    // Runtime, so it cannot write Runtime templates or source references.
     [Fact]
-    public void Elsa3_import_ef_bridge_references_design_ef_lanes_and_runtime_core_contracts_only() =>
+    public void Elsa3_import_ef_bridge_references_design_ef_lanes_only() =>
         AssertProjectReferences(
             "modules/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj",
             "Elsa.Activities.Design.Persistence.EntityFrameworkCore",
             "Elsa.Persistence.EntityFrameworkCore",
             "Elsa.Serialization.Core",
             "Elsa.Workflows.Design.Persistence.EntityFrameworkCore",
-            "Elsa.Workflows.Runtime.Core",
             "Elsa3.Activities.Design.Import");
 
     private static void AssertProjectReferences(string relativeProjectPath, params string[] expectedReferences)

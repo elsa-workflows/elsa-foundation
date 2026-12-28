@@ -7,17 +7,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core workflow trigger-binding index.</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistration
+internal static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeWorkflowTriggerBindingEntityFrameworkCore(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         var snapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime workflow trigger-binding EF persistence");
@@ -48,14 +43,12 @@ public static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistration
             var contract = ServiceDescriptor.Scoped<IWorkflowTriggerBindingStore>(p => p.GetRequiredService<EfWorkflowTriggerBindingStore>());
             services.Add(contract);
             WorkflowTriggerBindingStoreBackend.Register(services, new(WorkflowTriggerBindingStoreBackend.EntityFramework, contract, concrete));
-            RuntimeSharedProjectionStateTransition.Find(services)?.WithdrawIfBothEfSelected(services);
             return services;
         }
         catch
         {
             services.Clear();
             foreach (var descriptor in snapshot) services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots) registrationSnapshot.Rollback();
             throw;
         }
     }

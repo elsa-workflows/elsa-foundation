@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -9,7 +8,7 @@ public static partial class ServerHosting
 {
     /// <summary>Binds the private source-owned handoff to the same store and tenant as protected admission.</summary>
     public static IPreparedRootStartHandoff BindPreparedRootStartQualification(Func<EngineDb> open, ServerDirectRequests requests,
-        Contract.BoundScope scope)
+        ActorCore.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(requests);
@@ -24,15 +23,15 @@ public static partial class ServerHosting
     }
 
     /// <summary>Confirms the exact protected held start against the stored births.</summary>
-    public static Task<RootStartProof> ConfirmPreparedStartAsync(Func<EngineDb> open, Contract.BoundScope scope,
+    public static Task<RootStartProof> ConfirmPreparedStartAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
         ActorCore.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
         Proofs(open, scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>
-    public static Task<int> PrunePreparedStartsAsync(Func<EngineDb> open, Contract.BoundScope scope,
+    public static Task<int> PrunePreparedStartsAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
         CancellationToken cancellationToken = default) => Proofs(open, scope).PruneAsync(cancellationToken);
 
-    internal static PreparedStartProofs Proofs(Func<EngineDb> open, Contract.BoundScope scope)
+    internal static PreparedStartProofs Proofs(Func<EngineDb> open, ActorCore.BoundScope scope)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);

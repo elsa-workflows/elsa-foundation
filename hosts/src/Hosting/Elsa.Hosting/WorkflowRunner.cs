@@ -88,8 +88,7 @@ internal sealed class WorkflowRunner(IShellRegistry shells) : IWorkflowRunner
             correlationId: correlationId,
             inputs: inputs,
             runKind: WorkflowRunKind.PublishedRun,
-            sourceSelection: new(published.SourceReferenceId),
-            provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference), cancellationToken: cancellationToken);
+            sourceSelection: new(published.SourceReferenceId)), cancellationToken: cancellationToken);
     }
 
     private static async Task LoadPublishedVersionAsync(IServiceProvider services, Type workflow, CancellationToken cancellationToken)

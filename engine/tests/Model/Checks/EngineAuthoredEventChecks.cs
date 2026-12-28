@@ -124,7 +124,7 @@ internal static partial class EngineAuthoredEventChecks
             await stop.CancelAsync();
             return 0;
 
-            async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope tenant, string workflow, string operation)
+            async Task<ActorCore.ActorRef> StartAsync(ActorCore.BoundScope tenant, string workflow, string operation)
             {
                 var result = await ingress.SendAsync(tenant, new ActorCore.Target.Start(Spec(workflow)), operation, ActorCore.Kinds.Start,
                     cancellationToken: token);
@@ -132,12 +132,12 @@ internal static partial class EngineAuthoredEventChecks
                     throw new InvalidOperationException($"Start {workflow} was refused: {result}");
             }
 
-            async ValueTask<Contract.ActorView?> ViewAsync(Contract.BoundScope tenant, ActorCore.ActorRef reference) =>
+            async ValueTask<ActorCore.ActorView?> ViewAsync(ActorCore.BoundScope tenant, ActorCore.ActorRef reference) =>
                 await reads.GetAsync(tenant, reference, token);
 
             async Task CheckOutputAsync(ActorCore.ActorRef actor, string value)
             {
-                Contract.ActorView? view = null;
+                ActorCore.ActorView? view = null;
                 await UntilAsync(async () => (view = await ViewAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Finished);
                 var output = await ((Contract.IActorTerminalOutputReads)reads)
                     .ReadTerminalOutputAsync(scope, actor, view!.Header.EndedAt!.Value, includeValues: true, token);
@@ -161,7 +161,7 @@ internal static partial class EngineAuthoredEventChecks
                     "an oversized event Parks the publisher and rolls back an earlier publication in the same turn");
             }
 
-            async Task<int> WaitCountAsync(Contract.BoundScope tenant, string key)
+            async Task<int> WaitCountAsync(ActorCore.BoundScope tenant, string key)
             {
                 await using var db = open();
                 return await db.Subscriptions.CountAsync(s => s.Key == tenant.Tenant + "_event:" + key, token);
@@ -186,10 +186,10 @@ internal static partial class EngineAuthoredEventChecks
 
     private static ActorCore.StartSpec Spec(string workflow) => PublicWorkflow.Start(NativeExecutionModel.Start(workflow));
 
-    private static async Task<(Func<EngineDb> Open, Contract.IIngress Ingress, Contract.IActorReads Reads,
+    private static async Task<(Func<EngineDb> Open, ActorCore.IIngress Ingress, ActorCore.IActorReads Reads,
         IAsyncDisposable Owner, EventStartPort? Events, Func<CancellationToken, Task<IAsyncDisposable>> Restart)>
         OpenAsync(ActorCore.IActorType model, string provider, string path, CancellationToken token, bool eventStarts = false,
-            Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
+            Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator = null, bool protectsStarts = false,
             Func<IReplyTransport, IReplyTransport>? observeReplies = null, string node = "authored-event-owner",
             bool attachExisting = false, TimeSpan? deduplicationWindow = null)
     {
@@ -271,7 +271,7 @@ internal static partial class EngineAuthoredEventChecks
 
         static ValueTask<bool> Protect(PendingRootStart _, CancellationToken __) => ValueTask.FromResult(true);
 
-        static bool Authorize(Contract.BoundScope scope, ActorCore.ActorRef _, string kind) =>
+        static bool Authorize(ActorCore.BoundScope scope, ActorCore.ActorRef _, string kind) =>
             scope.Tenant.StartsWith("authored-events", StringComparison.Ordinal) && kind == ActorCore.Kinds.Delete;
     }
 

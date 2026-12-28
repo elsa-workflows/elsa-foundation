@@ -9,10 +9,6 @@
     <ProjectReference Include="../../../foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Testing" />
-  </ItemGroup>
-  <ItemGroup>
     <None Update="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

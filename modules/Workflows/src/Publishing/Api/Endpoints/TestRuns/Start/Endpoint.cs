@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Start;
 
 [Post("/publishing/workflows/{versionId:regex(^(?!drafts$).+$)}/test-runs")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IWorkflowTestRunStarter testRuns) : ApiEndpoint<StartWorkflowTestRun, WorkflowTestRunView>
+internal sealed class Endpoint(IWorkflowTestRunStarter testRuns) : ApiEndpoint<StartWorkflowTestRun, WorkflowTestRunView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

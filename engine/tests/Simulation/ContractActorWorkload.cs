@@ -1,6 +1,5 @@
 using System.Text.Json;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -138,12 +137,12 @@ internal static partial class ContractActorWorkload
         await CheckFamily(cancelling, cancellingChildren, ActorCore.ActorStatus.Cancelled);
 
         var timer = await runtime.InboxAsync(scope, finishingChildren[^1]);
-        Require(timer.Items is [{ Kind: "timer", Due: not null, State: Contract.DeliveryState.Pending }],
+        Require(timer.Items is [{ Kind: "timer", Due: not null, State: ActorCore.DeliveryState.Pending }],
             "the finishing family did not leave its real timer pending across the owner change");
         await driver.TakeOver();
         await driver.Pass(12);
         var recovered = await runtime.InboxAsync(scope, finishingChildren[^1]);
-        Require(recovered.Items is [{ Kind: "timer", Due: var due, Handle: var handle, State: Contract.DeliveryState.Pending }] &&
+        Require(recovered.Items is [{ Kind: "timer", Due: var due, Handle: var handle, State: ActorCore.DeliveryState.Pending }] &&
             due == timer.Items[0].Due && handle == timer.Items[0].Handle && driver.Now < due,
             "the child's committed timer changed during the owner takeover");
 
@@ -230,10 +229,10 @@ internal static partial class ContractActorWorkload
         }
     }
 
-    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, Contract.BoundScope scope, ActorCore.ActorRef actor, string field)
+    private static async Task<List<T>> Entries<T>(ContractWorkload.IDriver driver, ActorCore.BoundScope scope, ActorCore.ActorRef actor, string field)
     {
         var entries = new List<T>();
-        Contract.PageToken? token = null;
+        ActorCore.PageToken? token = null;
         for (var pageNumber = 0; pageNumber < 1_024; pageNumber++)
         {
             var page = await driver.Reads.TailAsync(scope, actor, token);

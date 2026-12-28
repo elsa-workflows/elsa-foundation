@@ -2,19 +2,18 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore : IInlineRootStore
 {
-    private sealed record InlineStarts(Contract.BoundScope Scope, byte[] Key,
+    private sealed record InlineStarts(ActorCore.BoundScope Scope, byte[] Key,
         Func<StartSpec, object, bool> Validate, ProtectRootStartAsync Protect, TimeSpan ReceiptWindow,
-        Contract.BoundScope? AdditionalScope, ProtectInlineWriteAsync? AtomicPrimary,
+        ActorCore.BoundScope? AdditionalScope, ProtectInlineWriteAsync? AtomicPrimary,
         CommitGroup? CommitGroup)
     {
-        internal Contract.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
+        internal ActorCore.BoundScope? ScopeFor(string tenant) => tenant == Scope.Tenant ? Scope :
             tenant == AdditionalScope?.Tenant ? AdditionalScope : null;
 
         internal bool AllowsWriteFreeCompletion(string tenant) => tenant != AdditionalScope?.Tenant;
@@ -23,18 +22,18 @@ public sealed partial class EfStore : IInlineRootStore
 
     RootAdmissionPressure? IInlineRootStore.AdmissionPressure => AdmissionPressure;
 
-    Task IInlineRootStore.EnableInlineRootsAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
-        TimeSpan receiptWindow, CancellationToken token, Contract.BoundScope? additionalScope,
+    Task IInlineRootStore.EnableInlineRootsAsync(ActorCore.BoundScope scope, Func<StartSpec, object, bool> validate, ProtectRootStartAsync protect,
+        TimeSpan receiptWindow, CancellationToken token, ActorCore.BoundScope? additionalScope,
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
         EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, SharedTransactions.Opened(atomicPrimary), commitGroup);
 
     (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
-        object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
+        object material, Action<InstanceRef>? wake, ActorCore.BoundScope? selectedScope, HeldRootRequest? held) =>
         QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
 
-    internal async Task EnableInlinePromotionAsync(Contract.BoundScope scope, Func<StartSpec, object, bool> validate,
+    internal async Task EnableInlinePromotionAsync(ActorCore.BoundScope scope, Func<StartSpec, object, bool> validate,
         ProtectRootStartAsync protect, TimeSpan receiptWindow, CancellationToken token,
-        Contract.BoundScope? additionalScope = null, ProtectInlineWriteAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
+        ActorCore.BoundScope? additionalScope = null, ProtectInlineWriteAsync? atomicPrimary = null, CommitGroup? commitGroup = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(validate);
@@ -62,7 +61,7 @@ public sealed partial class EfStore : IInlineRootStore
         : null;
 
     internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
-        StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
+        StartSpec start, object material, Action<InstanceRef>? wake, ActorCore.BoundScope? selectedScope = null, HeldRootRequest? held = null)
     {
         if (_inlineStarts is not { } inline || !ReferenceEquals(_owner?.InlineIssuer, inline)) return null;
         var scope = selectedScope ?? inline.Scope;
@@ -84,7 +83,7 @@ public sealed partial class EfStore : IInlineRootStore
     }
 
     // The direct qualification path exercises the same preparation and binding as the owned worker.
-    internal async ValueTask<Committed> PromoteInlineRootAsync(Contract.BoundScope scope, Message creator, TurnCommit turn, PartitionFence fence,
+    internal async ValueTask<Committed> PromoteInlineRootAsync(ActorCore.BoundScope scope, Message creator, TurnCommit turn, PartitionFence fence,
         TimeSpan lease, TimeSpan receiptWindow, ProtectRootStartAsync protect, CancellationToken token)
     {
         var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -96,7 +95,7 @@ public sealed partial class EfStore : IInlineRootStore
             checkpoint, sentAt, token);
     }
 
-    private async Task<PreparedRoot?> PrepareInlineCheckpointAsync(Contract.BoundScope scope, Message creator, TurnCommit turn,
+    private async Task<PreparedRoot?> PrepareInlineCheckpointAsync(ActorCore.BoundScope scope, Message creator, TurnCommit turn,
         PartitionFence fence, TimeSpan receiptWindow, ProtectRootStartAsync protect,
         InlineStarts? installed, InlineRootCreatorWitness? witness, Func<TimeSpan> leaseRemaining, CancellationToken token, bool atomic = false)
     {
@@ -330,7 +329,7 @@ public sealed partial class EfStore : IInlineRootStore
         return new(park.Inputs.Select((input, index) => new InlineParkWire(input.Envelope, wires[index], input.Failed)).ToArray(), issuer);
     }
 
-    internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
+    internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, ActorCore.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         long ReceiptWindow, long Epoch,
         Func<TimeSpan>? LeaseRemaining,
         InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)

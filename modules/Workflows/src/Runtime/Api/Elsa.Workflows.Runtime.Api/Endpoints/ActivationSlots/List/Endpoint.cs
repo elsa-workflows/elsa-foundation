@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.ActivationSlots.List;
 [Get("runtime/workflows/activation-slots/{definitionId}")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("listing workflow activation slots")]
-public sealed class Endpoint(WorkflowActivationSlotInspectionService inspection)
+internal sealed class Endpoint(WorkflowActivationSlotInspectionService inspection)
     : ApiEndpoint<ListWorkflowActivationSlots, WorkflowActivationSlotListView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "ListWorkflowActivationSlots";

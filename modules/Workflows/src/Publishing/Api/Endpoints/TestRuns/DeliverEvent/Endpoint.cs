@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.DeliverEvent;
 
 [Post("/publishing/workflow-test-runs/{testRunId}/events")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(ITestRunWaitOperations waits) : ApiEndpoint<TestRunEventRequest, TestRunEventView>
+internal sealed class Endpoint(TestRunWaitOperations waits) : ApiEndpoint<TestRunEventRequest, TestRunEventView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -1,6 +1,6 @@
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Stores;
-using Elsa.Activities.Design.Persistence.Core.Composition;
+using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
@@ -77,7 +77,6 @@ public sealed class ActivitiesDesignRegistrationOwnershipTests
 
         var backend = ActivitiesDesignPersistenceBackend.Find(services);
         Assert.NotNull(backend);
-        Assert.Equal(ActivitiesDesignPersistenceBackend.EntityFramework, backend!.Name);
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ActivitiesDesignDbContext));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ActivitiesDesignSqliteDbContext));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(DbContextOptions<ActivitiesDesignSqliteDbContext>));

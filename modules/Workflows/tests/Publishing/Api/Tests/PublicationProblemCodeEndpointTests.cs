@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +15,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -62,7 +62,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
     }
@@ -118,7 +118,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 // PublishingDomainSeams registers a canned IPublicationSlotUnpublisher stub for the historical
                 // capture surface; this test needs the real handler so the CAS above can actually race it.
                 services.RemoveAll<IPublicationSlotUnpublisher>();
-                services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+                services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             });
         using var publish = await PostAsync(host, PublishRoute, "{}");
         Assert.True(IsSuccess(publish.StatusCode), $"{(int)publish.StatusCode}: {await publish.Content.ReadAsStringAsync()}");
@@ -142,7 +142,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 ConfigureServices(services);
                 services.Decorate((_, inner) => new BrieflyUnavailableActivationSwitch(inner, interrupted));
                 services.RemoveAll<IPublicationSlotUnpublisher>();
-                services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+                services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             });
 
         await AssertInterruptedOnceAsync(() => PostAsync(host, PublishRoute, "{}"), retryAfter: null);

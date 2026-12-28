@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -57,7 +56,7 @@ internal static class CommandAuthorityChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var actor = new Probe();
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("command-authority"), "command-authority");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("command-authority"), "command-authority");
         var worker = new Worker("command-authority", 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var parent = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "parent")),
@@ -109,7 +108,7 @@ internal static class CommandAuthorityChecks
         {
             if (landed) emitted.AddRange(batch.Turns.SelectMany(turn => turn.Sent));
         });
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("cascade"), "cascade");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("cascade"), "cascade");
         var worker = new Worker("cascade", 0, wire, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var parentRef = await Start("parent");

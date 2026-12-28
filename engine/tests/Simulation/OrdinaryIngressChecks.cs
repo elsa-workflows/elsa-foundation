@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -66,7 +65,7 @@ internal static class OrdinaryIngressChecks
             Read(scope, later).SequenceEqual(["configured"]),
             "a new generated start after the receipt expires has its own exact ref and leaves the old life intact");
 
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests("ordinary-successor"), "ordinary-successor");
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests("ordinary-successor"), "ordinary-successor");
         var due = now + 200;
         var delayed = new ActorCore.AddOptions(DueAt: due, KeepFor: TimeSpan.FromMilliseconds(7));
         var delayedFirst = await ingress.SendAsync(scope, exact, "scheduled", "ordinary", "first occurrence", delayed);
@@ -83,8 +82,8 @@ internal static class OrdinaryIngressChecks
         var pending = await read.InboxAsync(scope, first);
         check(delayedFirst.Outcome == ActorCore.AdmissionOutcome.Accepted && delayedDuplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             delayedSecond.Outcome == ActorCore.AdmissionOutcome.Accepted && immediateRetry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
-            pending.Items is [{ Id: "scheduled", Due: var firstDue, Handle: var firstHandle, State: Contract.DeliveryState.Pending },
-                { Id: "scheduled", Due: var secondDue, Handle: var secondHandle, State: Contract.DeliveryState.Pending }] &&
+            pending.Items is [{ Id: "scheduled", Due: var firstDue, Handle: var firstHandle, State: ActorCore.DeliveryState.Pending },
+                { Id: "scheduled", Due: var secondDue, Handle: var secondHandle, State: ActorCore.DeliveryState.Pending }] &&
             firstDue == due && secondDue == due && firstHandle != secondHandle,
             "an expired pending send admits a second occurrence while preserving the first and deduplicating the second");
         now = due - 1;
@@ -99,7 +98,7 @@ internal static class OrdinaryIngressChecks
             (await read.InboxAsync(scope, first)).Items.Count == 0,
             "the public journal shows both occurrences applied exactly once in insertion order");
 
-        List<string> Read(Contract.BoundScope tenant, ActorCore.ActorRef reference) =>
+        List<string> Read(ActorCore.BoundScope tenant, ActorCore.ActorRef reference) =>
             Json.Read<List<string>>(store.ReadFoundationActor(tenant.Tenant, reference.Id).Actor!.Row.State);
     }
 

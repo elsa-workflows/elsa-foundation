@@ -33,7 +33,7 @@ namespace Elsa.Foundation.Identity.Security;
 /// A misconfigured production host aborts before serving a request rather than silently running insecure.
 /// </para>
 /// </remarks>
-public sealed class DevelopmentOrDemoGuard(IServiceProvider services, string featureName) : IHostedService, IShellInitializer
+internal sealed class DevelopmentOrDemoGuard(IServiceProvider services, string featureName) : IHostedService, IShellInitializer
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {

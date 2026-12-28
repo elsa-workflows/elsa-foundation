@@ -597,16 +597,8 @@ public sealed class EfPromoteDraftToVersionCommand(WorkflowsDesignDbContext db, 
         }
         finally
         {
-            try
-            {
-                if (definitionLock is not null)
-                    await definitionLock.DisposeAsync();
-            }
-            finally
-            {
-                if (draftLock is not null)
-                    await draftLock.DisposeAsync();
-            }
+            if (definitionLock is not null) await definitionLock.DisposeAsync();
+            if (draftLock is not null) await draftLock.DisposeAsync();
         }
 
         static void ThrowIfRejected(WorkflowPromotionVersionAssessment assessment, string definitionId)

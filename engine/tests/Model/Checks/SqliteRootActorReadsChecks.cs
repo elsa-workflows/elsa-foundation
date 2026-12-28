@@ -6,7 +6,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -24,7 +23,7 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "reads.db");
             var foundation = new SqliteEmbeddedFoundation(file, "retention-policy-reads", ActorReadsKind);
             await foundation.InstallAsync(token);
-            var tenant = EmbeddedTenant.Bind(ActorReadsKind);
+            var tenant = EmbeddedActorTenant.Bind(ActorReadsKind);
             var other = ContractScopes.Bind("reads-other");
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
@@ -58,17 +57,17 @@ internal static partial class SqliteHostLifetimeChecks
                 "one batched SQLite load restores the exact Parked and Running roots, each once");
 
             // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
-            var committed = (Contract.IActorCommittedStateReads)reads;
+            var committed = (ActorCore.IActorCommittedStateReads)reads;
             Require(await committed.ReadCommittedStateAsync(tenant, first, token) is { Status: ActorCore.ActorStatus.Running, Parked: false } &&
                 await committed.ReadCommittedStateAsync(tenant, parked, token) is { Status: ActorCore.ActorStatus.Faulted, Parked: true },
                 "the committed-state read returns an ordinary root's status and Park");
             Require(await committed.ReadCommittedStateAsync(tenant, hidden, token) is null &&
                 await committed.ReadCommittedStateAsync(other, first, token) is null &&
-                await committed.ReadCommittedStateAsync(EmbeddedTenant.Isolate(tenant, "test-run"), first, token) is null &&
+                await committed.ReadCommittedStateAsync(EmbeddedActorTenant.Isolate(tenant, "test-run"), first, token) is null &&
                 await committed.ReadCommittedStateAsync(tenant, new ActorCore.ActorRef("missing"), token) is null,
                 "the committed-state read answers only the scope's own ordinary roots");
 
-            var unrestricted = new Contract.ActorQuery(Type: ActorReadsKind);
+            var unrestricted = new ActorCore.ActorQuery(Type: ActorReadsKind);
             var page = await reads.ListAsync(tenant, unrestricted, cancellationToken: token);
             Require(page is { Items.Count: 1, Next: not null, AsOf: > 0 }, "the list returns its first bounded page with the SQLite snapshot clock");
             await ExpectFailureAsync<ArgumentException>(() => reads.ListAsync(other, unrestricted, page.Next, token).AsTask(),
@@ -97,8 +96,8 @@ internal static partial class SqliteHostLifetimeChecks
                 "the actor journal cursor is tenant-bound");
             await ExpectFailureAsync<ArgumentException>(() => reads.TailAsync(tenant, escaped, journal.Next, token).AsTask(),
                 "the actor journal cursor is reference-bound");
-            var entries = new List<Contract.JournalEntry>();
-            Contract.PageToken? last = null;
+            var entries = new List<ActorCore.JournalEntry>();
+            ActorCore.PageToken? last = null;
             while (journal.Items is [var entry] && journal.Next is { } tokenAfter)
             {
                 entries.Add(entry);
@@ -136,13 +135,13 @@ internal static partial class SqliteHostLifetimeChecks
             Require(host.LastError is null, "the SQLite read fixture owner stops cleanly");
             return 0;
 
-            async Task<ActorCore.ActorRef> AdmitAsync(Contract.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
+            async Task<ActorCore.ActorRef> AdmitAsync(ActorCore.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
                 new ActorCore.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
-            async Task<List<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query)
+            async Task<List<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query)
             {
-                var items = new List<Contract.ActorView>();
-                Contract.PageToken? after = null;
+                var items = new List<ActorCore.ActorView>();
+                ActorCore.PageToken? after = null;
                 do
                 {
                     var next = await reads.ListAsync(scope, query, after, token);

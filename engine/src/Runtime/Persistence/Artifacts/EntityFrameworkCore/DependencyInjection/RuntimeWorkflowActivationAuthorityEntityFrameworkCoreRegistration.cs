@@ -7,17 +7,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core workflow activation-slot authority.</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegistration
+internal static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeWorkflowActivationAuthorityEntityFrameworkCore(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         var serviceSnapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime workflow activation-authority EF persistence");
@@ -59,8 +54,6 @@ public static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegistr
             services.Clear();
             foreach (var descriptor in serviceSnapshot)
                 services.Add(descriptor);
-            foreach (var snapshot in registrationSnapshots)
-                snapshot.Rollback();
             throw;
         }
     }

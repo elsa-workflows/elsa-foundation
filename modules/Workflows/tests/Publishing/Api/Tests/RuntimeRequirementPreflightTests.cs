@@ -1,3 +1,5 @@
+using Elsa.Workflows.Publishing.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Elsa.Serialization.Testing;
 using Elsa.Workflows.Publishing.Api.Services;
 using System.Text.Json;
@@ -53,7 +55,7 @@ public sealed class RuntimeRequirementPreflightTests
             references,
             executables,
             templates,
-            new RuntimeRequirementChecker(consumers, drivers),
+            Checker(consumers, drivers),
             new FakeTimeProvider(Now));
 
         var result = await service.RunAsync(RuntimeRequirementPreflight.ActiveRetainedArtifactsScope, null);
@@ -91,9 +93,7 @@ public sealed class RuntimeRequirementPreflightTests
             references,
             executables,
             templates,
-            new RuntimeRequirementChecker(
-                consumers,
-                new RuntimeDurableValueStorageDriverRegistry([])),
+            Checker(consumers, new RuntimeDurableValueStorageDriverRegistry([])),
             new FakeTimeProvider(Now));
 
         var selected = await service.RunAsync(
@@ -171,4 +171,13 @@ public sealed class RuntimeRequirementPreflightTests
             Now,
             [new("elsa.json")]);
     }
+
+    private static IRuntimeRequirementChecker Checker(
+        IEnumerable<IRuntimeActivityConsumerCapability> consumers, IRuntimeDurableValueStorageDriverRegistry drivers) =>
+        RuntimeDefaults.Resolve<IRuntimeRequirementChecker>(services =>
+        {
+            foreach (var consumer in consumers)
+                services.AddSingleton(consumer);
+            services.AddSingleton(drivers);
+        });
 }

@@ -19,10 +19,10 @@ public static partial class ServerHosting
     /// <summary>
     /// Opens the store for the configured primary actor. Workflows of <paramref name="publisherScope"/> can also publish events on their own.
     /// </summary>
-    public static EngineDb CreateContext(DbContextOptions<EngineDb> options, string actorType, Contract.BoundScope? publisherScope = null) =>
+    public static EngineDb CreateContext(DbContextOptions<EngineDb> options, string actorType, ActorCore.BoundScope? publisherScope = null) =>
         new EngineDb(options, CreateEventHost(actorType, publisherScope));
 
-    private static RootPublicEventHost CreateEventHost(string actorType, Contract.BoundScope? publisherScope)
+    private static RootPublicEventHost CreateEventHost(string actorType, ActorCore.BoundScope? publisherScope)
     {
         if (publisherScope is { IsHostIsolated: true })
             throw new ArgumentException("An isolated scope cannot publish standalone Events.", nameof(publisherScope));
@@ -44,7 +44,7 @@ public static partial class ServerHosting
     /// <param name="partitions">How many partitions a new store gets: at most 4,096, because a reference names its partition in three
     /// hexadecimal digits. An existing store keeps its own number.</param>
     public static async Task PrepareStoreAsync(DbContextOptions<EngineDb> options, string actorType,
-        Contract.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
+        ActorCore.BoundScope? publisherScope, CancellationToken cancellationToken, int partitions = Defaults.ServerPartitions)
     {
         ArgumentNullException.ThrowIfNull(options);
         await using var db = CreateContext(options, actorType, publisherScope);
@@ -66,7 +66,7 @@ public static partial class ServerHosting
     /// and exact actor reference. Held commands require the matching reply edge and a store that supports operator replies.
     /// </summary>
     public static Task<ServerFoundation> OpenFoundationWithOperatorsAsync(Func<EngineDb> create, string actorType,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, ServerDirectRequests? requests = null,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, ServerDirectRequests? requests = null,
         TimeSpan? deduplicationWindow = null, int pageSize = 64, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(authorizeOperator);
@@ -75,7 +75,7 @@ public static partial class ServerHosting
 
     private static async Task<ServerFoundation> OpenFoundationCoreAsync(Func<EngineDb> create, string actorType,
         ServerDirectRequests? requests, TimeSpan? deduplicationWindow, int pageSize, CancellationToken cancellationToken,
-        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator)
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator)
     {
         ArgumentNullException.ThrowIfNull(create);
         RootAdmission.RequireActorType(actorType);

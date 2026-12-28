@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,7 +21,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 /// <summary>What a run records of its steps' values, and what the store does with it afterwards.</summary>
 public sealed class RecordedValuesTests : IAsyncLifetime
 {
-    private static readonly BoundScope Tenant = EmbeddedTenant.Bind("default");
+    private static readonly BoundScope Tenant = EmbeddedActorTenant.Bind("default");
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("elsa-recorded-values-");
     private SqliteEmbeddedFoundation _store = null!;
 
@@ -197,7 +198,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
     {
         var run = await RunAsync(WithValueRecording(Orders()));
         var value = (await ListAsync(run, "assign"))[0];
-        var other = EmbeddedTenant.Isolate(Tenant, "second");
+        var other = EmbeddedActorTenant.Isolate(Tenant, "second");
         Assert.Empty(await run.Values.ListRecordedValuesAsync(other, run.Actor, value.ActivityExecution));
         Assert.Null(await run.Values.ReadRecordedValueAsync(other, run.Actor, value.ActivityExecution,
             value.Revision, value.Ordinal, "ada", "request"));
@@ -254,7 +255,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         var run = await RunAsync(WithValueRecording(Orders()));
         var value = (await ListAsync(run, "assign"))[0];
         Assert.NotNull((await ReadAsync(run, value))!.Payload);
-        var other = EmbeddedTenant.Isolate(Tenant, "second");
+        var other = EmbeddedActorTenant.Isolate(Tenant, "second");
         await ExecuteAsync($"""
             INSERT INTO elsa_engine_recorded_value
                 (Tenant, Reference, Revision, Ordinal, Kind, Key, ActivityExecution, RecordedAt, Status, Size, ExpiresAt, Payload)

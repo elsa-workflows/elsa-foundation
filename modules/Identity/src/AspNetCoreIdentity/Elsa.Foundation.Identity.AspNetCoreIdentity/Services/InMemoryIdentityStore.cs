@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 
-public sealed class InMemoryIdentityStore : IUserStore, IRoleStore, IExternalIdentityStore, ITenantMembershipStore
+internal sealed class InMemoryIdentityStore : IUserStore, IRoleStore, IExternalIdentityStore, ITenantMembershipStore
 {
     public bool SupportsQualifiedKeys => true;
     public bool SupportsAtomicAdmission => true;

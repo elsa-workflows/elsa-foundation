@@ -92,13 +92,12 @@ internal static class NodeLeaseChecks
     {
         foreach (var n in new[] { 1, 2 }) await c.S.AddAsync(Make.M($"m{n}", n));
         var at = (await TakeOnTrial(c, "p", [1, 2], Context.Long)).Taken.ToDictionary(f => f.Partition);
-        var plain = await c.S.RetakeAsync(1, "p", at[1].Epoch, Context.Long);
-        Context.Equal(new PartitionFence(1, at[1].Epoch + 1, 0), plain?.For(1), "p's plain retake of 1");
-        Context.That(await c.S.RetakeAsync(2, "p", at[2].Epoch - 1, Context.Long, countDeaths: true) is null, "p's counting retake of 2 at a stale epoch was granted");
-        var pending = await c.S.RetakeAsync(2, "p", at[2].Epoch, Context.Long, countDeaths: true);
-        Context.Equal(new PartitionFence(2, at[2].Epoch + 1, 0), pending?.For(2), "p's counting retake of 2");
+        var plain = (await c.S.RetakeAsync([at[1]], "p", Context.Long, countDeaths: false)).Taken;
+        Context.Equal(At(at[1] with { Epoch = at[1].Epoch + 1 }), At([.. plain]), "p's plain retake of 1");
+        var pending = (await c.S.RetakeAsync([at[1], at[2]], "p", Context.Long, countDeaths: true)).Taken;
+        Context.Equal(At(at[2] with { Epoch = at[2].Epoch + 1 }), At([.. pending]), "p's counting retake of 1, at a stale epoch, and 2");
         await Attempts(c, "after p's retakes", ("t1", 1, 0), ("t2", 2, 1), ("m1", 1, 0), ("m2", 2, 0));
-        Context.Equal(At(plain!.For(1), pending!.For(2)), Listed(await Beat(c, "p")), "p's heartbeat answer after its retakes");
+        Context.Equal(At([.. plain, .. pending]), Listed(await Beat(c, "p")), "p's heartbeat answer after its retakes");
     }
 
     /// <summary>
@@ -277,7 +276,7 @@ internal static class NodeLeaseChecks
 
     /// <summary>
     /// The store-level parts of NL-8 (the reconciliation itself is the Worker's). A release that landed, a
-    /// release that did not, a retake that landed with its answer lost, and retakes one at a time with heartbeats between.
+    /// release that did not, a retake that landed with its answer lost, and a retake of two partitions.
     /// The negative control: while p lives, a row listed as p's is not q's to take, so only p can settle it.
     /// </summary>
     private static async Task LostRelease(Context c)
@@ -291,23 +290,21 @@ internal static class NodeLeaseChecks
         await c.S.ReleaseAsync([at[3]]);                                       // the release of 3, which did not land before, at the listed epoch
         Context.Equal("3", Ids(await c.S.TakeAsync([3], "q", Context.Long)), "q's take of 3 after p's release at the listed epoch");
 
-        await c.S.RetakeAsync(1, "p", at[1].Epoch, Context.Long);              // landed, its answer lost
+        await c.S.RetakeAsync([at[1]], "p", Context.Long, countDeaths: false);              // landed, its answer lost
         Context.Equal($"{Next(1)} {At(at[4], at[5])}", Listed(await Beat(c, "p")), "p's heartbeat answer after the retake of 1 landed");
         await c.S.ReleaseAsync([at[1]]);
         Context.Equal("", Ids(await c.S.TakeAsync([1], "q", Context.Long)), "q's take of 1 after p's release at the epoch before the retake");
         await c.S.ReleaseAsync([at[1] with { Epoch = at[1].Epoch + 1 }]);
         Context.Equal("1", Ids(await c.S.TakeAsync([1], "q", Context.Long)), "q's take of 1 after p's release at the listed epoch");
 
-        // p resets and retakes 4 and 5 one at a time: each answer lists the epochs at its own time.
-        await c.S.RetakeAsync(4, "p", at[4].Epoch, Context.Long);
-        Context.Equal($"{Next(4)} {At(at[5])}", Listed(await Beat(c, "p")), "p's heartbeat answer between its retakes");
-        await c.S.RetakeAsync(5, "p", at[5].Epoch, Context.Long);
-        Context.Equal(Next(4, 5), Listed(await Beat(c, "p")), "p's heartbeat answer after its retakes");
+        // p resets and retakes 4 and 5.
+        await c.S.RetakeAsync([at[4], at[5]], "p", Context.Long, countDeaths: false);
+        Context.Equal(Next(4, 5), Listed(await Beat(c, "p")), "p's heartbeat answer after its retake");
 
         // A retake renews its taker: s, near the end of a short lease, retakes 0, and is still live after that lease.
         var s = await c.S.TakeAsync([0], "s", Short);
         await Task.Delay(Short / 3);
-        Context.That(await c.S.RetakeAsync(0, "s", s.Taken[0].Epoch, Context.Long) is not null, "s's retake of 0 was refused");
+        Context.That((await c.S.RetakeAsync(s.Taken, "s", Context.Long, countDeaths: false)).Taken.Count == 1, "s's retake of 0 was refused");
         await Task.Delay(PastShort);
         Context.That(!(await Beat(c, "q")).Cluster.Free.Contains(0), "partition 0 is free after s's retake renewed s");
         Context.Equal("", Ids(await c.S.TakeAsync([0], "q", Context.Long)), "q's take of 0 from s, renewed by its retake");

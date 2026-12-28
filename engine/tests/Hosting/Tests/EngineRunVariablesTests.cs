@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Text.Json;
@@ -40,7 +41,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed partial class EngineRunVariablesTests
 {
     private const string Tenant = "default";
-    private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
+    private static readonly BoundScope Scope = EmbeddedActorTenant.Bind(Tenant);
     // The sensitive value, made at run time so no secret-shaped literal is committed.
     private static readonly string Canary = $"canary-{Guid.NewGuid():N}";
     private static readonly ValueProtectionPolicy Sensitive = new(DurableValueLifecycle.Instance, DurableValueStorage.Inline, isSensitive: true);
@@ -366,7 +367,7 @@ public sealed partial class EngineRunVariablesTests
         var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
         var ordinary = new Reads();
         var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
-        var isolatedScope = EmbeddedTenant.Isolate(Scope, "test-runs");
+        var isolatedScope = EmbeddedActorTenant.Isolate(Scope, "test-runs");
         var header = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
         {
             Model = NativeExecutionModel.ModelKey,

@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.ComponentModel;
 using CShells.Features;
 using CShells.Lifecycle;
@@ -17,6 +18,7 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
 using Elsa.Workflows.Engine.Durable;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
@@ -178,7 +180,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
     {
         if (TenantRequestsPerSecond < 1)
             throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
-        var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
+        var publisherScope = PreparedStandaloneStarts ? EmbeddedActorTenant.Bind(Tenant) : null;
         var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
@@ -248,8 +250,8 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             throw new InvalidOperationException("Protected standalone HTTP requires the source-owned standalone handoff.");
         if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(EngineShellStorage)))
             throw new InvalidOperationException("The shell must select one Engine hosting feature.");
-        var tenant = EmbeddedTenant.Bind(Tenant);
-        var testTenant = EmbeddedTenant.Isolate(tenant, "workflow-test-run");
+        var tenant = EmbeddedActorTenant.Bind(Tenant);
+        var testTenant = EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var persistenceScope = new PersistenceScope(tenant.Tenant);
         var proposedRetention = new ActorRetentionWindows(RetentionWindow(FinishedRetentionSeconds, nameof(FinishedRetentionSeconds)),
             RetentionWindow(CancelledRetentionSeconds, nameof(CancelledRetentionSeconds)),
@@ -326,9 +328,6 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
                 PrepareExpressionAdmission = sp.GetRequiredService<PortableNativeExpressions>().LoadLanguagesAsync
             };
         });
-        services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<EngineServing>().Capabilities.Schedules
-            ? new RuntimeManagedScheduleActors()
-            : new UnavailableScheduleActors(EngineHostCapabilities.SchedulesUnavailable));
         if (storage.IsSelected) AddStoreServices(services, storage);
         services.TryAddSingleton(sp => new RuntimeTriggerCapabilities(true)
         {

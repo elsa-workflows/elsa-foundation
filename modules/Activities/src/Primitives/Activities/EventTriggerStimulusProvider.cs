@@ -16,7 +16,7 @@ namespace Elsa.Activities.Primitives.Activities;
 /// exists, so a non-literal (expression-bound) event name has no value to hash and throws, failing the publish
 /// rather than persisting an unroutable trigger.
 /// </remarks>
-public sealed class EventTriggerStimulusProvider : IActivityTriggerStimulusProvider
+internal sealed class EventTriggerStimulusProvider : IActivityTriggerStimulusProvider
 {
     public string ProviderId => "Elsa.Event";
     private const string EventNameInput = nameof(Event.EventName);

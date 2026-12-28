@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// Checks recurrence placement at publication preflight. The coordinator derives the durable trigger claims
 /// and stages them with the publication slot, so this extractor returns no old-core bindings.
 /// </summary>
-public sealed class EngineTriggerBindingExtractor(EngineServing? serving = null, IServiceScopeFactory? scopes = null) : IWorkflowTriggerBindingExtractor
+internal sealed class EngineTriggerBindingExtractor(EngineServing? serving = null, IServiceScopeFactory? scopes = null) : IWorkflowTriggerBindingExtractor
 {
     public IReadOnlyCollection<WorkflowTriggerBinding> Extract(WorkflowExecutable executable)
     {

@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Diagnostics;
 using System.Net;
@@ -20,7 +21,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Handlers;
@@ -225,7 +225,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         builder.Services.AddAuthentication("EngineExecuteFixture").AddScheme<AuthenticationSchemeOptions, FixtureAuthentication>("EngineExecuteFixture", _ => { });
         builder.Services.AddFoundationIdentityAbstractions(options => options.NormalizedAuthenticationTypes = new HashSet<string>(StringComparer.Ordinal)
             { "EngineExecuteFixture" });
-        builder.Services.AddPermissionContributor<WorkflowPublishingPermissionContributor>();
+        builder.Services.AddPermissionContributor<PublishingPermissions>();
         builder.Services.ReplaceCurrentSubjectPermissionAuthorizer<FixtureReadAuthorizer>();
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IWorkflowExecutableStartPolicy>(new FixturePolicy(directTests ? WorkflowRunKind.TestRun : WorkflowRunKind.PublishedRun));
@@ -406,7 +406,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             if (coverage == StandardExecuteCoverage.Recovery)
             {
-                await VerifyFullRecoveryAsync(EmbeddedTenant.Bind(Scope.Value), await shell.ReadAsync(token));
+                await VerifyFullRecoveryAsync(EmbeddedActorTenant.Bind(Scope.Value), await shell.ReadAsync(token));
                 return;
             }
 
@@ -433,7 +433,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 new { sourceReferenceId = WorkflowActivationReferenceIdentity.Create("publish-native-sibling") }, subject: "retract");
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             Assert.True(pinBoundary.Retracted);
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
             Assert.Empty((await reads.ListAsync(bound, new(), cancellationToken: token)).Items);
             await using var pinScope = await scopes.CreateAsyncScopeAsync(Scope);
@@ -444,7 +444,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
             var completed = await VerifyAsync(native, alias, canonical.Identity, "blue", "authored-input", "authored-variable");
             // A published root is born with its definition and executable labels, and its birth row records the executable.
-            var born = Assert.IsType<Contract.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
+            var born = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
             Assert.Equal(canonical.Identity.ArtifactId, born["executable"]);
             Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
@@ -508,7 +508,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
             if (provider != "Sqlite") await VerifyReducedHistoryProjectionsAsync();
 
-            async Task VerifyFullRecoveryAsync(Contract.BoundScope owner, Contract.IActorReads recoveryReads)
+            async Task VerifyFullRecoveryAsync(ActorCore.BoundScope owner, ActorCore.IActorReads recoveryReads)
             {
                 var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
                 await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
@@ -528,7 +528,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             async Task VerifyReducedHistoryProjectionsAsync()
             {
-                var bound = EmbeddedTenant.Bind(Scope.Value);
+                var bound = EmbeddedActorTenant.Bind(Scope.Value);
                 var reads = await shell.ReadAsync(token);
                 var serving = app.Services.GetRequiredService<EngineServing>();
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
@@ -607,7 +607,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
             async Task VerifyInlineAsync()
             {
-                var scope = EmbeddedTenant.Bind(Scope.Value);
+                var scope = EmbeddedActorTenant.Bind(Scope.Value);
                 var read = await shell.ReadAsync(token);
                 var runtimeTables = stores.GetRequiredService<RuntimeDbContext>();
                 var pinRead = stores.GetRequiredService<IRuntimeExecutablePinStore>();
@@ -663,7 +663,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var promoted = await InlineAsync(slow, HttpStatusCode.OK, "Committed");
                 Assert.Equal("Running", promoted.ActorStatus);
                 var actor = new ActorCore.ActorRef(Assert.IsType<string>(promoted.WorkflowExecutionId));
-                var row = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, actor, token));
+                var row = Assert.IsType<ActorCore.ActorView>(await read.GetAsync(scope, actor, token));
                 Assert.Equal(promoted.SourceReferenceId, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(row.Header)?.PublishedStart?.SourceReferenceId);
                 using (var response = await ReadRunAsync(actor.Id))
                 {
@@ -749,7 +749,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task SeedRecordedValueAsync(ActorCore.ActorRef actor, Contract.BoundScope owner)
+            async Task SeedRecordedValueAsync(ActorCore.ActorRef actor, ActorCore.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? ServerTestDatabase.Connect(foundation)
@@ -806,7 +806,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path,
-                Contract.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
+                ActorCore.BoundScope bound, ActorCore.IActorReads reads, string? otherSelection = null)
             {
                 // Both labels are fixed test phases. Never record URLs or actor references.
                 var phase = otherSelection is null ? "native-recovery" : "flowchart-recovery";
@@ -965,7 +965,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 using var delayed = await ExecuteAsync(waiting.Identity.ArtifactId, new { });
                 Assert.Equal(HttpStatusCode.OK, delayed.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await delayed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-                Contract.ActorView? actor;
+                ActorCore.ActorView? actor;
                 do
                 {
                     await Task.Delay(50, token);
@@ -1142,7 +1142,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal("publish-" + source.Identity.DefinitionId, receipt.PublicationId);
                 Assert.Equal(WorkflowActivationSlotIdentity.Create(source.Identity.DefinitionId, slot), receipt.SlotId);
                 var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 do
                 {
                     await Task.Delay(50, token);
@@ -1752,7 +1752,6 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     idempotencyKey: httpStimulus is null ? null : selected.ScopeId, metadata: null, variables: null, inputs: inputs,
                     stimulusInput: httpStimulus, triggerNodeId: httpStimulus is null ? null : "http", runKind: WorkflowRunKind.TestRun,
                     sourceSelection: new(sourceReferenceId: reference.SourceReferenceId),
-                    provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: selected.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
@@ -1765,7 +1764,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 bool stop = false, bool expire = false, bool interruptAfterPin = false)
             {
                 var privateRuns = app.Services.GetRequiredService<EngineTestRuns>().Reads;
-                Assert.Throws<InvalidOperationException>(() => EmbeddedTenant.Bind(privateRuns.Tenant.Tenant));
+                Assert.Throws<InvalidOperationException>(() => EmbeddedActorTenant.Bind(privateRuns.Tenant.Tenant));
                 var real = app.Services.GetRequiredService<EngineRuns>();
                 Assert.NotEqual(real.Tenant.Tenant, privateRuns.Tenant.Tenant);
 
@@ -1792,7 +1791,6 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     inputs: new Dictionary<string, object?> { ["message"] = "direct-authoring-result" },
                     stimulusInput: null, triggerNodeId: null, runKind: WorkflowRunKind.TestRun,
                     sourceSelection: new(sourceReferenceId: source.SourceReferenceId),
-                    provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                     parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
                     authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                         new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),
@@ -1860,7 +1858,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     Assert.True((await real.GetAsync(actor, token)).Missing);
                     return;
                 }
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 do
                 {
                     await Task.Delay(50, token);
@@ -2074,15 +2072,15 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
         public void Answer(Func<CancellationToken, ValueTask<ActorCore.Reply>>? reply) => Volatile.Write(ref _reply, reply);
 
-        public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
+        public ActorCore.IIngress Wrap(ActorCore.IIngress inner) => new Ingress(this, inner);
 
-        private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
+        private sealed class Ingress(ScriptedTerminates script, ActorCore.IIngress inner) : ActorCore.IIngress
         {
-            public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            public ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
                 string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
                 inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
 
-            public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
                 string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
             {
                 if (kind != ActorCore.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)

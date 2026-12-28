@@ -8,4 +8,4 @@ namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 /// Flowchart (#308), mirroring the <c>Parallel</c> composite — rather than releasing the join as if the faulted
 /// branch had simply taken an untaken outcome.
 /// </summary>
-public sealed class ParallelJoinFlowchartPolicy() : MatchingOutboundFlowchartPolicyBase(FlowchartPolicyKinds.ParallelJoin, "Parallel Join");
+internal sealed class ParallelJoinFlowchartPolicy() : MatchingOutboundFlowchartPolicyBase(FlowchartPolicyKinds.ParallelJoin, "Parallel Join");

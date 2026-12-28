@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -219,7 +218,7 @@ internal static class MigrationPlanRunnerChecks
         }
         var wideResult = await wide.ReadOutcomesAsync();
         var counts = new List<int>();
-        Contract.PageToken? after = null;
+        ActorCore.PageToken? after = null;
         while (true)
         {
             var page = await wideReads.TailAsync(scope, widePlan, after);
@@ -234,7 +233,7 @@ internal static class MigrationPlanRunnerChecks
             "a 129-actor provider page dispatches as 128 plus one even when all refused actors remain at source");
         await CheckLegacyTerminalGrowth(check);
 
-        MigrationPlanOperator NewOperator(Contract.IActorReads? sourceReads = null) =>
+        MigrationPlanOperator NewOperator(ActorCore.IActorReads? sourceReads = null) =>
             new(observed, sourceReads ?? reads, model, new MigrationPlanAuthority(key),
                 selected => allowed && selected.Tenant == scope.Tenant, () => creatorsReady);
         async Task<ActorCore.ActorRef> StartPlan(MigrationPlanOperator operatorHost, string id, string from, string to = target) =>
@@ -290,7 +289,7 @@ internal static class MigrationPlanRunnerChecks
 
     private sealed record V1Request(string From, string To, long Deadline);
     private sealed record V1PendingPlan(V1Request Request, long Number = 1, string? DeadlineTimer = null, long? Pending = 1,
-        Contract.PageToken? Cursor = null, bool AllSelected = true, bool Closed = false, long Migrated = 0, long Refused = 0, long NotAtSource = 0);
+        ActorCore.PageToken? Cursor = null, bool AllSelected = true, bool Closed = false, long Migrated = 0, long Refused = 0, long NotAtSource = 0);
 
     private sealed class V1PlanFixture : Models.IExecutionModel
     {
@@ -345,13 +344,13 @@ internal static class MigrationPlanRunnerChecks
         }
     }
 
-    private sealed class SelectionReceipts(Contract.IIngress inner) : Contract.IIngress
+    private sealed class SelectionReceipts(ActorCore.IIngress inner) : ActorCore.IIngress
     {
         internal bool DropNext { get; set; }
         internal int Starts { get; private set; }
         internal List<(string Id, ActorCore.AdmissionOutcome Outcome)> Selections { get; } = [];
 
-        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target,
+        public async ValueTask<ActorCore.Admission> SendAsync(ActorCore.BoundScope scope, ActorCore.Target target,
             string id, string kind, string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var receipt = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
@@ -363,7 +362,7 @@ internal static class MigrationPlanRunnerChecks
             throw new IOException("The selected batch admission answer was lost.");
         }
 
-        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        public ValueTask<ActorCore.Reply> RequestAsync(ActorCore.BoundScope scope, ActorCore.Target target, string id, string kind,
             string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }

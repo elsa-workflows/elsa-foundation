@@ -1,10 +1,11 @@
-using System.Text;
+using Elsa.Workflows.Runtime.Core.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Serialization.Testing;
-using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Tests;
@@ -22,7 +23,7 @@ namespace Elsa.Workflows.Publishing.Tests;
 public sealed class WorkflowArtifactClosureFactoryTests
 {
     [Fact]
-    public async Task Download_roundtrips_exact_published_parent_and_child_material()
+    public async Task Serializer_roundtrips_exact_published_parent_and_child_material()
     {
         var fixture = new WorkflowArtifactExportFixture();
         var child = WorkflowArtifactExportFixture.Executable("child", WorkflowArtifactExportFixture.Node("child-root"));
@@ -34,12 +35,10 @@ public sealed class WorkflowArtifactClosureFactoryTests
         var parentReference = await fixture.PublishThroughProductionAsync(parent);
 
         var closure = await fixture.CreateFactory().CreateAsync(parentReference.DefinitionVersionId);
-        var serializer = new WorkflowArtifactClosureSerializer(SerializationServices.PayloadSerializer());
-        var delivery = await new DownloadWorkflowArtifactExportTarget(serializer).DeliverAsync(closure);
+        var serializer = RuntimeDefaults.Resolve<IWorkflowArtifactClosureSerializer>(services =>
+            services.AddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer()));
 
-        Assert.Equal(WorkflowArtifactExportDeliveryKind.InlinePayload, delivery.Kind);
-        Assert.NotNull(delivery.Payload);
-        var portable = serializer.Deserialize(Encoding.UTF8.GetString(delivery.Payload.Value.Span));
+        var portable = serializer.Deserialize(serializer.Serialize(closure));
         Assert.NotNull(portable);
         Assert.Equal(WorkflowArtifactClosureFormat.CurrentVersion, portable.FormatVersion);
         Assert.Equal(parent.Identity.ArtifactId, portable.RootArtifactId);

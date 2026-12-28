@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -27,7 +26,7 @@ internal static class ServerHeldDirectChecks
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
         var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(Build());
@@ -38,7 +37,7 @@ internal static class ServerHeldDirectChecks
         var transport = new EdgeLink(requests);
         var first = await Take(store, "first");
         EfStore.RootImage waiting;
-        Contract.PageToken bookmark;
+        ActorCore.PageToken bookmark;
         Message pending;
         Request request;
         Task<Reply> answer;
@@ -72,7 +71,7 @@ internal static class ServerHeldDirectChecks
                 !answer.IsCompleted && (await api.TailAsync(scope, actor, bookmark, stop)).Items.Count == 0,
                 "The route must be durable with the admitted input while the receiver still waits.");
             Check((await api.InboxAsync(scope, actor, cancellationToken: stop)).Items is
-                [{ Id: Operation, Kind: NativeKinds.Resume, State: Contract.DeliveryState.Pending, Sender: null }]
+                [{ Id: Operation, Kind: NativeKinds.Resume, State: ActorCore.DeliveryState.Pending, Sender: null }]
                 && !answer.IsCompleted, "Inspecting the pending input must leave its held reply registration untouched.");
         }
 

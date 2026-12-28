@@ -7,7 +7,6 @@ using CShells.Features;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
@@ -32,7 +31,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void RuntimeApi_DoesNotReferenceWorkflowDesignOrPublishing()
     {
         AssertNoReferences(
-            typeof(WorkflowRuntimePermissions).Assembly,
+            typeof(WorkflowsRuntimeApiFeature).Assembly,
             "Elsa.Workflows.Design.",
             "Elsa.Workflows.Publishing.");
     }
@@ -81,7 +80,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void EngineDoesNotShipHttpActivitiesRoutingOrOutboundTransportTypes()
     {
         Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
-            typeof(Elsa.Workflows.Engine.Serving.EngineServing), typeof(WorkflowsRuntimeHostingFeature),
+            typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature), typeof(WorkflowsRuntimeHostingFeature),
             typeof(WorkflowsEngineHostingFeature)];
         var legacy = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -100,7 +99,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void EngineHasNoDecisionActivityOrModuleDependency()
     {
         Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Model.Transition),
-            typeof(Elsa.Workflows.Engine.Serving.EngineServing), typeof(WorkflowsRuntimeHostingFeature),
+            typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature), typeof(WorkflowsRuntimeHostingFeature),
             typeof(WorkflowsEngineHostingFeature)];
         foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
         {
@@ -113,7 +112,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void The_engine_composes_no_JavaScript_evaluator_for_registered_activities()
     {
-        Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Serving.EngineServing),
+        Type[] engine = [typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel), typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature),
             typeof(WorkflowsRuntimeHostingFeature), typeof(WorkflowsEngineHostingFeature)];
         foreach (var assembly in engine.Select(type => type.Assembly).Distinct())
             AssertNoReferences(assembly, "Elsa.Expressions.JavaScript");
@@ -131,7 +130,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void EngineMapperDoesNotShipPrototypeActivityShapeRules()
     {
-        var engine = typeof(Elsa.Workflows.Engine.Serving.NativeExecutableMapper).Assembly;
+        var engine = typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly;
         Assert.DoesNotContain(engine.GetTypes(), type => type.FullName is
             "Elsa.Workflows.Engine.Serving.NativeActivityShape" or
             "Elsa.Workflows.Engine.Serving.InputRule" or
@@ -142,17 +141,17 @@ public sealed class RuntimeExecutionSliceDependencyTests
     [Fact]
     public void EngineLeafInvocationDoesNotResolveImplementationsFromClrAliases()
     {
-        var engine = typeof(Elsa.Workflows.Engine.Serving.NativeExecutableMapper).Assembly;
+        var engine = typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly;
         var invocation = engine.GetType("Elsa.Workflows.Engine.Serving.RegisteredLeafInvocation", throwOnError: true)!;
         Assert.Empty(Assert.Single(invocation.GetConstructors()).GetParameters());
-        Assert.Null(typeof(Elsa.Workflows.Engine.Serving.EngineHostCapabilities).GetProperty("HostedActivities",
+        Assert.Null(engine.GetType("Elsa.Workflows.Engine.Serving.EngineHostCapabilities", throwOnError: true)!.GetProperty("HostedActivities",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
     }
 
     [Fact]
     public void EngineMapperDoesNotNamePrototypeDispatchOrDecisionMetadata()
     {
-        var values = ReadAssemblyStrings(typeof(Elsa.Workflows.Engine.Serving.NativeExecutableMapper).Assembly);
+        var values = ReadAssemblyStrings(typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly);
         Assert.DoesNotContain("CancelChildOnParentCancellation", values);
         Assert.DoesNotContain("Elsa.EvaluateDecision", values);
         Assert.DoesNotContain("decisions.artifact.v2", values);
@@ -166,7 +165,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
             typeof(WorkflowExecutable).Assembly,
             typeof(Elsa.Workflows.Engine.Model.NativeExecutionModel).Assembly,
             typeof(Elsa.Workflows.Runtime.Graph.FlowchartEngines).Assembly,
-            typeof(Elsa.Workflows.Engine.Serving.EngineServing).Assembly,
+            typeof(Elsa.Workflows.Engine.Serving.WorkflowsEngineFeature).Assembly,
             typeof(WorkflowsEngineHostingFeature).Assembly,
             typeof(WorkflowsRuntimeApiFeature).Assembly,
             typeof(WorkflowsRuntimeHostingFeature).Assembly,

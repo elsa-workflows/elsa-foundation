@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Configuration;
 
 /// <summary>Provider-neutral relational mapping for the Identity authority and relationship rows.</summary>
-public sealed class UserEntityConfiguration : IEntityTypeConfiguration<UserEntity>
+internal sealed class UserEntityConfiguration : IEntityTypeConfiguration<UserEntity>
 {
     public void Configure(EntityTypeBuilder<UserEntity> builder)
     {
@@ -76,7 +76,7 @@ public sealed class UserEntityConfiguration : IEntityTypeConfiguration<UserEntit
     }
 }
 
-public sealed class RoleEntityConfiguration : IEntityTypeConfiguration<RoleEntity>
+internal sealed class RoleEntityConfiguration : IEntityTypeConfiguration<RoleEntity>
 {
     public void Configure(EntityTypeBuilder<RoleEntity> builder)
     {
@@ -102,7 +102,7 @@ public sealed class RoleEntityConfiguration : IEntityTypeConfiguration<RoleEntit
 
 }
 
-public sealed class ClaimMappingEntityConfiguration : IEntityTypeConfiguration<ClaimMappingEntity>
+internal sealed class ClaimMappingEntityConfiguration : IEntityTypeConfiguration<ClaimMappingEntity>
 {
     public void Configure(EntityTypeBuilder<ClaimMappingEntity> builder)
     {
@@ -126,7 +126,7 @@ public sealed class ClaimMappingEntityConfiguration : IEntityTypeConfiguration<C
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class ExternalIdentityEntityConfiguration : IEntityTypeConfiguration<ExternalIdentityEntity>
+internal sealed class ExternalIdentityEntityConfiguration : IEntityTypeConfiguration<ExternalIdentityEntity>
 {
     public void Configure(EntityTypeBuilder<ExternalIdentityEntity> builder)
     {
@@ -160,7 +160,7 @@ public sealed class ExternalIdentityEntityConfiguration : IEntityTypeConfigurati
     private static void ConfigureDateTime(PropertyBuilder<DateTimeOffset?> property) => UserEntityConfiguration.ConfigureDateTime(property);
 }
 
-public sealed class UserClaimEntityConfiguration : IEntityTypeConfiguration<UserClaimEntity>
+internal sealed class UserClaimEntityConfiguration : IEntityTypeConfiguration<UserClaimEntity>
 {
     public void Configure(EntityTypeBuilder<UserClaimEntity> builder)
     {
@@ -180,7 +180,7 @@ public sealed class UserClaimEntityConfiguration : IEntityTypeConfiguration<User
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class RoleClaimEntityConfiguration : IEntityTypeConfiguration<RoleClaimEntity>
+internal sealed class RoleClaimEntityConfiguration : IEntityTypeConfiguration<RoleClaimEntity>
 {
     public void Configure(EntityTypeBuilder<RoleClaimEntity> builder)
     {
@@ -199,7 +199,7 @@ public sealed class RoleClaimEntityConfiguration : IEntityTypeConfiguration<Role
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class UserRoleEntityConfiguration : IEntityTypeConfiguration<UserRoleEntity>
+internal sealed class UserRoleEntityConfiguration : IEntityTypeConfiguration<UserRoleEntity>
 {
     public void Configure(EntityTypeBuilder<UserRoleEntity> builder)
     {
@@ -218,7 +218,7 @@ public sealed class UserRoleEntityConfiguration : IEntityTypeConfiguration<UserR
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class UserTokenEntityConfiguration : IEntityTypeConfiguration<UserTokenEntity>
+internal sealed class UserTokenEntityConfiguration : IEntityTypeConfiguration<UserTokenEntity>
 {
     public void Configure(EntityTypeBuilder<UserTokenEntity> builder)
     {
@@ -237,7 +237,7 @@ public sealed class UserTokenEntityConfiguration : IEntityTypeConfiguration<User
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class TenantMembershipEntityConfiguration : IEntityTypeConfiguration<TenantMembershipEntity>
+internal sealed class TenantMembershipEntityConfiguration : IEntityTypeConfiguration<TenantMembershipEntity>
 {
     public void Configure(EntityTypeBuilder<TenantMembershipEntity> builder)
     {
@@ -255,7 +255,7 @@ public sealed class TenantMembershipEntityConfiguration : IEntityTypeConfigurati
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class UserNameReservationEntityConfiguration : IEntityTypeConfiguration<UserNameReservationEntity>
+internal sealed class UserNameReservationEntityConfiguration : IEntityTypeConfiguration<UserNameReservationEntity>
 {
     public void Configure(EntityTypeBuilder<UserNameReservationEntity> builder)
     {
@@ -271,7 +271,7 @@ public sealed class UserNameReservationEntityConfiguration : IEntityTypeConfigur
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class EmailReservationEntityConfiguration : IEntityTypeConfiguration<EmailReservationEntity>
+internal sealed class EmailReservationEntityConfiguration : IEntityTypeConfiguration<EmailReservationEntity>
 {
     public void Configure(EntityTypeBuilder<EmailReservationEntity> builder)
     {
@@ -287,7 +287,7 @@ public sealed class EmailReservationEntityConfiguration : IEntityTypeConfigurati
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class RoleNameReservationEntityConfiguration : IEntityTypeConfiguration<RoleNameReservationEntity>
+internal sealed class RoleNameReservationEntityConfiguration : IEntityTypeConfiguration<RoleNameReservationEntity>
 {
     public void Configure(EntityTypeBuilder<RoleNameReservationEntity> builder)
     {
@@ -303,7 +303,7 @@ public sealed class RoleNameReservationEntityConfiguration : IEntityTypeConfigur
     private static void ConfigureText(PropertyBuilder<string> property, bool required) => UserEntityConfiguration.ConfigureText(property, required);
 }
 
-public sealed class MutationReceiptEntityConfiguration : IEntityTypeConfiguration<MutationReceiptEntity>
+internal sealed class MutationReceiptEntityConfiguration : IEntityTypeConfiguration<MutationReceiptEntity>
 {
     public void Configure(EntityTypeBuilder<MutationReceiptEntity> builder)
     {

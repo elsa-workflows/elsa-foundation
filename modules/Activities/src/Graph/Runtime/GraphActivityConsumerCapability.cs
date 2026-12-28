@@ -10,7 +10,7 @@ namespace Elsa.Activities.Graph.Runtime;
 /// Its own type because <c>TryAddEnumerable</c> de-duplicates by implementation type: two capabilities sharing one
 /// generic class silently collapse into whichever composed first.
 /// </remarks>
-public sealed class GraphActivityConsumerCapability : IRuntimeActivityConsumerCapability
+internal sealed class GraphActivityConsumerCapability : IRuntimeActivityConsumerCapability
 {
     /// <inheritdoc />
     public string ConsumerKey => WellKnownRuntimeActivityConsumers.GraphActivity;

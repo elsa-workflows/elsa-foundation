@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
@@ -25,7 +24,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         var run = await host.RunAsync(workflow);
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Equal(correlation, run.Workflow.CorrelationId);
-        Assert.Equal(name, run.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName]);
+        Assert.Equal(name, run.Workflow.InstanceName);
         var outputs = await Outputs(host, run.Workflow.WorkflowExecutionId);
         var scope = Output(outputs, "Scope")!.AsArray();
         Assert.Equal(correlation, (string?)scope[0]);
@@ -56,9 +55,9 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         output.WriteLine(run.Describe());
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());
         Assert.Equal("new", run.Workflow.CorrelationId);
-        Assert.Equal("Ready", run.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName]);
+        Assert.Equal("Ready", run.Workflow.InstanceName);
         Assert.Equal("15", run.Variables!["total"].InlineValue!.Value.GetRawText());
-        Assert.Contains(run.Activities, state => state.Metadata.ContainsKey("workflowStateEffects"));
+        Assert.Contains(run.Activities, activity => activity.WorkflowStateEffects.Count > 0);
         var outputs = await Outputs(host, run.Workflow.WorkflowExecutionId);
         Assert.Equal(15, (int)Output(outputs, "Total")!["Amount"]!);
         var version = await host.GetJsonAsync($"design/workflows/versions/{workflow.VersionId}");
@@ -78,7 +77,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         var nativeRun = await host.RunAsync(await host.PublishWorkflowAsync(Elsa3ImportHost.Required(nativeDefinition, "version", "id")));
         Assert.Equal(WorkflowExecutionStatus.Completed, nativeRun.Workflow!.Status);
         Assert.Equal(run.Workflow.CorrelationId, nativeRun.Workflow.CorrelationId);
-        Assert.Equal(run.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName], nativeRun.Workflow.SystemMetadata[RuntimeMetadataKeys.InstanceName]);
+        Assert.Equal(run.Workflow.InstanceName, nativeRun.Workflow.InstanceName);
         var nativeOutputs = await Outputs(host, nativeRun.Workflow.WorkflowExecutionId);
         Assert.Equal(Output(outputs, "Total")!.ToJsonString(), Output(nativeOutputs, "Total")!.ToJsonString());
     }
@@ -90,7 +89,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         var workflow = await ImportBody(host, "return [getVariable('total'), 'Ready'];");
         var run = await host.RunAsync(await host.PublishWithRecordedValuesAsync(workflow.VersionId));
         var seed = run.Activities.Single(item => item.AuthoredActivityId == "seed");
-        var result = await host.ReadStepValueAsync(seed, ActivityExecutionInspectionValueSubject.ActivityOutput, "result");
+        var result = await host.ReadStepValueAsync(seed, "ActivityOutput", "result");
         Assert.Equal("[10,\"Ready\"]", result?.ToJsonString());
     }
 
@@ -126,7 +125,7 @@ public sealed class RunJavaScriptSetsWorkflowStateRunTests(ITestOutputHelper out
         var run = await host.RunAsync(workflow);
         Assert.Contains(run.Activities, state => state.Status == ActivityExecutionStatus.Faulted);
         Assert.Null(run.Workflow!.CorrelationId);
-        Assert.False(run.Workflow.SystemMetadata.ContainsKey(RuntimeMetadataKeys.InstanceName));
+        Assert.Null(run.Workflow.InstanceName);
         Assert.Equal("10", run.Variables!["total"].InlineValue!.Value.GetRawText());
         Assert.False((await Outputs(host, run.Workflow.WorkflowExecutionId)).ContainsKey("Total"));
     }

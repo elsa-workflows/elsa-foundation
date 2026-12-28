@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -23,7 +22,7 @@ internal static partial class SqliteHostLifetimeChecks
         {
             var path = Path.Combine(folder.FullName, "held.db");
             await InstallAsync(path, HeldReplyKind, token);
-            var scope = EmbeddedTenant.Bind(HeldReplyKind);
+            var scope = EmbeddedActorTenant.Bind(HeldReplyKind);
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
@@ -176,7 +175,7 @@ internal static partial class SqliteHostLifetimeChecks
                 SqliteNode.Over(path, node, executor, reason => throw new InvalidOperationException(reason),
                     Loops, requests: edge);
 
-            async Task<ActorCore.Reply> RequestAsync(Contract.BoundScope tenant, ActorCore.Target target, string id, string kind, long remaining,
+            async Task<ActorCore.Reply> RequestAsync(ActorCore.BoundScope tenant, ActorCore.Target target, string id, string kind, long remaining,
                 CancellationToken? caller = null)
             {
                 var deadline = await replies.ReadClockAsync(token) + remaining;

@@ -15,8 +15,6 @@ internal static class RuntimePublicationEntityFrameworkCoreRegistration
         RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime publications EF persistence");
 
         var serviceSnapshot = services.ToArray();
-        var registrationSnapshots = services.Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>().Select(state => state.CaptureSnapshot()).ToArray();
         try
         {
             // Selecting both projections withdraws the previous shared projection-state unit. The switch moves both
@@ -39,8 +37,6 @@ internal static class RuntimePublicationEntityFrameworkCoreRegistration
             services.Clear();
             foreach (var descriptor in serviceSnapshot)
                 services.Add(descriptor);
-            foreach (var snapshot in registrationSnapshots)
-                snapshot.Rollback();
             throw;
         }
     }

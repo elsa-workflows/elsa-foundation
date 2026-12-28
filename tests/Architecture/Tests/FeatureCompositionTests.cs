@@ -566,14 +566,6 @@ public sealed class FeatureCompositionTests
             services.AddOpenIddict().AddCore(core => core.UseEntityFrameworkCore().UseDbContext<OpenIddictStoreContext>());
             // The Workbench shares Nuplane's admin operations with its shells; the module catalog reads packages through them.
             services.AddSingleton<INuplaneAdminOperations, NoPackageFeed>();
-            // The engine's shell feature serves on the state an engine host shares with its shells, by instance, as the
-            // Workbench's Core Preview does with publications on.
-            services.AddSingleton(new Elsa.Workflows.Engine.Serving.EngineServing());
-            services.AddSingleton<Elsa.Workflows.Engine.Serving.IScheduleActors>(
-                new Elsa.Workflows.Engine.Serving.UnavailableScheduleActors("The composition test runs no schedule actor."));
-            // The engine's run list reads the runs the host's foundation holds; the composition test opens none.
-            services.AddSingleton(new Elsa.Workflows.Engine.Serving.EngineRuns(Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind("default"),
-                _ => throw new NotSupportedException("The composition test reads no engine run.")));
         }
 
         private static void Compose(

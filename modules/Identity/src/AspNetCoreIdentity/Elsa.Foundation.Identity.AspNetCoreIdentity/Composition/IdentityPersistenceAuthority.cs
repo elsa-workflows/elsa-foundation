@@ -9,7 +9,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Composition;
 /// <summary>
 /// Identifies the single feature that owns ASP.NET Core Identity persistence in a composed host.
 /// </summary>
-public sealed record IdentityPersistenceAuthority(string FeatureName);
+internal sealed record IdentityPersistenceAuthority(string FeatureName);
 
 /// <summary>
 /// Recognizes a temporary persistence authority that cannot yet publish an

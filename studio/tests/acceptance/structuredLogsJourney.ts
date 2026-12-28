@@ -27,7 +27,7 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await capture(page, info, "logs-selected");
   await page.getByRole("button", { name: "Close structured log details", exact: true }).click();
 
-  await page.getByRole("textbox", { name: "Filter by category", exact: true }).fill("no-match-structured-log-acceptance");
+  await page.getByRole("searchbox", { name: "Filter by category", exact: true }).fill("no-match-structured-log-acceptance");
   const empty = table.getByRole("row").filter({ hasText: "No logs match these filters." });
   await expect(empty.getByRole("cell")).toHaveAttribute("aria-colspan", "6");
   await capture(page, info, "logs-empty");
@@ -48,14 +48,9 @@ export async function structuredLogsJourney(page: Page, info: TestInfo, capture:
   await expect(dockTable.getByRole("columnheader")).toHaveCount(6);
   await expect(dockTable.getByRole("row", { name: /Select Information structured log/ }).first().getByRole("cell")).toHaveCount(6);
   const header = dock.locator(".studio-page-header");
-  const heights = await header.locator(".studio-page-actions").evaluate(actions => [...actions.children].slice(1).map(control => {
-    // The 1px border of a field runs through the middle of its label.
-    const label = control.querySelector("legend")?.getBoundingClientRect();
-    const { top, bottom } = control.getBoundingClientRect();
-    const start = label ? label.top + label.height / 2 - .5 : top;
-    return Math.round(bottom - start);
-  }));
-  expect(new Set(heights), "one height for buttons and fields").toEqual(new Set([32]));
+  const heights = await dock.getByRole("search", { name: "Structured log filters", exact: true }).locator(".structured-logs-toolbar-group > *")
+    .evaluateAll(controls => controls.map(control => Math.round(control.getBoundingClientRect().height)));
+  expect(new Set(heights), "one height for buttons and fields").toEqual(new Set([34]));
   expect(await header.evaluate(element => parseFloat(getComputedStyle(element).paddingInlineStart))).toBeGreaterThanOrEqual(12);
   // A narrow dock shows cards, which have no columns to resize.
   const handle = dockTable.getByRole("separator", { name: "Resize Category column", exact: true });

@@ -19,7 +19,6 @@
     <ProjectReference Include="../../../../../../foundation/Api/src/Capabilities/Elsa.Api.Capabilities/Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="../../../../../../foundation/Identity/src/Elsa.Foundation.Identity/Elsa.Foundation.Identity.csproj" />
     <ProjectReference Include="../../../../../../foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj" />
-    <ProjectReference Include="../../../../../../foundation/Mediator/src/Core/Elsa.Mediator.Core.csproj" />
     <ProjectReference Include="../../../../../../foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj" />
     <ProjectReference Include="../../../../../../engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../../../../../../engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />

@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -42,11 +41,11 @@ internal static class ServerHttpPreview
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
-        var tenant = EmbeddedTenant.Bind("approval");
+        var tenant = EmbeddedActorTenant.Bind("approval");
         var receiver = new ServerDirectRequests(admission, store, Receiver);
         var preview = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
-        Contract.IIngress ingress = preview;
+        ActorCore.IIngress ingress = preview;
         var registry = new WorkflowRegistry().Add(ServerHeldDirectChecks.Build());
         var transport = new CapturedLink();
         var native = NativeExecutionModel.Start(ServerHeldDirectChecks.Definition);
@@ -68,7 +67,7 @@ internal static class ServerHttpPreview
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
         await using var app = builder.Build();
         Message pending;
-        Contract.PageToken before;
+        ActorCore.PageToken before;
         Task<HttpResponseMessage> request;
         using var client = new HttpClient();
         await using (first)

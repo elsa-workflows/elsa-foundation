@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -20,7 +19,7 @@ internal static class MetadataEnvelopeChecks
         var scope = ContractScopes.Bind("metadata");
         var worker = new Worker("metadata", 0, store, new ActorAdapter(store, model),
             new WorkerOptions { Monotonic = () => 0, Lifecycle = store.Lifecycle });
-        Contract.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
+        ActorCore.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var activation = (await new DurableHost([worker]).ActivateAsync(0))!;
         var normal = new ActorCore.StartSpec(model.Type, "test");
         var live = await Start("live", normal);

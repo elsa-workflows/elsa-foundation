@@ -302,7 +302,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, assistant, r
       ) : null}
       <WorkflowEditorToolbarFrame
         className="wf-executable-toolbar"
-        identity={<><StudioShellBreadcrumbs items={[{ href: "/workflows/executables", label: "Executables" }]} current={pageTitle}
+        identity={<><StudioShellBreadcrumbs items={[{ href: "/workflows/executables", label: "Executables" }]}
           renderLink={item => <StudioLink href={item.href}>{item.label}</StudioLink>} />
           <h2 className="wf-editor-title"><strong title={pageTitle}>{pageTitle}</strong></h2></>}
         metadata={chosenReference ? <span className="wf-executable-header-meta">{formatExecutableSourceKind(chosenReference.sourceKind)} · {formatReferenceScope(chosenReference.scope)}</span> : null}

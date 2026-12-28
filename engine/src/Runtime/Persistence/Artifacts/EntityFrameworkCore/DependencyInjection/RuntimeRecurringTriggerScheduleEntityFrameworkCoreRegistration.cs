@@ -6,17 +6,12 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core recurring-start schedule store (R27).</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistration
+internal static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeRecurringTriggerScheduleEntityFrameworkCore(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         var snapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime recurring-trigger schedule EF persistence");
@@ -48,7 +43,6 @@ public static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistrati
             services.Add(contract);
             RecurringTriggerScheduleStoreBackend.Register(services, new(RecurringTriggerScheduleStoreBackend.EntityFramework, contract, concrete));
             removeExisting?.Invoke(services);
-            RuntimeSharedProjectionStateTransition.Find(services)?.WithdrawIfBothEfSelected(services);
             return services;
         }
         catch
@@ -56,8 +50,6 @@ public static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistrati
             services.Clear();
             foreach (var descriptor in snapshot)
                 services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots)
-                registrationSnapshot.Rollback();
             throw;
         }
     }

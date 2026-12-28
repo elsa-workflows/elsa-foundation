@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Scheduling;
 
 /// <inheritdoc />
-public sealed class RecurringScheduleCalculator : IRecurringScheduleCalculator
+internal sealed class RecurringScheduleCalculator : IRecurringScheduleCalculator
 {
     public DateTimeOffset? ComputeNext(RecurringScheduleKind kind, string expression, DateTimeOffset after)
         => ComputeNext(kind, expression, after, "UTC");

@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Net.Http.Json;
@@ -29,7 +30,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
-using Elsa.Workflows.Runtime.Http.Routes;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -94,7 +94,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             var path = stores.FoundationPath;
             var foundation = stores.Foundation;
             var runtime = stores.Runtime;
-            var owner = EmbeddedTenant.Bind(Persistence.Value);
+            var owner = EmbeddedActorTenant.Bind(Persistence.Value);
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
             var clock = !server && actorWaits ? new StandaloneHttpClock() : null;
@@ -294,7 +294,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     }
                     if (conflict is { } handoff)
                     {
-                        var historical = Assert.IsType<Contract.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
+                        var historical = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(owner, handoff.Waiting, token));
                         var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                             (scope, target, kind) => scope.Tenant == owner.Tenant && !scope.IsHostIsolated &&
                                 target == handoff.Waiting && kind == ActorCore.Kinds.Terminate, token);
@@ -503,7 +503,9 @@ public sealed partial class EngineStandalonePreparedStartTests
 
             async Task ServeAsync(WebApplication host)
             {
-                await host.Services.GetRequiredService<IHttpEndpointRouteTableSynchronizer>().ConvergeAsync(token);
+                await using (var scope = host.Services.CreateAsyncScope())
+                    foreach (var task in scope.ServiceProvider.GetServices<Elsa.Tasks.Core.IStartupTask>())
+                        await task.ExecuteAsync(token);
                 await host.StartAsync(token);
             }
 
@@ -596,14 +598,14 @@ public sealed partial class EngineStandalonePreparedStartTests
                 return await client.SendAsync(request, token);
             }
 
-            async Task ResumeAsync(Contract.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
+            async Task ResumeAsync(ActorCore.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
             {
                 var admitted = await ingress.SendAsync(owner, new ActorCore.Target.Ref(reference), attempt is null ? name : name + "-" + attempt, NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(name)), cancellationToken: token);
                 Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
-            async Task RecoverAsync(WebApplication host, Contract.ActorView park, string operation)
+            async Task RecoverAsync(WebApplication host, ActorCore.ActorView park, string operation)
             {
                 var target = park.Header.Ref;
                 var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(

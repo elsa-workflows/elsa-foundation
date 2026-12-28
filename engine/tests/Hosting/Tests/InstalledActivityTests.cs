@@ -900,14 +900,14 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_shell_gives_its_own_Test_Runs_its_tenants_connections()
     {
-        var tenant = Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
-        var testTenant = Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(tenant, "workflow-test-run");
+        var tenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
+        var testTenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Engine.Hosting.EngineShellRuntime(null!, null!, expressions: null!, null!, null!,
             new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!, findJobDispatcher: () => null);
 
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(tenant.Tenant));
         Assert.Equal(tenant.Tenant, shell.ConnectionTenantFor(testTenant.Tenant));
-        Assert.Null(shell.ConnectionTenantFor(Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Isolate(tenant, "another-purpose").Tenant));
+        Assert.Null(shell.ConnectionTenantFor(Elsa.Actors.Hosting.EmbeddedActorTenant.Isolate(tenant, "another-purpose").Tenant));
     }
 
     // Spec 1261: a direct Test Run's actors live in the shell's private Test Run namespace, which belongs to the shell's

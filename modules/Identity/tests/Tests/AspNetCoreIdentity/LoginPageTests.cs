@@ -11,7 +11,7 @@ public sealed class LoginPageTests
     [Fact]
     public void Field_guide_keeps_custom_branding_encoded_and_preserves_the_standard_form()
     {
-        var html = LoginPage.Render("/studio?x=1&y=2", true, "a&b", new LoginPageOptions
+        var html = Render("/studio?x=1&y=2", true, "a&b", new LoginPageOptions
         {
             Layout = "field-guide", Palette = "field-guide", Artwork = "field-guide",
             ProductName = "Northstar <Studio>", Tagline = "A <workflow>",
@@ -34,8 +34,8 @@ public sealed class LoginPageTests
     public void Default_and_explicit_orbital_design_use_the_glass_panel(bool explicitLayout)
     {
         var html = explicitLayout
-            ? LoginPage.Render("/studio", false, null, new LoginPageOptions { Layout = "orbital" })
-            : LoginPage.Render("/studio", false);
+            ? Render("/studio", false, null, new LoginPageOptions { Layout = "orbital" })
+            : Render("/studio", false);
 
         Assert.Contains("data-layout=\"orbital\"", html);
         Assert.Contains("name=\"color-scheme\" content=\"dark\"", html);
@@ -47,7 +47,7 @@ public sealed class LoginPageTests
     [Fact]
     public void Orbital_keeps_custom_branding_encoded_and_preserves_the_standard_form()
     {
-        var html = LoginPage.Render("/studio?x=1&y=2", true, "a&b", new LoginPageOptions
+        var html = Render("/studio?x=1&y=2", true, "a&b", new LoginPageOptions
         {
             Layout = "orbital", ProductName = "Northstar <Studio>", Tagline = "A <workflow> among the stars",
             Description = "Explore & automate.", ImageUrl = "/branding/nebula.webp?x=1&y=2",
@@ -73,7 +73,7 @@ public sealed class LoginPageTests
     [Fact]
     public void Orbital_rejects_unsafe_custom_asset_and_resource_urls()
     {
-        var html = LoginPage.Render("/", false, null, new LoginPageOptions
+        var html = Render("/", false, null, new LoginPageOptions
         {
             Layout = "orbital", LogoUrl = "javascript:alert(1)", ImageUrl = "data:text/html,unsafe",
             HelpUrl = "//unsafe.example", PrivacyUrl = "/privacy"
@@ -97,7 +97,7 @@ public sealed class LoginPageTests
     [InlineData("parcel-room", "pocket-orchestra", "pocket-orchestra", "light", "elsa-logo.png")]
     public void Illustrated_choices_remain_independent(string layout, string palette, string artwork, string colorScheme, string logo)
     {
-        var html = LoginPage.Render("/", false, null, new LoginPageOptions { Layout = layout, Palette = palette, Artwork = artwork });
+        var html = Render("/", false, null, new LoginPageOptions { Layout = layout, Palette = palette, Artwork = artwork });
         Assert.Contains($"data-layout=\"{layout}\"", html);
         Assert.Contains($"data-palette=\"{palette}\"", html);
         Assert.Contains($"login-assets/{artwork}.jpg", html);
@@ -113,14 +113,14 @@ public sealed class LoginPageTests
     [InlineData("unfolding-map.jpg")]
     public void Unknown_artwork_falls_back_to_pocket_orchestra(string? artwork)
     {
-        var html = LoginPage.Render("/studio", false, null, new LoginPageOptions { Layout = "parcel-room", Artwork = artwork! });
+        var html = Render("/studio", false, null, new LoginPageOptions { Layout = "parcel-room", Artwork = artwork! });
         Assert.Contains("src=\"/_elsa/identity/login-assets/pocket-orchestra.jpg\"", html);
     }
 
     [Fact]
     public void Custom_image_takes_precedence_over_bundled_artwork()
     {
-        var html = LoginPage.Render("/studio", false, null, new LoginPageOptions
+        var html = Render("/studio", false, null, new LoginPageOptions
         {
             Artwork = "unfolding-map", ImageUrl = "/branding/login.jpg", Layout = "reverse", Palette = "canopy"
         });
@@ -133,7 +133,7 @@ public sealed class LoginPageTests
     [Fact]
     public void Render_Produces_SelfContained_Html_Form_Posting_To_Login()
     {
-        var html = LoginPage.Render("/studio", showError: false);
+        var html = Render("/studio", showError: false);
 
         Assert.StartsWith("<!doctype html>", html.TrimStart(), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("<form", html);
@@ -152,14 +152,14 @@ public sealed class LoginPageTests
     [Fact]
     public void Render_Shows_Error_Banner_When_Requested()
     {
-        Assert.Contains("Invalid username or password", LoginPage.Render("/", showError: true));
-        Assert.DoesNotContain("Invalid username or password", LoginPage.Render("/", showError: false));
+        Assert.Contains("Invalid username or password", Render("/", showError: true));
+        Assert.DoesNotContain("Invalid username or password", Render("/", showError: false));
     }
 
     [Fact]
     public void Render_Embeds_The_Antiforgery_Token_As_A_Hidden_Field()
     {
-        var html = LoginPage.Render("/studio", showError: false, antiforgeryToken: "csrf-token-value");
+        var html = Render("/studio", showError: false, antiforgeryToken: "csrf-token-value");
 
         Assert.Contains($"name=\"{Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.AntiforgeryFieldName}\"", html);
         Assert.Contains("value=\"csrf-token-value\"", html);
@@ -168,7 +168,7 @@ public sealed class LoginPageTests
     [Fact]
     public void Render_Omits_The_Antiforgery_Field_When_No_Token_Is_Supplied()
     {
-        var html = LoginPage.Render("/studio", showError: false);
+        var html = Render("/studio", showError: false);
 
         Assert.DoesNotContain($"name=\"{Elsa.Foundation.Identity.AspNetCoreIdentity.AspNetCoreIdentityDefaults.AntiforgeryFieldName}\"", html);
     }
@@ -232,7 +232,7 @@ public sealed class LoginPageTests
     [InlineData("editorial", "canopy", "canopy")]
     public void Custom_presentation_keeps_form_security_and_encodes_branding(string layout, string palette, string artwork)
     {
-        var html = LoginPage.Render("/studio?x=\"unsafe", true, "csrf\"token", new LoginPageOptions
+        var html = Render("/studio?x=\"unsafe", true, "csrf\"token", new LoginPageOptions
         {
             Layout = layout, Palette = palette, Artwork = artwork,
             ProductName = "<script>alert(1)</script>", Tagline = "Calm & clear",
@@ -252,4 +252,7 @@ public sealed class LoginPageTests
         Assert.DoesNotContain("//unsafe.example", html);
         Assert.DoesNotContain("<script>", html);
     }
+
+    private static string Render(string returnUrl, bool showError, string? antiforgeryToken = null, LoginPageOptions? options = null) =>
+        LoginPage.Render(returnUrl, showError, antiforgeryToken, options ?? new LoginPageOptions(), pathBase: "");
 }

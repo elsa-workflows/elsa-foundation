@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Elsa.Actors.Core;
@@ -44,7 +45,7 @@ public sealed class ActorRegistrationTests
         Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Actor = workflow }));
         Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with
         {
-            InlineStarts = new(EmbeddedTenant.Bind("default"), workflow.Type, (_, _) => false, Protect)
+            InlineStarts = new(EmbeddedActorTenant.Bind("default"), workflow.Type, (_, _) => false, Protect)
         }));
         Assert.Throws<ArgumentException>(() => store.CreateOwner(settings with { Schedule = new ScheduleActor() }));
         Assert.Throws<NotSupportedException>(() => store.CreateOwner(settings with { Schedule = workflow }));
@@ -81,7 +82,7 @@ public sealed class ActorRegistrationTests
         var actor = new Contributor([kind == "input" ? typeof(ActorValueRecord) : typeof(WorkflowOutputProjection)]);
         var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
         var access = await store.OpenAsync(token);
-        var tenant = EmbeddedTenant.Bind("default");
+        var tenant = EmbeddedActorTenant.Bind("default");
         var sharedAttempts = 0;
         var inline = new InlineRootRequests(tenant, actor.Type, (_, _) => true, (_, _) => ValueTask.FromResult(true))
         {
@@ -152,7 +153,7 @@ public sealed class ActorRegistrationTests
         var actor = new Contributor([typeof(ActorValueRecord), typeof(WorkflowOutputProjection)]);
         var (store, settings) = await fixture.InstallAsync(actor, ScheduleActor.ActorType);
         var access = await store.OpenAsync(token);
-        var tenant = EmbeddedTenant.Bind("default");
+        var tenant = EmbeddedActorTenant.Bind("default");
         var inline = new InlineRootRequests(tenant, actor.Type, (_, _) => true, (_, _) => ValueTask.FromResult(true));
         await using var owner = store.CreateOwner(settings with { InlineStarts = inline });
         await owner.StartAsync(token);
@@ -243,7 +244,7 @@ public sealed class ActorRegistrationTests
         {
             var provider = new SqliteEngineStoreProvider(DatabasePath,
                 (connection, token) => EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: token));
-            var tenant = EmbeddedTenant.Bind("default");
+            var tenant = EmbeddedActorTenant.Bind("default");
             var store = provider.Create(new("owner", actor.Type, schedule, null, 1000));
             await store.InstallAsync(Protect, CancellationToken.None);
             return (store, new EngineOwnerSettings(actor, null, (_, _) => throw new InvalidOperationException(),

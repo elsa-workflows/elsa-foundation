@@ -99,13 +99,14 @@ public sealed partial class EnginePublishedExecuteTests
             return host;
         }
 
-        internal async Task PublishAsync(WorkflowExecutable executable, CancellationToken token)
+        /// <summary>Publishes a workflow, or replaces the one that its definition has at <paramref name="replaces"/>. Returns the slot's revision.</summary>
+        internal async Task<long> PublishAsync(WorkflowExecutable executable, CancellationToken token, long replaces = 0)
         {
             await using var scope = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
-            await PublishAsync(scope.ServiceProvider, executable, token);
+            return await PublishAsync(scope.ServiceProvider, executable, token, replaces);
         }
 
-        private static async Task PublishAsync(IServiceProvider services, WorkflowExecutable executable, CancellationToken token)
+        private static async Task<long> PublishAsync(IServiceProvider services, WorkflowExecutable executable, CancellationToken token, long replaces = 0)
         {
             var id = executable.Identity;
             await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(executable, token);
@@ -113,8 +114,19 @@ public sealed partial class EnginePublishedExecuteTests
             var source = new WorkflowExecutableSourceReference("candidate", id.ArtifactId, "definition", id.DefinitionId, id.ArtifactVersion,
                 id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
             var activated = await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateAsync(
-                new(executable, source, "default", "publish-" + id.DefinitionId, WorkflowActivationSource.Publishing, 0), token);
+                new(executable, source, "default", $"publish-{id.DefinitionId}{(replaces == 0 ? null : "-" + replaces)}", WorkflowActivationSource.Publishing,
+                    replaces), token);
             Assert.True(activated.Succeeded, activated.Diagnostic);
+            return activated.Slot.Revision;
+        }
+
+        /// <summary>Unpublishes the workflow that its definition has at <paramref name="revision"/>: 1 after a first publication.</summary>
+        internal async Task UnpublishAsync(WorkflowExecutable executable, CancellationToken token, long revision = 1)
+        {
+            await using var scope = await Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
+            var retracted = await scope.ServiceProvider.GetRequiredService<IWorkflowActivationCoordinator>().DeactivateAsync(
+                new(executable, "default", WorkflowActivationSource.Publishing, revision), token);
+            Assert.True(retracted.Succeeded, retracted.Diagnostic);
         }
 
         /// <summary>Another node on the same store, which serves what the first one published. Dispose it before the first one.</summary>

@@ -29,7 +29,7 @@ namespace Elsa.Workflows.Publishing.Api.Services;
 /// the exported bytes differ from the store-round-tripped ones for no semantic reason.
 /// </para>
 /// </remarks>
-public sealed class DownloadWorkflowArtifactExportTarget(IWorkflowArtifactClosureSerializer closureSerializer)
+internal sealed class DownloadWorkflowArtifactExportTarget(IWorkflowArtifactClosureSerializer closureSerializer)
     : IWorkflowArtifactExportTarget
 {
     /// <summary>The stable destination name callers select on. Pinned for elsa-foundation-studio#493.</summary>

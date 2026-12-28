@@ -7,4 +7,15 @@
     <ProjectReference Include="..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Api" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Persistence.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Reconciliation.Clr" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Reconciliation.Json" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Tests" />
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Persistence.Core" />
+  </ItemGroup>
+
 </Project>

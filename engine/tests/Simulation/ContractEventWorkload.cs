@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -53,7 +52,7 @@ internal static class ContractEventWorkload
     private sealed class Schedule(int seed, int partitions, Flaw flaws, List<string> trace)
     {
         private readonly Random _random = new(seed);
-        private readonly Contract.BoundScope _scope = ContractScopes.Bind("events");
+        private readonly ActorCore.BoundScope _scope = ContractScopes.Bind("events");
         private readonly ContractWorkload.InMemoryDriver _driver = new(partitions, flaws, new PublicWorkflow([
             new Model<SequenceState>("sequence", SequenceStart, SequenceTurn),
             new Model<WaitCheckpoint>("waiter", start => new() { Input = Json.Read<WaitInput>(start.Input!) }, WaiterTurn, WaiterRestore),
@@ -217,7 +216,7 @@ internal static class ContractEventWorkload
         private ValueTask Register(string key) =>
             _driver.Ingress.SetStartAsync(_scope, key, key, PublicWorkflow.Start(new("onevent", key)));
 
-        private ValueTask<Contract.Page<Contract.ActorView>> Births(string definition) => _driver.Reads.ListAsync(_scope,
+        private ValueTask<ActorCore.Page<ActorCore.ActorView>> Births(string definition) => _driver.Reads.ListAsync(_scope,
             new(Labels: new Dictionary<string, string> { ["definition"] = definition }));
 
         private async Task Birth(string key, string id, string payload)
@@ -265,7 +264,7 @@ internal static class ContractEventWorkload
         private async Task<List<(long Revision, T Value)>> Journal<T>(ActorCore.ActorRef actor, string field)
         {
             var result = new List<(long, T)>();
-            Contract.PageToken? token = null;
+            ActorCore.PageToken? token = null;
             for (var pageNumber = 0; pageNumber < 1_024; pageNumber++)
             {
                 var page = await _driver.Reads.TailAsync(_scope, actor, token);

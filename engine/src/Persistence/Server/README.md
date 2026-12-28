@@ -55,3 +55,13 @@ lag when vacuum falls behind. Tune the vacuum cadence or fill factor on a stagin
 size, tail latency and recovery time before carrying it into production. The earlier fill-factor measurement used a
 prototype schema and short runs.
 [Measurement method and tuning trade-offs](https://github.com/elsa-workflows/elsa-foundation/blob/549b116bbc44a5e3e8123d22953d7f810624fdc6/prototypes/kernel-model/POSTGRES.md#tuning-guidance)
+
+## Cross-domain contributions
+
+`ServerFoundation` exposes the [actor read and retention contracts](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core`.
+It implements `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
+`IActorCommittedRetirementReads` and `IActorSequencedJournalReads` through `RootReads`.
+It also implements `IActorRetentionPolicies`.
+
+`ServerFoundation` implements [`IIngress`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-ingress)
+from `Elsa.Actors.Core`. It takes the tenant from the scope supplied by the host.

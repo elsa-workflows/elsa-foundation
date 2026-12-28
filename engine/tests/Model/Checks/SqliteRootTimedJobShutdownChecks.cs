@@ -2,13 +2,12 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class SqliteHostLifetimeChecks
 {
-    private static async Task CheckGatedJobShutdownAsync(string path, Contract.BoundScope scope,
+    private static async Task CheckGatedJobShutdownAsync(string path, ActorCore.BoundScope scope,
         bool stopFirst, CancellationToken token)
     {
         await InstallAsync(path, TimedJobKind, token);

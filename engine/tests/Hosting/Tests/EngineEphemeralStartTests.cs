@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text;
@@ -21,7 +22,6 @@ using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -187,7 +187,7 @@ public sealed class EngineEphemeralStartTests
         private readonly EngineTestStores _stores;
         private readonly ServiceProvider _services;
         private readonly EngineShellRuntime _shell;
-        private readonly Contract.BoundScope _tenant = EmbeddedTenant.Bind(Scope.Value);
+        private readonly ActorCore.BoundScope _tenant = EmbeddedActorTenant.Bind(Scope.Value);
 
         private Host(EngineTestStores stores, PersistenceMode defaultMode)
         {
@@ -245,7 +245,7 @@ public sealed class EngineEphemeralStartTests
             }
         }
 
-        internal async Task<IReadOnlyList<Contract.ActorView>> ListRunsAsync() =>
+        internal async Task<IReadOnlyList<ActorCore.ActorView>> ListRunsAsync() =>
             (await (await _shell.ReadAsync(Token)).ListAsync(_tenant, new(), cancellationToken: Token)).Items;
 
         internal async Task<string> ReadJournalAsync(ActorCore.ActorRef run)

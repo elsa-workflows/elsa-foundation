@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Immutable scope identity projections and the complete lifecycle record.</summary>
-public sealed class WorkflowTestScopeEntity
+internal sealed class WorkflowTestScopeEntity
 {
     public string Id { get; set; } = null!;
     public string AccessScopeKey { get; set; } = null!;

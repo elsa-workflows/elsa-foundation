@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using Elsa.Activities;
@@ -22,7 +23,6 @@ using Microsoft.Extensions.Logging;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -68,7 +68,7 @@ public sealed class EngineShellChildExecutableTests
         WorkflowExecutable WithIdentity(WorkflowExecutableIdentity identity) => new(identity, source.RootActivity,
             source.CreatedAt, source.CompatibilityMetadata, source.IncidentStrategy, new(WorkflowExecutableInputContract.CurrentVersion, []),
             source.Dependencies, source.RuntimeRequirements, source.StorageDriverRequirements);
-        var scope = EmbeddedTenant.Bind(Scope.Value);
+        var scope = EmbeddedActorTenant.Bind(Scope.Value);
         var definitions = new[] { child, parent };
 
         await using (var publisher = OpenShell())
@@ -116,7 +116,7 @@ public sealed class EngineShellChildExecutableTests
                 var pins = runtimeServices.GetRequiredService<IRuntimeExecutablePinStore>();
                 var pin = await WaitAsync(async () =>
                 {
-                    var parentState = Assert.IsType<Contract.ActorView>(await reads.GetAsync(scope, parentRef, token));
+                    var parentState = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(scope, parentRef, token));
                     Assert.True(parentState.Header.Status == ActorCore.ActorStatus.Running && parentState.Park is null,
                         parentState.Header.Fault ?? parentState.Park?.OpenResolution);
                     var through = await pins.ReadOpenTailAsync(Scope, token);
@@ -172,7 +172,7 @@ public sealed class EngineShellChildExecutableTests
                 // The startup worker applies the shell's configured policy before it starts observing store changes.
                 var retention = await WaitAsync(() => shell.ReadRetentionStatusAsync(token), status => status.State != "evaluating", token);
                 Assert.Equal("disabled", retention.State);
-                Assert.Equal(new Contract.ActorRetentionWindows(), retention.Effective);
+                Assert.Equal(new ActorCore.ActorRetentionWindows(), retention.Effective);
                 var foundationStore = await services.GetRequiredService<EngineShellStorage>().OpenAsync(token);
                 await foundationStore.DeleteFinishedRunsAsync(services, scope, token);
                 Assert.Null(await reads.GetAsync(scope, childRef, token));

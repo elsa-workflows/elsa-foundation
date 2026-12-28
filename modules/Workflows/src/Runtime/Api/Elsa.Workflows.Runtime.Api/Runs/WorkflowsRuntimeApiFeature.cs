@@ -29,7 +29,7 @@ namespace Elsa.Workflows.Runtime.Api;
     DisplayName = "Workflows Runtime API",
     Description = "Serves executable inspection and engine workflow runs, history and operations through the Workflow Runtime API.",
     DependsOn = new object[] { WorkflowsEngineFeature.FeatureName, "ApiCapabilities" })]
-public sealed class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigureShellServices
+public class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
     public const string FeatureName = "WorkflowsRuntimeApi";
 
@@ -111,15 +111,15 @@ public sealed class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigur
         services.AddScoped<EngineRecordedValues>();
         services.AddScoped<IActivityExecutionValuePayloadReader>(provider => provider.GetRequiredService<EngineRecordedValues>());
         services.AddApiCapabilitySource<EngineParkInspectionCapabilitySource>();
-        AddEngineService(typeof(IWorkflowInstanceListService), typeof(EngineWorkflowInstanceListService));
-        AddEngineService(typeof(IWorkflowInstanceDetailsService), typeof(EngineWorkflowInstanceDetailsService));
-        AddEngineService(typeof(IActivityExecutionBrowseSource), typeof(EngineActivityExecutionBrowseSource));
-        AddEngineService(typeof(IActivityExecutionInspectionService), typeof(EngineActivityExecutionInspectionService));
-        AddEngineService(typeof(IRuntimeHistoryReader), typeof(EngineRuntimeHistoryReader));
-        AddEngineService(typeof(IRuntimeHistoryOccurrencePageReader), typeof(EnginePlaybackPageReader));
+        services.AddScoped<IWorkflowInstanceListService, EngineWorkflowInstanceListService>();
+        services.AddScoped<IWorkflowInstanceDetailsService, EngineWorkflowInstanceDetailsService>();
+        services.AddScoped<IActivityExecutionBrowseSource, EngineActivityExecutionBrowseSource>();
+        services.AddScoped<IActivityExecutionInspectionService, EngineActivityExecutionInspectionService>();
+        services.AddScoped<EngineRuntimeHistoryReader>();
+        services.AddScoped<IRuntimeHistoryOccurrencePageReader, EnginePlaybackPageReader>();
         if (services.Any(descriptor => descriptor.ServiceType == typeof(EngineOperatorIngress) && !descriptor.IsKeyedService))
         {
-            AddEngineService(typeof(IWorkflowInstanceDeletionService), typeof(EngineWorkflowInstanceDeletionService));
+            services.AddScoped<IWorkflowInstanceDeletionService, EngineWorkflowInstanceDeletionService>();
             services.TryAddSingleton<SelectedRunDeletionAvailable>();
             services.TryAddScoped<EngineParkRecovery>();
             services.TryAddScoped<EngineRecoveryIterationPaths>();
@@ -127,17 +127,7 @@ public sealed class WorkflowsRuntimeApiFeature : IWebShellFeature, IPostConfigur
             services.TryAddScoped<EngineRunCancellation>();
             services.AddApiCapabilitySource<EngineRunCancellationCapabilitySource>();
         }
-        AddEngineService(typeof(IWorkflowExecutableRetentionReader),
-            typeof(EngineWorkflowExecutableRetentionReader));
-
-        void AddEngineService(Type service, Type engineImplementation)
-        {
-            if (services.Any(descriptor => descriptor.ServiceType == service && !descriptor.IsKeyedService))
-                throw new InvalidOperationException(
-                    $"The {FeatureName} feature serves the shell's {service.Name} from the engine, and this shell registers another. " +
-                    $"One implementation serves per shell: remove that registration, or leave the {FeatureName} feature out of the shell.");
-            services.AddScoped(service, engineImplementation);
-        }
+        services.AddScoped<IWorkflowExecutableRetentionReader, EngineWorkflowExecutableRetentionReader>();
     }
 
     private static (bool Execute, bool Delete, bool InputSources) GetOptionalRoutes(IServiceProvider services)

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -71,7 +70,7 @@ internal static class ActorJournalChecks
         }
     }
 
-    private static async Task<bool> Refused<T>(Func<ValueTask<Contract.Page<T>>> read)
+    private static async Task<bool> Refused<T>(Func<ValueTask<ActorCore.Page<T>>> read)
     {
         try { await read(); return false; }
         catch (ArgumentException exception) when (exception.ParamName == "from") { return true; }

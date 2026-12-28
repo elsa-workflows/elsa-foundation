@@ -3,12 +3,11 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The retention sweep of one store: which ended runs a page deletes, and what it leaves behind.</summary>
-internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies policies, ActorCore.IActorType actor, Contract.BoundScope scope,
+internal sealed class RetentionSweepChecks(ActorCore.IActorRetentionPolicies policies, ActorCore.IActorType actor, ActorCore.BoundScope scope,
     Func<EngineDb> open, CancellationToken token)
 {
     // What keeps an ended run. Each entry puts it there and takes it away again.
@@ -40,13 +39,13 @@ internal sealed class RetentionSweepChecks(Contract.IActorRetentionPolicies poli
             """, """DELETE FROM "elsa_engine_message" WHERE "Id" = 'leftover' AND "Target" = {0}""")
     ];
 
-    internal Contract.IActorRetentionPolicies Policies => policies;
+    internal ActorCore.IActorRetentionPolicies Policies => policies;
 
     /// <summary>Deletes everything whose window has passed, in pages of <paramref name="limit"/>.</summary>
     internal async Task<(int Deleted, int Unreadable, int Pages)> SweepAsync(int limit = 100)
     {
         var (deleted, unreadable, pages) = (0, 0, 0);
-        Contract.ActorRetentionCursor? from = null;
+        ActorCore.ActorRetentionCursor? from = null;
         do
         {
             var page = await policies.DeleteExpiredAsync(scope, actor, limit, from, token);

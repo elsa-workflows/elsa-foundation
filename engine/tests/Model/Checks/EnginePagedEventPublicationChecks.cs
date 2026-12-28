@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using EventPublicationEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.EventPublicationEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -79,7 +78,7 @@ internal static partial class EngineAuthoredEventChecks
             {
                 (publicationId, var cursor) = await SeedExhaustedPublicationAsync(open, scope.Tenant, author, token);
                 await using var successor = await restart(token);
-                Contract.ActorView? parked = null;
+                ActorCore.ActorView? parked = null;
                 await UntilAsync(async () =>
                 {
                     if (successor is SqliteEmbeddedHostedService { LastError: { } fault })
@@ -100,9 +99,9 @@ internal static partial class EngineAuthoredEventChecks
                     Check(kept, "the exhausted owner parks its author and keeps the original pending ticket and cursor");
                 }
                 var selection = parked!.Selection;
-                var parkInbox = (Contract.IActorParkInboxReads)reads;
+                var parkInbox = (ActorCore.IActorParkInboxReads)reads;
                 var keptInbox = await parkInbox.ReadParkInboxAsync(scope, author, selection, cancellationToken: token);
-                Check(keptInbox?.Items is [{ Kind: "Event publication", State: Contract.DeliveryState.Consumed, Attempts: 3 }],
+                Check(keptInbox?.Items is [{ Kind: "Event publication", State: ActorCore.DeliveryState.Consumed, Attempts: 3 }],
                     "the exact Park inbox identifies the kept Event publication and its exhausted attempt count");
                 var recover = JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection, ExpectedTarget: author));
                 var received = await ingress.SendAsync(scope, new ActorCore.Target.Ref(author), "recover-publication",

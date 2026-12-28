@@ -7,7 +7,7 @@ using Elsa.Activities.Http;
 using Elsa.Http.Core.Faults;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Faults;
+using Elsa.Workflows.Runtime.Http;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -16,12 +16,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
 /// <summary>The shipped HTTP module over any ingress, for checks that host the workflow engine without a shell.</summary>
-public sealed class ShippedHttp
+internal sealed class ShippedHttp
 {
     public const string BasePath = "/workflows/http";
     public const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";
@@ -38,7 +37,7 @@ public sealed class ShippedHttp
         services.AddLogging();
         services.AddRouting();
         services.AddSingleton(new ShellSettings { Id = new ShellId("checks") });
-        services.AddSingleton<IHttpEndpointFaultHandler, HttpEndpointFaultHandler>();
+        services.AddSingleton(typeof(IHttpEndpointFaultHandler), Type.GetType(new WorkflowsRuntimeStandaloneHttpFeature().FaultHandlerType, throwOnError: true)!);
         services.AddSingleton<IWorkflowEvents>(_events);
         services.AddSingleton(new RuntimeTriggerCapabilities(storedPublishStarts: true)
             { ServedRequestStarts = true, ServedRequestWaits = capabilities.RequestWaits });
@@ -59,7 +58,7 @@ public sealed class ShippedHttp
     }
 
     /// <summary>Maps the module's workflow endpoint, which sends to <paramref name="ingress"/> as <paramref name="tenant"/>.</summary>
-    public void Map(WebApplication app, Contract.BoundScope tenant, Contract.IIngress ingress)
+    public void Map(WebApplication app, ActorCore.BoundScope tenant, ActorCore.IIngress ingress)
     {
         _events.Connect(tenant, ingress);
         var workflows = WorkflowEndpoint(_module, _services);
@@ -101,9 +100,9 @@ public sealed class ShippedHttp
     /// <summary>Sends the module's requests to an ingress as the engine shell does, without a publication to protect.</summary>
     private sealed class ServedEvents(ShippedHttp http) : IWorkflowEvents
     {
-        private (Contract.BoundScope Tenant, Contract.IIngress Ingress)? _target;
+        private (ActorCore.BoundScope Tenant, ActorCore.IIngress Ingress)? _target;
 
-        internal void Connect(Contract.BoundScope tenant, Contract.IIngress ingress) => _target = (tenant, ingress);
+        internal void Connect(ActorCore.BoundScope tenant, ActorCore.IIngress ingress) => _target = (tenant, ingress);
 
         public ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The HTTP module only sends requests.");

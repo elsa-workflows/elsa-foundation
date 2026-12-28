@@ -25,7 +25,7 @@ internal static class ServerRootRetirementChecks
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var tenant = EmbeddedTenant.Bind("retirement");
+        var tenant = EmbeddedActorTenant.Bind("retirement");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = cold.OpenRootReads(cursor, 12);
         var allowDelete = false;

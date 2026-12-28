@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -17,7 +16,7 @@ internal static class ParkKeptChecks
         Worker MakeOwner(string node) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Monotonic = () => now - initial });
         var worker = MakeOwner("park-first");
-        Contract.IIngress edge = new InMemoryIngress(store, new Requests("park-first"), "park-first");
+        ActorCore.IIngress edge = new InMemoryIngress(store, new Requests("park-first"), "park-first");
         var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
@@ -1407,7 +1406,7 @@ internal static class ParkKeptChecks
     }
 
     // These fixtures start with the publisher already settled so an injected step failure targets recovery.
-    private static ValueTask StoreMatchedEvent(InMemoryStore store, Contract.BoundScope scope, string correlation,
+    private static ValueTask StoreMatchedEvent(InMemoryStore store, ActorCore.BoundScope scope, string correlation,
         string id, string payload, long keepUntil) => store.PublishAsync(new EventRow(scope.Tenant + "_" + correlation, id, payload, keepUntil)
             { Tenant = scope.Tenant });
 
@@ -3205,7 +3204,7 @@ internal static class ParkKeptChecks
             }
         });
         var worker = MakeOwner("parked-job-first");
-        Contract.IIngress edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
+        ActorCore.IIngress edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Delete);
         var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         var target = new ActorCore.Target.Ref(start.Actor!.Value);

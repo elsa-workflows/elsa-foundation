@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -89,7 +88,7 @@ internal static class ServerRootParkedOperatorChecks
                 ServerRootIngress.RefusalError("TargetMismatch") == "target" && ServerRootIngress.RefusalError("Ended") == "missing",
             "the ingress reports a held command refused on a parked root as \"parked\", \"park outstanding\" or \"resolution open\"");
 
-        var tenant = EmbeddedTenant.Bind("parked");
+        var tenant = EmbeddedActorTenant.Bind("parked");
         // Each part has its own schema, so any one of them can run alone.
         (string Name, Func<Task> Run)[] parts =
         [
@@ -446,7 +445,7 @@ internal static class ServerRootParkedOperatorChecks
                 var list = await reads.ListAsync(tenant, new(Parked: true), cancellationToken: token);
                 var listed = list.Items.Single(item => item.Header.Ref == root);
                 Check(mark is not null && point is { Park: { } pointPark } &&
-                    pointPark == new Contract.ParkView(mark.At, resolution) && listed.Park == pointPark &&
+                    pointPark == new ActorCore.ParkView(mark.At, resolution) && listed.Park == pointPark &&
                     set.OpensPark(root, point.Selection, mark) && set.OpensPark(root, listed.Selection, mark),
                     $"point and list project {resolution} under the original Park selection at Open");
                 observed = true;
@@ -462,7 +461,7 @@ internal static class ServerRootParkedOperatorChecks
                     $"the {value} fixture admits two inputs whose total exceeds a clearing page");
                 var parked = await set.DriveAsync(root, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
                 mark = new(parked.Revision, (await set.ParkAtAsync(parked))!.Value);
-                Check((await reads.GetAsync(tenant, root, stop))?.Park == new Contract.ParkView(mark.At, null),
+                Check((await reads.GetAsync(tenant, root, stop))?.Park == new ActorCore.ParkView(mark.At, null),
                     $"the {value} fixture establishes an idle Park in the point read");
                 resolution = value;
                 observed = false;
@@ -2321,10 +2320,10 @@ internal static class ServerRootParkedOperatorChecks
         public void Send(string node, Reply reply) { lock (_sent) _sent.Add((node, reply)); }
     }
 
-    private sealed class Set(string name, Func<EngineDb> open, Contract.BoundScope tenant, CancellationToken stop)
+    private sealed class Set(string name, Func<EngineDb> open, ActorCore.BoundScope tenant, CancellationToken stop)
         : IAsyncDisposable
     {
-        private Contract.IIngress _ingress = null!;
+        private ActorCore.IIngress _ingress = null!;
         private readonly ReplyLog _replies = new();
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private IScopeActivation _owner = null!;
@@ -2578,7 +2577,7 @@ internal static class ServerRootParkedOperatorChecks
 
         internal async Task<string> SelectionAsync(ActorCore.ActorRef root) => (await _reads.GetAsync(tenant, root, stop))!.Selection!;
 
-        internal ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(ActorCore.ActorRef root) =>
+        internal ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.ActorRef root) =>
             _reads.TailAsync(tenant, root, cancellationToken: stop);
         internal bool OpensPark(ActorCore.ActorRef root, string? selection, FoundationParkMark? expected = null) =>
             RootSelection.OpenPark(_cursor, selection, tenant.Tenant, root.Id) is { } mark && (expected is null || mark == expected);

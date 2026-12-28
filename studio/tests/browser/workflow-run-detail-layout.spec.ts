@@ -59,7 +59,7 @@ for (const width of [390, 1440, 2400]) {
     await expect(heading).toHaveAttribute("title", "Run · Billing workflow");
     await expect(page.getByRole("heading", { name: "Run · Billing workflow", exact: true })).toHaveCount(1);
     await expect(header.getByRole("button", { name: "Refresh execution", exact: true })).toBeVisible();
-    expect((await header.getByRole("button", { name: "Refresh execution", exact: true }).boundingBox())!.height).toBe(32);
+    expect((await header.getByRole("button", { name: "Refresh execution", exact: true }).boundingBox())!.height).toBe(34);
     await expect(header.getByText("Running", { exact: true })).toBeVisible();
     await expect(canvas.locator(":scope > header")).toHaveCount(0);
     await expect(canvas.locator(".wf-instance-breadcrumb")).toHaveCount(0);
@@ -68,6 +68,8 @@ for (const width of [390, 1440, 2400]) {
     expect(titleBox.height).toBeLessThanOrEqual(32);
     const actionsBox = (await header.locator(".wf-detail-header__actions").boundingBox())!;
     const breadcrumbBox = (await header.getByRole("link", { name: "Runs", exact: true }).boundingBox())!;
+    // The title already names the run, so the trail beside it stays one short line.
+    expect((await header.getByRole("navigation", { name: "Breadcrumb", exact: true }).boundingBox())!.height).toBeLessThanOrEqual(24);
     const canvasBox = (await canvas.boundingBox())!;
     const headerBox = (await header.boundingBox())!;
     expect(canvasBox.height).toBeGreaterThan(600);
@@ -184,7 +186,7 @@ test("Executable Inspector keeps the shared workbench surfaces coherent in dark 
   const workbench = page.locator(".wf-executable-workbench");
   await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
   await expect(workbench).toBeVisible();
-  await expect(workbench).toHaveCSS("border-radius", "10px");
+  await expect(workbench).toHaveCSS("border-radius", "12px");
   await expect(page.getByRole("region", { name: "Executable canvas", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("executable-inspector-layout-dark.png"), fullPage: true });
 });

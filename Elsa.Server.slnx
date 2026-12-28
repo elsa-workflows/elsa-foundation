@@ -115,10 +115,13 @@
   </Folder>
   <Folder Name="/foundation/Actors/" />
   <Folder Name="/foundation/Actors/src/">
+    <Project Path="foundation/Actors/src/Actors/Elsa.Actors.csproj" />
     <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
+    <Project Path="foundation/Actors/src/Hosting/Elsa.Actors.Hosting.csproj" />
   </Folder>
   <Folder Name="/foundation/Actors/tests/">
     <Project Path="foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
+    <Project Path="foundation/Actors/tests/Testing/Elsa.Actors.Testing.csproj" />
   </Folder>
   <Folder Name="/foundation/Cluster/" />
   <Folder Name="/foundation/Cluster/src/">

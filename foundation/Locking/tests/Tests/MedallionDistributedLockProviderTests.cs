@@ -1,5 +1,6 @@
 using Elsa.Locking.Database;
 using Medallion.Threading;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Locking.Tests;
 
@@ -13,9 +14,10 @@ public sealed class MedallionDistributedLockProviderTests
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(7);
 
     private readonly StubProvider _stub = new();
+    private readonly WarningLog _log = new();
     private readonly MedallionDistributedLockProvider _provider;
 
-    public MedallionDistributedLockProviderTests() => _provider = new(_stub, DefaultTimeout);
+    public MedallionDistributedLockProviderTests() => _provider = new(_stub, DefaultTimeout, _log);
 
     [Fact]
     public async Task Fills_in_the_default_timeout_when_a_caller_passes_none()
@@ -63,6 +65,30 @@ public sealed class MedallionDistributedLockProviderTests
         Assert.True(inner.Disposed);
     }
 
+    [Fact]
+    public async Task A_release_that_fails_is_logged_and_does_not_throw()
+    {
+        _stub.Handle = new StubHandle(CancellationToken.None) { ReleaseFailure = new InvalidOperationException("Connection is not open.") };
+
+        await (await _provider.AcquireLockAsync("asynchronous")).DisposeAsync();
+        _provider.TryAcquireLock("synchronous")!.Dispose();
+
+        Assert.Collection(_log.Warnings,
+            warning => Assert.Contains("'asynchronous'", warning),
+            warning => Assert.Contains("'synchronous'", warning));
+    }
+
+    private sealed class WarningLog : ILogger<MedallionDistributedLockProvider>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
+    }
+
     private sealed class StubProvider : Medallion.Threading.IDistributedLockProvider
     {
         public List<TimeSpan?> Timeouts { get; } = [];
@@ -103,12 +129,18 @@ public sealed class MedallionDistributedLockProviderTests
     private sealed class StubHandle(CancellationToken lost) : IDistributedSynchronizationHandle
     {
         public bool Disposed { get; private set; }
+        public Exception? ReleaseFailure { get; init; }
         public CancellationToken HandleLostToken => lost;
-        public void Dispose() => Disposed = true;
+
+        public void Dispose()
+        {
+            Disposed = true;
+            if (ReleaseFailure is not null) throw ReleaseFailure;
+        }
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            Dispose();
             return default;
         }
     }

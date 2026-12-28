@@ -26,7 +26,7 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// Recover runs it again without first committing a failed expression result.
 /// Release 1's engine runs on the default shell only, and host expressions use that shell's JavaScript limits.
 /// </summary>
-public sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
+internal sealed class PortableNativeExpressions(Func<(IServiceProvider Services, IAsyncDisposable Lifetime)> open, IExecutionWarningSink? warnings = null) : INativeExpressions
 {
     private const string MissingNameWarning = "VF-READ-001";
 

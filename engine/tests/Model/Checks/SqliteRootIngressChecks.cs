@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -24,7 +23,7 @@ internal static class SqliteRootIngressChecks
             DataSource = path, Pooling = false
         }.ToString()).Options;
         EngineDb Open() => new EngineDb(options, publicEventHost: new(ActorType));
-        var scope = EmbeddedTenant.Bind(Tenant);
+        var scope = EmbeddedActorTenant.Bind(Tenant);
 
         try
         {
@@ -132,7 +131,7 @@ internal static class SqliteRootIngressChecks
                 "an already open ingress rechecks the store stamp in its write transaction");
             return 0;
 
-            Task<ActorCore.Admission> StartAsync(string id, Contract.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, ActorCore.Kinds.Start,
+            Task<ActorCore.Admission> StartAsync(string id, ActorCore.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, ActorCore.Kinds.Start,
                 options: new(DueAt: 0), cancellationToken: token).AsTask();
 
             Task<ActorCore.Admission> SendAsync(string id) => foundation.SendAsync(scope, target, id, "advance", Payload,
