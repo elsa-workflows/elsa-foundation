@@ -210,9 +210,9 @@ internal static class SqliteChildWorkflowChecks
             Check(earlyChild.Parent == earlyRegistered.Actor.Id && earlyNotice is { Status: InstanceStatus.Running, Children: not null } &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message"
-                        WHERE "Target" = {earlyChild.Actor.Id} AND "InboxScope" = 0 AND "Done"
+                        WHERE "Target" = {earlyChild.Actor.Id} AND "InboxScope" = {EfStore.RootSelfScope} AND "Done"
                             AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
-                    """).SingleAsync(token), "a fault in the child's creator turn retains its creator and commits a non-final parent notice");
+                    """).SingleAsync(token), "a fault in the child's creator turn keeps its start and commits a non-final parent notice");
             var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, tenant, earlyParent, earlyChildRef, 1, token);
             if (protection is not null)
                 Check(await protection.MatchesBirthAsync(earlyChildRef, creatorPark, token) && protection.Attempts(earlyChildRef) == 1,

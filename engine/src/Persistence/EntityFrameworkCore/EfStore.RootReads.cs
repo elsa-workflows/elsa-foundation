@@ -29,8 +29,12 @@ public sealed partial class EfStore : IRootReadStore
         ReadRootInboxAsync(tenant, reference, after, limit, token);
     Task<ParkInboxSnapshot?> IRootReadStore.ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after, int limit, CancellationToken token) =>
         ReadRootParkInboxAsync(tenant, reference, mark, afterRevision, after, limit, token);
-    Task<bool> IRootReadStore.CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token) =>
-        CanRetryParkDeliveryAsync(tenant, reference, mark, token);
+    async Task<bool> IRootReadStore.CanRecoverParkAsync(string tenant, string reference, FoundationParkMark mark, RecoverMode mode, CancellationToken token)
+    {
+        await using var db = create();
+        await using var pin = await Database.BeginHoldingFormatAsync(db, readOnly: true, token);
+        return await ParkReader.CanRecoverAsync(db, tenant, reference, mark, mode, token);
+    }
 
     internal async Task<(RootListItem Item, long AsOf)?> ReadRootActorAsync(string tenant, string reference, CancellationToken token)
     {

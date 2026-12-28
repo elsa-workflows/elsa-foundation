@@ -33,9 +33,7 @@ public sealed partial class EfStore
                 FoundationPublicationSequence = null, FoundationCatchUpFailed = null
             };
         }
-        var retry = RootSelfIssuer is { } inlineIssuer &&
-            turn.Row is { } initial && turn.FoundationRootParkInputs is [var retryInput] && FoundationInlineRetry.Matches(inlineIssuer, initial, retryInput);
-        var reason = turn.Journal is null || retry ? ParkKeepReason.Arrived : ParkKeepReason.Consumed;
+        var reason = turn.Journal is null ? ParkKeepReason.Arrived : ParkKeepReason.Consumed;
         var repark = !opening && reason == ParkKeepReason.Consumed;
         // S5a: a composed Park set opens the Park without the operator command whose own turn failed. The command keeps its
         // row and FIFO place, unmarked, so the owner polls it again on the parked root.
@@ -49,7 +47,7 @@ public sealed partial class EfStore
         // A Park keeps the row's Suspended flag, as the in-memory reference does. Only a composed set with operators can
         // suspend a root, so only there can a Park open or continue on a suspended one.
         if (turn.Row is not { Status: InstanceStatus.Faulted, Fault: { } fault } row ||
-            turn.Expected is not > 0 || opening && !retry && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
+            turn.Expected is not > 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
             turn.FoundationKept is not { } kept || kept.Count != turn.Done.Count ||
             turn.FoundationRootParkInputs is not { } envelopes || !SameInputs(envelopes, turn.Done) ||
             (!recorded && envelopes.Any(input => input.InboxKey.Scope != InboxKey.FoundationOccurrenceScope &&
@@ -87,7 +85,7 @@ public sealed partial class EfStore
         var journal = turn.Journal is null ? null : new TurnCommit(root.Actor, null, null, [], [], [], [], [], turn.Journal);
         return new(journal, new RootParkOpening(root, current.Revision, opening, reason, DurableKeyJson.Write(fault), envelopes, returned,
             row.Suspended, current.Jobs, current.NextJobGeneration, RootSelfIssuer)
-            { ChildEffects = childEffects, RetriesInitialTurn = retry, Publication = publication });
+            { ChildEffects = childEffects, Publication = publication });
     }
 
     private static TurnCommit WithoutOperators(TurnCommit turn)
@@ -116,7 +114,6 @@ public sealed partial class EfStore
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
         internal RootChildEffects? ChildEffects { get; init; }
-        internal bool RetriesInitialTurn { get; init; }
         internal RootPublicationPark? Publication { get; init; }
 
         internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken cancellationToken) =>

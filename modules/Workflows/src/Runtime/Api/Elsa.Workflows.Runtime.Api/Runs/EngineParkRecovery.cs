@@ -53,6 +53,9 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool CanRetry { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CanResume { get; init; }
+
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<ActivityRetry>? ActivityRetries { get; init; }
     }
@@ -97,14 +100,15 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         return Results.Ok(view.Header.Status == ActorStatus.Faulted && park.OpenResolution is null && view.Selection is { } selection
             ? new RecoveryView("Available", at, selection)
             {
-                CanRetry = await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, selection, token)
+                CanRetry = await CanRecoverAsync(operators, foundation.Tenant, view.Header.Ref, selection, RecoverMode.Retry, token),
+                CanResume = await CanRecoverAsync(operators, foundation.Tenant, view.Header.Ref, selection, RecoverMode.Resume, token)
             }
             : new RecoveryView("Unavailable", at));
     }
 
-    internal static ValueTask<bool> CanRetryAsync(EngineOperatorIngress ingress, BoundScope scope, ActorRef actor,
-        string selection, CancellationToken token) =>
-        ingress.CanRetryDelivery?.Invoke(scope, actor, selection, token) ?? ValueTask.FromResult(false);
+    internal static ValueTask<bool> CanRecoverAsync(EngineOperatorIngress ingress, BoundScope scope, ActorRef actor,
+        string selection, RecoverMode mode, CancellationToken token) =>
+        ingress.CanRecover?.Invoke(scope, actor, selection, mode, token) ?? ValueTask.FromResult(false);
 
     private async Task<IResult> RecoverAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
     {
@@ -116,9 +120,7 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
             return await RetryActivityAsync(view.Header, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
             selection.ParkCommand(view.Header.Ref) is not { } command) return Results.Conflict();
-        if (command.Mode == RecoverMode.Retry &&
-            !await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, token))
-            return Results.Conflict();
+        if (!await CanRecoverAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, command.Mode, token)) return Results.Conflict();
 
         var binding = foundation.Tenant;
         var actor = view.Header.Ref;

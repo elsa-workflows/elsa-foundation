@@ -306,7 +306,7 @@ Elsa.Actors.Core.IActorContributions.ContributionTypes.get -> System.Collections
 Elsa.Actors.Core.IActorJournalProjector
 Elsa.Actors.Core.IActorJournalProjector.Project(Elsa.Actors.Core.ActorJournalRow journal, Elsa.Actors.Core.IActorRowStager! rows) -> void
 Elsa.Actors.Core.IActorParkInboxReads
-Elsa.Actors.Core.IActorParkInboxReads.CanRetryParkDeliveryAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Actors.Core.IActorParkInboxReads.CanRecoverAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.RecoverMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Actors.Core.IActorParkInboxReads.ReadParkInboxAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, string! selection, Elsa.Actors.Core.PageToken? from = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Page<Elsa.Actors.Core.ParkInboxEntry!>?>
 Elsa.Actors.Core.IActorReads
 Elsa.Actors.Core.IActorReads.GetAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.ActorView?>

@@ -295,7 +295,7 @@ public sealed partial class EfStore : IInlineRootStore
               turn.Sent is [{ Due: not null } timer] && FoundationSelfSend.IsSelfInput(timer, row.Id, 1));
 
     internal sealed record InlineParkWire(Message Input, Message Wire, bool Failed);
-    internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer);
+    internal sealed record InlineParkOpening(IReadOnlyList<InlineParkWire> Inputs, FoundationSelfIssuer Issuer, ParkKeepReason Reason);
 
     private InlineParkOpening LowerInlinePark(WorkerRoot root, TurnCommit turn, InstanceRow row, InlineParkWitness park,
         InlineRootCreatorWitness? witness)
@@ -312,9 +312,8 @@ public sealed partial class EfStore : IInlineRootStore
                 turn.Header is not { } header || header.TypeData != row.Definition ||
                 !StartLabels.Match(header.Labels, failed.Start?.Labels))
                 throw RootShape();
-            var retry = FoundationInlineRetry.Create(issuer, failed);
-            if (!FoundationInlineRetry.Matches(issuer, row, retry)) throw RootShape();
-            return new([new(retry, EncodeRootSelf(root.Actor, 1, FoundationInlineRetry.Ordinal, retry), Failed: true)], issuer);
+            var start = FailedStart.Create(issuer, failed);
+            return new([new(start, EncodeRootSelf(root.Actor, 1, FailedStart.Ordinal, start), Failed: true)], issuer, ParkKeepReason.Consumed);
         }
         if (park.Checkpoint is not { Status: InstanceStatus.Running, Revision: > 0, Suspended: false, Jobs: null,
                 Children: null, FoundationDispatchHeader: not null } before ||
@@ -326,7 +325,7 @@ public sealed partial class EfStore : IInlineRootStore
             throw RootShape();
 
         var wires = EncodeRootSends(root, before, park.Inputs.Select(input => input.Envelope).ToArray(), promotingInline: true);
-        return new(park.Inputs.Select((input, index) => new InlineParkWire(input.Envelope, wires[index], input.Failed)).ToArray(), issuer);
+        return new(park.Inputs.Select((input, index) => new InlineParkWire(input.Envelope, wires[index], input.Failed)).ToArray(), issuer, ParkKeepReason.Arrived);
     }
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, ActorCore.BoundScope Scope, PreparedRootStart Stage, string Issuance,
@@ -373,7 +372,7 @@ public sealed partial class EfStore : IInlineRootStore
                     Id = input.Wire.InboxKey.Id, InboxScope = RootSelfScope, Target = Stage.Actor, Partition = Stage.Partition, Kind = input.Wire.Kind,
                     Payload = input.Wire.Payload, Sender = Stage.Actor, Due = input.Wire.Due ?? 0
                 };
-                if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, ParkKeepReason.Arrived);
+                if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, park.Reason);
                 return message;
             }).ToArray();
             if (!messages.Select(row => DecodeRootInput(WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
