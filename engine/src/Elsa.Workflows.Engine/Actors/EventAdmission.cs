@@ -95,14 +95,18 @@ internal sealed partial class EventAdmission(IDeliveryStore store, TimeSpan dedu
         return HeldRootAdmission.Accepted;
     }
 
+    /// <summary>Runs <paramref name="work"/>, which gets the store's time, while nobody else publishes for these keys or begins to wait for them.</summary>
     private Task<T> RunAsync<T>(string[] keys, RootAdmissionPressure.Attempt? attempt, Func<IEventTransaction, long, CancellationToken, Task<T>> work,
-        CancellationToken token) => store.RunAsync(async (transaction, ct) =>
+        CancellationToken token)
+    {
+        // A busy attempt can only find an earlier event, so it does not wait for the right to write.
+        return store.RunAsync(async (transaction, ct) =>
         {
             attempt?.RolledBack(); // The store may run this again.
             await transaction.LockEventKeysAsync(keys, ct);
             return await work(transaction, await transaction.ReadClockAsync(ct), ct);
-            // A busy attempt can only find an earlier event, so it does not wait for the right to write.
         }, token, readOnly: attempt?.IsBusy == true);
+    }
 
     private static Admission? Refuse(string key, string id, string? payload, AddOptions? options)
     {
