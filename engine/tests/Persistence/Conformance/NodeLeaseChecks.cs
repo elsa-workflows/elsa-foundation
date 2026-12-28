@@ -276,7 +276,7 @@ internal static class NodeLeaseChecks
 
     /// <summary>
     /// The store-level parts of NL-8 (the reconciliation itself is the Worker's). A release that landed, a
-    /// release that did not, a retake that landed with its answer lost, and retakes one at a time with heartbeats between.
+    /// release that did not, a retake that landed with its answer lost, and a retake of two partitions.
     /// The negative control: while p lives, a row listed as p's is not q's to take, so only p can settle it.
     /// </summary>
     private static async Task LostRelease(Context c)

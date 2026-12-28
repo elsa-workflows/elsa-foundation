@@ -204,7 +204,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     private int[] _gaining = [];
     private bool _coldGain;     // an initial take gets its lease window for the pass gate
     private bool _retaking, _retakeStoodDown;      // a stand-down during a retake (RetakeAsync) cancels it
-    private readonly HashSet<int> _retakeLost = [];     // partitions given up during a retake: it does not take them back
+    private readonly HashSet<int> _retakeLost = [];     // partitions given up during a retake: it releases them
     private readonly HashSet<int> _retakeSet = [];      // what a retake after a reset takes back: the Worker's still, for ClaimedPartitions
     private readonly HashSet<int> _handingOver = [];    // What a LoseAsync under way gives up: never kept pending
     private readonly HashSet<int> _broughtBack = [];    // Pending partitions an answer's retake took back, for the host's runtime to adopt
@@ -805,16 +805,17 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// messages, as a take from an expired owner does. The partitions retaken are added to the set without a reset; one
     /// refused is no longer pending; when the answer is lost all of them stay pending, for the next answer.
     /// </summary>
-    private async Task<bool> RetakePendingAsync(IReadOnlyList<int> partitions, CancellationToken cancellationToken, bool byItself = false)
+    private async Task RetakePendingAsync(IReadOnlyList<int> partitions, CancellationToken cancellationToken, bool byItself = false)
     {
+        if (TakesClosed) return;        // outside this Worker's lock: the gate asks every Worker of the host
         List<PartitionFence> asked = [];
         long started, generation;
         lock (_turnSync)
         {
-            if (_taking || _memory.Releasing || _retaking || TakesClosed) return false;
+            if (_taking || _memory.Releasing || _retaking) return;
             foreach (var partition in partitions)
                 if (_pending.TryGetValue(partition, out var epoch) && !_memory.Held.ContainsKey(partition)) asked.Add(new(partition, epoch, 0));
-            if (asked.Count == 0) return false;
+            if (asked.Count == 0) return;
             (started, generation) = (_options.Monotonic(), _generation);
             (_taking, _gaining) = (true, [.. asked.Select(fence => fence.Partition)]);
         }
@@ -842,8 +843,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             }
             (_taking, _gaining) = (false, []);      // after the install: ClaimedPartitions never sees neither
         }
+        if (installed.Count > 0) LeaseUsable();
         await GiveBackAsync(returning, cancellationToken);
-        return installed.Count > 0 && LeaseUsable();        // an answer delayed past the safe deadline cannot authorize work, as in GainAsync
     }
 
     /// <summary>Add partitions just taken to the set, without a reset. The caller holds the turn lock.</summary>
@@ -1020,8 +1021,11 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         // One critical section, for a stand-down on another thread: it sees _retaking, or the installed set, never neither.
         lock (_turnSync)
         {
-            foreach (var fence in lease?.Taken ?? [])
-                (_retakeStoodDown || _retakeLost.Contains(fence.Partition) ? returning : installed).Add(fence);     // given up while the retake was in flight
+            // What was given up meanwhile is released: at its new epoch, or, when the call failed, at the held one, which
+            // the store ignores if the retake landed after all.
+            foreach (var fence in lease?.Taken ?? held)
+                if (_retakeStoodDown || _retakeLost.Contains(fence.Partition)) returning.Add(fence);
+                else if (lease is not null) installed.Add(fence);
             (_taking, _retaking) = (false, false);
             _retakeLost.Clear();
             _retakeSet.Clear();     // in the same critical section as the install: ClaimedPartitions sees the retake's set, or the held one
@@ -1230,7 +1234,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     /// memory. If something of theirs is still in flight (a turn, a running job, a trial), the worker writes what every
     /// partition holds in memory only, resets, releases them, and takes the rest back at new epochs, as after a refused
     /// fence. Handing over every partition is a stand-down. During a retake after a reset the Worker holds nothing: the
-    /// retake leaves these partitions out and releases them, at the epoch it held them or the one it got back.
+    /// retake releases these partitions instead of installing them.
     /// </summary>
     /// <remarks>Hand-overs do not overlap: the host's release and a pass (an answer's stand-down) take the host's turn
     /// (<see cref="DurableHost"/>), and the stop's drain rounds start only once the node has joined its passes.</remarks>
@@ -1265,8 +1269,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         {
             if (_retaking && !_memory.Releasing)
             {
-                // A retake after a reset is in flight: the Worker holds nothing to drain, and the retake leaves these
-                // partitions out, or gives them up at the new epoch if it already has them back.
+                // A retake after a reset is in flight: the Worker holds nothing to drain, and the retake releases
+                // these partitions when its answer is there.
                 _retakeLost.UnionWith(partitions);
                 return;
             }
