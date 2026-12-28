@@ -1,6 +1,6 @@
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Microsoft.EntityFrameworkCore;
 

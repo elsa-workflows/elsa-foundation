@@ -1,13 +1,13 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>The host's exact immutable publication and material selection for one authored entry node.</summary>
 public sealed record EventStartRegistration(string Node, string Key, string ActivationId, string SourceReferenceId, string ArtifactId,
-    string ExecutableSelection, Contract.StartSpec Template)
+    string ExecutableSelection, ActorCore.StartSpec Template)
 {
     /// <summary>The authored durable mode. An absent value uses Balanced.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -75,7 +75,7 @@ public interface IEventStartAdmissions
 {
     Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken);
     Task<IReadOnlyList<EventStartTarget>> ListAsync(string? after, CancellationToken cancellationToken);
-    Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, Contract.StartSpec> start, ProtectRootStartAsync protect,
+    Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
         CancellationToken cancellationToken);
     Task<bool> ConfirmDrainedAsync(string slot, long revision, CancellationToken cancellationToken);
 

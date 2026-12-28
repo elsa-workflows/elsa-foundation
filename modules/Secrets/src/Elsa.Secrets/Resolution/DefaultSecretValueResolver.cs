@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Data.Common;
 using System.Net.Sockets;
+using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
-using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;
 using Elsa.Secrets.Core.Stores;
@@ -31,14 +31,13 @@ namespace Elsa.Secrets.Resolution;
 /// without a value are both <see cref="SecretResolutionFailureCode.CorruptState"/>. A name the name validator refuses is
 /// <see cref="SecretResolutionFailureCode.NotFound"/>, before the repository is read.
 /// </remarks>
-public sealed class DefaultSecretValueResolver(
+internal sealed class DefaultSecretValueResolver(
     ISecretRepository repository,
     ISecretNameValidator nameValidator,
     ISecretStoreRegistry storeRegistry,
     SecretLifecyclePolicy lifecyclePolicy,
-    ISecretAuditSink auditSink,
-    SecretModelMapper mapper,
-    TimeProvider timeProvider) : ISecretValueResolver
+    SecretAuditTrail audit,
+    SecretModelMapper mapper) : ISecretValueResolver
 {
     private const string ConnectionExceptionSqlStateClass = "08";
     private const string SqliteExceptionTypeName = "Microsoft.Data.Sqlite.SqliteException";
@@ -89,7 +88,7 @@ public sealed class DefaultSecretValueResolver(
             if (payload.Value is null)
                 return await FailureAsync(tenantId, resolvedSecret.Name, SecretResolutionFailureCode.CorruptState, "Secret store returned an empty value.", cancellationToken);
 
-            await auditSink.RecordAsync(new("resolve", resolvedSecret.Name, "succeeded", timeProvider.GetUtcNow(), tenantId), cancellationToken);
+            await audit.RecordAsync(tenantId, "resolve", resolvedSecret.Name, "succeeded", reason: null, cancellationToken);
             return ResolvedSecret.Success(payload.Value, mapper.Map(resolvedSecret));
         }
         catch (Exception exception) when (!IsFatal(exception))
@@ -108,7 +107,7 @@ public sealed class DefaultSecretValueResolver(
 
     private async ValueTask<ResolvedSecret> FailureAsync(string tenantId, string? name, SecretResolutionFailureCode code, string error, CancellationToken cancellationToken)
     {
-        await auditSink.RecordAsync(new("resolve", name ?? "", "failed", timeProvider.GetUtcNow(), tenantId, Reason: code.ToString()), cancellationToken);
+        await audit.RecordAsync(tenantId, "resolve", name ?? "", "failed", code.ToString(), cancellationToken);
         return ResolvedSecret.Failure(code, error);
     }
 

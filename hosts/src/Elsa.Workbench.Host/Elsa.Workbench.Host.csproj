@@ -49,9 +49,7 @@
 
 	<ItemGroup>
 		<!--
-			Extension Builder scratch projects. Its storage root is outside the tree by default, but a relative
-			Elsa:ExtensionBuilder:StoragePath lands under this content root, and the sources it generates there must
-			not be compiled into the host.
+			Exclude source files left by older Workbench installs that stored Extension Builder data here.
 		-->
 		<Compile Remove="extension-builder\**\*.cs" />
 	</ItemGroup>
@@ -89,8 +87,6 @@
 		<ProjectReference Include="../../../modules/AI/src/Workflows/Runtime/Elsa.AI.Workflows.Runtime.csproj" />
 		<!-- Opt-in durable assistant sessions (#3441): the reference alone adds nothing; a shell enables AssistantEntityFrameworkCore with its provider. -->
 		<ProjectReference Include="../../../modules/AI/src/Persistence/EntityFrameworkCore/Elsa.AI.Persistence.EntityFrameworkCore.csproj" />
-		<!-- Optional (#2294): the reference alone adds nothing; Program.cs composes it behind Elsa:ExtensionBuilder:Enabled. -->
-		<ProjectReference Include="../../../modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
 		<ProjectReference Include="../../../modules/Attention/src/Core/Elsa.Attention.Core.csproj" />
 		<ProjectReference Include="../../../modules/Attention/src/Api/Elsa.Attention.Api.csproj" />
 		<ProjectReference Include="../../../modules/Activities/src/Design/Api/Elsa.Activities.Design.Api.csproj" />
@@ -171,7 +167,7 @@
 		<ProjectReference Include="../../../modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/Elsa.Workflows.Design.Validations.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Publishing/Api/Elsa.Workflows.Publishing.Api.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj" />
-		<ProjectReference Include="../../../engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+		<ProjectReference Include="../../../engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
 		<ProjectReference Include="../../../engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
 		<ProjectReference Include="../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
 		<ProjectReference Include="../../../engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
@@ -179,7 +175,7 @@
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Hosting/Elsa.Workflows.Runtime.Hosting.csproj" />
 		<ProjectReference Include="../../../modules/UserTasks/src/Elsa.UserTasks/Elsa.UserTasks.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
-		<ProjectReference Include="../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+		<ProjectReference Include="../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
 		<ProjectReference Include="../../../modules/ConsoleStream/src/Elsa.Diagnostics.ConsoleLogStreaming/Elsa.Diagnostics.ConsoleLogStreaming.csproj" />
 		<ProjectReference Include="../../../modules/Diagnostics.OpenTelemetry/src/Elsa.Diagnostics.OpenTelemetry/Elsa.Diagnostics.OpenTelemetry.csproj" />
@@ -195,7 +191,7 @@
 		<ProjectReference Include="../../../foundation/Mediator/src/Elsa.Mediator/Elsa.Mediator.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
-		<ProjectReference Include="../../../foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
+		<ProjectReference Include="../../../foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj" />
 		<ProjectReference Include="../../../foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
 		<ProjectReference Include="../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
 		<ProjectReference Include="../../../foundation/Primitives/src/Hosting/Elsa.Primitives.Hosting.csproj" />
@@ -215,7 +211,7 @@
 		<ProjectReference Include="../../../foundation/Tasks/src/Schedules/Elsa.Tasks.Schedules.csproj" />
 		<ProjectReference Include="../../../foundation/Tasks/src/Elsa.Tasks/Elsa.Tasks.csproj" />
 		<ProjectReference Include="../../../modules/Workflows/src/Design/Api/Elsa.Workflows.Design.Api.csproj" />
-		<ProjectReference Include="../../../engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
+		<ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
 		<ProjectReference Include="../../../modules/Http/src/Elsa.Workflows.Runtime.Http/Elsa.Workflows.Runtime.Http.csproj" />
 	</ItemGroup>
 

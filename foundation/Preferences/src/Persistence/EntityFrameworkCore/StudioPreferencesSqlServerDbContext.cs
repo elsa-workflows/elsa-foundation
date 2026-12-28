@@ -6,7 +6,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 public sealed class StudioPreferencesSqlServerDbContext(DbContextOptions<StudioPreferencesSqlServerDbContext> options)
     : StudioPreferencesDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

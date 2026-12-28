@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api;
 /// This is the composition root only. Each endpoint declares its own route, contract, and permission
 /// beside the handler it dispatches to, under <c>Endpoints/</c>.
 /// </remarks>
-public static class WorkflowsDesignApi
+internal static class WorkflowsDesignApi
 {
     internal const string OwnerId = "Elsa.Workflows.Design.Api";
 

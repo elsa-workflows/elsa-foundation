@@ -20,6 +20,12 @@
         "resolved": "0.0.2",
         "contentHash": "fIGua52SvhGcvBC3nQpgUnGHoQtLiNHXhZMOxdGYyctfZUX6f2qnMkJFa4i6aMpqnSE8mFvKmW2EMsrk563CoQ=="
       },
+      "Microsoft.CodeAnalysis.PublicApiAnalyzers": {
+        "type": "Direct",
+        "requested": "[5.6.0, )",
+        "resolved": "5.6.0",
+        "contentHash": "W4kJGezNIKLzo0Ak5FAQDFvkMf2U7DtGL4THmHyRSApfKsKt5V+eX/bU0ZLKAt/uf9Bb2o1bi0YDKj/GRB/vYQ=="
+      },
       "Microsoft.EntityFrameworkCore": {
         "type": "Direct",
         "requested": "[10.0.10, )",
@@ -135,7 +141,7 @@
         "resolved": "10.0.10",
         "contentHash": "jSOCVxEwCd4Aq925kJVz1kSO1EpX2OHYKL04qVREXkDU7Ce3pVDdHPYm+fEy8y/th2kJf/DAstRHpJAqoNWP8w=="
       },
-      "elsa.activities.contracts": {
+      "elsa.activities.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -145,7 +151,7 @@
       "elsa.activities.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
@@ -174,7 +180,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
-      "elsa.persistence.entityframework": {
+      "elsa.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "CShells": "[0.0.36, )",
@@ -222,7 +228,7 @@
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -255,7 +261,7 @@
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Npgsql;
 
@@ -14,8 +13,7 @@ internal static class PostgresWakeSenderChecks
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = timeout.Token;
-        var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-            ?? throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a PostgreSQL qualification database.");
+        var connection = ServerDatabase.Connection;
         var received = new ConcurrentQueue<int>();
         var signal = new PostgresWakeSignal(connection, Partitions);
         signal.Listen(actor => received.Enqueue(actor.Partition));

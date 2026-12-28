@@ -33,7 +33,7 @@ export async function installedActivityTestRunJourney(page: Page, info: TestInfo
     await page.getByRole("row", { name: `Open Activity Definition ${name}`, exact: true }).press("Enter");
     await expect.poll(() => new URL(page.url()).searchParams.get("version")).toBeTruthy();
     const versionId = new URL(page.url()).searchParams.get("version");
-    await page.getByRole("button", { name: "Test Run", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Test run", exact: true }).press("Enter");
     const dialog = page.getByRole("dialog", { name: `Test run: ${name}` });
     started.length = 0;
     await dialog.getByRole("button", { name: "Run test", exact: true }).press("Enter");

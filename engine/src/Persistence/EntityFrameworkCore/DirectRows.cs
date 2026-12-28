@@ -16,18 +16,13 @@ internal static class DirectRows
     internal static bool IsHeld(string? value) => value?.StartsWith(HeldDirectPrefix, StringComparison.Ordinal) == true ||
         IsHeldPublicEvent(value);
 
-    internal static Message Decode(MessageEntity row, string reference, bool replies = false, bool liveEventWaits = false,
-        bool scheduleControls = false, bool authoredEvents = false, bool publicEvents = false)
+    internal static Message Decode(MessageEntity row, string reference)
     {
         var held = IsHeld(row.Start);
         var authoredEvent = IsAuthoredEvent(row.Start);
         var publicEvent = IsPublicEvent(row.Start);
-        if (authoredEvent && !authoredEvents)
-            throw new StoreException(Failure.Definite, "Unsupported authored root event delivery.");
-        if (publicEvent && !publicEvents)
-            throw new StoreException(Failure.Definite, "Unsupported public root event delivery.");
         if (held != (row.ReplyTo is not null) || held &&
-            (!replies || ReplyTo.Parse(row.ReplyTo!) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
+            ReplyTo.Parse(row.ReplyTo!) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 })
             throw new StoreException(Failure.Definite, "Unsupported public reply route.");
         if (row.JobGeneration != 0)
             throw new StoreException(Failure.Definite, "Unsupported public input envelope.");
@@ -36,7 +31,7 @@ internal static class DirectRows
         var kind = header.EscapedKind ?? row.Kind;
         if (header.ScheduleControl is { } control)
         {
-            if (!scheduleControls || held || header.EventWait is not null || header.ExplicitZeroDue ||
+            if (held || header.EventWait is not null || header.ExplicitZeroDue ||
                 row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.FoundationOccurrenceScope, EventMatch: null })
                 throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
             ScheduleControlIntent.RequireStored(control, header.Operation, kind, payload);
@@ -45,7 +40,7 @@ internal static class DirectRows
         if (kind == Kinds.Event || header.EventWait is not null || authoredEvent || publicEvent)
         {
             var separator = header.EventWait?.Key?.IndexOf('_') ?? -1;
-            if (!liveEventWaits || !held && !authoredEvent && !publicEvent || kind != Kinds.Event || row.Sender is not null || row.Due != 0 ||
+            if (!held && !authoredEvent && !publicEvent || kind != Kinds.Event || row.Sender is not null || row.Due != 0 ||
                 header.ExplicitZeroDue || row.KeepUntil is null || header.EventWait is not { Key: { } key, Wait: { } wait } ||
                 header.ScheduleControl is not null || row.InboxScope != InboxKey.FoundationOccurrenceScope || row.EventMatch is not null ||
                 separator is not (> 0 and <= 64) ||

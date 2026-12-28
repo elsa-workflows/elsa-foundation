@@ -1,5 +1,5 @@
 export interface RuntimeHistoryCoverage {
-  state: "partial" | "unsupported" | "invalid";
+  state: "complete" | "partial" | "unsupported" | "invalid";
   limitation?: string | null;
   policyId?: string | null;
   policyVersion?: number | null;
@@ -16,8 +16,9 @@ export interface RuntimeHistoryEvent {
   name: string;
   occurredAt: string;
   recordedAt: string;
-  activityExecutionId: string;
-  executableNodeId: string;
+  /** Absent on an event of the run itself. */
+  activityExecutionId?: string | null;
+  executableNodeId?: string | null;
   commitId: string;
   commitOrdinal: number;
   parentActivityExecutionId?: string | null;

@@ -2,7 +2,8 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.Data.Sqlite;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -19,7 +20,7 @@ public sealed partial class SqliteEmbeddedFoundation
     }
 
     // The owner's workers ask this, also while the owner stops, so the read does not keep the reply edge open.
-    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, Contract.ActorRef actor, JobSchedule schedule,
+    internal ValueTask<bool> MatchesScheduleAsync(WorkerJobIdentity job, ActorCore.ActorRef actor, JobSchedule schedule,
         string scheduleActorType, CancellationToken token) =>
         new(BindSchedules(scheduleActorType, requests.Value, holdReplyEdge: false).OwnsJobAsync(job, actor.Id, schedule, token));
 
@@ -51,7 +52,7 @@ public static partial class SqliteEmbeddedHosting
             {
                 using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token, out _, holdReplyEdge)!;
                 requests?.RequireBinding(file.Path, workflowType);
-                IRootScheduleStore store = new AdmissionStore(() => EngineDb.ForRoots(file.Options));
+                IRootScheduleStore store = new AdmissionStore(() => new EngineDb(file.Options));
                 return writing ? await store.WriteAsync(work, token) : await store.ReadAsync(work, token);
             }
             catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)

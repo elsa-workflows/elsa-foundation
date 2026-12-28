@@ -3,7 +3,7 @@ using System.Text;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

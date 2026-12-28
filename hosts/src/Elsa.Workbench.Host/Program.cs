@@ -40,7 +40,6 @@ using Elsa.Expressions;
 using Elsa.Expressions.Api;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
-using Elsa.ExtensionBuilder.Api;
 using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Api;
 using Elsa.Foundation.Identity.AspNetCoreIdentity;
@@ -53,7 +52,7 @@ using Elsa.Mediator;
 using Elsa.Modularity.Api;
 using Elsa.Modularity.Api.ModuleManagement;
 using Elsa.Modularity.Core.Contracts;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Elsa.Modularity.Nuplane.Extensions;
 using Elsa.Modularity.Nuplane.Services;
 using Elsa.Primitives.Hosting;
@@ -198,19 +197,9 @@ builder.Services.AddHostedService(services => services.GetRequiredService<Dashbo
 builder.Services.AddSingleton<IShellServiceExclusionProvider>(new DashboardQualificationServiceExclusions());
 #endif
 
-// Extension Builder is an optional extension (#2294) and a root-hosted subsystem: root singletons, a background build
-// worker and management endpoints mapped on the root route builder below, none of which can live in a shell container.
-// Both the composition here and the mapping (MapElsaExtensionBuilderApi below) honor the switch, so a host that leaves
-// it off has no trace of the subsystem; a change takes effect on the next startup.
-var extensionBuilderEnabled = ExtensionBuilderServiceCollectionExtensions.IsEnabled(configuration);
-if (extensionBuilderEnabled)
-    builder.Services.AddElsaExtensionBuilder(configuration);
-
-// Nuplane's feeds and assembly loading come from Elsa.Foundation.Hosting. The reload profile stays this host's own: a
-// reconcile refreshes the feature catalog, and shells switch at the next explicit reload unless
-// Elsa:Shells:ReloadOnPackageChange is on.
-builder.AddNuplaneHostIntegration(configuration);
-builder.Services.ConfigureOptions<NuplaneIntegrationOptionsSetup>();
+// This host's appsettings.json turns Elsa:Shells:ReloadOnPackageChange off: a reconcile refreshes the feature catalog, and
+// shells switch at the next explicit reload.
+builder.AddFoundationNuplane(configuration);
 // Nuplane registers its reconcile coordinator and admin operations by type or by factory, so every shell container CShells
 // builds from copies of these registrations would hold second instances of them (#2159). Shells resolve the host's own
 // instead. AddFoundationShellHosting below shares the trigger ingress with CShells' ShareSingletonWithShells for the same reason.
@@ -279,7 +268,7 @@ builder.AddFoundationShellHosting(shells =>
             typeof(Elsa.Expressions.JavaScript.Rendering.JavaScriptRenderingFeature).Assembly,
             typeof(Elsa.Expressions.Liquid.LiquidExpressionsFeature).Assembly,
             typeof(Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature).Assembly,
-            typeof(Elsa.Workflows.Runtime.JavaScript.JavaScriptActivitiesFeature).Assembly,
+            typeof(Elsa.Workflows.Runtime.Api.JavaScript.JavaScriptActivitiesFeature).Assembly,
             typeof(Elsa.Activities.Scripting.ActivitiesScriptingFeature).Assembly,
 
             // The persistence modules the shells select are discovered from this host's project
@@ -451,6 +440,7 @@ if (bootTimeline is not null)
 }
 
 app.UseCors(studioCorsPolicy);
+app.UseDatabaseOutageResponse();
 
 app.MapGet("/", () => Results.Ok(new { status = "Healthy", service = "elsa-workbench" }))
     .WithHostOwner("Elsa.Workbench")
@@ -458,8 +448,6 @@ app.MapGet("/", () => Results.Ok(new { status = "Healthy", service = "elsa-workb
     .AllowPublic("health", "Reports whether the Workbench root host is responding.");
 app.MapShellReadiness();
 app.MapElsaModuleManagement();
-if (extensionBuilderEnabled)
-    app.MapElsaExtensionBuilderApi();
 app.MapShells();
 
 // Explicit auth middleware placed after MapShells: ShellMiddleware (added by MapShells) swaps

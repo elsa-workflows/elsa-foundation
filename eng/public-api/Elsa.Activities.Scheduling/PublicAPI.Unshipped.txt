@@ -1,0 +1,66 @@
+#nullable enable
+Elsa.Activities.Scheduling.Activities.Cron
+Elsa.Activities.Scheduling.Activities.Cron.Cron() -> void
+Elsa.Activities.Scheduling.Activities.Cron.Expression.get -> string!
+Elsa.Activities.Scheduling.Activities.Cron.Expression.set -> void
+Elsa.Activities.Scheduling.Activities.CronResult
+Elsa.Activities.Scheduling.Activities.CronResult.<Clone>$() -> Elsa.Activities.Scheduling.Activities.CronResult!
+Elsa.Activities.Scheduling.Activities.CronResult.CronResult(string! Expression) -> void
+Elsa.Activities.Scheduling.Activities.CronResult.Deconstruct(out string! Expression) -> void
+Elsa.Activities.Scheduling.Activities.CronResult.Equals(Elsa.Activities.Scheduling.Activities.CronResult? other) -> bool
+Elsa.Activities.Scheduling.Activities.CronResult.Expression.get -> string!
+Elsa.Activities.Scheduling.Activities.CronResult.Expression.init -> void
+Elsa.Activities.Scheduling.Activities.CronStimulus
+Elsa.Activities.Scheduling.Activities.CronTriggerStimulusProvider
+Elsa.Activities.Scheduling.Activities.CronTriggerStimulusProvider.CronTriggerStimulusProvider() -> void
+Elsa.Activities.Scheduling.Activities.CronTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
+Elsa.Activities.Scheduling.Activities.CronTriggerStimulusProvider.ProviderId.get -> string!
+Elsa.Activities.Scheduling.Activities.Delay
+Elsa.Activities.Scheduling.Activities.Delay.Delay() -> void
+Elsa.Activities.Scheduling.Activities.Delay.Duration.get -> System.TimeSpan
+Elsa.Activities.Scheduling.Activities.Delay.Duration.set -> void
+Elsa.Activities.Scheduling.Activities.Timer
+Elsa.Activities.Scheduling.Activities.Timer.Interval.get -> string!
+Elsa.Activities.Scheduling.Activities.Timer.Interval.set -> void
+Elsa.Activities.Scheduling.Activities.Timer.Timer() -> void
+Elsa.Activities.Scheduling.Activities.TimerResult
+Elsa.Activities.Scheduling.Activities.TimerResult.<Clone>$() -> Elsa.Activities.Scheduling.Activities.TimerResult!
+Elsa.Activities.Scheduling.Activities.TimerResult.Deconstruct(out string! Interval) -> void
+Elsa.Activities.Scheduling.Activities.TimerResult.Equals(Elsa.Activities.Scheduling.Activities.TimerResult? other) -> bool
+Elsa.Activities.Scheduling.Activities.TimerResult.Interval.get -> string!
+Elsa.Activities.Scheduling.Activities.TimerResult.Interval.init -> void
+Elsa.Activities.Scheduling.Activities.TimerResult.TimerResult(string! Interval) -> void
+Elsa.Activities.Scheduling.Activities.TimerStimulus
+Elsa.Activities.Scheduling.Activities.TimerTriggerStimulusProvider
+Elsa.Activities.Scheduling.Activities.TimerTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
+Elsa.Activities.Scheduling.Activities.TimerTriggerStimulusProvider.ProviderId.get -> string!
+Elsa.Activities.Scheduling.Activities.TimerTriggerStimulusProvider.TimerTriggerStimulusProvider() -> void
+Elsa.Activities.Scheduling.ActivitiesSchedulingFeature
+Elsa.Activities.Scheduling.ActivitiesSchedulingFeature.ActivitiesSchedulingFeature() -> void
+Elsa.Activities.Scheduling.ActivitiesSchedulingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Scheduling.StandaloneTriggers.PreparedStandaloneScheduleTriggersFeature
+Elsa.Activities.Scheduling.StandaloneTriggers.PreparedStandaloneScheduleTriggersFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Scheduling.StandaloneTriggers.PreparedStandaloneScheduleTriggersFeature.PreparedStandaloneScheduleTriggersFeature() -> void
+Elsa.Activities.Scheduling.StandaloneTriggers.StandaloneScheduleTriggerAuthoringFeature
+Elsa.Activities.Scheduling.StandaloneTriggers.StandaloneScheduleTriggerAuthoringFeature.StandaloneScheduleTriggerAuthoringFeature() -> void
+const Elsa.Activities.Scheduling.Activities.Cron.ActivityType = "Elsa.Cron" -> string!
+const Elsa.Activities.Scheduling.Activities.CronStimulus.StimulusType = "Cron" -> string!
+const Elsa.Activities.Scheduling.Activities.Timer.ActivityType = "Elsa.Timer" -> string!
+const Elsa.Activities.Scheduling.Activities.TimerStimulus.StimulusType = "Timer" -> string!
+override Elsa.Activities.Scheduling.Activities.CronResult.Equals(object? obj) -> bool
+override Elsa.Activities.Scheduling.Activities.CronResult.GetHashCode() -> int
+override Elsa.Activities.Scheduling.Activities.CronResult.ToString() -> string!
+override Elsa.Activities.Scheduling.Activities.TimerResult.Equals(object? obj) -> bool
+override Elsa.Activities.Scheduling.Activities.TimerResult.GetHashCode() -> int
+override Elsa.Activities.Scheduling.Activities.TimerResult.ToString() -> string!
+static Elsa.Activities.Scheduling.Activities.CronResult.operator !=(Elsa.Activities.Scheduling.Activities.CronResult? left, Elsa.Activities.Scheduling.Activities.CronResult? right) -> bool
+static Elsa.Activities.Scheduling.Activities.CronResult.operator ==(Elsa.Activities.Scheduling.Activities.CronResult? left, Elsa.Activities.Scheduling.Activities.CronResult? right) -> bool
+static Elsa.Activities.Scheduling.Activities.CronStimulus.DescribeTrigger(string! expression) -> Elsa.Workflows.Runtime.Core.Models.TriggerStimulusDescriptor!
+static Elsa.Activities.Scheduling.Activities.CronStimulus.Hash(string! expression) -> string!
+static Elsa.Activities.Scheduling.Activities.CronStimulus.Normalize(string! expression) -> string!
+static Elsa.Activities.Scheduling.Activities.TimerResult.operator !=(Elsa.Activities.Scheduling.Activities.TimerResult? left, Elsa.Activities.Scheduling.Activities.TimerResult? right) -> bool
+static Elsa.Activities.Scheduling.Activities.TimerResult.operator ==(Elsa.Activities.Scheduling.Activities.TimerResult? left, Elsa.Activities.Scheduling.Activities.TimerResult? right) -> bool
+static Elsa.Activities.Scheduling.Activities.TimerStimulus.DescribeTrigger(string! interval) -> Elsa.Workflows.Runtime.Core.Models.TriggerStimulusDescriptor!
+static Elsa.Activities.Scheduling.Activities.TimerStimulus.Hash(string! interval) -> string!
+static Elsa.Activities.Scheduling.Activities.TimerStimulus.Normalize(string! interval) -> string!
+virtual Elsa.Activities.Scheduling.StandaloneTriggers.StandaloneScheduleTriggerAuthoringFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void

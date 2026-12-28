@@ -41,13 +41,3 @@ export function proposalMatchesBinding(
     proposal.providerSchemaVersion === binding.providerSchemaVersion &&
     proposal.manifestFingerprint === binding.manifestFingerprint;
 }
-
-export function proposalBindingKey(binding: ActivityContractProposalBinding) {
-  return [
-    binding.draftId,
-    binding.revision,
-    binding.providerKey,
-    binding.providerSchemaVersion,
-    binding.manifestFingerprint
-  ].join("\u001f");
-}

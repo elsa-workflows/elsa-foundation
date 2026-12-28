@@ -103,7 +103,7 @@ public interface IWorkflowExecutableSourceReferenceWriter
     /// <remarks>Callers must qualify their selected store before invoking the fenced operation.</remarks>
     bool CanWriteRootReferences(IWorkflowExecutableStore executables) => false;
 
-    /// <summary>Creates or adopts a live source reference while atomically fencing the complete root closure.</summary>
+    /// <summary>Creates a source reference, or adopts a live one, while atomically fencing the complete root closure.</summary>
     /// <remarks>The provider validates the root's full pin, exact complete dependency/grant set and current native
     /// lease tokens/expiry. Grants are evidence to validate, not independent authority. Returns the persisted winner;
     /// Source attribution is independent of the executable's producer metadata; the reference retains its ArtifactId.

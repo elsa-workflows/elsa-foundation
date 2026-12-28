@@ -1,6 +1,6 @@
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 // The single, discoverable declaration of this module. EfModuleCatalog.Discover reads this, so the
@@ -25,6 +25,6 @@ using Elsa.Specifications.PackageManifest.Generator.Hints;
 // the version its rows use; that holds by review until #2606 restores a compiled check.
 [assembly: EfSchemaFamily(DataProtectionKeysEfModule.SchemaFamily, "DataProtection.Keys", DataProtectionKeysEfModule.SchemaVersion)]
 
-// Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity
+// Content and integrity columns: see foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md, "Content and integrity
 // columns". The element is what the key manager parses.
 [assembly: EfSchemaContent(DataProtectionKeysEfModule.SchemaFamily, typeof(DataProtectionKeyEntity), nameof(DataProtectionKeyEntity.Xml))]

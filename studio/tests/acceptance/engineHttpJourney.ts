@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import type { Capture, CorePreviewStack, Receipt } from "./corePreviewSmokeJourney";
-import { chooseActivityCommand, reviewPublication } from "../workflowEditor";
+import { chooseActivityCommand, openInspector, reviewPublication, saveWorkflow } from "../workflowEditor";
 
 type Activity = {
   nodeId: string;
@@ -12,7 +12,7 @@ type Activity = {
 };
 
 const header = "x-elsa-workflow-instance-id";
-const authoredPath = "k10/orders";
+const authoredPath = "k10/orders-for-the-published-workflow-from-an-external-browser";
 const body = "Order accepted by the engine";
 
 export async function engineHttpJourney(page: Page, request: APIRequestContext, info: TestInfo, stack: CorePreviewStack,
@@ -38,11 +38,13 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
       name, operationKey: crypto.randomUUID(), initialState: { rootActivity: sequence, variables: [], inputs: [], outputs: [] }
     });
   }
-  async function reviewAndPublish(definition: string) {
+  async function openWorkflow(definition: string) {
     await page.goto(studioBackendLink(page, `/workflows/definitions?definition=${encodeURIComponent(definition)}`));
-    await reviewPublication(page);
-    const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
-    const publish = review.getByRole("button", { name: "Publish", exact: true });
+  }
+  async function publishWorkflow(reviewed: boolean) {
+    if (reviewed) await reviewPublication(page);
+    const container = reviewed ? page.getByRole("dialog", { name: "Publish workflow", exact: true }) : page;
+    const publish = container.getByRole("button", { name: "Publish", exact: true });
     await expect(publish).toBeEnabled({ timeout: 60_000 });
     const outcome = page.waitForResponse(response => /\/publishing\/workflows\/[^/]+\/publish$/.test(new URL(response.url()).pathname)
       && response.request().method() === "POST");
@@ -51,22 +53,64 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   }
 
   const route = await activity("endpoint", "Elsa.HttpEndpoint",
-    { Path: authoredPath, CanStartWorkflow: true, SupportedMethods: ["POST"] });
+    { Path: authoredPath, CanStartWorkflow: true, SupportedMethods: ["GET", "POST"] });
   const call = await activity("order-request", "Elsa.SendHttpRequest",
     { Url: stack.stub + "/core-preview/k10-order", Method: "POST", Content: "engine-outbound" });
   const respond = await activity("answer", "Elsa.WriteHttpResponse",
     { StatusCode: 201, Body: body, ContentType: "text/plain" });
   const order = await draft("Engine HTTP orders", [route, call, respond]);
-  const publication = await reviewAndPublish(order.definition.id);
+  await openWorkflow(order.definition.id);
+  const endpointActivity = page.locator('.wf-sequence-step[data-id="endpoint"]');
+  await endpointActivity.click();
+  const publication = await publishWorkflow(true);
   expect(publication.ok(), await publication.text()).toBe(true);
   await page.getByRole("dialog", { name: "Published", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
 
-  await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
+  await expect(endpointActivity).toHaveAttribute("aria-pressed", "true");
+  const endpoint = "/workflows/http/" + authoredPath;
+  const publishedAddress = stack.backend + endpoint;
+  const published = page.getByRole("region", { name: "Published URL", exact: true });
+  const copy = published.getByRole("button", { name: "Copy URL", exact: true });
+  await expect(published).toContainText(publishedAddress);
+  await expect(published).toContainText("GET, POST");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+  await copy.focus();
+  await expect(copy).toBeFocused();
+  await capture(page, info, "engine-http-published-url");
+  await copy.press("Enter");
+  await expect(published.getByRole("status")).toHaveText("URL copied.");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(publishedAddress);
+
+  const visitor = await page.context().browser()!.newContext();
+  let directRun: string | null;
+  try {
+    const outsideStudio = await visitor.newPage();
+    const response = await outsideStudio.goto(copied);
+    expect(response?.status()).toBe(201);
+    directRun = await response!.headerValue(header);
+    expect(directRun).toBeTruthy();
+    await expect(outsideStudio.locator("body")).toHaveText(body);
+  } finally {
+    await visitor.close();
+  }
+
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: desktop.height });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
+  await openInspector(page);
+  await expect(published).toBeVisible();
+  expect(await published.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await capture(page, info, "engine-http-published-url-narrow");
+  await page.setViewportSize(desktop);
+  await page.emulateMedia({ colorScheme: "light" });
+  await openInspector(page);
   await chooseActivityCommand(page, "Send HTTP test request…");
   const dialog = page.getByRole("dialog", { name: "Send an HTTP test request", exact: true });
   const send = dialog.getByRole("button", { name: "Send request", exact: true });
   await expect(send).toBeEnabled();
-  const endpoint = "/workflows/http/" + authoredPath;
   const wirePending = page.waitForResponse(response => new URL(response.url()).pathname === endpoint
     && response.request().method() === "POST");
   await send.click();
@@ -91,18 +135,42 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
   await capture(page, info, "engine-http-run");
 
-  const direct = await request.post(stack.backend + endpoint, { data: {} });
-  expect(direct.status(), await direct.text()).toBe(201);
-  const directRun = direct.headers()[header];
-  expect(directRun).toBeTruthy();
   expect(directRun).not.toBe(run);
   const list = await api<{ items: { workflowExecutionId: string }[] }>(
     "/runtime/workflows/instances/page?status=Completed&take=10&definitionId=" + encodeURIComponent(order.definition.id));
   expect(list.items.map(item => item.workflowExecutionId)).toContain(run);
 
+  await openWorkflow(order.definition.id);
+  await endpointActivity.click();
+  const path = page.getByRole("textbox", { name: "Path", exact: true });
+  const changedRoute = "k10/renamed-orders";
+  await path.fill(changedRoute);
+  await saveWorkflow(page);
+  await expect(published).toContainText(publishedAddress);
+
+  const republished = await publishWorkflow(false);
+  expect(republished.ok(), await republished.text()).toBe(true);
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
+  await expect(endpointActivity).toHaveAttribute("aria-pressed", "true");
+  const newAddress = stack.backend + "/workflows/http/" + changedRoute;
+  await expect(published).toContainText(newAddress);
+
+  // Simulate an unavailable read of the executable inputs, keeping the rest of the Studio flow real.
+  const inputs = /\/runtime\/workflows\/executables\/[^/]+\/source-references\/[^/]+\/input-sources$/;
+  await page.route(inputs, route => route.fulfill({ status: 503, json: { title: "Test unavailable response" } }));
+  await page.reload();
+  await page.locator('.wf-sequence-step[data-id="endpoint"]').click();
+  await expect(published).toContainText("Studio couldn’t read the published address.");
+  await expect(copy).toHaveCount(0);
+  await capture(page, info, "engine-http-published-url-unavailable");
+  await page.unroute(inputs);
+  await published.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(published).toContainText(newAddress);
+
   const readLine = await activity("console-input", "Elsa.ReadLine");
   const unsupported = await draft("Engine HTTP unsupported console input", [readLine]);
-  const refusal = await reviewAndPublish(unsupported.definition.id);
+  await openWorkflow(unsupported.definition.id);
+  const refusal = await publishWorkflow(true);
   expect(refusal.status()).toBe(409);
   const problem = await refusal.json() as { code?: string; errorCode?: string };
   expect(problem.code ?? problem.errorCode).toBe("definition_unsupported");
@@ -112,5 +180,5 @@ export async function engineHttpJourney(page: Page, request: APIRequestContext, 
   await expect(rejected.getByRole("button", { name: "Retry publication", exact: true })).toHaveCount(0);
   await expect(rejected.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
   await capture(page, info, "engine-http-refusal");
-  await receipt(info, "engine-http.json", { definition: order.definition.id, run, directRun, refused: unsupported.definition.id });
+  await receipt(info, "engine-http.json", { definition: order.definition.id, copiedUrl: copied, run, directRun, refused: unsupported.definition.id });
 }

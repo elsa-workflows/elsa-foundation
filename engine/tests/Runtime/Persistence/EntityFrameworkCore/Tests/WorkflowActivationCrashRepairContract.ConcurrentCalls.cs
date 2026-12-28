@@ -174,7 +174,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         loser.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
 
         Assert.Equal(WorkflowActivationStep.ProjectionPreparation, (await loser.ActivateAsync("activation-2", "artifact-2")).FailedStep);
-        Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, (await loser.FindReferenceAsync("activation-2")).DeletedReason);
+        Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, (await loser.FindReferenceAsync("activation-2")).DeletedReason);
         preparation.Release();
 
         Assert.Equal(WorkflowActivationOutcome.Activated, (await winning).Outcome);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { localDateTimeToIso, resolveStudioTimeZone, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { CopyableIdentifier, StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StatusChip, StudioAlert, StudioButton, StudioCollectionPage, StudioTimestamp, type OverflowMenuItem, type StudioActiveFilterChip } from "@elsa-workflows/studio-ui";
 import { formatRunKind } from "../editor/editorHelpers";
 import { executablePath } from "../executables/executableShared";
 import { RunWorkflowPicker } from "../run-workflow/RunWorkflowPicker";
@@ -60,7 +60,10 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     return { items: page.items.map(run => ({ ...run, id: run.workflowExecutionId })), next: page.nextCursor };
   });
   const runs = list.items.filter(run => !deleted.has(run.id));
-  const definitionIds = [...new Set(runs.filter(run => !hasUnattributedChildDefinition(run)).map(run => run.definitionId))].sort();
+  const definitionIds = [...new Set([
+    ...runs.filter(run => !hasUnattributedChildDefinition(run)).map(run => run.definitionId),
+    ...(location.definitionId ? [location.definitionId] : [])
+  ])].sort();
   const names = useQuery({
     queryKey: ["workflow-run-names", context.baseUrl, definitionIds], enabled: definitionIds.length > 0, placeholderData: keepPreviousData,
     queryFn: ({ signal }) => loadDefinitionDisplayNames(context, definitionIds, signal)
@@ -110,11 +113,19 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
   ];
 
   const filter = (name: keyof RunListLocation, label: string) => ({ label, value: location[name], onChange: (value: string) => show({ [name]: value }) });
+  const activeChips: StudioActiveFilterChip[] = location.definitionId
+    ? [{
+      id: "workflow",
+      label: `Workflow: ${names.get(location.definitionId) ?? location.definitionId}`,
+      onRemove: () => show({ definitionId: "" })
+    }]
+    : [];
   return <StudioCollectionPage title="Runs" description={location.needsAttention
     ? "Runs that failed, and runs with a failed activity that somebody can retry. A run that completed despite an incident is not listed."
     : "Runs of published workflows. A test run opens from the editor that started it."}
     resource={{ singular: "run", plural: "runs" }} {...list} items={runs} getKey={run => run.id} onOpen={open}
     views={{ value: location.needsAttention ? "attention" : "all", options: views, onChange: id => show({ needsAttention: id === "attention" ? "true" : "" }) }}
+    activeChips={activeChips}
     filters={[
       { ...filter("definitionId", "Workflow"), control: <RunWorkflowPicker context={context} definitionId={location.definitionId} onChange={definitionId => show({ definitionId })} /> },
       { ...filter("status", "Status"), options: statuses },

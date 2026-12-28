@@ -150,7 +150,7 @@ internal static class WorkerSetChecks
         await CountsAgree(check);
     }
 
-    // Review of #4816 (reviewer B): on a store without owned sets (commit=ef) the node's host gives each scope its own
+    // Review of #4816 (reviewer B): on a store without owned sets the node's host gives each scope its own
     // worker. Activate, give up and activate again all work, and only positional one-partition batches are sent.
     private static async Task NodeWithoutOwnedSets(Action<bool, string> check)
     {
@@ -671,7 +671,7 @@ public sealed class TickerState
 }
 
 /// <summary>Arms one timer (60 s out by default, beyond the poll horizon) and counts it when it fires.</summary>
-public sealed class Ticker(TimeSpan? delay = null) : Model<TickerState>
+internal sealed class Ticker(TimeSpan? delay = null) : Model<TickerState>
 {
     public static readonly StartSpec Spec = new("ticker", "t");
     public override string Key => "ticker";

@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.Data.Sqlite;
@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Data.Common;
 using Xunit;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests;
 

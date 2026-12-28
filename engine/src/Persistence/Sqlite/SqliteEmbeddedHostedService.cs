@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -25,7 +25,7 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
 
     /// <summary>Runs the shipped SQLite format. <c>bind</c> names the file, with an optional local reply edge for held callers, at the start.</summary>
     internal static SqliteEmbeddedHostedService ForShipped(string node, Contract.IActorType actor,
-        Action<string> endProcess, LoopOptions? options, bool fenceInBatch, ILogger<SqliteEmbeddedHostedService>? logger,
+        Action<string> endProcess, LoopOptions? options, ILogger<SqliteEmbeddedHostedService>? logger,
         Func<(string Path, SqliteEmbeddedHosting.SqliteDirectRequests? Requests)> bind,
         Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null) =>
         new(hosted => new NodeHostedService("SQLite embedded", node, endProcess, (options ?? new LoopOptions()).DisposeDeadline,
@@ -33,9 +33,8 @@ public sealed class SqliteEmbeddedHostedService : IEngineNode
             {
                 var (path, requests) = bind();
                 Volatile.Write(ref hosted._requests, requests);
-                return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options,
-                    fenceInBatch, token, fault, requests, auxiliaryActor, protectChildBirths, hosted.InlineStarts,
-                    jobWorkers: hosted.JobWorkers);
+                return SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, escalate, options, token, fault, requests,
+                    auxiliaryActor, protectChildBirths, hosted.InlineStarts, jobWorkers: hosted.JobWorkers);
             }, logger), (options ?? new LoopOptions()).DisposeDeadline, logger);
 
     /// <summary>Runs the background jobs of this store. Set it before the start.</summary>

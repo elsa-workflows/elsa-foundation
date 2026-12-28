@@ -50,6 +50,16 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
+        // An outage goes first: a refusal can carry one as its cause, and two of the shapes below answer every failure.
+        if (DatabaseFailures.IsTemporary(exception))
+        {
+            Logger(context).LogWarning(exception, "The database was unavailable or too slow for {Path}", context.Request.Path);
+            await WorkflowPublishingLegacyProblems.WriteAsync(context, WorkflowPublishingLegacyProblems.Build(context,
+                EndpointProblem.General(StatusCodes.Status503ServiceUnavailable, DatabaseOutageResponse.AdviseOnRetry(context)),
+                PublicationFailureCodes.DatabaseUnavailable));
+            return true;
+        }
+
         var metadata = context.GetEndpoint()?.Metadata;
         if (ActivityDataSelectionPublicationProblems.TryFind(exception, out var sourceRefusal))
         {
@@ -186,7 +196,8 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
     }
 
     private static void LogUnexpected(HttpContext context, Exception exception) =>
-        context.RequestServices.GetRequiredService<ILoggerFactory>()
-            .CreateLogger("Elsa.Workflows.Publishing.Api")
-            .LogError(exception, "Unexpected Publishing operation failure for {Path}", context.Request.Path);
+        Logger(context).LogError(exception, "Unexpected Publishing operation failure for {Path}", context.Request.Path);
+
+    private static ILogger Logger(HttpContext context) =>
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Elsa.Workflows.Publishing.Api");
 }

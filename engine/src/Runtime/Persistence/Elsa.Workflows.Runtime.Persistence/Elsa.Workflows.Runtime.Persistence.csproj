@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <Description>Provider-neutral workflow Runtime persistence services.</Description>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
   </PropertyGroup>
 
   <ItemGroup>

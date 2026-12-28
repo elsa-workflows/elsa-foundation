@@ -7,7 +7,8 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 /// </summary>
 /// <remarks>
 /// Every call moves its slot through one commit of <see cref="IWorkflowActivationSwitch"/>, whose documentation describes
-/// what a refusal, a failure, a cancellation or a stopped process leaves behind.
+/// what a refusal, a failure, a cancellation or a stopped process leaves behind. A database that is away for a moment is not
+/// a result: the call undoes what it can and throws the database's exception, and the caller can ask again.
 /// </remarks>
 public interface IWorkflowActivationCoordinator
 {
@@ -46,7 +47,7 @@ public interface IWorkflowActivationCoordinator
     /// <see cref="WorkflowActivationOutcome.AlreadyActive"/> when the slot's activation serves, repaired or not;
     /// <see cref="WorkflowActivationOutcome.AlreadyInactive"/> for an empty slot; and
     /// <see cref="WorkflowActivationOutcome.Failed"/> at <see cref="WorkflowActivationStep.ProjectionActivation"/> for a
-    /// slot whose activation does not serve and cannot be repaired, or when whether it serves could not be read.
+    /// slot whose activation does not serve and cannot be repaired.
     /// </returns>
     ValueTask<WorkflowActivationResult> EnsureServingAsync(
         string workflowDefinitionId,

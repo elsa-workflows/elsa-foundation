@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// runs started on the owner: a host polls on its own schedule whatever the load. The owner polls once before the
 /// runs, so it is caught up and hands over in memory.
 /// </summary>
-public static class Cost
+internal static class Cost
 {
     public static async Task<int> RunAsync(IStoreProvider provider, TextWriter? output = null)
     {

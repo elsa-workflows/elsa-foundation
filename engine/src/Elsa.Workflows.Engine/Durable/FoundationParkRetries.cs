@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed record ParkRetryOpen(IReadOnlyList<ParkPageCursor> Marked, IReadOnlyList<InboxKey> TimerRearms,
     IReadOnlyList<InboxKey> AlreadyRearmed);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal const int MaxRetryHandles = 500;
     internal const int MaxRetryHandleBytes = 256 * 1024;

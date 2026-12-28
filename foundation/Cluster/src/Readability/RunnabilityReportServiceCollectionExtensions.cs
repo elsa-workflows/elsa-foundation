@@ -11,7 +11,7 @@ public static class RunnabilityReportServiceCollectionExtensions
     /// <summary>
     /// Registers one runnability registry shared by the host and every shell. Compose this on the host, beside membership.
     /// </summary>
-    /// <remarks>Each host composes a single runnability source. Use this helper for package-based runtimes, or the distributed runtime's own registration for compiled hosts.</remarks>
+    /// <remarks>A host composes a single runnability source.</remarks>
     public static IServiceCollection AddSharedRunnabilityReport(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);

@@ -2,7 +2,7 @@
 
 ## Supported management-client API boundary
 
-`WorkflowsDesignApiFeature` composes the canonical Workflow Design management-client slice described in [README.md](README.md). Its endpoints are host-independent and have no `Elsa.Workbench` dependency. This catalog covers the seams behind those endpoints; it does not make mediator handlers or API response projections extension points.
+`WorkflowsDesignApiFeature` composes the canonical Workflow Design management-client slice described in [README.md](README.md). Its endpoints are host-independent and have no `Elsa.Workbench` dependency. This catalog covers the seams behind those endpoints; endpoint classes, request and response types are internal.
 
 The authoring endpoints resolve `IActivityInputOptionsProvider` contributions and traverse authored structures through `IActivityStructureService`. Definition and draft endpoints depend on the provider-neutral stores and commands listed below. Replace a single-owner store/command deliberately; add keyed providers and structure handlers as contributors. Canonical ownership and terminology remain in the [domain-owned API spec](https://github.com/elsa-workflows/elsa-foundation/blob/a2d80de0ff6db876db2948edc91f6ac835a1543a/specs/220-domain-owned-apis/spec.md) and [Elsa glossary](../../../../../docs/glossary/elsa.md).
 
@@ -37,7 +37,7 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 return current owner decisions without accepting a principal, permission string, client revision or
 assistant model. The default uses the normalized HTTP principal, typed `WorkflowLibraryResource`
 permission checks, tenant-scoped `IWorkflowDefinitionStore.FindByIdAsync` existence and the existing
-`IWorkflowDefinitionDetailsReader.AuthorizeReadAsync` preflight for definition/folder/ancestor visibility.
+details reader's `AuthorizeReadAsync` preflight for definition/folder/ancestor visibility.
 Management includes read visibility plus the typed management permission. Infrastructure failures
 from permission, metadata-store or reader operations become
 `WorkflowDefinitionAuthorizationException` from Workflow Design Core, with the definition identity,
@@ -49,8 +49,7 @@ The startup validator captures the configuring collection's metadata only. Copie
 registrations rebind it to the child's collection, and repeated configuration retains one validator;
 an inherited application-wide `IServiceCollection` registration cannot hide a child duplicate.
 
-The built-in reader's preflight reads organization metadata only. A replacement details reader's
-compatibility default may call its complete `ReadAsync`. The definition GET, and the version GET for
+The details reader's preflight reads organization metadata only. The definition GET, and the version GET for
 the version's definition, honor the selected authorizer before returning details and preserve the
 existing reader's not-found response. This contract does not replace the bounded query visibility
 policy used before counts and paging.
@@ -72,8 +71,7 @@ permission and organization checks used. The built-in authorizer's next decision
 takes the evidence and, only when the registered reader is that same instance, the store and
 principal are the same, and the id and the principal's tenant match, skips its repeated Read
 permission check (only when the reader made one), `FindByIdAsync` and `AuthorizeReadAsync`. A
-Manage decision still checks Manage. Any mismatch, including any replacement reader, even one that
-delegates to the built-in reader, gets the complete decision. A replacement authorizer never sees
+Manage decision still checks Manage. Any mismatch gets the complete decision. A replacement authorizer never sees
 the evidence. A failed read discards earlier evidence, so a built-in GET makes three Read
 decisions on the definition, one per breadcrumb folder, one definition store read and one
 organization lookup, where it made six, two per folder, two and two.
@@ -111,7 +109,7 @@ synthetic `draft:` identifier is never looked up), `FindDefinitionIdAsync(versio
 belongs to (through the version store, without reading the version), so a consumer can ask the definition's owner first, and
 `ListAsync(definitionId)` returns the definition's
 `WorkflowDefinitionVersionSummary` rows in the store's order. The default, `WorkflowVersionReader`, reads through the same
-`IWorkflowVersionDetailsReader` composition as `GET versions/{versionId}` (without the layout and presentation records) and
+version details composition as `GET versions/{versionId}` (without the layout and presentation records) and
 the same store list as `GET definitions/{definitionId}/versions`. It decides no authority: a consumer requires the host's
 `workflows/design:read` and the owning `IWorkflowDefinitionAuthorizer.CanReadAsync` decision for the version's definition
 before it discloses anything it read (the assistant's version context and `workflow_read_version` do both, owner first, so an

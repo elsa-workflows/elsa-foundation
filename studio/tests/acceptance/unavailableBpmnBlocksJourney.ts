@@ -35,7 +35,9 @@ export async function unavailableBpmnBlocksJourney(page: Page, info: TestInfo, c
   });
 
   async function expectUnavailable(route: string, draft: string, screenshot: string) {
-    const before = await api(draft);
+    // The editor asks the server to check the draft, which stores the findings beside the unchanged content.
+    const content = async () => ({ ...await api<Record<string, unknown>>(draft), validation: undefined, updatedAt: undefined });
+    const before = await content();
     await page.goto(studioBackendLink(page, route));
     const task = page.locator('.react-flow__node[data-id="element-one"]');
     await expect(task).toBeVisible();
@@ -57,7 +59,7 @@ export async function unavailableBpmnBlocksJourney(page: Page, info: TestInfo, c
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
-    expect(await api(draft)).toEqual(before);
+    expect(await content()).toEqual(before);
   }
   async function collapsePanels() {
     if (page.viewportSize()!.width > 600) return;

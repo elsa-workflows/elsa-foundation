@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -23,7 +22,7 @@ public sealed partial class EfStore
     }
 
     internal static string StoredJobId(InboxKey key) =>
-        Convert.ToHexString(SHA256.HashData(IssuedMailKey.Encode(key.Id)));
+        Convert.ToHexString(SHA256.HashData(DurableKeyJson.CodeUnits(key.Id)));
 
     internal static Message DecodeRootJob(MessageEntity row)
     {

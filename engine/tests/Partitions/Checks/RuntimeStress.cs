@@ -34,7 +34,7 @@ public sealed record RuntimeStressOptions
 /// <param name="Exercised">Two activations of one scope were held at once, and (with the fence whole) the fence refused a stale one: the run tested the fence.</param>
 public sealed record RuntimeStressResult(int Violations, int Broken, bool Exercised);
 
-public static class RuntimeStress
+internal static class RuntimeStress
 {
     public static async Task<RuntimeStressResult> RunAsync(IRuntimeProvider runtime, IStoreProvider store, RuntimeStressOptions o, TextWriter? output = null)
     {
@@ -83,7 +83,7 @@ public static class RuntimeStress
             }
         });
 
-        var workload = new Workload(o.Partitions, o.Messages, o.Seconds);
+        var workload = new Workload(o.Partitions, o.Messages, o.Seconds, h.Provided.Has(Needs.Events));
         try
         {
             var producer = Task.Run(() => workload.ProduceAsync(h.Outside, h.Provided.NewClient()));

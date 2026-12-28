@@ -187,6 +187,10 @@ class Probe:
                 if ancestor == REPO.parent: break
                 for name in ("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", ".editorconfig"):
                     if (ancestor / name).is_file(): files.add(ancestor / name)
+        for project in selected:
+            if not project.is_relative_to(REPO / "modules/Examples"):
+                files.update(REPO / "eng/public-api" / project.stem / name
+                             for name in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"))
         files.update(root_input_files(REPO, self.source))
         inputs = {}
         for path in sorted(files):
@@ -212,6 +216,13 @@ class Probe:
         ET.ElementTree(solution).write(producer / "Dashboard.Candidates.slnx", encoding="unicode")
         # Example projects stay outside publishing. The owned producer opts in for
         # both build and pack so their version stamps describe the same inputs.
+        # A packed library needs PublicAPI files to compile, and the examples have none.
+        for project in selected:
+            if project.is_relative_to(REPO / "modules/Examples"):
+                folder = producer / "eng/public-api" / project.stem
+                folder.mkdir(parents=True, exist_ok=True)
+                for name in ("PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"):
+                    (folder / name).touch()
         properties = ["-p:IsPackable=true", "-p:Version=" + self.version, "-p:SourceRevisionId=" + self.source]
         self.run("producer-build", [self.dotnet, "build", "Dashboard.Candidates.slnx", "-c", "Release", *properties], producer)
         for index, project in enumerate(selected):

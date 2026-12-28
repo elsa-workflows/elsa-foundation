@@ -103,7 +103,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Activated, second.Outcome);
         Assert.Equal("activation-1", second.ReplacedActivationId);
         Assert.Equal(["lease", "reference:save", "projection:prepare", "switch:activate", "reference:retire", "observer"], _harness.Calls);
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
         Assert.Equal(["activation-2"], await _harness.ServingAsync());
     }
 
@@ -139,7 +139,7 @@ public sealed class WorkflowActivationCoordinatorTests
 
         Assert.Equal((WorkflowActivationOutcome.Activated, "activation-1"), (updated.Outcome, updated.ReplacedActivationId));
         Assert.Equal("version-2", updated.Reference!.DefinitionVersionId);
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal("activation-2", updated.Slot.ActiveActivationId);
         var presentation = Assert.Single(updated.Reference!.ActivityPresentation);
         Assert.Equal(("node-start", "Crony", "Renamed trigger"), (presentation.ExecutableNodeId, presentation.DisplayName, presentation.Description));
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
         await _harness.AssertLiveAsync("activation-2");
     }
 
@@ -236,7 +236,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(["lease", "reference:save", "projection:prepare", "switch:activate", "reference:retire", "switch:discard", "observer"], _harness.Calls);
         Assert.Equal(["candidate"], await _harness.ServingAsync());
         await _harness.AssertLiveAsync("candidate");
-        await _harness.AssertRetiredAsync("incumbent", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("incumbent", WorkflowActivationSwitchRules.ReplacedRetireReason);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed class WorkflowActivationCoordinatorTests
 
         var failed = await _harness.ActivateAsync("candidate", "artifact-1");
         Assert.False(failed.Succeeded);
-        await _harness.AssertRetiredAsync("candidate", WorkflowActivationCoordinator.FailedRetireReason);
+        await _harness.AssertRetiredAsync("candidate", WorkflowActivationSwitchRules.NotServingRetireReason);
 
         _harness.ResetCalls();
         var retry = _harness.Command("candidate", "artifact-1", expectedRevision: await _harness.RevisionAsync());
@@ -282,7 +282,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Contains("different activation payload", conflict.Diagnostic!, StringComparison.Ordinal);
         var original = await _harness.FindReferenceAsync("candidate");
         Assert.Equal("artifact-1", original.ArtifactId);
-        Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, original.DeletedReason);
+        Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, original.DeletedReason);
     }
 
     [Fact]
@@ -364,7 +364,8 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
         Assert.Null(result.Slot.ActiveActivationId);
         Assert.Empty(await _harness.ServingAsync());
-        Assert.Equal(["switch:deactivate", "observer"], _harness.Calls);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.UnpublishedRetireReason);
+        Assert.Equal(["switch:deactivate", "reference:retire", "observer"], _harness.Calls);
         Assert.Equal("definition-1", _harness.Observer.LastSnapshot?.DefinitionId);
 
         var repeat = await _harness.DeactivateAsync(result.Slot.Revision);
@@ -383,6 +384,24 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(WorkflowActivationStep.SlotTransition, result.FailedStep);
         Assert.Equal("activation-1", result.Slot.ActiveActivationId);
         Assert.Equal(["activation-1"], await _harness.ServingAsync());
+    }
+
+    [Fact]
+    public async Task A_database_that_is_away_for_a_moment_is_thrown_to_the_caller_who_can_ask_again()
+    {
+        var first = await _harness.ActivateAsync("activation-1", "artifact-1");
+
+        _harness.Switch.ThrowOnActivate = new TimeoutException();
+        await Assert.ThrowsAsync<TimeoutException>(async () => await _harness.ActivateAsync("activation-2", "artifact-2", expectedRevision: first.Slot.Revision));
+        await _harness.AssertDiscardedAsync("activation-2", servingInstead: "activation-1");
+
+        var second = await _harness.ActivateAsync("activation-2", "artifact-2", expectedRevision: first.Slot.Revision);
+        Assert.Equal(WorkflowActivationOutcome.Activated, second.Outcome);
+
+        _harness.Switch.ThrowOnDeactivate = new TimeoutException();
+        await Assert.ThrowsAsync<TimeoutException>(async () => await _harness.DeactivateAsync(second.Slot.Revision));
+        Assert.Equal(["activation-2"], await _harness.ServingAsync());
+        await _harness.AssertLiveAsync("activation-2");
     }
 
     [Fact]
@@ -432,7 +451,7 @@ public sealed class WorkflowActivationCoordinatorTests
             async () => await _harness.Coordinator.ActivateAsync(_harness.Command("activation-1", "artifact-1"), cancellation.Token));
 
         Assert.Null(await _harness.SlotActivationAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.FailedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.NotServingRetireReason);
     }
 
     [Fact]
@@ -488,7 +507,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal("candidate", await _harness.SlotActivationAsync());
         Assert.Equal(["candidate"], await _harness.ServingAsync());
         await _harness.AssertLiveAsync("candidate");
-        await _harness.AssertRetiredAsync("incumbent", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("incumbent", WorkflowActivationSwitchRules.ReplacedRetireReason);
         Assert.DoesNotContain("switch:revert", _harness.Calls);
     }
 
@@ -544,24 +563,19 @@ public sealed class WorkflowActivationCoordinatorTests
         await _harness.AssertLiveAsync("activation-1");
     }
 
-    /// <summary>
-    /// A stray serving beside the slot's activation, which only a version before #2230 could leave, is turned off with it.
-    /// Its reference cannot be retired, which is logged as an error and leaves it live rather than failing the deactivation.
-    /// </summary>
+    /// <summary>A stray serving beside the slot's activation, which only a version before #2230 could leave, is turned off with it.</summary>
     [Fact]
-    public async Task Deactivation_turns_off_a_stray_and_logs_a_reference_it_cannot_retire()
+    public async Task Deactivation_turns_off_a_stray_and_retires_its_reference()
     {
         var activated = await _harness.ActivateAsync("activation-1", "artifact-1");
         await _harness.ServeStrayAsync("activation-stray", "artifact-stray");
-        _harness.References.RefuseRetireOf.Add(WorkflowActivationReferenceIdentity.Create("activation-stray"));
 
         var result = await _harness.DeactivateAsync(activated.Slot.Revision);
 
         Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
         Assert.Empty(await _harness.ServingAsync());
-        await _harness.AssertLiveAsync("activation-stray");
-        var error = Assert.Single(_harness.Logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Equal("activation-stray", error.Fields["ActivationId"]);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.UnpublishedRetireReason);
+        await _harness.AssertRetiredAsync("activation-stray", WorkflowActivationSwitchRules.ReplacedRetireReason);
     }
 
     public static TheoryData<string> RepairingCalls => ["same-artifact activation", "ensure serving"];
@@ -587,7 +601,7 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
         Assert.Equal(slot, result.Slot);
         Assert.Equal(["activation-2"], await _harness.ServingAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
         await _harness.AssertLiveAsync("activation-2");
         Assert.Equal(["switch:repair", "observer"], _harness.Calls.Where(entry => entry is "switch:repair" or "observer"));
         Assert.Single(_harness.Logger.Entries, entry => entry.Level == LogLevel.Warning);
@@ -624,8 +638,8 @@ public sealed class WorkflowActivationCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Activated, replacement.Outcome);
         Assert.Equal("activation-2", replacement.ReplacedActivationId);
         Assert.Equal(["activation-3"], await _harness.ServingAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationCoordinator.ReplacedRetireReason);
-        await _harness.AssertRetiredAsync("activation-2", WorkflowActivationCoordinator.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
+        await _harness.AssertRetiredAsync("activation-2", WorkflowActivationSwitchRules.ReplacedRetireReason);
     }
 
     public static TheoryData<string, string> Owners => new()
@@ -783,7 +797,7 @@ public sealed class WorkflowActivationCoordinatorTests
         public async Task AssertDiscardedAsync(string activationId, string? servingInstead = null)
         {
             Assert.Equal(WorkflowActivationProjectionState.Missing, await Bindings.FindActivationStateAsync(activationId));
-            await AssertRetiredAsync(activationId, WorkflowActivationCoordinator.FailedRetireReason);
+            await AssertRetiredAsync(activationId, WorkflowActivationSwitchRules.NotServingRetireReason);
             Assert.Equal(servingInstead is null ? [] : [servingInstead], await ServingAsync());
         }
 
@@ -889,10 +903,10 @@ public sealed class WorkflowActivationCoordinatorTests
             return transition;
         }
 
-        public override ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default)
+        public override ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default)
         {
             calls.Add("switch:discard");
-            return base.TryDiscardAsync(reference, cancellationToken);
+            return base.TryDiscardAsync(activationId, cancellationToken);
         }
 
         public override ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
@@ -993,7 +1007,6 @@ public sealed class WorkflowActivationCoordinatorTests
 
     private sealed class RecordingReferenceStore(IWorkflowExecutableSourceReferenceStore inner, List<string> calls) : IWorkflowExecutableSourceReferenceStore
     {
-        public HashSet<string> RefuseRetireOf { get; } = new(StringComparer.Ordinal);
         public CancellationTokenSource? CancelAfterSave { get; set; }
         public WorkflowExecutableSourceReference? ConcurrentCreateWinner { get; set; }
         public WorkflowExecutableSourceReference? ReplaceBeforeTryRetire { get; set; }
@@ -1027,8 +1040,6 @@ public sealed class WorkflowActivationCoordinatorTests
         public ValueTask<bool> RetireAsync(string sourceReferenceId, DateTimeOffset deletedAt, string? reason = null, CancellationToken cancellationToken = default)
         {
             calls.Add("reference:retire");
-            if (RefuseRetireOf.Contains(sourceReferenceId))
-                throw new InvalidOperationException("reference retirement failed");
             return inner.RetireAsync(sourceReferenceId, deletedAt, reason, cancellationToken);
         }
 

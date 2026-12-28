@@ -16,30 +16,8 @@ interface BpmnElementInspectorProps {
   showElementName?: boolean;
 }
 
-// Inspector for a pure BPMN structure element (event/gateway/unbound task) — these have no underlying
-// Elsa activity, so the ordinary activity inspector does not apply. Activity-bearing elements route to
-// the activity inspector via their bound child instead. Outbound sequence-flow conditions are edited
-// here: a conditional flow matches the completing activity's outcome name, and the default flow is
-// taken when nothing else matched.
-export function BpmnElementInspector(props: BpmnElementInspectorProps) {
-  const { element } = props;
-  return (
-    <div className="wf-inspector-content">
-      <div className="wf-inspector-context">
-        <h3>{element.name?.trim() || bpmnElementTypeLabel(element)}</h3>
-        <dl>
-          <dt>Element ID</dt><dd>{element.elementId}</dd>
-          <dt>BPMN element</dt><dd>{bpmnElementTypeLabel(element)}</dd>
-        </dl>
-      </div>
-      <div className="wf-inspector-tab-panels">
-        <div className="wf-inspector-tab-panel"><BpmnElementConfiguration {...props} /></div>
-      </div>
-    </div>
-  );
-}
-
-// Shared with the activity inspector so bound gateways retain both expression and routing editors.
+// The settings of a BPMN element, beside those of its bound activity when it has one. A conditional flow matches the
+// outcome name of the completing activity, and the default flow is taken when nothing else matched.
 export function BpmnElementConfiguration({
   element, outboundFlows, onChangeElement, onChangeFlow, onSetDefaultFlow, targetLabelFor,
   readOnly = false, isDecision = false, onAddDecision, conversionBlockedReason,

@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.Workflows.Design.JavaScript.Contributors.BindingPureArgsDeclarationContributor
+Elsa.Workflows.Design.JavaScript.Contributors.BindingPureArgsDeclarationContributor.BindingPureArgsDeclarationContributor() -> void
+Elsa.Workflows.Design.JavaScript.Contributors.BindingPureArgsDeclarationContributor.Contribute(Elsa.Expressions.JavaScript.Rendering.Core.Contracts.IJavaScriptDeclarationsContributionContext! context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Design.JavaScript.JavaScriptWorkflowsDesignFeature.JavaScriptWorkflowsDesignFeature() -> void

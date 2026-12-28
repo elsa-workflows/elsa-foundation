@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStudioRouteLocation, useStudioUnsavedChanges, type ElsaStudioModuleApi, type StudioConfirmOptions } from "@elsa-workflows/studio-sdk";
-import { PeerViewSwitch, StudioAlert, StudioDetailPage, StudioResultState } from "@elsa-workflows/studio-ui";
+import { PeerViewSwitch, StudioAlert, StudioCodeChip, StudioDetailPage, StudioResultState } from "@elsa-workflows/studio-ui";
 import { settingsPathFor } from "../settings/settingsPaths";
 import { useHostControlAccess } from "../useHostControlAccess";
 import { FeedDialog } from "./FeedDialog";
 import { FeedsSection } from "./FeedsSection";
-import { describeFailure, hostIdOf, hostViews, notConnected, saveRetention, type HostRegistry, type PackageFeed } from "./moduleManagementApi";
+import { backendManagementApiKeySetting, describeFailure, hostIdOf, hostViews, notConnected, saveRetention, type HostRegistry, type PackageFeed } from "./moduleManagementApi";
 import { PackageCleanupSection, ServerCleanupSection } from "./PackageCleanupSection";
 import { UploadedPackagesSection } from "./UploadedPackagesSection";
 import { registryKey, useHostRegistry } from "./useHostRegistry";
@@ -40,7 +40,7 @@ export function PackageFeedsPage({ api, navigate }: { api: ElsaStudioModuleApi; 
     switched.current = false;
   }, [hostId]);
   const hosts = <div ref={hostsRef}>
-    <PeerViewSwitch ariaLabel="Hosts" views={hostViews} value={hostId}
+    <PeerViewSwitch variant="underline" ariaLabel="Hosts" views={hostViews} value={hostId}
       onChange={next => { switched.current = true; navigate(`${packageFeedsPath}?host=${next}`); }} />
   </div>;
   return hostId === "studio" ? <StudioPackages api={api} hosts={hosts} /> : <ServerPackages api={api} hosts={hosts} />;
@@ -53,13 +53,14 @@ const page = { title: "Package feeds", subject: "package feeds", description: "W
 
 function ServerPackages({ api, hosts }: { api: ElsaStudioModuleApi; hosts: React.ReactNode }) {
   const { registry, notConnected: unconnected, error, loading, refresh } = useHostRegistry(api, "server");
-  return <StudioDetailPage {...page} actions={hosts} loading={loading} error={error} onRefresh={refresh}
+  return <StudioDetailPage {...page} views={hosts} loading={loading} error={error} onRefresh={refresh}
     notice={registry ? <StudioAlert tone="info">You can look at the server's packages here. Change them on the server itself.</StudioAlert> : null}>
     {registry ? <>
       <FeedsSection feeds={registry.feeds} />
       <UploadedPackagesSection uploads={registry.uploads} />
       <ServerCleanupSection policy={registry.retentionPolicy} />
-    </> : unconnected ? <StudioResultState headingLevel={3} {...notConnected} /> : null}
+    </> : unconnected ? <StudioResultState headingLevel={3} title={notConnected.title}
+      description={<>Studio can show the server&apos;s modules and packages once an administrator sets <StudioCodeChip copyValue={backendManagementApiKeySetting}>{backendManagementApiKeySetting}</StudioCodeChip> on the Studio host.</>} /> : null}
   </StudioDetailPage>;
 }
 
@@ -123,7 +124,7 @@ function StudioPackages({ api, hosts }: { api: ElsaStudioModuleApi; hosts: React
   const actions = registry ? { api, registry, canManage, run, update, confirm, busy: busy || loading } : null;
   const canSave = canManage && registry?.capabilities.canManageRetentionPolicy;
   return <>
-    <StudioDetailPage {...page} actions={hosts} loading={loading} error={error} onRefresh={refresh}
+    <StudioDetailPage {...page} views={hosts} loading={loading} error={error} onRefresh={refresh}
       notice={failure ? <StudioAlert tone="danger">{failure}</StudioAlert> : null}
       save={canSave ? { dirty, saving, error: saveError, onSave: save, onDiscard: () => { setEditedCount(null); setSaveError(null); } } : undefined}>
       {actions ? <>

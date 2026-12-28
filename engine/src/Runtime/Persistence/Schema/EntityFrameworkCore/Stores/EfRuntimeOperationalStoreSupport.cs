@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +33,15 @@ internal static class EfRuntimeOperationalStoreSupport
     public static readonly EfWriteRetry ProjectionSwitches = new(
         EfWriteRetry.DefaultMaxAttempts,
         exception => EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.Transient));
+
+    /// <summary>
+    /// The retry for a store's own serializable transaction. PostgreSQL can refuse one for what another transaction read and
+    /// wrote at any statement, the commit included, so a transient conflict counts as a lost race also outside a save.
+    /// </summary>
+    public static readonly EfWriteRetry SerializableTransactions = new(
+        EfWriteRetry.DefaultMaxAttempts,
+        exception => EfRelationalExceptionClassifier.IsTransientWriteConflict(exception) ||
+            EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey));
 
     /// <summary>
     /// Whether the activation projection state <paramref name="state"/> selects no longer stands where <paramref name="read"/>
@@ -100,7 +109,7 @@ internal static class EfRuntimeOperationalStoreSupport
     /// </summary>
     public static InvalidOperationException CommitFailure(string operation, Exception? failure) =>
         failure is null || EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Concurrency) ? ChangedConcurrently(operation, failure)
-        : EfRelationalExceptionClassifier.IsSaveConflict(failure, EfWriteConflict.Transient) ? new($"{operation} encountered a transient write conflict; retry the operation.", failure)
+        : EfRelationalExceptionClassifier.IsTransientWriteConflict(failure) ? new($"{operation} encountered a transient write conflict; retry the operation.", failure)
         : new($"{operation} could not be committed.", failure);
 
     public static InvalidOperationException ChangedConcurrently(string operation, Exception? conflict) =>

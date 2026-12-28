@@ -6,8 +6,7 @@ Relational stores for the workflow engine, using Entity Framework Core for schem
 
 The writer that appends a journal row numbers its entries (`FirstSequence` to `LastSequence`) and writes its history rows in
 the same transaction: its first structural outcomes in `elsa_engine_playback_activity`, the first malformed entry in
-`elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The host classifies the
-entries; the schema has no triggers. History is readable as soon as the run's commit lands. The owned
+`elsa_engine_playback_gap`, and the scope memberships in `elsa_engine_playback_scope`. The provider assigns positions before projection. The schema has no triggers. History is readable as soon as the run's commit lands. The owned
 commit is the only writer.
 
 A scope row says that an activity is inside a composite activity, at any depth. The composite activity itself has no row: it
@@ -16,5 +15,32 @@ is always the first of its scope. The scope `''` lists the activities whose path
 The database guards Playback and scope rows that are unique per activity, ordinal and sequence. Gap-free numbers per actor, a
 history for every journal row, the classification rules, and the removal of every history row with its run are the writer's.
 
-The check `playback-writer-parity <sqlite|postgres>` writes an edge-case corpus through real commits and compares the stored
+The check `playback-writer-parity <sqlite|server>` writes an edge-case corpus through real commits and compares the stored
 rows with one expected result for both engines.
+
+## Workflow reads
+
+`EfStore.OpenRootReads` composes the actor read store with `WorkflowReadStore` for both SQLite and server hosts.
+The workflow store reads playback, terminal output and recorded values under the caller’s bound tenant.
+A payload read holds the exact value until its audit commits. Erasure and expiry keep the record without its payload.
+
+## Search and cleanup
+
+`WorkflowSearchKeys` computes the definition and correlation indexes from the original labels. The actor list checks
+the exact label on every candidate. A matching index key alone cannot select a run.
+
+Operator deletion and retention use the same retirement transaction. `WorkflowProjectionCleanup` removes playback
+before journal deletion, then removes terminal outputs, recorded values and their audit rows by tenant and reference.
+The provider owns the retirement mark, list removal, receipts and commit.
+
+## Cross-domain contributions
+
+`WorkflowJournalProjector` implements `IActorJournalProjector` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+It stages the first outcome for each activity and the first malformed slot in each append.
+`PlaybackBatch` supplies the partition and position, then writes the candidates, their scopes and the gap marks
+as sets in the owned commit. The projector has no database handle.
+
+`EfStore.RecordedValueMapper` implements `IActorContributionMapper<ActorValueRecord>` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
+`EfStore.WorkflowOutputMapper` implements `IActorContributionMapper<WorkflowOutputProjection>` for named terminal output.
+`BindWorkerNode` selects the mappers for each actor's declared types. Worker turns and inline promotion stage their
+rows in the actor checkpoint's EF context and save them together.

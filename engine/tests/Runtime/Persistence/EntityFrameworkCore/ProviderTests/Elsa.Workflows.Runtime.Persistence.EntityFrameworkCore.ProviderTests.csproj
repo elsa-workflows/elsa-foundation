@@ -33,7 +33,7 @@
     <Compile Include="..\Tests\WorkflowActivationCrashRepairContract.ConcurrentSwitches.cs" Link="WorkflowActivationCrashRepairContract.ConcurrentSwitches.cs" />
     <Compile Include="..\Tests\ProjectionSwitchContract.cs" Link="ProjectionSwitchContract.cs" />
     <!-- Injects provider failures into the projection switch scenarios, such as a deadlock wrapped by SQL Server's execution strategy. -->
-    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFramework\Tests\ProviderFailures.cs" Link="ProviderFailures.cs" />
+    <Compile Include="..\..\..\..\..\..\foundation\Persistence\tests\EntityFrameworkCore\Tests\ProviderFailures.cs" Link="ProviderFailures.cs" />
     <Compile Include="..\Tests\PauseAfterSwitch.cs" Link="PauseAfterSwitch.cs" />
     <Compile Include="..\..\..\Tests\Fixtures\ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
     <Compile Include="..\Tests\RecurringOccurrenceClaimContract.cs" Link="RecurringOccurrenceClaimContract.cs" />

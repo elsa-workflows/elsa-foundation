@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\modules\Diagnostics.StructuredLogs\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\modules\Diagnostics.OpenTelemetry\src\Persistence\EntityFrameworkCore\Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>

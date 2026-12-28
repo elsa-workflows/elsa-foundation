@@ -33,7 +33,7 @@ let ownerContext = {}, readOnly = false, installed = true, changes = 0;
 let serverRefusal: ActivityDataContextResult | null = null;
 // Member reads are on by default; the member-reads-off tests turn them off (owner decision, 17 Nov).
 let memberReads = true;
-let saving = false, baseRevision = "base";
+let saving = false, baseRevision = "base", customerIdHasParts = false;
 const rangeRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
 const rangeBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
 const shape = (scalar: boolean) => ({ state: "known" as const, kind: scalar ? "scalar" as const : "object" as const,
@@ -42,8 +42,9 @@ const shape = (scalar: boolean) => ({ state: "known" as const, kind: scalar ? "s
 const request = vi.fn(async (_target: unknown, _signal: AbortSignal, _skip: number, query?: ActivityDataSourceQuery): Promise<ActivityDataContextResult> => {
   if (serverRefusal) return serverRefusal;
   const path = [...query?.memberPath ?? []];
-  const selected = shape(path.length > 0);
-  const rootShape = path.length ? selected : { ...selected, members: [{ serializedName: "customerId", displayName: "Customer ID", shape: shape(true) }] };
+  const customerId = customerIdHasParts ? { ...shape(false), members: [{ serializedName: "region", displayName: "Region", shape: shape(true) }] } : shape(true);
+  const selected = path.length === 1 ? customerId : shape(path.length > 0);
+  const rootShape = path.length ? selected : { ...selected, members: [{ serializedName: "customerId", displayName: "Customer ID", shape: customerId }] };
   return { state: "supported", code: null, documentRevision: getDraftContentRevision(doc.state.draft!), baseRevision, snapshotHash: "hash", contextRevision: "context",
     hasMoreSources: false, memberReadsEnabled: memberReads, expressionParametersEnabled: true, expressionType: "JavaScript",
     target: { displayName: "Message", target: { nodeId: "consumer", inputKey: "Text" }, constraint: null, type: { alias: "String", collectionKind: "Single" } },
@@ -70,7 +71,7 @@ beforeEach(() => {
   // jsdom has no text geometry; only the missing DOM APIs are supplied, never editor/history behavior.
   if (!rangeRects) Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [] });
   if (!rangeBounds) Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
-  window.dispatchEvent(new Event("elsa:auth-session-started")); ownerContext = {}; readOnly = false; installed = true; changes = 0; serverRefusal = null; memberReads = true; saving = false; baseRevision = "base"; request.mockClear();
+  window.dispatchEvent(new Event("elsa:auth-session-started")); ownerContext = {}; readOnly = false; installed = true; changes = 0; serverRefusal = null; memberReads = true; saving = false; baseRevision = "base"; customerIdHasParts = false; request.mockClear();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container); render();
   const draft: WorkflowDraft = { id: "draft", definitionId: "definition", sourceVersionId: null, validationErrors: [], layout: [], state: { variables: [], inputs: [], outputs: [],
     rootActivity: { nodeId: "consumer", activityVersionId: "writer", inputs: [], outputs: [], Text: { typeName: "System.String", expression: { type: "JavaScript", value: "0" } } } } };
@@ -251,6 +252,62 @@ it("keeps the data and a waiting choice through the editor's own save", async ()
   expect(stored()).toBe("0"); expect(dataOption("customerId")).toBeTruthy();
   saving = false; baseRevision = "saved"; render();
   await vi.waitFor(() => expect(stored()).toMatchObject({ source: 'args.data["customerId"]' }));
+});
+it("says that the parts of a source wait for the editor's own save, and keeps the focus in the data", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  saving = true; render();
+  dataOption("Get Customer")!.focus(); click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  expect(document.activeElement?.textContent).toBe("Back");
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("customerId")));
+});
+it("says that the parts of a member wait for the editor's own save", async () => {
+  customerIdHasParts = true;
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  click(dataOption("Get Customer")!);
+  await vi.waitFor(() => expect(dataOption("customerId")).toBeTruthy());
+  saving = true; render();
+  expect(data().textContent).not.toContain("Updating for your latest changes");
+  click(dataOption("customerId")!);
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(dataOption("region")).toBeTruthy());
+  expect(data().textContent).not.toContain("Updating for your latest changes");
+});
+it("keeps the focus in the data when the members load again", async () => {
+  await openLarge();
+  await vi.waitFor(() => expect(dataOption("Get Customer")).toBeTruthy());
+  request.mockRejectedValueOnce(new Error("offline"));
+  click(dataOption("Get Customer")!);
+  const retry = () => [...data().querySelectorAll("button")].find(button => button.textContent === "Retry");
+  await vi.waitFor(() => expect(retry()).toBeTruthy());
+  let answer!: () => void;
+  const serve = request.getMockImplementation()!;
+  request.mockImplementationOnce(async (...args) => { await new Promise<void>(resolve => { answer = resolve; }); return serve(...args); });
+  retry()!.focus(); click(retry()!);
+  await vi.waitFor(() => expect(retry()).toBeUndefined());
+  expect(document.activeElement?.textContent).toBe("Back");
+  answer();
+  await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("customerId")));
+});
+it("keeps the focus in the data when the list loads again, and says that it waits for a save", async () => {
+  const serve = request.getMockImplementation()!;
+  onTestFinished(() => { request.mockImplementation(serve); });
+  request.mockRejectedValue(new Error("offline"));
+  await openLarge();
+  const retry = () => [...data().querySelectorAll("button")].find(button => button.textContent === "Retry");
+  await vi.waitFor(() => expect(retry()).toBeTruthy());
+  retry()!.focus(); click(retry()!);
+  expect(document.activeElement).toBe(data());
+  await vi.waitFor(() => expect(retry()).toBeTruthy());
+  request.mockImplementation(serve);
+  saving = true; render();
+  await vi.waitFor(() => expect(data().textContent).toContain("Updating for your latest changes"));
+  saving = false; baseRevision = "saved"; render();
+  await vi.waitFor(() => expect(document.activeElement).toBe(dataOption("Get Customer")));
 });
 it("says that the workflow changed elsewhere when the editor's own save fails", async () => {
   await openLarge();

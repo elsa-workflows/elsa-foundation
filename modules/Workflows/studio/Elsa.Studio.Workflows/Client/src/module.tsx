@@ -196,7 +196,7 @@ export function register(api: ElsaStudioModuleApi) {
         path: "/workflows/definitions",
         label: "Workflow definitions",
         workspace: workspaceResource("workflow-definition", "definition"),
-        component: () => deferred("workflow definitions", <WorkflowManagementPage operations={operationAvailability()} context={api.backend} ai={api.assistant} assistant={assistant} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors?.list() ?? []} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors()} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []} workflowDesignerPanels={api.workflowDesigner.panels.list()} autosaveEnabledByDefault={api.runtime.workflows?.autosaveEnabledByDefault ?? true} />)
+        component: ({ navigate }) => deferred("workflow definitions", <WorkflowManagementPage navigate={navigate} operations={operationAvailability()} context={api.backend} ai={api.assistant} assistant={assistant} propertyEditors={api.propertyEditors.list()} expressionEditors={api.expressionEditors?.list() ?? []} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors()} testStimulusEditors={api.workflowTestStimulusEditors?.list() ?? []} workflowDesignerPanels={api.workflowDesigner.panels.list()} autosaveEnabledByDefault={api.runtime.workflows?.autosaveEnabledByDefault ?? true} />)
       },
       {
         id: "workflows-executables", requiresBackend: [{id:"elsa.api.runtime",contractVersion:"1"}],

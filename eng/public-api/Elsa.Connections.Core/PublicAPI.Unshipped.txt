@@ -1,0 +1,563 @@
+#nullable enable
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.<Clone>$() -> Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.AuthSchemeDescriptor(string! Name, string! DisplayName, System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField!>! Fields, bool HasInteractiveAuthorization, bool HasRefreshableState, bool HasRevocation, bool RequiresWritableStore) -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Deconstruct(out string! Name, out string! DisplayName, out System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField!>! Fields, out bool HasInteractiveAuthorization, out bool HasRefreshableState, out bool HasRevocation, out bool RequiresWritableStore) -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.DisplayName.get -> string!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.DisplayName.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Equals(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? other) -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Fields.get -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField!>!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Fields.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasInteractiveAuthorization.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasInteractiveAuthorization.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasRefreshableState.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasRefreshableState.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasRevocation.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.HasRevocation.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Name.get -> string!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Name.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.RequiresWritableStore.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.RequiresWritableStore.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.<Clone>$() -> Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.AuthSchemeField(string! Name, string! DisplayName, bool Sensitive, string! EditorHint, bool Required = true) -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Deconstruct(out string! Name, out string! DisplayName, out bool Sensitive, out string! EditorHint, out bool Required) -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.DisplayName.get -> string!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.DisplayName.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.EditorHint.get -> string!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.EditorHint.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Equals(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? other) -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Name.get -> string!
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Name.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Required.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Required.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Sensitive.get -> bool
+Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Sensitive.init -> void
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider.Descriptor.get -> Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor!
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider.ValidateAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeRegistry
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeRegistry.Find(string! name) -> Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider?
+Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeRegistry.List() -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.AuthenticationSchemes.IAuthenticationSchemeProvider!>!
+Elsa.Connections.Core.Authorization.IConnectionPermissionGate
+Elsa.Connections.Core.Authorization.IConnectionPermissionGate.EnsureBindSecretAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.Authorization.IConnectionPermissionGate.EnsureManageAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.Authorization.IConnectionPermissionGate.EnsureTestAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.ConnectionDefinition
+Elsa.Connections.Core.ConnectionDefinition.AuthScheme.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.AuthScheme.set -> void
+Elsa.Connections.Core.ConnectionDefinition.ConnectionDefinition() -> void
+Elsa.Connections.Core.ConnectionDefinition.DisplayName.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.DisplayName.set -> void
+Elsa.Connections.Core.ConnectionDefinition.IncarnationId.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.IncarnationId.set -> void
+Elsa.Connections.Core.ConnectionDefinition.ManagedBy.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.ManagedBy.set -> void
+Elsa.Connections.Core.ConnectionDefinition.Name.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.Name.set -> void
+Elsa.Connections.Core.ConnectionDefinition.Owner.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.Owner.set -> void
+Elsa.Connections.Core.ConnectionDefinition.SecretFields.get -> System.Collections.Generic.IDictionary<string!, Elsa.Connections.Core.ConnectionSecretField!>!
+Elsa.Connections.Core.ConnectionDefinition.SecretFields.set -> void
+Elsa.Connections.Core.ConnectionDefinition.Settings.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Connections.Core.ConnectionDefinition.Settings.set -> void
+Elsa.Connections.Core.ConnectionDefinition.Tags.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.Connections.Core.ConnectionDefinition.Tags.set -> void
+Elsa.Connections.Core.ConnectionDefinition.TenantId.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.TenantId.set -> void
+Elsa.Connections.Core.ConnectionDefinition.TypeName.get -> string!
+Elsa.Connections.Core.ConnectionDefinition.TypeName.set -> void
+Elsa.Connections.Core.ConnectionDocument
+Elsa.Connections.Core.ConnectionDocument.ConnectionDocument() -> void
+Elsa.Connections.Core.ConnectionDocument.Definition.get -> Elsa.Connections.Core.ConnectionDefinition!
+Elsa.Connections.Core.ConnectionDocument.Definition.set -> void
+Elsa.Connections.Core.ConnectionDocument.State.get -> Elsa.Connections.Core.ConnectionState!
+Elsa.Connections.Core.ConnectionDocument.State.set -> void
+Elsa.Connections.Core.ConnectionExpressionTypes
+Elsa.Connections.Core.ConnectionFaultCodes
+Elsa.Connections.Core.ConnectionInputUIHints
+Elsa.Connections.Core.ConnectionManagedBy
+Elsa.Connections.Core.ConnectionMetadata
+Elsa.Connections.Core.ConnectionMetadata.AuthScheme.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.AuthScheme.set -> void
+Elsa.Connections.Core.ConnectionMetadata.ConnectionMetadata() -> void
+Elsa.Connections.Core.ConnectionMetadata.CreatedAt.get -> System.DateTimeOffset
+Elsa.Connections.Core.ConnectionMetadata.CreatedAt.set -> void
+Elsa.Connections.Core.ConnectionMetadata.DisplayName.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.DisplayName.set -> void
+Elsa.Connections.Core.ConnectionMetadata.IncarnationId.get -> string?
+Elsa.Connections.Core.ConnectionMetadata.IncarnationId.set -> void
+Elsa.Connections.Core.ConnectionMetadata.LastTestedAt.get -> System.DateTimeOffset?
+Elsa.Connections.Core.ConnectionMetadata.LastTestedAt.set -> void
+Elsa.Connections.Core.ConnectionMetadata.ManagedBy.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.ManagedBy.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Name.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.Name.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Owner.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.Owner.set -> void
+Elsa.Connections.Core.ConnectionMetadata.SecretFieldNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Connections.Core.ConnectionMetadata.SecretFieldNames.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Settings.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Connections.Core.ConnectionMetadata.Settings.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Status.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.Status.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Tags.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.Connections.Core.ConnectionMetadata.Tags.set -> void
+Elsa.Connections.Core.ConnectionMetadata.TenantId.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.TenantId.set -> void
+Elsa.Connections.Core.ConnectionMetadata.TypeName.get -> string!
+Elsa.Connections.Core.ConnectionMetadata.TypeName.set -> void
+Elsa.Connections.Core.ConnectionMetadata.Version.get -> int
+Elsa.Connections.Core.ConnectionMetadata.Version.set -> void
+Elsa.Connections.Core.ConnectionOwners
+Elsa.Connections.Core.ConnectionSecretField
+Elsa.Connections.Core.ConnectionSecretField.ConnectionSecretField() -> void
+Elsa.Connections.Core.ConnectionSecretField.FieldName.get -> string!
+Elsa.Connections.Core.ConnectionSecretField.FieldName.set -> void
+Elsa.Connections.Core.ConnectionSecretField.IsOwnedSecret.get -> bool
+Elsa.Connections.Core.ConnectionSecretField.IsOwnedSecret.set -> void
+Elsa.Connections.Core.ConnectionSecretField.NamedCredentialName.get -> string?
+Elsa.Connections.Core.ConnectionSecretField.NamedCredentialName.set -> void
+Elsa.Connections.Core.ConnectionSecretField.SecretName.get -> string?
+Elsa.Connections.Core.ConnectionSecretField.SecretName.set -> void
+Elsa.Connections.Core.ConnectionSecretField.SourceKind.get -> string!
+Elsa.Connections.Core.ConnectionSecretField.SourceKind.set -> void
+Elsa.Connections.Core.ConnectionState
+Elsa.Connections.Core.ConnectionState.ConnectionState() -> void
+Elsa.Connections.Core.ConnectionState.CreatedAt.get -> System.DateTimeOffset
+Elsa.Connections.Core.ConnectionState.CreatedAt.set -> void
+Elsa.Connections.Core.ConnectionState.GrantSecretName.get -> string?
+Elsa.Connections.Core.ConnectionState.GrantSecretName.set -> void
+Elsa.Connections.Core.ConnectionState.GrantSecretVersion.get -> int?
+Elsa.Connections.Core.ConnectionState.GrantSecretVersion.set -> void
+Elsa.Connections.Core.ConnectionState.LastTestedAt.get -> System.DateTimeOffset?
+Elsa.Connections.Core.ConnectionState.LastTestedAt.set -> void
+Elsa.Connections.Core.ConnectionState.Status.get -> string!
+Elsa.Connections.Core.ConnectionState.Status.set -> void
+Elsa.Connections.Core.ConnectionState.UpdatedAt.get -> System.DateTimeOffset?
+Elsa.Connections.Core.ConnectionState.UpdatedAt.set -> void
+Elsa.Connections.Core.ConnectionState.Version.get -> int
+Elsa.Connections.Core.ConnectionState.Version.set -> void
+Elsa.Connections.Core.ConnectionStatuses
+Elsa.Connections.Core.ConnectionUnavailableException
+Elsa.Connections.Core.ConnectionUnavailableException.Code.get -> string!
+Elsa.Connections.Core.ConnectionUnavailableException.ConnectionName.get -> string!
+Elsa.Connections.Core.ConnectionUnavailableException.ConnectionUnavailableException(string! connectionName, string! code, string! message) -> void
+Elsa.Connections.Core.ConnectionUnavailableException.IsRetryable.get -> bool
+Elsa.Connections.Core.ConnectionsPermissions
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Audience.get -> string?
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.Audience.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionCredentialRequest() -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.get -> string!
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.ConnectionName.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.get -> string!
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.FieldName.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.NamedCredentialName.get -> string?
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.NamedCredentialName.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.SecretName.get -> string?
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.SecretName.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.SourceKind.get -> string!
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.SourceKind.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.TenantId.get -> string!
+Elsa.Connections.Core.Credentials.ConnectionCredentialRequest.TenantId.init -> void
+Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds
+Elsa.Connections.Core.Credentials.IConnectionCredentialSource
+Elsa.Connections.Core.Credentials.IConnectionCredentialSource.Kind.get -> string!
+Elsa.Connections.Core.Credentials.IConnectionCredentialSource.ResolveAsync(Elsa.Connections.Core.Credentials.ConnectionCredentialRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.SensitiveValue>
+Elsa.Connections.Core.Credentials.IConnectionCredentialSourceRegistry
+Elsa.Connections.Core.Credentials.IConnectionCredentialSourceRegistry.Get(string! kind) -> Elsa.Connections.Core.Credentials.IConnectionCredentialSource!
+Elsa.Connections.Core.Http.ApiKeyPlacements
+Elsa.Connections.Core.Http.HttpAuthSchemes
+Elsa.Connections.Core.Http.HttpConnectionSecretFields
+Elsa.Connections.Core.Http.HttpConnectionSettingKeys
+Elsa.Connections.Core.Http.IHttpRequestAuthenticator
+Elsa.Connections.Core.Http.IHttpRequestAuthenticator.ApplyAsync(System.Net.Http.HttpRequestMessage! request, Elsa.Connections.Core.Resolution.IResolvedConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.Http.IHttpRequestAuthenticator.SchemeName.get -> string!
+Elsa.Connections.Core.Management.ConnectionConflictException
+Elsa.Connections.Core.Management.ConnectionConflictException.ConnectionConflictException(string! name) -> void
+Elsa.Connections.Core.Management.ConnectionConflictException.ConnectionConflictException(string! name, string! message) -> void
+Elsa.Connections.Core.Management.ConnectionConflictException.Name.get -> string!
+Elsa.Connections.Core.Management.ConnectionQuery
+Elsa.Connections.Core.Management.ConnectionQuery.AuthScheme.get -> string?
+Elsa.Connections.Core.Management.ConnectionQuery.AuthScheme.set -> void
+Elsa.Connections.Core.Management.ConnectionQuery.ConnectionQuery() -> void
+Elsa.Connections.Core.Management.ConnectionQuery.PageSize.get -> int
+Elsa.Connections.Core.Management.ConnectionQuery.PageSize.set -> void
+Elsa.Connections.Core.Management.ConnectionQuery.Search.get -> string?
+Elsa.Connections.Core.Management.ConnectionQuery.Search.set -> void
+Elsa.Connections.Core.Management.ConnectionQuery.TypeName.get -> string?
+Elsa.Connections.Core.Management.ConnectionQuery.TypeName.set -> void
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.ConnectionSecretFieldInput() -> void
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.ExistingSecretName.get -> string?
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.ExistingSecretName.set -> void
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.NamedCredentialName.get -> string?
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.NamedCredentialName.set -> void
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.SourceKind.get -> string?
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.SourceKind.set -> void
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.Value.get -> string?
+Elsa.Connections.Core.Management.ConnectionSecretFieldInput.Value.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest
+Elsa.Connections.Core.Management.CreateConnectionRequest.AuthScheme.get -> string!
+Elsa.Connections.Core.Management.CreateConnectionRequest.AuthScheme.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.CreateConnectionRequest() -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.DisplayName.get -> string?
+Elsa.Connections.Core.Management.CreateConnectionRequest.DisplayName.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.Name.get -> string!
+Elsa.Connections.Core.Management.CreateConnectionRequest.Name.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.Owner.get -> string!
+Elsa.Connections.Core.Management.CreateConnectionRequest.Owner.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.SecretFields.get -> System.Collections.Generic.IDictionary<string!, Elsa.Connections.Core.Management.ConnectionSecretFieldInput!>!
+Elsa.Connections.Core.Management.CreateConnectionRequest.SecretFields.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.Settings.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Elsa.Connections.Core.Management.CreateConnectionRequest.Settings.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.Tags.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.Connections.Core.Management.CreateConnectionRequest.Tags.set -> void
+Elsa.Connections.Core.Management.CreateConnectionRequest.TypeName.get -> string!
+Elsa.Connections.Core.Management.CreateConnectionRequest.TypeName.set -> void
+Elsa.Connections.Core.Management.IConnectionManager
+Elsa.Connections.Core.Management.IConnectionManager.CreateAsync(string! tenantId, Elsa.Connections.Core.Management.CreateConnectionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionMetadata!>
+Elsa.Connections.Core.Management.IConnectionManager.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Management.IConnectionManager.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionMetadata?>
+Elsa.Connections.Core.NamedCredentials.AccessToken
+Elsa.Connections.Core.NamedCredentials.AccessToken.<Clone>$() -> Elsa.Connections.Core.NamedCredentials.AccessToken!
+Elsa.Connections.Core.NamedCredentials.AccessToken.AccessToken(string! TokenType, string! Token, System.DateTimeOffset ExpiresOn) -> void
+Elsa.Connections.Core.NamedCredentials.AccessToken.Deconstruct(out string! TokenType, out string! Token, out System.DateTimeOffset ExpiresOn) -> void
+Elsa.Connections.Core.NamedCredentials.AccessToken.Equals(Elsa.Connections.Core.NamedCredentials.AccessToken? other) -> bool
+Elsa.Connections.Core.NamedCredentials.AccessToken.ExpiresOn.get -> System.DateTimeOffset
+Elsa.Connections.Core.NamedCredentials.AccessToken.ExpiresOn.init -> void
+Elsa.Connections.Core.NamedCredentials.AccessToken.Token.get -> string!
+Elsa.Connections.Core.NamedCredentials.AccessToken.Token.init -> void
+Elsa.Connections.Core.NamedCredentials.AccessToken.TokenType.get -> string!
+Elsa.Connections.Core.NamedCredentials.AccessToken.TokenType.init -> void
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.<Clone>$() -> Elsa.Connections.Core.NamedCredentials.AccessTokenRequest!
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.AccessTokenRequest(string! Name, string? Audience = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties = null) -> void
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Audience.get -> string?
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Audience.init -> void
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Deconstruct(out string! Name, out string? Audience, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties) -> void
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Equals(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? other) -> bool
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Name.get -> string!
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Name.init -> void
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Properties.init -> void
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSource
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSource.GetTokenAsync(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.NamedCredentials.AccessToken!>
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSource.Kind.get -> string!
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry.Find(string! kind) -> Elsa.Connections.Core.NamedCredentials.IAccessTokenSource?
+Elsa.Connections.Core.NamedCredentials.IAccessTokenSourceRegistry.List() -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.NamedCredentials.IAccessTokenSource!>!
+Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys
+Elsa.Connections.Core.OAuth.GrantWriteRequest
+Elsa.Connections.Core.OAuth.GrantWriteRequest.AccessToken.get -> string!
+Elsa.Connections.Core.OAuth.GrantWriteRequest.AccessToken.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ConnectionName.get -> string!
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ConnectionName.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpectedSecretVersion.get -> int
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpectedSecretVersion.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpiresAt.get -> System.DateTimeOffset?
+Elsa.Connections.Core.OAuth.GrantWriteRequest.ExpiresAt.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantSecretName.get -> string!
+Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantSecretName.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.GrantWriteRequest() -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.RefreshToken.get -> string?
+Elsa.Connections.Core.OAuth.GrantWriteRequest.RefreshToken.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.Scope.get -> string?
+Elsa.Connections.Core.OAuth.GrantWriteRequest.Scope.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.TenantId.get -> string!
+Elsa.Connections.Core.OAuth.GrantWriteRequest.TenantId.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteRequest.TokenType.get -> string?
+Elsa.Connections.Core.OAuth.GrantWriteRequest.TokenType.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteResult
+Elsa.Connections.Core.OAuth.GrantWriteResult.<Clone>$() -> Elsa.Connections.Core.OAuth.GrantWriteResult!
+Elsa.Connections.Core.OAuth.GrantWriteResult.CurrentVersion.get -> int?
+Elsa.Connections.Core.OAuth.GrantWriteResult.CurrentVersion.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteResult.Deconstruct(out Elsa.Connections.Core.OAuth.GrantWriteStatus Status, out int? CurrentVersion) -> void
+Elsa.Connections.Core.OAuth.GrantWriteResult.Equals(Elsa.Connections.Core.OAuth.GrantWriteResult? other) -> bool
+Elsa.Connections.Core.OAuth.GrantWriteResult.GrantWriteResult(Elsa.Connections.Core.OAuth.GrantWriteStatus Status, int? CurrentVersion) -> void
+Elsa.Connections.Core.OAuth.GrantWriteResult.Status.get -> Elsa.Connections.Core.OAuth.GrantWriteStatus
+Elsa.Connections.Core.OAuth.GrantWriteResult.Status.init -> void
+Elsa.Connections.Core.OAuth.GrantWriteStatus
+Elsa.Connections.Core.OAuth.GrantWriteStatus.Conflict = 1 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
+Elsa.Connections.Core.OAuth.GrantWriteStatus.Missing = 2 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
+Elsa.Connections.Core.OAuth.GrantWriteStatus.Written = 0 -> Elsa.Connections.Core.OAuth.GrantWriteStatus
+Elsa.Connections.Core.OAuth.HttpOAuth2GrantTypes
+Elsa.Connections.Core.OAuth.HttpOAuth2SettingKeys
+Elsa.Connections.Core.OAuth.IConnectionGrantWriter
+Elsa.Connections.Core.OAuth.IConnectionGrantWriter.TryCompareAndSwapAsync(Elsa.Connections.Core.OAuth.GrantWriteRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.OAuth.GrantWriteResult!>
+Elsa.Connections.Core.OAuth.IOAuthAuthorizeBeginHandler
+Elsa.Connections.Core.OAuth.IOAuthAuthorizeBeginHandler.TryBeginAsync(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse?>
+Elsa.Connections.Core.OAuth.IOAuthCallbackHandler
+Elsa.Connections.Core.OAuth.IOAuthCallbackHandler.TryHandleAsync(Elsa.Connections.Core.OAuth.OAuthCallbackRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.OAuth.OAuthCallbackResponse?>
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.<Clone>$() -> Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest!
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.ConnectionName.get -> string!
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.ConnectionName.init -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.Deconstruct(out string! TenantId, out string! ConnectionName) -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.Equals(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? other) -> bool
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.OAuthAuthorizeBeginRequest(string! TenantId, string! ConnectionName) -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.TenantId.get -> string!
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.TenantId.init -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.<Clone>$() -> Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse!
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.AuthorizationUrl.get -> string!
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.AuthorizationUrl.init -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.Deconstruct(out string! AuthorizationUrl) -> void
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.Equals(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? other) -> bool
+Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.OAuthAuthorizeBeginResponse(string! AuthorizationUrl) -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.<Clone>$() -> Elsa.Connections.Core.OAuth.OAuthCallbackRequest!
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Code.get -> string?
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Code.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Deconstruct(out string? Code, out string? State, out string? Error, out string? ErrorDescription) -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Equals(Elsa.Connections.Core.OAuth.OAuthCallbackRequest? other) -> bool
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Error.get -> string?
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Error.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.ErrorDescription.get -> string?
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.ErrorDescription.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.OAuthCallbackRequest(string? Code, string? State, string? Error, string? ErrorDescription) -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.State.get -> string?
+Elsa.Connections.Core.OAuth.OAuthCallbackRequest.State.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.<Clone>$() -> Elsa.Connections.Core.OAuth.OAuthCallbackResponse!
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Deconstruct(out int StatusCode, out string! Status, out string? Message) -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Equals(Elsa.Connections.Core.OAuth.OAuthCallbackResponse? other) -> bool
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Message.get -> string?
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Message.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.OAuthCallbackResponse(int StatusCode, string! Status, string? Message) -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Status.get -> string!
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Status.init -> void
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.StatusCode.get -> int
+Elsa.Connections.Core.OAuth.OAuthCallbackResponse.StatusCode.init -> void
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.<Clone>$() -> Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities!
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.ConnectionRepositoryCapabilities(string! Provider, bool IsDurable) -> void
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Deconstruct(out string! Provider, out bool IsDurable) -> void
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Equals(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? other) -> bool
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.IsDurable.get -> bool
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.IsDurable.init -> void
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Provider.get -> string!
+Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Provider.init -> void
+Elsa.Connections.Core.Persistence.ConnectionStoreException
+Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionName.get -> string!
+Elsa.Connections.Core.Persistence.ConnectionStoreException.ConnectionStoreException(string! connectionName, string! message, System.Exception! innerException) -> void
+Elsa.Connections.Core.Persistence.IConnectionRepository
+Elsa.Connections.Core.Persistence.IConnectionRepository.DeleteAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionRepository.DeleteAsync(string! tenantId, string! name, int expectedVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionRepository.FindAsync(string! tenantId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.ConnectionDocument?>
+Elsa.Connections.Core.Persistence.IConnectionRepository.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities!>
+Elsa.Connections.Core.Persistence.IConnectionRepository.IsSecretReferencedAsync(string! tenantId, string! secretName, string? excludedConnectionName = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Persistence.IConnectionRepository.ListAsync(string! tenantId, Elsa.Connections.Core.Management.ConnectionQuery? query = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.ConnectionDocument!>!>
+Elsa.Connections.Core.Persistence.IConnectionRepository.SaveAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Connections.Core.Persistence.IConnectionRepository.TryAddAsync(Elsa.Connections.Core.ConnectionDocument! document, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.get -> bool
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.AllowNeedsAuthorization.init -> void
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.ConnectionResolveRequest() -> void
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.Name.get -> string!
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.Name.init -> void
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.Owner.get -> string!
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.Owner.init -> void
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.RequiredType.get -> string?
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.RequiredType.init -> void
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.TenantId.get -> string!
+Elsa.Connections.Core.Resolution.ConnectionResolveRequest.TenantId.init -> void
+Elsa.Connections.Core.Resolution.IConnectionResolver
+Elsa.Connections.Core.Resolution.IConnectionResolver.ResolveAsync(Elsa.Connections.Core.Resolution.ConnectionResolveRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.Resolution.IResolvedConnection!>
+Elsa.Connections.Core.Resolution.IResolvedConnection
+Elsa.Connections.Core.Resolution.IResolvedConnection.AuthScheme.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.GetSensitiveAsync(string! fieldName, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Connections.Core.SensitiveValue>
+Elsa.Connections.Core.Resolution.IResolvedConnection.Hosts.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+Elsa.Connections.Core.Resolution.IResolvedConnection.IncarnationId.get -> string?
+Elsa.Connections.Core.Resolution.IResolvedConnection.Name.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.Owner.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Connections.Core.Resolution.IResolvedConnection.Status.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.TenantId.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.TypeName.get -> string!
+Elsa.Connections.Core.Resolution.IResolvedConnection.Version.get -> int
+Elsa.Connections.Core.SensitiveValue
+Elsa.Connections.Core.SensitiveValue.Equals(Elsa.Connections.Core.SensitiveValue other) -> bool
+Elsa.Connections.Core.SensitiveValue.IsEmpty.get -> bool
+Elsa.Connections.Core.SensitiveValue.Reveal() -> string!
+Elsa.Connections.Core.SensitiveValue.SensitiveValue() -> void
+Elsa.Connections.Core.SensitiveValue.SensitiveValue(string! value) -> void
+Elsa.Connections.Core.SensitiveValueJsonConverter
+Elsa.Connections.Core.SensitiveValueJsonConverter.SensitiveValueJsonConverter() -> void
+Elsa.Connections.Core.Types.AllowedHostsPolicy
+Elsa.Connections.Core.Types.AllowedHostsPolicy.<Clone>$() -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+Elsa.Connections.Core.Types.AllowedHostsPolicy.AllowedHostsPolicy(string! Kind, System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Allows(System.Uri! requestUri) -> bool
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Deconstruct(out string! Kind, out System.Collections.Generic.IReadOnlyList<string!>! Hosts) -> void
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Equals(Elsa.Connections.Core.Types.AllowedHostsPolicy? other) -> bool
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Hosts.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Hosts.init -> void
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Kind.get -> string!
+Elsa.Connections.Core.Types.AllowedHostsPolicy.Kind.init -> void
+Elsa.Connections.Core.Types.ConnectionSettingField
+Elsa.Connections.Core.Types.ConnectionSettingField.<Clone>$() -> Elsa.Connections.Core.Types.ConnectionSettingField!
+Elsa.Connections.Core.Types.ConnectionSettingField.ConnectionSettingField(string! Name, string! DisplayName, string! EditorHint, bool Required = false) -> void
+Elsa.Connections.Core.Types.ConnectionSettingField.Deconstruct(out string! Name, out string! DisplayName, out string! EditorHint, out bool Required) -> void
+Elsa.Connections.Core.Types.ConnectionSettingField.DisplayName.get -> string!
+Elsa.Connections.Core.Types.ConnectionSettingField.DisplayName.init -> void
+Elsa.Connections.Core.Types.ConnectionSettingField.EditorHint.get -> string!
+Elsa.Connections.Core.Types.ConnectionSettingField.EditorHint.init -> void
+Elsa.Connections.Core.Types.ConnectionSettingField.Equals(Elsa.Connections.Core.Types.ConnectionSettingField? other) -> bool
+Elsa.Connections.Core.Types.ConnectionSettingField.Name.get -> string!
+Elsa.Connections.Core.Types.ConnectionSettingField.Name.init -> void
+Elsa.Connections.Core.Types.ConnectionSettingField.Required.get -> bool
+Elsa.Connections.Core.Types.ConnectionSettingField.Required.init -> void
+Elsa.Connections.Core.Types.ConnectionTestResult
+Elsa.Connections.Core.Types.ConnectionTestResult.ConnectionTestResult() -> void
+Elsa.Connections.Core.Types.ConnectionTestResult.Message.get -> string!
+Elsa.Connections.Core.Types.ConnectionTestResult.Message.init -> void
+Elsa.Connections.Core.Types.ConnectionTestResult.Succeeded.get -> bool
+Elsa.Connections.Core.Types.ConnectionTestResult.Succeeded.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.<Clone>$() -> Elsa.Connections.Core.Types.ConnectionTypeDescriptor!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.ConnectionTypeDescriptor(string! Name, string! DisplayName, System.Collections.Generic.IReadOnlyList<string!>! SupportedSchemes, System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.Types.ConnectionSettingField!>! Settings, Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, bool RequiresWritableStore = false) -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Deconstruct(out string! Name, out string! DisplayName, out System.Collections.Generic.IReadOnlyList<string!>! SupportedSchemes, out System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.Types.ConnectionSettingField!>! Settings, out Elsa.Connections.Core.Types.AllowedHostsPolicy! Hosts, out bool RequiresWritableStore) -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.DisplayName.get -> string!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.DisplayName.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Equals(Elsa.Connections.Core.Types.ConnectionTypeDescriptor? other) -> bool
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Hosts.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Hosts.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Name.get -> string!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Name.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.RequiresWritableStore.get -> bool
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.RequiresWritableStore.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Settings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.Types.ConnectionSettingField!>!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Settings.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.SupportedSchemes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Connections.Core.Types.ConnectionTypeDescriptor.SupportedSchemes.init -> void
+Elsa.Connections.Core.Types.ConnectionTypeNames
+Elsa.Connections.Core.Types.IConnectionTypeProvider
+Elsa.Connections.Core.Types.IConnectionTypeProvider.Descriptor.get -> Elsa.Connections.Core.Types.ConnectionTypeDescriptor!
+Elsa.Connections.Core.Types.IConnectionTypeProvider.ResolveHosts(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! settings) -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+Elsa.Connections.Core.Types.IConnectionTypeProvider.TestAsync(Elsa.Connections.Core.Resolution.IResolvedConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Connections.Core.Types.ConnectionTestResult!>!
+Elsa.Connections.Core.Types.IConnectionTypeRegistry
+Elsa.Connections.Core.Types.IConnectionTypeRegistry.Find(string! name) -> Elsa.Connections.Core.Types.IConnectionTypeProvider?
+Elsa.Connections.Core.Types.IConnectionTypeRegistry.List() -> System.Collections.Generic.IReadOnlyList<Elsa.Connections.Core.Types.IConnectionTypeProvider!>!
+const Elsa.Connections.Core.ConnectionExpressionTypes.Connection = "Connection" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.Forbidden = "ConnectionForbidden" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.HostNotAllowed = "ConnectionHostNotAllowed" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.InsecureHttp = "ConnectionInsecureHttp" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.NotAdmitted = "ConnectionNotAdmitted" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.OwnerNotSupported = "ConnectionOwnerNotSupported" -> string!
+const Elsa.Connections.Core.ConnectionFaultCodes.Unavailable = "ConnectionUnavailable" -> string!
+const Elsa.Connections.Core.ConnectionInputUIHints.ConnectionPicker = "connection-picker" -> string!
+const Elsa.Connections.Core.ConnectionManagedBy.Studio = "studio" -> string!
+const Elsa.Connections.Core.ConnectionOwners.Tenant = "tenant" -> string!
+const Elsa.Connections.Core.ConnectionStatuses.Error = "Error" -> string!
+const Elsa.Connections.Core.ConnectionStatuses.NeedsAuthorization = "NeedsAuthorization" -> string!
+const Elsa.Connections.Core.ConnectionStatuses.Ready = "Ready" -> string!
+const Elsa.Connections.Core.ConnectionStatuses.Revoked = "Revoked" -> string!
+const Elsa.Connections.Core.ConnectionsPermissions.BindSecret = "connections:bind-secret" -> string!
+const Elsa.Connections.Core.ConnectionsPermissions.Manage = "connections:manage" -> string!
+const Elsa.Connections.Core.ConnectionsPermissions.Test = "connections:test" -> string!
+const Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds.NamedCredential = "named-credential" -> string!
+const Elsa.Connections.Core.Credentials.ConnectionCredentialSourceKinds.Secret = "secret" -> string!
+const Elsa.Connections.Core.Http.ApiKeyPlacements.Header = "header" -> string!
+const Elsa.Connections.Core.Http.ApiKeyPlacements.Query = "query" -> string!
+const Elsa.Connections.Core.Http.HttpAuthSchemes.ApiKey = "api-key" -> string!
+const Elsa.Connections.Core.Http.HttpAuthSchemes.Basic = "basic" -> string!
+const Elsa.Connections.Core.Http.HttpAuthSchemes.Bearer = "bearer" -> string!
+const Elsa.Connections.Core.Http.HttpAuthSchemes.OAuth2 = "oauth2" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSecretFields.ApiKey = "apiKey" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSecretFields.Password = "password" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSecretFields.Token = "token" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.AllowInsecureHttp = "allowInsecureHttp" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.AllowedHosts = "allowedHosts" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.ApiKeyHeaderName = "headerName" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.ApiKeyPlacement = "placement" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.ApiKeyQueryName = "queryName" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.BaseUrl = "baseUrl" -> string!
+const Elsa.Connections.Core.Http.HttpConnectionSettingKeys.Username = "username" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.Kind = "Kind" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.SectionName = "Elsa:Credentials" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.Token = "Token" -> string!
+const Elsa.Connections.Core.NamedCredentials.NamedCredentialOptionKeys.TokenType = "TokenType" -> string!
+const Elsa.Connections.Core.OAuth.HttpOAuth2GrantTypes.AuthorizationCode = "authorization_code" -> string!
+const Elsa.Connections.Core.OAuth.HttpOAuth2GrantTypes.ClientCredentials = "client_credentials" -> string!
+const Elsa.Connections.Core.OAuth.HttpOAuth2SettingKeys.GrantType = "grantType" -> string!
+const Elsa.Connections.Core.SensitiveValue.Redacted = "[redacted]" -> string!
+const Elsa.Connections.Core.Types.AllowedHostsPolicy.AnyKind = "any" -> string!
+const Elsa.Connections.Core.Types.AllowedHostsPolicy.FixedKind = "fixed" -> string!
+const Elsa.Connections.Core.Types.AllowedHostsPolicy.UserDeclaredKind = "user-declared" -> string!
+const Elsa.Connections.Core.Types.ConnectionTypeNames.Http = "http" -> string!
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.Equals(object? obj) -> bool
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.GetHashCode() -> int
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.ToString() -> string!
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.Equals(object? obj) -> bool
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.GetHashCode() -> int
+override Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.ToString() -> string!
+override Elsa.Connections.Core.NamedCredentials.AccessToken.Equals(object? obj) -> bool
+override Elsa.Connections.Core.NamedCredentials.AccessToken.GetHashCode() -> int
+override Elsa.Connections.Core.NamedCredentials.AccessToken.ToString() -> string!
+override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.Equals(object? obj) -> bool
+override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.GetHashCode() -> int
+override Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.ToString() -> string!
+override Elsa.Connections.Core.OAuth.GrantWriteResult.Equals(object? obj) -> bool
+override Elsa.Connections.Core.OAuth.GrantWriteResult.GetHashCode() -> int
+override Elsa.Connections.Core.OAuth.GrantWriteResult.ToString() -> string!
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.Equals(object? obj) -> bool
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.GetHashCode() -> int
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.ToString() -> string!
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.Equals(object? obj) -> bool
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.GetHashCode() -> int
+override Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.ToString() -> string!
+override Elsa.Connections.Core.OAuth.OAuthCallbackRequest.Equals(object? obj) -> bool
+override Elsa.Connections.Core.OAuth.OAuthCallbackRequest.GetHashCode() -> int
+override Elsa.Connections.Core.OAuth.OAuthCallbackRequest.ToString() -> string!
+override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.Equals(object? obj) -> bool
+override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.GetHashCode() -> int
+override Elsa.Connections.Core.OAuth.OAuthCallbackResponse.ToString() -> string!
+override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.GetHashCode() -> int
+override Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.ToString() -> string!
+override Elsa.Connections.Core.SensitiveValue.Equals(object? obj) -> bool
+override Elsa.Connections.Core.SensitiveValue.GetHashCode() -> int
+override Elsa.Connections.Core.SensitiveValue.ToString() -> string!
+override Elsa.Connections.Core.SensitiveValueJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Elsa.Connections.Core.SensitiveValue
+override Elsa.Connections.Core.SensitiveValueJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, Elsa.Connections.Core.SensitiveValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Elsa.Connections.Core.Types.AllowedHostsPolicy.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Types.AllowedHostsPolicy.GetHashCode() -> int
+override Elsa.Connections.Core.Types.AllowedHostsPolicy.ToString() -> string!
+override Elsa.Connections.Core.Types.ConnectionSettingField.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Types.ConnectionSettingField.GetHashCode() -> int
+override Elsa.Connections.Core.Types.ConnectionSettingField.ToString() -> string!
+override Elsa.Connections.Core.Types.ConnectionTypeDescriptor.Equals(object? obj) -> bool
+override Elsa.Connections.Core.Types.ConnectionTypeDescriptor.GetHashCode() -> int
+override Elsa.Connections.Core.Types.ConnectionTypeDescriptor.ToString() -> string!
+static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator !=(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? right) -> bool
+static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeDescriptor? right) -> bool
+static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator !=(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
+static Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField.operator ==(Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? left, Elsa.Connections.Core.AuthenticationSchemes.AuthSchemeField? right) -> bool
+static Elsa.Connections.Core.NamedCredentials.AccessToken.operator !=(Elsa.Connections.Core.NamedCredentials.AccessToken? left, Elsa.Connections.Core.NamedCredentials.AccessToken? right) -> bool
+static Elsa.Connections.Core.NamedCredentials.AccessToken.operator ==(Elsa.Connections.Core.NamedCredentials.AccessToken? left, Elsa.Connections.Core.NamedCredentials.AccessToken? right) -> bool
+static Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.operator !=(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? left, Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? right) -> bool
+static Elsa.Connections.Core.NamedCredentials.AccessTokenRequest.operator ==(Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? left, Elsa.Connections.Core.NamedCredentials.AccessTokenRequest? right) -> bool
+static Elsa.Connections.Core.OAuth.GrantWriteResult.operator !=(Elsa.Connections.Core.OAuth.GrantWriteResult? left, Elsa.Connections.Core.OAuth.GrantWriteResult? right) -> bool
+static Elsa.Connections.Core.OAuth.GrantWriteResult.operator ==(Elsa.Connections.Core.OAuth.GrantWriteResult? left, Elsa.Connections.Core.OAuth.GrantWriteResult? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.operator !=(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest.operator ==(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginRequest? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.operator !=(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse.operator ==(Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? left, Elsa.Connections.Core.OAuth.OAuthAuthorizeBeginResponse? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthCallbackRequest.operator !=(Elsa.Connections.Core.OAuth.OAuthCallbackRequest? left, Elsa.Connections.Core.OAuth.OAuthCallbackRequest? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthCallbackRequest.operator ==(Elsa.Connections.Core.OAuth.OAuthCallbackRequest? left, Elsa.Connections.Core.OAuth.OAuthCallbackRequest? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthCallbackResponse.operator !=(Elsa.Connections.Core.OAuth.OAuthCallbackResponse? left, Elsa.Connections.Core.OAuth.OAuthCallbackResponse? right) -> bool
+static Elsa.Connections.Core.OAuth.OAuthCallbackResponse.operator ==(Elsa.Connections.Core.OAuth.OAuthCallbackResponse? left, Elsa.Connections.Core.OAuth.OAuthCallbackResponse? right) -> bool
+static Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.operator !=(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? right) -> bool
+static Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities.operator ==(Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? left, Elsa.Connections.Core.Persistence.ConnectionRepositoryCapabilities? right) -> bool
+static Elsa.Connections.Core.SensitiveValue.operator !=(Elsa.Connections.Core.SensitiveValue left, Elsa.Connections.Core.SensitiveValue right) -> bool
+static Elsa.Connections.Core.SensitiveValue.operator ==(Elsa.Connections.Core.SensitiveValue left, Elsa.Connections.Core.SensitiveValue right) -> bool
+static Elsa.Connections.Core.Types.AllowedHostsPolicy.Any.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+static Elsa.Connections.Core.Types.AllowedHostsPolicy.Fixed(params string![]! hosts) -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+static Elsa.Connections.Core.Types.AllowedHostsPolicy.UserDeclared.get -> Elsa.Connections.Core.Types.AllowedHostsPolicy!
+static Elsa.Connections.Core.Types.AllowedHostsPolicy.operator !=(Elsa.Connections.Core.Types.AllowedHostsPolicy? left, Elsa.Connections.Core.Types.AllowedHostsPolicy? right) -> bool
+static Elsa.Connections.Core.Types.AllowedHostsPolicy.operator ==(Elsa.Connections.Core.Types.AllowedHostsPolicy? left, Elsa.Connections.Core.Types.AllowedHostsPolicy? right) -> bool
+static Elsa.Connections.Core.Types.ConnectionSettingField.operator !=(Elsa.Connections.Core.Types.ConnectionSettingField? left, Elsa.Connections.Core.Types.ConnectionSettingField? right) -> bool
+static Elsa.Connections.Core.Types.ConnectionSettingField.operator ==(Elsa.Connections.Core.Types.ConnectionSettingField? left, Elsa.Connections.Core.Types.ConnectionSettingField? right) -> bool
+static Elsa.Connections.Core.Types.ConnectionTypeDescriptor.operator !=(Elsa.Connections.Core.Types.ConnectionTypeDescriptor? left, Elsa.Connections.Core.Types.ConnectionTypeDescriptor? right) -> bool
+static Elsa.Connections.Core.Types.ConnectionTypeDescriptor.operator ==(Elsa.Connections.Core.Types.ConnectionTypeDescriptor? left, Elsa.Connections.Core.Types.ConnectionTypeDescriptor? right) -> bool

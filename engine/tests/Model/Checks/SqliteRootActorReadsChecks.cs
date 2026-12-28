@@ -1,13 +1,12 @@
 using System.Data.Common;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -15,7 +14,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string ActorReadsKind = "sqlite-root-actor-reads";
 
-    internal static async Task<int> RunActorReadsAsync(bool fenceInBatch)
+    internal static async Task<int> RunActorReadsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -29,27 +28,27 @@ internal static partial class SqliteHostLifetimeChecks
             var other = ContractScopes.Bind("reads-other");
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ActorReadsKind,
-                (_, _, kind) => kind == Contract.Kinds.Delete, cancellationToken: token);
-            var reader = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+                (_, _, kind) => kind == ActorCore.Kinds.Delete, cancellationToken: token);
+            var reader = new EfStore(() => OpenDb(file));
             var first = await AdmitAsync(tenant, "first", "nul");
             var escaped = await AdmitAsync(tenant, "escaped", "escaped");
             var parked = await AdmitAsync(tenant, "parked", "park");
             var hidden = await AdmitAsync(other, "hidden", "nul");
             await reader.PrepareOwnerAsync(token);
-            reader.BindSqliteWorkerNode();
-            var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, fenceInBatch, token);
+            reader.BindWorkerNode();
+            var pending = await CheckCreatorRollbackAsync(file, tenant.Tenant, first, token);
             Require((await reader.LoadAsync([pending, pending], token)).Count == 0,
                 "the batched SQLite load recognizes an admitted birth before its first checkpoint");
             Require((await reader.LoadAsync([pending, InstanceRef.In(0, "unadmitted").Id], token)).Count == 0,
                 "the batched SQLite load reads an actor without a birth as absent");
             await using var host = SqliteNode.Over(file, ActorReadsKind, new ActorReadsProbe(),
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+                reason => throw new InvalidOperationException(reason), Loops);
             await host.StartAsync(token);
             foreach (var root in new[] { first, escaped, parked })
                 await WaitForRootAsync(reader, tenant.Tenant, root, 1, token);
             await WaitForRootAsync(reader, other.Tenant, hidden, 1, token);
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(parked), "poison", "fail", cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(parked), "poison", "fail", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
             await WaitForRootAsync(reader, tenant.Tenant, parked, 2, token);
             var parkedImage = (await reader.ReadFirstRootAsync(tenant.Tenant, parked.Id, token))!;
             var loaded = (await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token)).OrderBy(row => row.Revision).ToArray();
@@ -60,13 +59,13 @@ internal static partial class SqliteHostLifetimeChecks
 
             // Spec 1266: the inspection read of an ordinary root's committed state, under the host's bound scope.
             var committed = (Contract.IActorCommittedStateReads)reads;
-            Require(await committed.ReadCommittedStateAsync(tenant, first, token) is { Status: Contract.ActorStatus.Running, Parked: false } &&
-                await committed.ReadCommittedStateAsync(tenant, parked, token) is { Status: Contract.ActorStatus.Faulted, Parked: true },
+            Require(await committed.ReadCommittedStateAsync(tenant, first, token) is { Status: ActorCore.ActorStatus.Running, Parked: false } &&
+                await committed.ReadCommittedStateAsync(tenant, parked, token) is { Status: ActorCore.ActorStatus.Faulted, Parked: true },
                 "the committed-state read returns an ordinary root's status and Park");
             Require(await committed.ReadCommittedStateAsync(tenant, hidden, token) is null &&
                 await committed.ReadCommittedStateAsync(other, first, token) is null &&
                 await committed.ReadCommittedStateAsync(EmbeddedTenant.Isolate(tenant, "test-run"), first, token) is null &&
-                await committed.ReadCommittedStateAsync(tenant, new Contract.ActorRef("missing"), token) is null,
+                await committed.ReadCommittedStateAsync(tenant, new ActorCore.ActorRef("missing"), token) is null,
                 "the committed-state read answers only the scope's own ordinary roots");
 
             var unrestricted = new Contract.ActorQuery(Type: ActorReadsKind);
@@ -80,8 +79,8 @@ internal static partial class SqliteHostLifetimeChecks
             Require(all.Select(row => row.Header.Ref.Id).SequenceEqual(new[] { first.Id, escaped.Id, parked.Id }.Order(StringComparer.Ordinal)) &&
                 (await ListAsync(other, unrestricted)).Select(row => row.Header.Ref).SequenceEqual([hidden]),
                 "actor-list keyset pages use ordinal order and expose only the tenant's roots");
-            Require((await ListAsync(tenant, unrestricted with { Parked = true, Status = Contract.ActorStatus.Faulted })).Single().Header.Ref == parked &&
-                (await ListAsync(tenant, unrestricted with { Parked = false, Status = Contract.ActorStatus.Running })).Count == 2,
+            Require((await ListAsync(tenant, unrestricted with { Parked = true, Status = ActorCore.ActorStatus.Faulted })).Single().Header.Ref == parked &&
+                (await ListAsync(tenant, unrestricted with { Parked = false, Status = ActorCore.ActorStatus.Running })).Count == 2,
                 "status and Park filters use committed projection metadata");
             Require((await ListAsync(tenant, unrestricted with { Labels = new Dictionary<string, string> { ["key\0"] = "a\0b", ["group"] = "example" } }))
                     .Select(row => row.Header.Ref).SequenceEqual([first]) &&
@@ -113,21 +112,21 @@ internal static partial class SqliteHostLifetimeChecks
                 await reads.TailAsync(other, first, cancellationToken: token) is { Items.Count: 0, AsOf: > 0 },
                 "journal paging resumes exactly within one revision and keeps other tenants' journals empty");
 
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "finish", "finish", cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits its next journal checkpoint");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "finish", "finish", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits its next journal checkpoint");
             await WaitForRootAsync(reader, tenant.Tenant, first, 2, token);
             var terminal = (await reader.ReadFirstRootAsync(tenant.Tenant, first.Id, token))!;
             Require(terminal is { Status: InstanceStatus.Finished, TerminalAt: > 0 } &&
                 await reads.TailAsync(tenant, first, last, token) is { Items: [{ Revision: 2, CommitOrdinal: 0 }], Next: not null },
                 "the previously caught-up journal cursor resumes at the new checkpoint");
-            Require((await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
-                (await ListAsync(tenant, unrestricted with { Status = Contract.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
+            Require((await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt - 1 })).Count == 0 &&
+                (await ListAsync(tenant, unrestricted with { Status = ActorCore.ActorStatus.Finished, To = terminal.TerminalAt })).Single().Header.Ref == first,
                 "the time filter includes the exact terminal time");
             await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
             var finished = (await reads.GetAsync(tenant, first, token))!;
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "delete", Contract.Kinds.Delete,
-                Json.Write(new Contract.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the SQLite actor reader supplies the exact terminal selection for retirement");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "delete", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the SQLite actor reader supplies the exact terminal selection for retirement");
             while (await reads.GetAsync(tenant, first, token) is not null) await Task.Delay(25, token);
             Require((await ListAsync(tenant, unrestricted)).All(row => row.Header.Ref != first) &&
                 await reads.TailAsync(tenant, first, last, token) is { Items.Count: 0, AsOf: > 0 } &&
@@ -137,8 +136,8 @@ internal static partial class SqliteHostLifetimeChecks
             Require(host.LastError is null, "the SQLite read fixture owner stops cleanly");
             return 0;
 
-            async Task<Contract.ActorRef> AdmitAsync(Contract.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
-                new Contract.Target.Start(new(ActorReadsKind, definition)), id, Contract.Kinds.Start, cancellationToken: token)).Actor!.Value;
+            async Task<ActorCore.ActorRef> AdmitAsync(Contract.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
+                new ActorCore.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
             async Task<List<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query)
             {
@@ -156,8 +155,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, Contract.ActorRef actor,
-        bool fenceInBatch, CancellationToken token)
+    private static async Task<string> CheckCreatorRollbackAsync(string file, string tenant, ActorCore.ActorRef actor, CancellationToken token)
     {
         await using var db = OpenDb(file);
         var admitted = await db.Messages.FromSqlInterpolated($"""
@@ -168,9 +166,9 @@ internal static partial class SqliteHostLifetimeChecks
         var creator = CreatorRows.Decode(admitted);
         var start = creator.Start!;
         var drift = new CreatorRouteDrift(admitted.Target);
-        var store = new EfStore(() => OpenDb(file, drift), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(file, drift));
         await store.PrepareOwnerAsync(token);
-        store.BindSqliteWorkerNode();
+        store.BindWorkerNode();
 
         var leaseTime = TimeSpan.FromSeconds(10);
         var lease = await store.TakeAsync(admitted.Partition, "creator-bind-probe", leaseTime, token)
@@ -200,17 +198,18 @@ internal static partial class SqliteHostLifetimeChecks
     /// Changes the start's reply address after the turn is prepared, inside the commit's transaction. The fingerprint doesn't
     /// include that address, so only the comparison of the whole message can refuse the turn.
     /// </summary>
-    private sealed class CreatorRouteDrift(string actor) : DbTransactionInterceptor
+    private sealed class CreatorRouteDrift(string actor) : DbCommandInterceptor
     {
         internal bool Armed { private get; set; }
         internal bool Altered { get; private set; }
 
-        public override async ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData,
-            DbTransaction result, CancellationToken cancellationToken = default)
+        // The commit prepares with reads in its own transaction, so its first command that updates is the commit itself.
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!Armed) return result;
-            using var change = ((SqliteConnection)connection).CreateCommand();
-            change.Transaction = (SqliteTransaction)result;
+            if (!Armed || Altered || !command.CommandText.Contains("UPDATE", StringComparison.Ordinal)) return result;
+            using var change = ((SqliteConnection)command.Connection!).CreateCommand();
+            change.Transaction = (SqliteTransaction)command.Transaction!;
             change.CommandText = """UPDATE "elsa_engine_message" SET "ReplyTo" = $route WHERE "Target" = $actor AND "InboxScope" = 0""";
             change.Parameters.AddWithValue("$actor", actor);
             change.Parameters.AddWithValue("$route", ReplyTo.Of("creator-bind-probe", "another-registration", long.MaxValue));
@@ -219,16 +218,16 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private sealed class ActorReadsProbe : Contract.IActorType
+    private sealed class ActorReadsProbe : ActorCore.IActorType
     {
         public string Type => ActorReadsKind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.StartSettings is not null)
             {
@@ -243,7 +242,7 @@ internal static partial class SqliteHostLifetimeChecks
                 turn.State = "null";
             }
             else if (turn.Inbox.Any(input => input.Kind == "fail")) throw new InvalidOperationException("Park from actor read fixture.");
-            else if (turn.Inbox.Any(input => input.Kind == "finish")) turn.End(Contract.ActorStatus.Finished);
+            else if (turn.Inbox.Any(input => input.Kind == "finish")) turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

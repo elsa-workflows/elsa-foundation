@@ -22,7 +22,7 @@ class CoreRecipeTests(unittest.TestCase):
             SERVER / 'core/packages.txt', SERVER / 'packs')]
         self.assertEqual(len(set(roots)), len(roots))
         self.assertTrue({'Elsa.Activities.Scripting', 'Elsa.Expressions.JavaScript', 'Elsa.Expressions.JavaScript.Jint',
-                         'Elsa.Workflows.Runtime.JavaScript', 'Elsa.Workflows.Design.JavaScript'} <= set(roots))
+                         'Elsa.Workflows.Runtime.Api.JavaScript', 'Elsa.Workflows.Design.JavaScript'} <= set(roots))
         self.assertTrue({'Elsa.Activities.Http', 'Elsa.Workflows.Runtime.Http', 'Elsa.Activities.Scheduling'}.isdisjoint(roots))
         # Studio exchanges its cookie session for a bearer before calling the workflow list (#6619).
         self.assertTrue({'Elsa.Foundation.Identity.Api', 'Elsa.Foundation.Identity.OpenIddict'} <= set(roots))

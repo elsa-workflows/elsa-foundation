@@ -61,17 +61,24 @@ internal sealed class HttpWorkflowEdge
     internal async Task<HttpResponse> PostAsync(Stream body, Action<HttpRequest>? configure = null)
     {
         await using var scope = _services.CreateAsyncScope();
-        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        var context = Post("/workflows/orders", body, configure);
+        context.RequestServices = scope.ServiceProvider;
+        await _pipeline(context);
+        return context.Response;
+    }
+
+    internal static DefaultHttpContext Post(string path, Stream body, Action<HttpRequest>? configure)
+    {
+        var context = new DefaultHttpContext();
         context.Request.Method = "POST";
-        context.Request.Path = "/workflows/orders";
-        context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = "/workflows/orders";
+        context.Request.Path = path;
+        context.Features.GetRequiredFeature<IHttpRequestFeature>().RawTarget = path;
         context.Request.ContentType = "text/plain";
         context.Features.Set<IHttpRequestBodyDetectionFeature>(new HasBody());
         context.Request.Body = body;
         context.Response.Body = new MemoryStream();
         configure?.Invoke(context.Request);
-        await _pipeline(context);
-        return context.Response;
+        return context;
     }
 
     private sealed class HasBody : IHttpRequestBodyDetectionFeature
@@ -82,6 +89,7 @@ internal sealed class HttpWorkflowEdge
     internal sealed class Recorder : IWorkflowEvents
     {
         internal List<string> Keys { get; } = [];
+        internal JsonElement? Payload { get; private set; }
 
         public ValueTask PublishAsync(string key, JsonElement? payload, PublishOptions options, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
@@ -89,6 +97,7 @@ internal sealed class HttpWorkflowEdge
         public ValueTask<EventReply> RequestAsync(string key, JsonElement? payload, RequestOptions options, CancellationToken cancellationToken = default)
         {
             Keys.Add(key);
+            Payload = payload;
             return ValueTask.FromResult(new EventReply(EventReplyStatus.Accepted, RunId: "run"));
         }
     }

@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -36,7 +36,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
     /// Admits the start. Null when its deadline passed first; nothing is started then. <paramref name="wake"/> receives the new
     /// workflow after the commit, because its owner has not heard of the message.
     /// </summary>
-    internal async Task<Contract.Admission?> AdmitAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
+    internal async Task<ActorCore.Admission?> AdmitAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
         CancellationToken caller, Action<InstanceRef>? wake = null)
     {
         FoundationRootCreator.RequireCreator(start.Operation, start.Spec);
@@ -59,7 +59,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
                 (started, var late) = await store.WriteAsync((transaction, ct) => WithdrawAsync(transaction, prepared, ct), token, caller);
                 if (late) return null;
                 if (started is not null) return Duplicate(started);
-                throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
+                throw new RootAdmissionRefused(ActorCore.RefusalReason.TargetMismatch, TimeSpan.Zero);
             }
             try { started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller); }
             catch (RootAdmissionRefused refused)
@@ -71,11 +71,11 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
 
             attempt?.Committed();
             wake?.Invoke(prepared.Root.Creator.Target);
-            return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(prepared.Root.Reference));
+            return new(ActorCore.AdmissionOutcome.Accepted, new ActorCore.ActorRef(prepared.Root.Reference));
         }
         catch (Expired) { return null; }
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+        static ActorCore.Admission Duplicate(string reference) => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
 
         Task<string?> FindStartedAsync(IProtectedStartTransaction transaction, bool settling, CancellationToken ct) => start.EventTarget is { } target
             ? transaction.FindEventStartedAsync(start.Tenant, target, start.Spec, settling, ct)
@@ -128,7 +128,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         async Task<bool> CleanUpAsync(IProtectedStartTransaction transaction, Prepared prepared, RootAdmissionRefused refused, CancellationToken ct)
         {
             // Left behind, the target would start its workflow as soon as the active one ends, however old the Event is by then.
-            if (start.EventTarget is { } target && refused.Admission.Reason == Contract.RefusalReason.AlreadyRunning)
+            if (start.EventTarget is { } target && refused.Admission.Reason == ActorCore.RefusalReason.AlreadyRunning)
                 await transaction.DropEventAsync(start.Tenant, target, ct);
             return await transaction.TryRemovePreparationAsync(prepared.Stage, ct);
         }
@@ -152,17 +152,17 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
     /// Starts the workflow that an Event target asks for, within the budget of a one-way start. <paramref name="read"/> returns the
     /// target while it waits, or the workflow it already started. A target that is refused because of a workflow that is active is gone.
     /// </summary>
-    internal async Task<Contract.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, Contract.StartSpec> start,
+    internal async Task<ActorCore.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
         Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read, ProtectRootStartAsync protect, CancellationToken caller,
         Action<InstanceRef>? wake = null)
     {
-        if (!FoundationRootCreator.IsGeneratedReference(target)) return new(Contract.AdmissionOutcome.Refused);
+        if (!FoundationRootCreator.IsGeneratedReference(target)) return new(ActorCore.AdmissionOutcome.Refused);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(caller);
         budget.CancelAfter(ProtectedStartRules.OneWayBudget);
         try
         {
             var (pending, settled) = await read(budget.Token);
-            if (settled is not null) return new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(settled));
+            if (settled is not null) return new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(settled));
             var selected = start(pending ?? throw new StoreFormatException("The event start target neither waits nor is settled."));
             var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
                 History: (History)selected.History) { ExclusiveKey = selected.ExclusiveKey };
@@ -170,9 +170,9 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested && !caller.IsCancellationRequested) { return Unavailable(); }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
-        catch (MetadataLimitExceeded) { return new(Contract.AdmissionOutcome.Refused); }
+        catch (MetadataLimitExceeded) { return new(ActorCore.AdmissionOutcome.Refused); }
 
-        static Contract.Admission Unavailable() => new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy,
+        static ActorCore.Admission Unavailable() => new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy,
             RetryAfter: TimeSpan.FromSeconds(1));
     }
 }

@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Templates.Replace;
 
 [Put("templates/{templateId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(ICredentialLiteralValidator credentials, IWorkflowTemplateStore? store = null) : ApiEndpoint<SaveWorkflowTemplate, WorkflowTemplateView>
+internal sealed class Endpoint(ICredentialLiteralValidator credentials, IWorkflowTemplateStore? store = null) : ApiEndpoint<SaveWorkflowTemplate, WorkflowTemplateView>
 {
     public override void Configure(ApiEndpointOptions options) { options.Operation = "WorkflowTemplatesReplace"; options.Accepts = ["application/json"]; }
     public override async Task<WorkflowTemplateView> HandleAsync(SaveWorkflowTemplate request, CancellationToken cancellationToken)

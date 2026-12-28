@@ -1,0 +1,21 @@
+#nullable enable
+Elsa.Activities.Graph.Runtime.Activities.Complete
+Elsa.Activities.Graph.Runtime.Activities.Complete.Complete() -> void
+Elsa.Activities.Graph.Runtime.Activities.Complete.ComputedOutcome.get -> object?
+Elsa.Activities.Graph.Runtime.Activities.Complete.ComputedOutcome.set -> void
+Elsa.Activities.Graph.Runtime.Activities.Complete.ExecuteAsync(Elsa.Activities.ActivityExecutionContext! context) -> System.Threading.Tasks.ValueTask<Elsa.Activities.ActivityTransition!>
+Elsa.Activities.Graph.Runtime.Activities.Complete.Outcome.get -> string?
+Elsa.Activities.Graph.Runtime.Activities.Complete.Outcome.set -> void
+Elsa.Activities.Graph.Runtime.Activities.Complete.Outcomes.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Activities.Graph.Runtime.Activities.Complete.Outcomes.set -> void
+Elsa.Activities.Graph.Runtime.GraphActivitiesRuntimeHostingFeature
+Elsa.Activities.Graph.Runtime.GraphActivitiesRuntimeHostingFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Graph.Runtime.GraphActivitiesRuntimeHostingFeature.GraphActivitiesRuntimeHostingFeature() -> void
+Elsa.Activities.Graph.Runtime.GraphActivityConsumerCapability
+Elsa.Activities.Graph.Runtime.GraphActivityConsumerCapability.ConsumerKey.get -> string!
+Elsa.Activities.Graph.Runtime.GraphActivityConsumerCapability.GraphActivityConsumerCapability() -> void
+Elsa.Activities.Graph.Runtime.GraphActivityConsumerCapability.SupportedSchemaVersions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+const Elsa.Activities.Graph.Runtime.Activities.Complete.ComputedOutcomeInputKey = "computedOutcome" -> string!
+const Elsa.Activities.Graph.Runtime.Activities.Complete.ComputedOutcomeInvalidFaultCode = "activity.graph.complete.computed-outcome-invalid" -> string!
+const Elsa.Activities.Graph.Runtime.Activities.Complete.OutcomeConflictFaultCode = "activity.graph.complete.outcome-conflict" -> string!
+const Elsa.Activities.Graph.Runtime.Activities.Complete.OutcomeRequiredFaultCode = "activity.graph.complete.outcome-required" -> string!

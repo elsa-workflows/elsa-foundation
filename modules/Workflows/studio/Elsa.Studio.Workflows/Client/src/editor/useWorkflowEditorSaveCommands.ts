@@ -13,13 +13,13 @@ export interface WorkflowVersionChangeState {
 type SaveOptions = { lineage?: Iterable<string> };
 
 /**
- * The editor's save commands whose written snapshot is fixed when the author acts: the toolbar Save, the template
- * Back (save then leave) and the reviewed activity version change. Each captures the history line together with that
+ * The editor's save commands whose written snapshot is fixed when the author acts: the toolbar Save and the reviewed
+ * activity version change. Each captures the history line together with that
  * snapshot, before any await, so a batch autosave hold stays exact even when the author undoes or redoes meanwhile
  * (spec 1193 FR-010). The version change is refused while a pinned test-run snapshot is shown.
  */
-export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDraft, loadDraft, save, flushDefinitionMeta, onBack,
-  setAutosavePaused, setError, setNavigationPending, recommendation }: {
+export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDraft, loadDraft, save, flushDefinitionMeta,
+  setAutosavePaused, setError, recommendation }: {
   draft: WorkflowDraft | null;
   canEdit(): boolean;
   lineage(): Iterable<string>;
@@ -27,10 +27,8 @@ export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDra
   loadDraft(draft: WorkflowDraft): void;
   save(options?: SaveOptions): Promise<void>;
   flushDefinitionMeta(): Promise<boolean>;
-  onBack(): void;
   setAutosavePaused(paused: boolean): void;
   setError(value: string): void;
-  setNavigationPending(pending: boolean): void;
   recommendation?: RecommendedActivityDefinition | null;
 }) {
   const [versionChange, setVersionChange] = useState<WorkflowVersionChangeState | null>(null);
@@ -67,14 +65,5 @@ export function useWorkflowEditorSaveCommands({ draft, canEdit, lineage, saveDra
     void flushDefinitionMeta().then(saved => { if (saved) void save({ lineage: line }); });
   }, [flushDefinitionMeta, lineage, save]);
 
-  // A template's Back saves the click-time draft before leaving; its line is captured with it.
-  const saveAndGoBack = useCallback((snapshot: WorkflowDraft) => {
-    const line = [...lineage()];
-    setNavigationPending(true);
-    void flushDefinitionMeta().then(async saved => {
-      if (saved) { await saveDraft(snapshot, { lineage: line }); onBack(); }
-    }).catch(() => undefined).finally(() => setNavigationPending(false));
-  }, [flushDefinitionMeta, lineage, onBack, saveDraft, setNavigationPending]);
-
-  return { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar, saveAndGoBack };
+  return { versionChange, openVersionChange, cancelVersionChange, applyVersionChange, saveFromToolbar };
 }

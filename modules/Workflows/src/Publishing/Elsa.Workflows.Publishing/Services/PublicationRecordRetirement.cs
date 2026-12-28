@@ -45,8 +45,7 @@ public static class PublicationRecordRetirement
     /// Retires every active publication of a slot other than <paramref name="exceptPublicationId"/> whose activation the
     /// runtime has recorded as replaced: its source reference is retired or gone. One whose reference is live is left
     /// alone, because nothing then says it stopped serving (it may be a publication that just won the slot), and so is
-    /// one whose reference a failed activation's compensation retired: that activation's own activator records it as
-    /// failed.
+    /// one that never served or was reverted: it was not replaced, and its own activator records it as failed.
     /// </summary>
     /// <returns>The publications this call retired.</returns>
     public static async ValueTask<IReadOnlyList<string>> RetireReplacedAsync(
@@ -67,7 +66,7 @@ public static class PublicationRecordRetirement
                 ? await sourceReferenceStore.FindAsync(sourceReferenceId, cancellationToken)
                 : null;
             if (reference is { DeletedAt: null } ||
-                StringComparer.Ordinal.Equals(reference?.DeletedReason, WorkflowActivationCoordinator.FailedRetireReason))
+                StringComparer.Ordinal.Equals(reference?.DeletedReason, WorkflowActivationSwitchRules.NotServingRetireReason))
                 continue;
             await RetireAsync(publicationStore, other, now, cancellationToken);
             retired.Add(other.PublicationId);
@@ -89,8 +88,6 @@ public static class PublicationRecordRetirement
     {
         ArgumentNullException.ThrowIfNull(publication);
         await RetireReplacedAsync(publicationStore, sourceReferenceStore, publication.SlotId, publication.PublicationId, now, cancellationToken);
-        if (publication.SourceReferenceId is { } sourceReferenceId)
-            await sourceReferenceStore.RetireAsync(sourceReferenceId, now, "publication-unpublished", cancellationToken);
         await RetireAsync(publicationStore, publication, now, cancellationToken);
     }
 }

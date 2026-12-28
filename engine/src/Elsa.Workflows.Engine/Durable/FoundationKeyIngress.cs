@@ -2,7 +2,7 @@ using static Elsa.Workflows.Engine.Durable.FoundationKeyAdmission;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private sealed record CallerReceipt(string Digest, string Reference);
 

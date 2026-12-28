@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -12,13 +10,14 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 internal static class CheckJobWorkers
 {
     internal static JobWorkers For(string tenant, params Contract.IActorType[] actors) =>
-        new([tenant], scheduleType: null, (dispatch, _) => ValueTask.FromResult(actors.SingleOrDefault(actor => actor.Type == dispatch.Model) is { } actor ? new JobHandler(actor) : null),
+        new([tenant], stateForActorType: null, (dispatch, _) => ValueTask.FromResult<JobRoute?>(
+            actors.SingleOrDefault(actor => actor.Type == dispatch.Model) is { } actor ? new JobRoute(actor) : null),
             jobsPerHost: 2, jobsPerWorkflow: 2);
 
     /// <summary>Asks <paramref name="eligible"/> before each job whether the actor may run it.</summary>
     internal static JobWorkers For(string tenant, Contract.IActorType actor, Func<QueuedWorkerDispatch, CancellationToken, ValueTask<bool>> eligible,
         TimeSpan? workerLease = null, int jobsPerHost = 2, int jobsPerWorkflow = 2, int? firstPartition = null) =>
-        new([tenant], scheduleType: null, async (dispatch, token) => await eligible(dispatch, token) ? new JobHandler(actor) : null,
+        new([tenant], stateForActorType: null, async (dispatch, token) => await eligible(dispatch, token) ? new JobRoute(actor) : null,
             jobsPerHost, jobsPerWorkflow, workerLease) { FirstPartition = firstPartition };
 
     internal static SqliteEmbeddedHostedService WithJobs(this SqliteEmbeddedHostedService host, string tenant, params Contract.IActorType[] actors)
@@ -27,7 +26,7 @@ internal static class CheckJobWorkers
         return host;
     }
 
-    internal static PostgresPreviewHostedService WithJobs(this PostgresPreviewHostedService host, string tenant, params Contract.IActorType[] actors)
+    internal static ServerHostedService WithJobs(this ServerHostedService host, string tenant, params Contract.IActorType[] actors)
     {
         host.JobWorkers = For(tenant, actors);
         return host;

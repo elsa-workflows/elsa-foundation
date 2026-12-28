@@ -13,6 +13,13 @@
   background: transparent;
 }
 
+.studio-dialog .studio-dialog-footer {
+  margin: 6px -20px -20px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--studio-border);
+  background: var(--studio-surface-sunken);
+}
+
 .studio-dialog-footer-leading {
   display: flex;
   flex: 0 0 auto;

@@ -14,7 +14,8 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </summary>
 /// <remarks>
 /// An executable holds everything a run needs, so a delete never breaks a run. The refusal keeps what still runs readable:
-/// a person can open the version behind it.
+/// a person can open the version behind it. A workflow that starts this version and is published at the same moment is not
+/// seen, because the lock that keeps a publish and a deletion apart is one per workflow.
 /// </remarks>
 internal sealed class WorkflowVersionDeletionGuard(
     IWorkflowActivationAuthority slots,
@@ -108,7 +109,6 @@ internal sealed class WorkflowVersionDeletionGuard(
         var restorable = false;
         foreach (var slot in await slots.ListByDefinitionAsync(definitionId, cancellationToken))
         {
-            // An interrupted publish or unpublish can leave a slot active while its publication is retired.
             if (slot.ActiveActivationId is { } active)
             {
                 if (activations.Contains(active)) return Use.Published;

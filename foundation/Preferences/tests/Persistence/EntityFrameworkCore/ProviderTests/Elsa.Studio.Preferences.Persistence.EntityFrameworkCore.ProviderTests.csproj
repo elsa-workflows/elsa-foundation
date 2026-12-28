@@ -25,6 +25,6 @@
 
   <ItemGroup>
     <!-- Asserts a module's migrations are bound by the assembly itself, never by name (spec 183, FR-021). -->
-    <Compile Include="..\..\..\..\..\Persistence\tests\EntityFramework\Tests\MigrationsAssemblyAssert.cs" Link="MigrationsAssemblyAssert.cs" />
+    <Compile Include="..\..\..\..\..\Persistence\tests\EntityFrameworkCore\Tests\MigrationsAssemblyAssert.cs" Link="MigrationsAssemblyAssert.cs" />
   </ItemGroup>
 </Project>

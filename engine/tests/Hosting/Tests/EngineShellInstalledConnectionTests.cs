@@ -133,10 +133,10 @@ public sealed class EngineShellInstalledConnectionTests
                 if (redirects) Assert.Equal("", Assert.Single(landed));
                 if (rejects) Assert.Equal(500, response.StatusCode);
                 else Assert.Equal(204, JsonSerializer.Deserialize<int>(response.Body));
-                var actor = new Elsa.Workflows.Engine.Contracts.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
+                var actor = new Elsa.Actors.Core.ActorRef(Assert.Single(response.Headers[ShippedHttp.WorkflowInstanceIdHeader])!);
                 var reads = await shell.ReadAsync(token);
                 var view = await reads.GetAsync(scope, actor, token);
-                Assert.Equal(rejects ? Elsa.Workflows.Engine.Contracts.ActorStatus.Faulted : Elsa.Workflows.Engine.Contracts.ActorStatus.Finished, view!.Header.Status);
+                Assert.Equal(rejects ? Elsa.Actors.Core.ActorStatus.Faulted : Elsa.Actors.Core.ActorStatus.Finished, view!.Header.Status);
                 // The run's journal and header keep nothing the connection revealed. The fault message itself is masked by the
                 // host (InstalledActivityTests covers that); here it must not carry the credential into what the run keeps.
                 var persisted = JsonSerializer.Serialize(await reads.TailAsync(scope, actor, cancellationToken: token)) + JsonSerializer.Serialize(view);

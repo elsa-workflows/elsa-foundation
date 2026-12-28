@@ -252,15 +252,15 @@ export function CreateWorkflowDialog({ context, title = "New workflow", draft, c
         <p className="wf-muted" id="wf-activity-catalog-loading" role="status">Loading available starting activities…</p>
       ) : null}
       {templateError ? <p role="status" className="wf-muted">{templateError}</p> : null}
-      {draft.starter !== "http" && !draft.templateId ? <fieldset className="wf-form-field wf-root-field">
-        <legend>Root activity</legend>
+      {draft.starter !== "http" && !draft.templateId ? <div className="wf-form-field wf-root-field">
+        <span className="studio-field-label">Root activity</span>
         <WorkflowRootRadioCards
           catalog={catalog}
           value={draft.rootActivityVersionId}
           availabilityKnown={catalogState === "ready"}
           onChange={rootActivityVersionId => onChange({ ...draft, rootActivityVersionId })}
         />
-      </fieldset> : null}
+      </div> : null}
       {catalogState === "ready" && draft.starter !== "http" && !starterReady ? (
         <p className="wf-muted" id="wf-root-create-readiness">No compatible root activity is available. Each disabled choice explains why.</p>
       ) : null}

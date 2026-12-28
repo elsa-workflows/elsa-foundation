@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -13,7 +13,7 @@ internal static class SqliteLocalJobWakeChecks
 {
     private const string Kind = "local-job-wake";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch)
+    internal static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token = budget.Token;
@@ -30,7 +30,7 @@ internal static class SqliteLocalJobWakeChecks
             var actor = new Probe();
             await using var runtime = await SqliteEmbeddedHosting.StartFoundationAsync(path, Kind, actor,
                 message => throw new InvalidOperationException(message),
-                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, fenceInBatch, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
+                new LoopOptions { PollInterval = TimeSpan.FromSeconds(8) }, token, requests: requests, jobWorkers: CheckJobWorkers.For(scope.Tenant, actor),
                 auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
             try
             {
@@ -40,11 +40,11 @@ internal static class SqliteLocalJobWakeChecks
                 bool Idle() => Volatile.Read(ref due[0]) is var next && next != long.MaxValue && next > clock.ElapsedMilliseconds;
                 await UntilAsync(() => runtime.Runtime.Owns(0) && Idle());
 
-                Contract.Admission accepted = null!;
+                ActorCore.Admission accepted = null!;
                 await HoldSchedulerAsync(async () =>
                 {
                     accepted = await starts.StartAsync("protected", new(Kind, "job"), token);
-                    Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
+                    Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } &&
                         Volatile.Read(ref due[0]) == 0 && !actor.JobEntered.Task.IsCompleted,
                         "protected admission commits and schedules its owner before any turn can enter");
                 });
@@ -65,16 +65,16 @@ internal static class SqliteLocalJobWakeChecks
 
                 // Drop only the hint. Send the same protected start through the real edge, then force a scheduler pass.
                 await UntilAsync(Idle);
-                Contract.Admission unsignaled = null!;
+                ActorCore.Admission unsignaled = null!;
                 await HoldSchedulerAsync(async () =>
                 {
                     Check(await starts.StartAsync("protected", new(Kind, "job"), token) is
-                        { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == accepted.Actor &&
+                        { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == accepted.Actor &&
                         Volatile.Read(ref due[0]) > 0, "an exact duplicate returns its receipt without scheduling another pass");
                     requests.DetachStartWake(runtime);
                     try { unsignaled = await starts.StartAsync("poll", new(Kind, "poll"), token); }
                     finally { requests.AttachStartWake(runtime); }
-                    Check(unsignaled is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
+                    Check(unsignaled is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } &&
                         Volatile.Read(ref due[0]) > 0, "the fallback control commits a creator without a hint");
                     typeof(RuntimeNode).GetMethod("WakeQualifiedWorkerResult", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .Invoke(runtime, [0]);
@@ -109,9 +109,9 @@ internal static class SqliteLocalJobWakeChecks
                     }
                 }
 
-                async Task WaitFinishedAsync(Contract.ActorRef reference)
+                async Task WaitFinishedAsync(ActorCore.ActorRef reference)
                 {
-                    while ((await reads.GetAsync(scope, reference, token))?.Header.Status != Contract.ActorStatus.Finished)
+                    while ((await reads.GetAsync(scope, reference, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                         await Task.Delay(10, token);
                 }
             }
@@ -138,20 +138,20 @@ internal static class SqliteLocalJobWakeChecks
         Console.WriteLine("ok " + witness);
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         internal TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource FinishJob { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal TaskCompletionSource<Contract.JobFinished> Applied { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ActorCore.JobFinished> Applied { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Polled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Entries { get; private set; }
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Entries++;
             JobEntered.TrySetResult();
@@ -159,23 +159,23 @@ internal static class SqliteLocalJobWakeChecks
             return 7;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start && turn.Header.TypeData == "job")
+                if (input.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == "job")
                 {
                     turn.State = "waiting";
                     turn.StartJob("work", timeout: TimeSpan.FromSeconds(25));
                 }
-                else if (input.Kind == Contract.Kinds.Start)
+                else if (input.Kind == ActorCore.Kinds.Start)
                 {
                     Polled.TrySetResult();
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
-                else if (input.Kind == Contract.Kinds.JobFinished)
+                else if (input.Kind == ActorCore.Kinds.JobFinished)
                 {
-                    Applied.TrySetResult(JsonSerializer.Deserialize<Contract.JobFinished>(input.Payload!, JsonSerializerOptions.Web)!);
-                    turn.End(Contract.ActorStatus.Finished);
+                    Applied.TrySetResult(JsonSerializer.Deserialize<ActorCore.JobFinished>(input.Payload!, JsonSerializerOptions.Web)!);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

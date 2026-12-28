@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.DescribeExpressionToolin
 
 [Get("expression-tooling/descriptors")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IEnumerable<IExpressionToolingProvider> providers)
+internal sealed class Endpoint(IEnumerable<IExpressionToolingProvider> providers)
     : ApiEndpointWithoutRequest<ExpressionToolingDescriptorsResponse>
 {
     public override void Configure(ApiEndpointOptions options) =>

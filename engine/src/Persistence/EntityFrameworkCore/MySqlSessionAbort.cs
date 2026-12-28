@@ -65,63 +65,36 @@ internal sealed class MySqlSessionAbort : IDisposable
     /// </summary>
     internal async Task<IAsyncDisposable> CoverAsync(EngineDb db, CancellationToken cancellationToken)
     {
-        var ownPool = MySqlSessionLimits.UseOwnPool(db);
         var connection = (MySqlConnection)db.Database.GetDbConnection();
         var settings = new MySqlConnectionStringBuilder(connection.ConnectionString)      // read before the open, which hides the password
         {
             Pooling = false, ConnectionTimeout = AttemptSeconds, DefaultCommandTimeout = AttemptSeconds
         };
-        if (ownPool)
+        // The driver can wait synchronously for a slot in its pool.
+        var opening = Task.Run(() => db.Database.OpenConnectionAsync(cancellationToken), cancellationToken);
+        if (await Task.WhenAny(opening, _openingCancelled.Task) != opening)
         {
-            // The driver can wait synchronously for a slot. Only abandon a store-owned connection,
-            // never a connection object that the application can immediately reuse.
-            var opening = Task.Run(() => db.Database.OpenConnectionAsync(cancellationToken), cancellationToken);
-            if (await Task.WhenAny(opening, _openingCancelled.Task) != opening)
+            // A provider can register a throwing callback while unwinding a cancelled open.
+            // Observe that failure on caller cancellation, without waiting for a busy pool
+            // or extending the transaction deadline. No transaction has started yet.
+            if (cancellationToken.IsCancellationRequested && !opening.IsCompleted)
+                await Task.WhenAny(opening, Task.Delay(TimeSpan.FromMilliseconds(100), _deadline.Token));
+            if (!opening.IsCompleted)
             {
-                // A provider can register a throwing callback while unwinding a cancelled open.
-                // Observe that failure on caller cancellation, without waiting for a busy pool
-                // or extending the transaction deadline. No transaction has started yet.
-                if (cancellationToken.IsCancellationRequested && !opening.IsCompleted)
-                    await Task.WhenAny(opening, Task.Delay(TimeSpan.FromMilliseconds(100), _deadline.Token));
-                if (!opening.IsCompleted)
-                {
-                    _pendingOpen = opening;
-                    throw new OperationCanceledException("The call ended while waiting for a MySQL connection.");
-                }
+                _pendingOpen = opening;
+                throw new OperationCanceledException("The call ended while waiting for a MySQL connection.");
             }
-            await opening;
         }
-        else await db.Database.OpenConnectionAsync(cancellationToken);
+        await opening;
         bool ended;
         lock (_sync)
         {
             ended = _aborted;
             if (!ended) _target = (connection.ServerThread, settings.ConnectionString);
         }
-        if (ended)
-        {
-            if (!ownPool) await MySqlSessionLimits.CloseAsync(db);
-            throw new OperationCanceledException("The call ended while its connection was opening.");
-        }
-        var cover = new Cover(this, db);
-        try { if (!ownPool) cover.Limits = await MySqlSessionLimits.SaveAsync(db, cancellationToken); }
-        catch
-        {
-            await cover.DisposeAsync();
-            throw;
-        }
-        return cover;
+        if (ended) throw new OperationCanceledException("The call ended while its connection was opening.");
+        return new Cover(this);
     }
-
-    /// <summary>
-    /// The server's half, for a process that is frozen or cut off and cannot send the KILL: the server ends a session that
-    /// has idled this long, and rolls its transaction back. Set it before the transaction's first lock. It runs only between
-    /// statements, where an owner that idles for a lease has lost the partition anyway. In whole seconds, as MySQL has it.
-    /// It stays on the session in the store's own pool (<see cref="MySqlSessionLimits"/>): the pool pings a connection before it
-    /// hands it out, and replaces one the server closed.
-    /// </summary>
-    internal static string IdleLimit(TimeSpan lease) =>
-        FormattableString.Invariant($"SESSION wait_timeout = {(long)Math.Clamp(Math.Ceiling(lease.TotalSeconds), 1, 28800)}");
 
     /// <summary>
     /// The last step before COMMIT is sent. False when the session is already being ended: the caller must not send it.
@@ -184,22 +157,13 @@ internal sealed class MySqlSessionAbort : IDisposable
         _deadline.Dispose();
     }
 
-    private sealed class Cover(MySqlSessionAbort owner, EngineDb db) : IAsyncDisposable
+    private sealed class Cover(MySqlSessionAbort owner) : IAsyncDisposable
     {
-        internal MySqlSessionLimits? Limits { get; set; }
-
         public async ValueTask DisposeAsync()
         {
             Task? killing;
             lock (owner._sync) (owner._target, killing) = (null, owner._killing);
             if (killing is not null) await killing;
-            // Restoration can have to discard a live connection. Retire the target and join a pending
-            // cancellation first so neither the host nor the pool can receive a session still being ended.
-            if (Limits is not null)
-            {
-                await Limits.DisposeAsync();
-                await MySqlSessionLimits.CloseAsync(db);
-            }
         }
     }
 }

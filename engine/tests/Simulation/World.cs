@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 // Count is the store's virtual partitions, a fence row and a journal each (0: Partitions); the world places
 // and addresses the first Partitions of them. Set: each node runs one worker for its owned set (DurableHost.ForNode);
 // otherwise a worker per partition, as on a store without owned sets.
-public sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false, bool Native = false, NativeFlaw NativeFlaws = NativeFlaw.None, int Count = 0, bool Set = false)
+internal sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false, bool Native = false, NativeFlaw NativeFlaws = NativeFlaw.None, int Count = 0, bool Set = false)
 {
     public int Rows => Count > 0 ? Count : Partitions;
 }
@@ -79,7 +79,7 @@ public sealed class Call(string kind, string text, Func<object?> run, Action<obj
     }
 }
 
-public sealed class Actor(int id, int node, int partition)
+internal sealed class Actor(int id, int node, int partition)
 {
     public int Id => id;
     public int Node => node;
@@ -110,7 +110,7 @@ public sealed class Actor(int id, int node, int partition)
 }
 
 /// <summary>What a worker sees as its store: the shared in-memory store behind a wire the simulation controls.</summary>
-public sealed class Wire(World world, Actor actor) : IWorkerStore
+internal sealed class Wire(World world, Actor actor) : IWorkerStore
 {
     public Func<long>? FoundationClock => world.Store.FoundationClock;
     public bool SupportsJobTrialClear => world.Store.SupportsJobTrialClear;
@@ -325,7 +325,7 @@ public sealed class Wire(World world, Actor actor) : IWorkerStore
 }
 
 /// <summary>Several nodes against one store, a clock, and an oracle of what was sent.</summary>
-public sealed partial class World
+internal sealed partial class World
 {
     public readonly Config Config;
     public readonly InMemoryStore Store;
@@ -881,7 +881,7 @@ public sealed partial class World
 }
 
 /// <summary>Chooses the next thing to happen from a seed.</summary>
-public sealed class Generator(int seed, World world)
+internal sealed class Generator(int seed, World world)
 {
     private static readonly string[] Bad = ["throw", "spoil", "die", "dierun"];
     private readonly Random _random = new(seed);

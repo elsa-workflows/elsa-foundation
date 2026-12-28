@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Models = Elsa.Workflows.Engine.Contracts;
+using Models = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 

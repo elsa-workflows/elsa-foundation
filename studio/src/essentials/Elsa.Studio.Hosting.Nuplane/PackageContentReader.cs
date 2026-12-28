@@ -21,7 +21,7 @@ internal sealed class PackageContentReader(INuplaneAdminOperations admin, IPacka
     public async Task<ActivePackagesSnapshot> GetPackagesAsync(CancellationToken cancellationToken)
     {
         await _catalogQueries.WaitAsync(cancellationToken);
-        try { return await admin.GetPackagesAsync(cancellationToken); }
+        try { return await ReadStudioPackagesAsync(cancellationToken); }
         finally { _catalogQueries.Release(); }
     }
 
@@ -59,7 +59,7 @@ internal sealed class PackageContentReader(INuplaneAdminOperations admin, IPacka
             if (expectedAssembly is not null && owners.Length == 0)
                 return null;
 
-            var packages = await admin.GetPackagesAsync(cancellationToken);
+            var packages = await ReadStudioPackagesAsync(cancellationToken);
             if (owners.Any(owner => !packages.Packages.Any(package => SameOwner(package, owner))))
                 return null;
 
@@ -70,6 +70,12 @@ internal sealed class PackageContentReader(INuplaneAdminOperations admin, IPacka
             return candidates.Length == 1 ? candidates[0] : null;
         }
         finally { _catalogQueries.Release(); }
+    }
+
+    private async Task<ActivePackagesSnapshot> ReadStudioPackagesAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await admin.GetPackagesAsync(cancellationToken);
+        return snapshot with { Packages = snapshot.Packages.Where(package => !StudioPackageAssemblyCatalog.IsRetired(package.PackageId)).ToArray() };
     }
 
     private async Task<(string PackageId, string Version)[]> AssemblyOwnersAsync(string name, Assembly? expectedAssembly, CancellationToken cancellationToken)

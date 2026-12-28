@@ -1,7 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />

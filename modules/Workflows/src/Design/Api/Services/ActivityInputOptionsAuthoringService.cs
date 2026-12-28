@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Design.Api.Services;
 /// a global activity descriptor. Keeping this operation in Workflow Design prevents Activity Design
 /// from acquiring knowledge of workflow state and node structure.
 /// </summary>
-public sealed class ActivityInputOptionsAuthoringService(
+internal sealed class ActivityInputOptionsAuthoringService(
     IActivityDefinitionVersionStore activityVersionStore,
     IActivityStructureService activityStructureService,
     IActivityInputOptionsProviderResolver providerResolver,
@@ -113,7 +113,7 @@ public sealed class ActivityInputOptionsAuthoringService(
     }
 }
 
-public sealed record ActivityInputOptionsResolution(
+internal sealed record ActivityInputOptionsResolution(
     int StatusCode,
     IReadOnlyList<ActivityInputOption>? Options = null,
     string? Error = null,

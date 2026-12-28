@@ -1,13 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
 using Xunit;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -47,10 +48,10 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private sealed record ProjectedRun(Contract.IActorReads Reads, Contract.BoundScope Scope, Contract.ActorRef Actor,
-        string Definition, Contract.History History)
+    private sealed record ProjectedRun(Contract.IActorReads Reads, Contract.BoundScope Scope, ActorCore.ActorRef Actor,
+        string Definition, ActorCore.History History)
     {
-        internal async Task<Contract.ActorView> ReadAsync(Contract.ActorStatus status, bool parked, CancellationToken token)
+        internal async Task<Contract.ActorView> ReadAsync(ActorCore.ActorStatus status, bool parked, CancellationToken token)
         {
             Contract.ActorView? point;
             while ((point = await Reads.GetAsync(Scope, Actor, token)) is null ||
@@ -67,22 +68,22 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal(History, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(listed.Header)?.History);
             Assert.Equal(point.Park, listed.Park);
             Assert.Equal(point.Header.EndedAt, listed.Header.EndedAt);
-            if (status == Contract.ActorStatus.Finished)
+            if (status == ActorCore.ActorStatus.Finished)
                 Assert.True(listed.Header.EndedAt is > 0);
             else
                 Assert.Null(listed.Header.EndedAt);
-            if (parked || status == Contract.ActorStatus.Finished)
+            if (parked || status == ActorCore.ActorStatus.Finished)
                 Assert.NotEmpty(listed.Selection!);
             return listed;
         }
     }
 
     private static async Task VerifyTenantReadIsolationAsync(HttpClient http, Contract.IActorReads reads, Contract.BoundScope owner,
-        Contract.ActorRef actor, string definition, CancellationToken token, ExecuteTiming? timing)
+        ActorCore.ActorRef actor, string definition, CancellationToken token, ExecuteTiming? timing)
     {
         const string instances = "/runtime/workflows/instances";
         var foreign = ContractScopes.Bind("another-tenant");
-        var missing = new Contract.ActorRef(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+        var missing = new ActorCore.ActorRef(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
         timing?.Mark("tenant-read/direct-owner");
         Assert.Null(await reads.GetAsync(owner, missing, token));
         Assert.NotEmpty((await reads.InboxAsync(owner, actor, cancellationToken: token)).Items);
@@ -170,7 +171,7 @@ public sealed partial class EnginePublishedExecuteTests
         using var lostGrant = await ReadAsync($"{instances}/{actor.Id}/history/live", owner.Tenant, subject: FixtureReadAuthorizer.OutageSubject);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, lostGrant.StatusCode);
 
-        string ListUrl(Contract.ActorRef reference) =>
+        string ListUrl(ActorCore.ActorRef reference) =>
             $"{instances}/page?definitionId={Uri.EscapeDataString(definition)}&workflowExecutionId={reference.Id}";
 
         async Task<HttpResponseMessage> ReadAsync(string url, string tenant, bool payloadGrant = false, string? subject = null)

@@ -247,24 +247,6 @@
   background: color-mix(in srgb, var(--studio-surface-muted) 48%, var(--studio-surface));
 }
 
-.wf-sequence-preview-toggle {
-  display: inline-flex;
-  min-height: 1.5rem;
-  align-self: flex-start;
-  align-items: center;
-  gap: .25rem;
-  padding: 0 .25rem;
-  border: 0;
-  color: var(--studio-text-muted);
-  background: transparent;
-  font: inherit;
-  font-size: .75rem;
-  cursor: pointer;
-}
-
-.wf-sequence-preview-toggle:hover { color: var(--studio-text); }
-.wf-sequence-preview-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
-
 .wf-sequence-slot-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -10,7 +10,7 @@ import { getPublicationSlotLifecycleSupport } from "../publishing/publishingApi"
 import { createExecutableWorkflowRunFeedback, createExecutableWorkflowRunTarget, useExecutableWorkflowRun } from "../run-workflow/useExecutableWorkflowRun";
 import { WorkflowRunInputDialog } from "../run-workflow/WorkflowRunInputDialog";
 import { listExecutables } from "../runs/runtimeApi";
-import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
+import { dispatchAiAction, useAiAction } from "../shared/editorListHelpers";
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { StudioLink, defaultStudioPathNavigation } from "../shared/StudioLink";
 import { workflowPermissions } from "../shared/workflowPermissions";
@@ -88,7 +88,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
     onExported: (fileName, _executable, canNotify) => { if (canNotify()) getNotifications().notify({ level: "success", title: `Exported ${fileName}` }); },
     onFailed: setError
   });
-  const explainAction = findAiAction(ai, "assistant.workflows.explain-executable");
+  const explainAction = useAiAction(ai, "assistant.workflows.explain-executable");
   const explain = (executable: WorkflowExecutableSummary) => {
     clearFeedback();
     if (explainAction && dispatchAiAction(ai, explainAction, executable)) getNotifications().notify({ level: "success", title: `Sent ${nameExecutable(executable)} to the assistant` });

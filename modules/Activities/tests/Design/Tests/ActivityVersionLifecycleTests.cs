@@ -1,6 +1,7 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Text.Json;
 using Elsa.Activities.Design.Api.Commands;
-using Elsa.Activities.Design.Api.Handlers;
+using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
@@ -93,16 +94,6 @@ public sealed class ActivityVersionLifecycleTests
         Assert.Equal("activity.definition.recommendation-required", missingDecision.ErrorCode);
         Assert.Equal(ActivityDefinitionVersionLifecycle.Revoked, revoked.Lifecycle);
         Assert.Null((await stores.FindAsync("definition-1"))!.RecommendedVersionId);
-    }
-
-    [Fact]
-    public void Selection_policy_blocks_retired_direct_selection_but_preserves_closed_parent_dependencies()
-    {
-        var policy = new DefaultActivityVersionSelectionPolicy();
-
-        Assert.False(policy.CanSelectDirectly(ActivityDefinitionVersionLifecycle.Retired));
-        Assert.True(policy.CanUseClosedDependency(ActivityDefinitionVersionLifecycle.Retired));
-        Assert.False(policy.CanUseClosedDependency(ActivityDefinitionVersionLifecycle.Revoked));
     }
 
     private static readonly DateTimeOffset Now = new(2026, 7, 15, 12, 0, 0, TimeSpan.Zero);

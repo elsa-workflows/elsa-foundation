@@ -1,35 +1,50 @@
 namespace Elsa.Locking.Core;
 
-/// <summary>
-/// Runs one action if a distributed lock can be acquired, otherwise returns without throwing.
-/// Lock keys and logging stay with the caller so distinct reconcilers keep distinct keys.
-/// </summary>
-internal static class DistributedLockRunner
+/// <summary>Runs work that only one caller in the cluster may do at a time.</summary>
+public static class DistributedLockRunner
 {
-    /// <summary>Runs <paramref name="action"/> under <paramref name="lockKey"/> if the lock can be taken.</summary>
-    /// <param name="lockKey">The lock's identity. Distinct callers must pass distinct keys, or they serialize behind one another.</param>
-    /// <param name="timeout">How long to wait for the lock before giving up.</param>
-    /// <param name="action">Runs only when the lock was taken, and always under it: the handle is released after it completes or throws.</param>
-    /// <returns>
-    /// <c>true</c> when the lock was taken and <paramref name="action"/> ran; <c>false</c> when another holder had it.
-    /// <c>false</c> is an expected outcome, not a failure - the caller decides whether to log it, skip, or retry.
-    /// </returns>
-    public static async Task<bool> TryRunUnderDistributedLock(
-        this IDistributedLockProvider distributedLockProvider,
-        string lockKey,
-        TimeSpan timeout,
-        Func<CancellationToken, Task> action,
+    /// <summary>
+    /// Runs <paramref name="action"/> while this caller alone holds the lock <paramref name="name"/>, and returns its result.
+    /// </summary>
+    /// <remarks>
+    /// The token that the action gets is cancelled too when the lock is lost, for example with its database connection. What
+    /// the action has already written by then stays, so a caller that is told to try again must be able to.
+    /// </remarks>
+    /// <exception cref="TimeoutException">
+    /// Another caller held the lock for longer than the provider waits, or the lock was lost before the action was done.
+    /// </exception>
+    public static async Task<T> RunUnderLockAsync<T>(
+        this IDistributedLockProvider provider,
+        string name,
+        Func<CancellationToken, Task<T>> action,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(distributedLockProvider);
-        ArgumentException.ThrowIfNullOrWhiteSpace(lockKey);
-        ArgumentNullException.ThrowIfNull(action);
-
-        await using var handle = await distributedLockProvider.TryAcquireLockAsync(lockKey, timeout, cancellationToken);
-        if (handle is null)
-            return false;
-
-        await action(cancellationToken);
-        return true;
+        var handle = await provider.AcquireLockAsync(name, cancellationToken: cancellationToken);
+        try
+        {
+            var lost = handle.HandleLostToken;
+            using var held = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lost);
+            try
+            {
+                return await action(held.Token);
+            }
+            catch (Exception exception) when (lost.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                // Not only a cancellation: a database driver may report its cancelled command as an error of its own.
+                throw new TimeoutException($"Lock '{name}' was lost before the work that needs it was done.", exception);
+            }
+        }
+        finally
+        {
+            try
+            {
+                await handle.DisposeAsync();
+            }
+            catch (Exception)
+            {
+                // For example because the lock was lost. That must not replace what the action did, and the lock ends at the latest
+                // with its connection.
+            }
+        }
     }
 }

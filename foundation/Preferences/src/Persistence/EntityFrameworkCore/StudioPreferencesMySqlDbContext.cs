@@ -6,7 +6,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 public sealed class StudioPreferencesMySqlDbContext(DbContextOptions<StudioPreferencesMySqlDbContext> options)
     : StudioPreferencesDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

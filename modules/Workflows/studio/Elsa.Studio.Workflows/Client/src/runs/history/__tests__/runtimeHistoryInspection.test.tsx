@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { setStudioTimeZonePreference, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ActivityHistoryJournal, HistoryInspection } from "../HistoryInspection";
 import { HistoryCoverage, HistoryEventList } from "../historyPresentation";
 import { RunHistoryTimeline } from "../RunHistoryTimeline";
@@ -29,6 +29,18 @@ it("keeps recorded sequence when clocks regress and labels every date transition
   expect([...container.querySelectorAll("[data-history-sequence]")].map(row => row.getAttribute("data-history-sequence"))).toEqual(["1", "4"]);
   expect(container.querySelectorAll(".wf-history-date")).toHaveLength(2);
   expect(container.textContent).toContain("Earlier snapshot history is not fully loaded");
+});
+
+it("names the offset once per date, and again when the clock changes", () => {
+  setStudioTimeZonePreference("Europe/Amsterdam");
+  try {
+    render(<HistoryEventList onSelect={vi.fn()} items={[historyEvent(1, { occurredAt: "2026-10-25T00:30:00Z" }),
+      historyEvent(2, { occurredAt: "2026-10-25T00:31:00Z" }), historyEvent(3, { occurredAt: "2026-10-25T01:30:00Z" })]} />);
+    expect([...container.querySelectorAll(".wf-history-date")].map(item => item.textContent?.split(" · ")[1])).toEqual(["UTC+02:00", "UTC+01:00"]);
+    const times = [...container.querySelectorAll("time")];
+    expect(times.map(item => item.textContent).join()).not.toContain("UTC");
+    expect(times[0].title).toContain("UTC+02:00");
+  } finally { setStudioTimeZonePreference("browser"); }
 });
 
 it("does not claim an empty search is globally complete while another scanned range remains", async () => {
@@ -111,15 +123,36 @@ it("shows an event with its copyable technical identity and opens the execution 
   expect(activity).toHaveBeenLastCalledWith("activity-1");
 });
 
-it.each([
-  { firstSequence: 0, lastSequence: 0, purgedThroughSequence: 0, expected: "No retained events" },
-  { firstSequence: 3, lastSequence: 3, purgedThroughSequence: 2, expected: "3–3" },
-  { firstSequence: 1, lastSequence: 100, purgedThroughSequence: 0, expected: "1–100" }
-])("describes the retained event range truthfully at $firstSequence/$lastSequence", ({ expected, ...range }) => {
-  render(<HistoryCoverage coverage={{ ...historyCoverage, ...range }} readAt="2026-11-05T09:02:00Z" />);
+it("shows the cancellation of a run without naming an activity", async () => {
+  const cancelled = historyEvent(3, { name: "RunCancelled", activityExecutionId: null, executableNodeId: null });
+  api.getWorkflowHistoryEvent.mockResolvedValue({ coverage: historyCoverage, event: cancelled, readAt: "2026-11-05T09:02:00Z" });
+  render(<><HistoryEventList items={[cancelled]} onSelect={vi.fn()} />
+    <HistoryInspection context={context} workflowExecutionId="run" selection={{ id: "event-3" }} onActivity={vi.fn()} onFocusTimeline={vi.fn()} /></>);
+  await vi.waitFor(() => expect(container.querySelector("h3")?.textContent).toBe("Run cancelled"));
+  expect(container.querySelector(".wf-history-event-body")?.textContent).toBe("Run cancelled");
+  expect(container.textContent).not.toMatch(/Activity node|Activity execution|Inspect owning execution|Focus this execution/);
+});
+
+it("says nothing about coverage when the whole history was recorded", () => {
+  render(<><HistoryCoverage coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" />
+    <HistoryCoverage variant="disclosure" coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" /></>);
+  expect(container.textContent).toBe("");
+});
+
+it("names what is missing when the start of the history was removed", () => {
+  render(<HistoryCoverage readAt="2026-11-05T09:02:00Z" coverage={{ ...historyCoverage, state: "partial",
+    limitation: "The start of this run's history was removed.", firstSequence: 3, purgedThroughSequence: 2 }} />);
   const valueFor = (label: string) => [...container.querySelectorAll("dt")].find(item => item.textContent === label)?.nextElementSibling?.textContent;
-  expect(valueFor("Available positions")).toBe(expected);
-  expect(valueFor("Purged through")).toBe(range.purgedThroughSequence ? String(range.purgedThroughSequence) : undefined);
+  expect(container.textContent).toContain("Partial recorded history.The start of this run's history was removed.");
+  expect(valueFor("Available positions")).toBe("3–3");
+  expect(valueFor("Purged through")).toBe("2");
+});
+
+it("reports an incomplete execution scope without calling the recording partial", () => {
+  render(<HistoryCoverage coverage={historyCoverage} readAt="2026-11-05T09:02:00Z" scopeComplete={false}
+    scopeLimitation="Some descendant activity history is unavailable." />);
+  expect(container.textContent).toContain("This execution scope is incomplete.Some descendant activity history is unavailable.");
+  expect(container.textContent).not.toContain("Partial recorded history.");
 });
 
 it("does not invent an available range for a host without durable history", () => {
@@ -149,6 +182,7 @@ it("focuses the loaded event when the original navigation intent is unchanged", 
 });
 
 it("keeps the run overview in a toolbar popover and the partial coverage and a selection outside the list visible", async () => {
+  api.getWorkflowHistoryPage.mockResolvedValue(historyPage(undefined, { coverage: { ...historyCoverage, state: "partial" } }));
   render(<RunHistoryTimeline context={context} workflowExecutionId="run" filters={defaultHistoryFilters} selectedEventId="event-9"
     selectedEvent={historyEvent(9, { name: "ActivityCompleted" })} overviewContent={<div>Overview body</div>} onFiltersChange={vi.fn()} onSelectEvent={vi.fn()} />);
   await vi.waitFor(() => expect(container.querySelector("[data-history-event-id='event-1']")).toBeTruthy());

@@ -86,6 +86,10 @@ public static class PublicationFailureCodes
     /// activated; the request is answered with that publication instead. Recorded on the candidate only.</summary>
     public const string ArtifactAlreadyServing = "artifact_already_serving";
 
+    /// <summary>The publish stopped before its activation, for example with its host. Recorded on the candidate only, by the
+    /// next activation of the slot.</summary>
+    public const string PublicationInterrupted = "publication_interrupted";
+
     /// <summary>The runtime activation coordinator refused to run the activation lifecycle.</summary>
     public const string PublicationActivationRefused = "publication_activation_refused";
 
@@ -116,6 +120,9 @@ public static class PublicationFailureCodes
 
     /// <summary>Publication trigger preflight found one or more authoritative conflicts.</summary>
     public const string TriggerConflict = "trigger_conflict";
+
+    /// <summary>The database was busy or could not be reached. The same request can be sent again.</summary>
+    public const string DatabaseUnavailable = "database_unavailable";
 
     /// <summary>
     /// The host does not run the definition: an engine host could not map an activity or a binding onto its execution model.

@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// The suite's command line, for a provider's own runner:
 /// <c>semantic [name filter]</c>, <c>semantic-flaw Flaw filter [expected failure]</c>, <c>stress [seconds] [messages]</c>, <c>stress-broken [seconds] [messages]</c>, <c>cost</c>.
 /// </summary>
-public static class Cli
+internal static class Cli
 {
     public static async Task<int> RunAsync(IStoreProvider provider, string[] args)
     {

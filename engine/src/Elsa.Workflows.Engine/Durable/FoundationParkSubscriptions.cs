@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed record ParkSubscriptionRecipe(string Key, string Wait, bool Keep);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private const int SubscriptionRestoreAllowance = 7168;
     private const int KeepingRestoreAllowance = 9728;

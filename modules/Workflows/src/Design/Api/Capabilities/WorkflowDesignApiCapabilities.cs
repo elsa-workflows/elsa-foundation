@@ -6,7 +6,7 @@ using Elsa.Workflows.Design.Core.Services;
 
 namespace Elsa.Workflows.Design.Api.Capabilities;
 
-public static class WorkflowDesignApiCapabilities
+internal static class WorkflowDesignApiCapabilities
 {
     public const string CapabilityId = "elsa.api.workflow-design";
     public const string SourceFeatureId = "WorkflowsDesignApi";
@@ -30,7 +30,7 @@ public static class WorkflowDesignApiCapabilities
 }
 
 /// <summary>Advertises only authoring operations backed by services in the active shell.</summary>
-public sealed class WorkflowDesignOperationalCapabilitySource(
+internal sealed class WorkflowDesignOperationalCapabilitySource(
     ScopedVariableAuthoringContract? scopedVariables = null,
     IEnumerable<IActivityInputOptionsProvider>? inputOptionsProviders = null,
     IExpressionAuthoringContextService? expressionTooling = null,

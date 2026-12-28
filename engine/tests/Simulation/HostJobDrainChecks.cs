@@ -1,9 +1,10 @@
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -1396,21 +1397,21 @@ internal static class HostJobDrainChecks
     }
 
     /// <summary>An actor whose start turn stays entered until released, whatever the cancellation.</summary>
-    private sealed class TurnProbe : Contract.IActorType
+    private sealed class TurnProbe : ActorCore.IActorType
     {
         internal const string TypeKey = "host-drain-turn-probe";
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => TypeKey;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (!turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start)) return;
+            if (!turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start)) return;
             Entered.TrySetResult();
             await Release.Task;
             turn.State = Json.Write("released");
@@ -1708,7 +1709,7 @@ internal static class HostJobDrainChecks
     }
 
     /// <summary>A start whose type data begins with "turn-" stays entered until released; "job-" starts a job.</summary>
-    private sealed class MixedProbe : Contract.IActorType
+    private sealed class MixedProbe : ActorCore.IActorType
     {
         internal const string TypeKey = "host-drain-mixed-probe";
         internal TaskCompletionSource TurnEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1717,14 +1718,14 @@ internal static class HostJobDrainChecks
         internal TaskCompletionSource JobCanceled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource JobFinish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => TypeKey;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (!turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start)) return;
+            if (!turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start)) return;
             if (turn.Header.TypeData?.StartsWith("job-", StringComparison.Ordinal) == true)
             {
                 turn.State = Json.Write("waiting");
@@ -1736,7 +1737,7 @@ internal static class HostJobDrainChecks
             turn.State = Json.Write("released");
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             using var registration = cancellationToken.Register(() => JobCanceled.TrySetResult());
             JobEntered.TrySetResult();
@@ -2601,24 +2602,24 @@ internal static class HostJobDrainChecks
                 new DurableHost([new Worker(node.Node, 0, store, adapter, options ?? Options)]);
         }
 
-        internal Task<Contract.ActorRef> StartActorAsync(RuntimeNode node, string key = "drain") => StartActorAsync(node.Node, key);
+        internal Task<ActorCore.ActorRef> StartActorAsync(RuntimeNode node, string key = "drain") => StartActorAsync(node.Node, key);
 
-        internal async Task<Contract.ActorRef> StartActorAsync(string node, string key = "drain", string type = JobProbe.TypeKey)
+        internal async Task<ActorCore.ActorRef> StartActorAsync(string node, string key = "drain", string type = JobProbe.TypeKey)
         {
             var first = key == "drain";
             var ingress = new InMemoryIngress(Store, new Requests(first ? "job-drain" : "job-drain-" + key), node);
-            var receipt = await ingress.SendAsync(Scope, new Contract.Target.Start(new(type, key, History: Contract.History.Full)),
-                first ? "start" : "start-" + key, Contract.Kinds.Start);
-            if (receipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+            var receipt = await ingress.SendAsync(Scope, new ActorCore.Target.Start(new(type, key, History: ActorCore.History.Full)),
+                first ? "start" : "start-" + key, ActorCore.Kinds.Start);
+            if (receipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                 throw new InvalidOperationException("The test actor must start normally.");
             return actor;
         }
 
-        internal InstanceRow? Checkpoint(Contract.ActorRef actor) => Store.ReadFoundationActor(Scope.Tenant, actor.Id).Actor?.Row;
+        internal InstanceRow? Checkpoint(ActorCore.ActorRef actor) => Store.ReadFoundationActor(Scope.Tenant, actor.Id).Actor?.Row;
         internal InMemoryStore.MessageRow JobTicket() => Store.Messages.Values.Single(row => row.Message.Kind == Kinds.Job);
     }
 
-    private sealed class JobProbe(bool holdResult = false, bool pauseRestart = false) : Contract.IActorType
+    private sealed class JobProbe(bool holdResult = false, bool pauseRestart = false) : ActorCore.IActorType
     {
         internal const string TypeKey = "host-drain-job-probe";
         private int _starts;
@@ -2633,20 +2634,20 @@ internal static class HostJobDrainChecks
         internal CancellationToken JobToken { get; private set; }
 
         public string Type => TypeKey;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
+            if (turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start))
             {
                 turn.State = Json.Write("waiting");
                 turn.StartJob("cleanup");
                 turn.Record("issued");
             }
-            foreach (var message in turn.Inbox.Where(message => message.Kind == Contract.Kinds.JobFinished))
+            foreach (var message in turn.Inbox.Where(message => message.Kind == ActorCore.Kinds.JobFinished))
             {
                 if (holdResult)
                 {
@@ -2655,16 +2656,16 @@ internal static class HostJobDrainChecks
                     turn.Record("held");
                     continue;
                 }
-                var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                 if (result.Result != Json.Write("completed")) throw new InvalidOperationException("The successor must complete the job.");
                 turn.State = result.Result;
                 turn.Record("completed");
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             return default;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref _starts) > 1)
             {

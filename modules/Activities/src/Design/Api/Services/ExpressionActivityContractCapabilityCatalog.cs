@@ -5,7 +5,7 @@ using Elsa.Expressions.Core.Contracts;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>Projects the activated expression type catalog into the public Activity authoring contract.</summary>
-public sealed class ExpressionActivityContractCapabilityCatalog : IActivityContractCapabilityCatalog
+internal sealed class ExpressionActivityContractCapabilityCatalog : IActivityContractCapabilityCatalog
 {
     public ExpressionActivityContractCapabilityCatalog(
         IVariableTypeDescriptorCatalog types,

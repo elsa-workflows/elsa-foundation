@@ -1,0 +1,13 @@
+#nullable enable
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection.WorkflowPortfolioEntityFrameworkCoreRegistration
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource.EfWorkflowPortfolioDataSource(Elsa.Workflows.Design.Persistence.EntityFrameworkCore.WorkflowsDesignDbContext! designContext, Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.RuntimeDbContext! runtimeContext, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor! accessContextAccessor, Elsa.Serialization.Core.IPayloadSerializer! payloadSerializer) -> void
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource.IsAvailable.get -> bool
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource.QueryBaseCountsAsync(string! tenantId, System.DateTimeOffset asOf, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Dashboard.WorkflowPortfolioBaseCounts!>
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource.StreamCurrentDraftsAsync(string! tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft!>!
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.WorkflowsDashboardPortfolioEntityFrameworkCoreFeature
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.WorkflowsDashboardPortfolioEntityFrameworkCoreFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.WorkflowsDashboardPortfolioEntityFrameworkCoreFeature.WorkflowsDashboardPortfolioEntityFrameworkCoreFeature() -> void
+const Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores.EfWorkflowPortfolioDataSource.MaximumSourceRows = 100000 -> int
+const Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.WorkflowsDashboardPortfolioEntityFrameworkCoreFeature.FeatureName = "WorkflowsDashboardPortfolioEntityFrameworkCore" -> string!
+static Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.DependencyInjection.WorkflowPortfolioEntityFrameworkCoreRegistration.AddWorkflowPortfolioEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

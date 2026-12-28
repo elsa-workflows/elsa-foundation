@@ -88,14 +88,13 @@ class CorePreviewCompositionTests(unittest.TestCase):
     def test_the_shipped_marker_comes_from_the_store_source(self):
         source = """
             internal const int StoreSchemaVersion = 3;
+            internal const int MessageProtocolVersion = 42;
             internal const int JournalCodecVersion = 1;
-            internal static StoreFormat Plain { get; } = new(1, 2, 3);
-            internal static StoreFormat Shipped { get; } = Plain with { MessageProtocol = 42 };
         """
         with patch.object(acceptance, "STORE_VERSIONS") as versions:
             versions.read_text.return_value = source
             self.assertEqual([(1, 3, 42, 1)], acceptance.shipped_markers())
-            for invalid in (source.replace('= 42 }', '= unknown }'), source.replace('StoreSchemaVersion = 3', 'StoreSchemaVersion = Other'),
+            for invalid in (source.replace('= 42;', '= unknown;'), source.replace('StoreSchemaVersion = 3', 'StoreSchemaVersion = Other'),
                             source + source):
                 versions.read_text.return_value = invalid
                 with self.assertRaisesRegex(ValueError, "Cannot derive shipped markers"):

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 public sealed class PublishingSnapshotReviewSqliteDbContext(DbContextOptions<PublishingSnapshotReviewSqliteDbContext> options)
     : PublishingSnapshotReviewDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         PublishingSnapshotReviewProviderModel.ConfigureDateTime(modelBuilder, "INTEGER");
@@ -17,7 +17,7 @@ public sealed class PublishingSnapshotReviewSqliteDbContext(DbContextOptions<Pub
 public sealed class PublishingSnapshotReviewSqlServerDbContext(DbContextOptions<PublishingSnapshotReviewSqlServerDbContext> options)
     : PublishingSnapshotReviewDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         PublishingSnapshotReviewProviderModel.ConfigureDateTime(modelBuilder, "bigint");
@@ -28,7 +28,7 @@ public sealed class PublishingSnapshotReviewSqlServerDbContext(DbContextOptions<
 public sealed class PublishingSnapshotReviewPostgreSqlDbContext(DbContextOptions<PublishingSnapshotReviewPostgreSqlDbContext> options)
     : PublishingSnapshotReviewDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {
         modelBuilder.Model.RemoveAnnotation("Npgsql:ValueGenerationStrategy");
@@ -41,7 +41,7 @@ public sealed class PublishingSnapshotReviewMySqlDbContext(DbContextOptions<Publ
     : PublishingSnapshotReviewDbContext(options)
 {
     private const string CharacterSetAnnotation = "MySQL:Charset";
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     public const string CharacterSet = "utf8mb4";
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)

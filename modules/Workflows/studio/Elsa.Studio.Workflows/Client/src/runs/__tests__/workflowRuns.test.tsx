@@ -26,8 +26,12 @@ beforeEach(() => {
   getJson.mockImplementation(async url => {
     if (url === "/capabilities") return { capabilities: [
       { id: "elsa.api.runtime", contractVersion: "1", links },
-      { id: "elsa.api.workflow-design", contractVersion: "1", links: [{ rel: "workflow-definitions", href: "design/workflows/definitions" }] }
+      { id: "elsa.api.workflow-design", contractVersion: "1", links: [
+        { rel: "workflow-definitions", href: "design/workflows/definitions" },
+        { rel: "workflow-definition", href: "design/workflows/definitions/{definitionId}", templated: true }
+      ] }
     ] };
+    if (url === "/design/workflows/definitions/definition-1") return { definition: { id: "definition-1", name: "Order intake" } };
     if (url.startsWith("/design/")) return { items: [{ id: "definition-1", name: "Order intake" }] };
     return answer(new URLSearchParams(url.split("?")[1]));
   });
@@ -79,6 +83,15 @@ describe("Runs", () => {
     await settled("run-1");
     button("Clear filters").click();
     await vi.waitFor(() => expect(lastRequest()).toEqual({ take: "50" }));
+    expect(window.location.search).toBe("");
+  });
+
+  it("shows a human-readable Workflow filter chip and removes it cleanly", async () => {
+    show("?definitionId=definition-1");
+    await settled("Order intake");
+    await vi.waitFor(() => expect(host.querySelector(".studio-active-filters")?.textContent).toContain("Workflow: Order intake"));
+    host.querySelector<HTMLButtonElement>('button[aria-label="Remove Workflow: Order intake"]')!.click();
+    await vi.waitFor(() => expect(lastRequest().definitionId).toBeUndefined());
     expect(window.location.search).toBe("");
   });
 

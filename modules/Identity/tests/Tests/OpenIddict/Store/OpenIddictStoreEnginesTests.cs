@@ -1,7 +1,7 @@
 using CShells.Configuration;
 using Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines;
 using Microsoft.EntityFrameworkCore;
@@ -71,7 +71,7 @@ public sealed class OpenIddictStoreEnginesTests
 
         Assert.IsType<OpenIddictIdentityPostgreSqlDbContext>(store);
         // The shared PostgreSQL string, with the Npgsql defaults every Elsa module adds to it (#6350).
-        Assert.Equal(Elsa.Persistence.EntityFramework.EfPostgresConnectionDefaults.Apply(Shared), store.Database.GetConnectionString());
+        Assert.Equal(Elsa.Persistence.EntityFrameworkCore.EfPostgresConnectionDefaults.Apply(Shared), store.Database.GetConnectionString());
     }
 
     /// <summary>SQLite is the single-node default, and its file is the store's own, not the shared connection's.</summary>

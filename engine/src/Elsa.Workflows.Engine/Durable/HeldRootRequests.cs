@@ -1,5 +1,6 @@
 using System.Threading.Channels;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -8,11 +9,11 @@ internal enum HeldRootAdmission { Accepted, Duplicate, Refused, Expired, NoWaite
 internal static class HeldRootAdmissions
 {
     /// <summary>What an admission means to the caller that waits for it. Without an admission the caller was too late.</summary>
-    internal static HeldRootAdmission ForCaller(this Contract.Admission? admission) => admission?.Outcome switch
+    internal static HeldRootAdmission ForCaller(this ActorCore.Admission? admission) => admission?.Outcome switch
     {
         null => HeldRootAdmission.Expired,
-        Contract.AdmissionOutcome.Accepted => HeldRootAdmission.Accepted,
-        Contract.AdmissionOutcome.Duplicate => HeldRootAdmission.Duplicate,
+        ActorCore.AdmissionOutcome.Accepted => HeldRootAdmission.Accepted,
+        ActorCore.AdmissionOutcome.Duplicate => HeldRootAdmission.Duplicate,
         _ => HeldRootAdmission.Refused
     };
 }
@@ -20,7 +21,7 @@ internal static class HeldRootAdmissions
 internal sealed record HeldRootRequest(string Tenant, string Node, Request Caller, bool ReleaseBeforeCommit, TimeSpan? KeepFor)
 {
     internal bool SingleWait { get; init; }
-    internal Contract.ActorRef? Receiver { get; set; }
+    internal ActorCore.ActorRef? Receiver { get; set; }
     internal bool IsOpen => Caller.Tenant == Tenant && !Caller.Done;
     internal string Address => Caller.ReplyAddress(Node, ReleaseBeforeCommit);
 
@@ -36,7 +37,7 @@ internal interface IHeldRootAdmission
     Task<string?> StartAsync(HeldRootRequest request, StartSpec spec, CancellationToken token);
     Task<HeldRootAdmission> SendAsync(HeldRootRequest request, string reference, string kind, string? payload, CancellationToken token);
     Task<HeldRootAdmission> PublishAsync(HeldRootRequest request, string key, string? payload, CancellationToken token);
-    ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
+    ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token);
 }
 
 internal sealed class HeldRootRequests : IReplyTransport
@@ -117,26 +118,26 @@ internal sealed class HeldRootRequests : IReplyTransport
         }
     }
 
-    internal async ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target,
-        string id, string kind, string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken stop)
+    internal async ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target,
+        string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(request);
         stop.ThrowIfCancellationRequested();
         if (add?.DueAt is not null) return new(null, null, Error: "requests cannot set a due time");
-        if (request.Inline || request.Ambient is not null && target is not Contract.Target.Event)
+        if (request.Inline || request.Ambient is not null && target is not ActorCore.Target.Event)
             throw new NotSupportedException("This held reply edge supports Ambient only for public Event requests and cannot run an inline turn.");
         StartSpec? spec = null;
         switch (target)
         {
-            case Contract.Target.Ref or Contract.Target.Event:
+            case ActorCore.Target.Ref or ActorCore.Target.Event:
                 break;
-            case Contract.Target.Start start:
+            case ActorCore.Target.Start start:
                 if (startType is null)
                     throw new NotSupportedException("This edge starts no roots: open it with the actor type it starts.");
                 // A start this edge does not run: another type, an ephemeral spec, a payload beside the spec.
-                if (kind != Contract.Kinds.Start || payload is not null || start.Spec.Type != startType || start.Spec.Ephemeral ||
+                if (kind != ActorCore.Kinds.Start || payload is not null || start.Spec.Type != startType || start.Spec.Ephemeral ||
                     !Enum.IsDefined(start.Spec.History) || !FoundationMetadataLimits.IsOutsideMessageId(id))
                     return new(null, null, Error: "missing");
                 // The start keeps its birth labels (#6350): a published route's birth records its executable.
@@ -150,14 +151,14 @@ internal sealed class HeldRootRequests : IReplyTransport
                 throw new NotSupportedException("The held reply edge does not support this request target.");
         }
 
-        Contract.ActorRef? actor = target is Contract.Target.Ref exact ? exact.Actor : null;
+        ActorCore.ActorRef? actor = target is ActorCore.Target.Ref exact ? exact.Actor : null;
         var reply = await HoldAsync(scope, id, request, add?.KeepFor, IssueAsync, ReadStatusAsync, stop);
         // An early response can arrive before the actor has a readable checkpoint.
-        if (target is Contract.Target.Event { SingleWait: true })
+        if (target is ActorCore.Target.Event { SingleWait: true })
             return reply with { Actor = actor };
         return spec is not null && !request.ReleaseBeforeCommit && reply.Error is null ? reply with { Actor = actor } : reply;
 
-        async Task<Contract.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken token)
+        async Task<ActorCore.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken token)
         {
             if (spec is not null)
             {
@@ -165,12 +166,12 @@ internal sealed class HeldRootRequests : IReplyTransport
                 try { started = await admission.StartAsync(caller, spec, token); }
                 catch (MetadataLimitExceeded) { return new(null, null, Error: "missing"); }
                 if (started is null) return new(null, null, Error: "timeout");
-                actor = new Contract.ActorRef(started);
+                actor = new ActorCore.ActorRef(started);
             }
             else
             {
                 HeldRootAdmission result;
-                if (target is Contract.Target.Event publish)
+                if (target is ActorCore.Target.Event publish)
                 {
                     caller = caller with { SingleWait = publish.SingleWait };
                     result = await admission.PublishAsync(caller, publish.CorrelationKey, payload, token);
@@ -180,53 +181,53 @@ internal sealed class HeldRootRequests : IReplyTransport
                 if (result == HeldRootAdmission.Expired) return new(null, null, Error: "timeout");
                 if (result == HeldRootAdmission.Refused) return new(null, null, Error: "missing");
                 if (result == HeldRootAdmission.NoWaiter) return new(null, null, Error: "no waiter");
-                if (target is Contract.Target.Event && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
+                if (target is ActorCore.Target.Event && result == HeldRootAdmission.Duplicate) return new(null, null, Error: "repeat");
             }
             // A duplicate does not attach this new registration to an earlier operation.
             return null;
         }
 
-        ValueTask<Contract.ActorStatus?> ReadStatusAsync(CancellationToken token) =>
-            actor is { } targetActor ? admission.ReadStatusAsync(scope.Tenant, targetActor.Id, token) : ValueTask.FromResult<Contract.ActorStatus?>(null);
+        ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(CancellationToken token) =>
+            actor is { } targetActor ? admission.ReadStatusAsync(scope.Tenant, targetActor.Id, token) : ValueTask.FromResult<ActorCore.ActorStatus?>(null);
     }
 
-    internal async ValueTask<Contract.Reply> RequestOperatorAsync(Contract.BoundScope scope, string id,
-        Contract.RequestOptions request, TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<Contract.Admission?>> issue,
-        Func<CancellationToken, ValueTask<Contract.ActorStatus?>> observeStatus, CancellationToken stop)
+    internal async ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, string id,
+        ActorCore.RequestOptions request, TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> issue,
+        Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> observeStatus, CancellationToken stop)
     {
         var admitted = false;
         return await HoldAsync(scope, id, request, keepFor, IssueAsync, ReadStatusAsync, stop);
 
-        async Task<Contract.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken token)
+        async Task<ActorCore.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken token)
         {
             var result = await issue(caller, token);
-            admitted = result?.Outcome == Contract.AdmissionOutcome.Accepted;
+            admitted = result?.Outcome == ActorCore.AdmissionOutcome.Accepted;
             return result?.Outcome switch
             {
-                Contract.AdmissionOutcome.Accepted => null,
-                Contract.AdmissionOutcome.Duplicate => new(null, null, Error: "repeat"),
+                ActorCore.AdmissionOutcome.Accepted => null,
+                ActorCore.AdmissionOutcome.Duplicate => new(null, null, Error: "repeat"),
                 null => new(null, null, Error: "timeout"),
                 _ => new(null, null, Error: result.Reason switch
                 {
-                    Contract.RefusalReason.StaleSelection => "stale selection",
-                    Contract.RefusalReason.TargetMismatch => "target",
-                    Contract.RefusalReason.NodeBusy => "operator reply capacity",
+                    ActorCore.RefusalReason.StaleSelection => "stale selection",
+                    ActorCore.RefusalReason.TargetMismatch => "target",
+                    ActorCore.RefusalReason.NodeBusy => "operator reply capacity",
                     _ => "missing"
                 })
             };
         }
 
-        ValueTask<Contract.ActorStatus?> ReadStatusAsync(CancellationToken token) =>
-            admitted ? observeStatus(token) : ValueTask.FromResult<Contract.ActorStatus?>(null);
+        ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(CancellationToken token) =>
+            admitted ? observeStatus(token) : ValueTask.FromResult<ActorCore.ActorStatus?>(null);
     }
 
-    internal ValueTask<Contract.Reply> HoldInlineStartAsync(Contract.BoundScope scope, string id, long deadline,
-        Func<HeldRootRequest, CancellationToken, Task<Contract.Reply?>> issue, CancellationToken token) =>
-        HoldAsync(scope, id, new(null, deadline), null, issue, _ => ValueTask.FromResult<Contract.ActorStatus?>(null), token);
+    internal ValueTask<ActorCore.Reply> HoldInlineStartAsync(Contract.BoundScope scope, string id, long deadline,
+        Func<HeldRootRequest, CancellationToken, Task<ActorCore.Reply?>> issue, CancellationToken token) =>
+        HoldAsync(scope, id, new(null, deadline), null, issue, _ => ValueTask.FromResult<ActorCore.ActorStatus?>(null), token);
 
-    private async ValueTask<Contract.Reply> HoldAsync(Contract.BoundScope scope, string id, Contract.RequestOptions request,
-        TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<Contract.Reply?>> issue,
-        Func<CancellationToken, ValueTask<Contract.ActorStatus?>> readStatus, CancellationToken stop)
+    private async ValueTask<ActorCore.Reply> HoldAsync(Contract.BoundScope scope, string id, ActorCore.RequestOptions request,
+        TimeSpan? keepFor, Func<HeldRootRequest, CancellationToken, Task<ActorCore.Reply?>> issue,
+        Func<CancellationToken, ValueTask<ActorCore.ActorStatus?>> readStatus, CancellationToken stop)
     {
         var untilDeadline = (decimal)request.Deadline - await admission.ReadClockAsync(stop);
         if (untilDeadline <= 0) return await TimeoutAsync();
@@ -272,15 +273,15 @@ internal sealed class HeldRootRequests : IReplyTransport
             requests.Disconnect(waiting);
         }
 
-        async ValueTask<Contract.Reply> TimeoutAsync() => new(null, null, await readStatus(stop), "timeout");
+        async ValueTask<ActorCore.Reply> TimeoutAsync() => new(null, null, await readStatus(stop), "timeout");
 
-        ValueTask<Contract.Reply> PresentAsync(Reply reply) => reply.Error == "timeout"
+        ValueTask<ActorCore.Reply> PresentAsync(Reply reply) => reply.Error == "timeout"
             ? TimeoutAsync()
             : ValueTask.FromResult(Present(reply));
     }
 
     // An owner's answer as the caller sees it; a creation refusal names its reason (as the in-memory foundation's does).
-    private static Contract.Reply Present(Reply reply)
+    private static ActorCore.Reply Present(Reply reply)
     {
         if (reply.Item is CreationResult refusal)
             return new(null, refusal.OwningOperation, Error: refusal.Result switch
@@ -299,6 +300,6 @@ internal sealed class HeldRootRequests : IReplyTransport
                 "OperatorUnavailable" => "operator unavailable",
                 _ => "missing"
             });
-        return new(reply.Channel, reply.Item, (Contract.ActorStatus?)reply.Status, reply.Error);
+        return new(reply.Channel, reply.Item, (ActorCore.ActorStatus?)reply.Status, reply.Error);
     }
 }

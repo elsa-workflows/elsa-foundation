@@ -1,0 +1,1133 @@
+#nullable enable
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ActivitiesDesignPersistenceBackend(string! name, string! configurationFingerprint, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? withdrawExternalDeclarations = null) -> void
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ConfigurationFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Descriptors.get -> System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.EnsureOwnsRegisteredDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.HasConfiguration(string! name, string! configurationFingerprint) -> bool
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Name.get -> string!
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
+Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.RemoveOwnedDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.ActivityDefinitionCreated(string! DefinitionId, string! VersionId, string! Version, string? Hash) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Deconstruct(out string! DefinitionId, out string! VersionId, out string! Version, out string? Hash) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Hash.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Hash.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.VersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.VersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.ActivityDefinitionVersionAdded(string! DefinitionId, string! VersionId, string! Version, string? Hash) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Deconstruct(out string! DefinitionId, out string! VersionId, out string! Version, out string? Hash) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Hash.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Hash.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.VersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.VersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDesignPersistenceReplacementContractAttribute
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDesignPersistenceReplacementContractAttribute.ActivityDesignPersistenceReplacementContractAttribute() -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.ActivityForkApplyResult(Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt! Receipt, bool AlreadyApplied) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.AlreadyApplied.get -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.AlreadyApplied.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt! Receipt, out bool AlreadyApplied) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.Receipt.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.Receipt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkCandidateStaleException
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkCandidateStaleException.ActivityForkCandidateStaleException(string! message) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkCollisionException
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkCollisionException.ActivityForkCollisionException(string! message) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkIdempotencyConflictException
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkIdempotencyConflictException.ActivityForkIdempotencyConflictException(string! message) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkPreviewExpiredException
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkPreviewExpiredException.ActivityForkPreviewExpiredException(string! message) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkPreviewIdempotencyConflictException
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkPreviewIdempotencyConflictException.ActivityForkPreviewIdempotencyConflictException(string! message) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.ActivityPublicationCommit(string? OperationTenantId, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation! Design, TExecutableTemplate! ExecutableTemplate, TSourceReference! SourceReference, TReceipt! Receipt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Deconstruct(out string? OperationTenantId, out Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation! Design, out TExecutableTemplate! ExecutableTemplate, out TSourceReference! SourceReference, out TReceipt! Receipt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Design.get -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Design.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.ExecutableTemplate.get -> TExecutableTemplate!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.ExecutableTemplate.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.OperationTenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.OperationTenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Receipt.get -> TReceipt!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Receipt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.SourceReference.get -> TSourceReference!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.SourceReference.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ActivityPublicationDesignMutation(string! DraftId, long ExpectedDraftRevision, string! DefinitionId, string? ExpectedDefinitionHeadVersionId, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! CatalogVersion, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Publication, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout! Layout, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge!>! DirectDependencies) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.CatalogVersion.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.CatalogVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Deconstruct(out string! DraftId, out long ExpectedDraftRevision, out string! DefinitionId, out string? ExpectedDefinitionHeadVersionId, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! CatalogVersion, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Publication, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout! Layout, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge!>! DirectDependencies) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DirectDependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DirectDependencies.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ExpectedDefinitionHeadVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ExpectedDraftRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ExpectedDraftRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Layout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Publication.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Publication.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.ActivityPublicationResult(string! DefinitionId, string! DefinitionVersionId, string! DraftId, string! TemplateId, string! SourceReferenceId, System.DateTimeOffset PublishedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.Deconstruct(out string! DefinitionId, out string! DefinitionVersionId, out string! DraftId, out string! TemplateId, out string! SourceReferenceId, out System.DateTimeOffset PublishedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.PublishedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.PublishedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.SourceReferenceId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.SourceReferenceId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.TemplateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.TemplateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ApplyActivityContractProposalRequest(string! DraftId, string? TenantId, long ExpectedRevision, string! ExpectedProviderKey, string! ExpectedProviderSchemaVersion, string! ExpectedManifestFingerprint, Elsa.Activities.Design.Core.Models.ActivityContract! Contract) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.Contract.get -> Elsa.Activities.Design.Core.Models.ActivityContract!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.Contract.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.Deconstruct(out string! DraftId, out string? TenantId, out long ExpectedRevision, out string! ExpectedProviderKey, out string! ExpectedProviderSchemaVersion, out string! ExpectedManifestFingerprint, out Elsa.Activities.Design.Core.Models.ActivityContract! Contract) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedManifestFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedManifestFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedProviderKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedProviderSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedProviderSchemaVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ExpectedRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AccessBindingFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AccessBindingFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ActorId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ActorId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AppliedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AppliedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ApplyActivityForkCandidateRequest(string! CandidateId, string! RequestFingerprint, string! AccessBindingFingerprint, string! ActorId, string! AuthorizationProfile, string! IdempotencyKey, string! ReceiptId, System.DateTimeOffset AppliedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AuthorizationProfile.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.AuthorizationProfile.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.CandidateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.CandidateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.Deconstruct(out string! CandidateId, out string! RequestFingerprint, out string! AccessBindingFingerprint, out string! ActorId, out string! AuthorizationProfile, out string! IdempotencyKey, out string! ReceiptId, out System.DateTimeOffset AppliedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.IdempotencyKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.IdempotencyKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ReceiptId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ReceiptId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.RequestFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.RequestFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.ArchiveActivityDefinitionRequest(string! DefinitionId, string? DefinitionTenantId, string? TenantId, System.DateTimeOffset ArchivedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.ArchivedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.ArchivedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.Deconstruct(out string! DefinitionId, out string? DefinitionTenantId, out string? TenantId, out System.DateTimeOffset ArchivedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.DefinitionTenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.DefinitionTenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.ChangeActivityVersionLifecycleRequest(string! DefinitionVersionId, Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle ExpectedLifecycle, Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle Lifecycle, string! Reason, string? TenantId = null, Elsa.Activities.Design.Core.Models.ActivityRecommendationDecision? RecommendationDecision = null) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Deconstruct(out string! DefinitionVersionId, out Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle ExpectedLifecycle, out Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle Lifecycle, out string! Reason, out string? TenantId, out Elsa.Activities.Design.Core.Models.ActivityRecommendationDecision? RecommendationDecision) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.ExpectedLifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.ExpectedLifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Lifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Lifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Reason.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Reason.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.RecommendationDecision.get -> Elsa.Activities.Design.Core.Models.ActivityRecommendationDecision?
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.RecommendationDecision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.AuthoringState.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.AuthoringState.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.CreateActivityDefinitionRequest(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! InitialDraft, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! InitialLayout) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! InitialDraft, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! InitialLayout) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.Definition.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.InitialDraft.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.InitialDraft.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.InitialLayout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.InitialLayout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.ConflictCopy.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.ConflictCopy.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.CreateActivityDraftConflictCopyRequest(string! SourceDraftId, long ExpectedSourceRevision, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! ConflictCopy, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! Layout) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.Deconstruct(out string! SourceDraftId, out long ExpectedSourceRevision, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! ConflictCopy, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! Layout) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.ExpectedSourceRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.ExpectedSourceRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.Layout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.SourceDraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.SourceDraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.CreateActivityDraftRequest(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! Draft, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! Layout, string? ExpectedDefinitionHeadVersionId) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft! Draft, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout! Layout, out string? ExpectedDefinitionHeadVersionId) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Draft.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Draft.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.ExpectedDefinitionHeadVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Layout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.Deconstruct(out string! DraftId, out long ExpectedRevision) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.DiscardActivityDraftRequest(string! DraftId, long ExpectedRevision) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.ExpectedRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.ExpectedRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionVersionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IAddActivityDefinitionVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IApplyActivityContractProposalCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IApplyActivityContractProposalCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IApplyActivityForkCandidateCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IApplyActivityForkCandidateCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IArchiveActivityDefinitionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IArchiveActivityDefinitionCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IChangeActivityVersionLifecycleCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IChangeActivityVersionLifecycleCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ICommitActivityPublicationCommand<TExecutableTemplate, TSourceReference, TReceipt>
+Elsa.Activities.Design.Persistence.Core.Contracts.ICommitActivityPublicationCommand<TExecutableTemplate, TSourceReference, TReceipt>.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate!, TSourceReference!, TReceipt!>! commit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ICommitSourceActivityPublicationCommand<TExecutableTemplate, TSourceReference>
+Elsa.Activities.Design.Persistence.Core.Contracts.ICommitSourceActivityPublicationCommand<TExecutableTemplate, TSourceReference>.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate!, TSourceReference!>! commit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDefinitionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDefinitionCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDraftCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDraftCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDraftConflictCopyCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.ICreateActivityDraftConflictCopyCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IDiscardActivityDraftCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IDiscardActivityDraftCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IPruneActivityForkCandidatesCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IPruneActivityForkCandidatesCommand.ExecuteAsync(System.DateTimeOffset retainBefore, int maximumCount = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IRefreshActivityDefinitionVersionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IRefreshActivityDefinitionVersionCommand.RefreshAsync(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, string? expectedOldHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IRefreshActivityDefinitionVersionCommand.RefreshPaletteHintsAsync(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, string? expectedOldFacetsSource, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IReplaceActivityDraftCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IReplaceActivityDraftCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IRestoreActivityDefinitionCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IRestoreActivityDefinitionCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.ISaveActivityForkCandidateCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.ISaveActivityForkCandidateCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ISetActivityDefinitionRecommendationCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.ISetActivityDefinitionRecommendationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IStoreActivityDraftValidationCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IStoreActivityDraftValidationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState! validation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Contracts.IUpdateActivityDefinitionPresentationCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IUpdateActivityDefinitionPresentationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.IUpdateActivityDraftPresentationCommand
+Elsa.Activities.Design.Persistence.Core.Contracts.IUpdateActivityDraftPresentationCommand.ExecuteAsync(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord!>?
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ActivityPresentation.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.Deconstruct(out string! DraftId, out long ExpectedRevision, out Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState! State, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>! Layout, out string? PresentationLabel) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ExpectedRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ExpectedRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.Layout.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.PresentationLabel.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.PresentationLabel.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ReplaceActivityDraftRequest(string! DraftId, long ExpectedRevision, Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState! State, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>! Layout, string? PresentationLabel = null) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.State.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState!
+Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.State.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.Deconstruct(out string! DefinitionId, out string? DefinitionTenantId, out string? TenantId, out System.DateTimeOffset RestoredAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.DefinitionTenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.DefinitionTenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.RestoreActivityDefinitionRequest(string! DefinitionId, string? DefinitionTenantId, string? TenantId, System.DateTimeOffset RestoredAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.RestoredAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.RestoredAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.Candidate.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate!
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.Candidate.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate! Candidate) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.SaveActivityForkCandidateRequest(Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate! Candidate) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ChangedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ChangedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.Deconstruct(out string! DefinitionId, out string? TenantId, out string? ExpectedDefinitionHeadVersionId, out string? ExpectedRecommendedVersionId, out string? RecommendedVersionId, out Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle? ExpectedRecommendedVersionLifecycle, out System.DateTimeOffset ChangedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedDefinitionHeadVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedDefinitionHeadVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedRecommendedVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedRecommendedVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedRecommendedVersionLifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle?
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ExpectedRecommendedVersionLifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.RecommendedVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.RecommendedVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.SetActivityDefinitionRecommendationRequest(string! DefinitionId, string? TenantId, string? ExpectedDefinitionHeadVersionId, string? ExpectedRecommendedVersionId, string? RecommendedVersionId, Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle? ExpectedRecommendedVersionLifecycle, System.DateTimeOffset ChangedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.AuthoringState.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.AuthoringState.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.CatalogVersion.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.CatalogVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! CatalogVersion, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Publication, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout! Layout, out TExecutableTemplate! ExecutableTemplate, out TSourceReference! SourceReference) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Definition.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.DirectDependencies.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge!>!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.DirectDependencies.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.ExecutableTemplate.get -> TExecutableTemplate!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.ExecutableTemplate.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Layout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Publication.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Publication.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.SourceActivityPublicationCommit(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState! AuthoringState, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! CatalogVersion, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Publication, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout! Layout, TExecutableTemplate! ExecutableTemplate, TSourceReference! SourceReference) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.SourceReference.get -> TSourceReference!
+Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.SourceReference.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Category.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Category.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Deconstruct(out string! DefinitionId, out string? TenantId, out string! Category, out string! DisplayName, out string? Description, out System.DateTimeOffset LastModifiedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Description.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Description.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.DisplayName.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.DisplayName.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.LastModifiedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.UpdateActivityDefinitionPresentationRequest(string! DefinitionId, string? TenantId, string! Category, string! DisplayName, string? Description, System.DateTimeOffset LastModifiedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.ChangedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.ChangedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.Deconstruct(out string! DraftId, out long ExpectedRevision, out string? PresentationLabel, out System.DateTimeOffset ChangedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.ExpectedRevision.get -> long
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.ExpectedRevision.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.PresentationLabel.get -> string?
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.PresentationLabel.init -> void
+Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.UpdateActivityDraftPresentationRequest(string! DraftId, long ExpectedRevision, string? PresentationLabel, System.DateTimeOffset ChangedAt) -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.ActivityDefinition() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.Category.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.Category.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.Description.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.Description.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.DisplayName.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.DisplayName.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ActivityDefinitionAuthoringState() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ArchivedAt.get -> System.DateTimeOffset?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ArchivedAt.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ContentAuthority.get -> Elsa.Activities.Design.Core.Models.ActivityContentAuthority!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ContentAuthority.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ForkedFrom.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionForkOrigin?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.ForkedFrom.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.HeadVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.HeadVersionId.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.RecommendedVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.RecommendedVersionId.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.TenantScopeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState.TenantScopeKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.ActivityDefinitionDraft() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.PresentationLabel.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.PresentationLabel.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.PublishedVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.PublishedVersionId.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.Revision.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.Revision.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.SourceVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.SourceVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.State.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftState!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.State.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.Status.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft.Status.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.ActivityDefinitionDraftLayout() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.ActivityPresentation.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.ActivityPresentation.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.Records.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.Records.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.Revision.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout.Revision.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.ActivityDefinitionDraftManagementProjectionRevision() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.PresentationLabel.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.PresentationLabel.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.ProviderKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.ProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.ProviderSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.ProviderSchemaVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.Revision.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.Revision.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.SourceVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.SourceVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.Status.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.Status.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.UpdatedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision.UpdatedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ActivityDefinitionManagementProjectionRevision() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ArchivedAt.get -> System.DateTimeOffset?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ArchivedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Category.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Category.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthority.get -> Elsa.Activities.Design.Core.Models.ActivityContentAuthority!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthority.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityAuthorityKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityAuthorityKeyJson.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityCanonicalJson.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityIntegrityHash.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityIsValid.get -> bool
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityJson.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityKind.get -> Elsa.Activities.Design.Core.Models.ActivityContentAuthorityKind
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthorityKind.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthoritySourceId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.ContentAuthoritySourceIdJson.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Description.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Description.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.DisplayName.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.DisplayName.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.DraftCount.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.DraftCount.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Head.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Head.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.HeadProviderKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.HeadProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.HeadVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.HeadVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Recommendation.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.Recommendation.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.RecommendationProviderKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.RecommendationProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.RecommendedVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.RecommendedVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.UpdatedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.UpdatedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.VersionCount.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision.VersionCount.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ActivityDefinitionVersion(string! version, string! definitionId, string? inputsSource = null, string? outputsSource = null, string? designFacetsSource = null, Elsa.Activities.Design.Core.Models.ActivityExecutionType executionType = Elsa.Activities.Design.Core.Models.ActivityExecutionType.Action) -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ConsumerKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ConsumerKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ConsumerSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ConsumerSchemaVersion.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Definition.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DescriptorPayload.get -> System.Text.Json.JsonElement
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DescriptorPayload.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DescriptorPayloadSource.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DescriptorPayloadSource.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DesignFacets.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DesignFacets.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DesignFacetsSource.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.DesignFacetsSource.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ExecutionType.get -> Elsa.Activities.Design.Core.Models.ActivityExecutionType
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ExecutionType.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Hash.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Hash.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Inputs.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Inputs.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.InputsSource.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.InputsSource.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Outputs.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.OutputDefinition!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Outputs.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.OutputsSource.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.OutputsSource.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ProviderKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ProviderKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ProviderSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.ProviderSchemaVersion.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SemVerSortKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SemVerSortKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SourceId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SourceId.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SourceKind.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.SourceKind.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.ActivityDefinitionVersionLayout() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.ActivityPresentation.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityNodePresentationRecord!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.ActivityPresentation.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.Records.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityLayoutRecord!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout.Records.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.ActivityDefinitionVersionManagementProjectionRevision() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.Lifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.Lifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.ProviderKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.ProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.ProviderSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.ProviderSchemaVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.PublishedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.PublishedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ActivityDefinitionVersionPublication() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ClosedTemplateCount.get -> int
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ClosedTemplateCount.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Contract.get -> Elsa.Activities.Design.Core.Models.ActivityContract!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Contract.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DirectDependencyCount.get -> int
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.DirectDependencyCount.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Lifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Lifecycle.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Provider.get -> Elsa.Activities.Design.Core.Models.ActivityProviderManifest!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Provider.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ProviderFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ProviderFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.PublishedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.PublishedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ResolutionKind.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionResolutionKind
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ResolutionKind.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ResolveWorkflowResolutionKind() -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionResolutionKind
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ResourceMeasurements.get -> Elsa.Activities.Design.Core.Models.ActivityResourceMeasurements!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.ResourceMeasurements.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.RuntimeRequirements.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityRuntimeRequirementDeclaration!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.RuntimeRequirements.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceDraftId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceDraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceReferenceId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceReferenceId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceVersionId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.SourceVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.TemplateHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.TemplateHash.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.TemplateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.TemplateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ActivityDependencyEdge() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ChildIndex.get -> int
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ChildIndex.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ChildSlotName.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ChildSlotName.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.DependencyTemplateHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.DependencyTemplateHash.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.DependencyVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.DependencyVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.MemberUsage.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityContractMemberUsage!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.MemberUsage.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.NodeOrigin.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityNodeOrigin!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.NodeOrigin.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OccurrenceId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OccurrenceId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OwnerTemplateHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OwnerTemplateHash.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OwnerVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.OwnerVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ParentOccurrenceId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge.ParentOccurrenceId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.ActivityDependencyProjectionState() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.AsOf.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.AsOf.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.Items.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityDependencyItem!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.Items.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.RebuildId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.RebuildId.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.Sequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.Sequence.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.ActivityDraftValidationState() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.Diagnostics.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.Diagnostics.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.IsValid.get -> bool
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.Revision.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.Revision.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.ValidatedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState.ValidatedAt.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AccessBindingFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AccessBindingFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ActivityForkCandidate() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ActorId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ActorId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ActorIdentityHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ActorIdentityHash.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AppliedIdempotencyKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AppliedIdempotencyKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AuthorizationProfile.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.AuthorizationProfile.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.CandidateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.CandidateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.CandidateIdIdentityHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.CandidateIdIdentityHash.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ExpiresAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ExpiresAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.MigrationDiagnostics.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.MigrationDiagnostics.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.PreviewIdempotencyKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.PreviewIdempotencyKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RequestFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RequestFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedAuthoringState.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedAuthoringState.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedDefinition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedDefinition.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedDraft.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedDraft.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedLayout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.ReservedLayout.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RetainUntil.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RetainUntil.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RetentionKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.RetentionKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceContractFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceContractFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceDefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceDefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceLifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceLifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceProviderFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceProviderFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.SourceVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.Status.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.Status.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetContractFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetContractFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetProviderFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetProviderFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TenantScopeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TenantScopeKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus.Applied = 1 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus.Reserved = 0 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AccessBindingFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AccessBindingFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActivityForkReceipt() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActorId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActorId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActorIdentityHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.ActorIdentityHash.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AppliedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AppliedAt.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AuthoringState.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AuthoringState.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AuthorizationProfile.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AuthorizationProfile.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.CandidateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.CandidateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Definition.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DefinitionMaterialJson.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DefinitionMaterialJson.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Draft.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Draft.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DraftId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.DraftId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.IdempotencyIdentityHash.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.IdempotencyIdentityHash.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.IdempotencyKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.IdempotencyKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Layout.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Layout.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.MigrationDiagnostics.get -> System.Collections.Generic.ICollection<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.MigrationDiagnostics.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.PublicCandidateId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.PublicCandidateId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.RequestFingerprint.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.RequestFingerprint.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Status.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Status.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.TenantScopeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.TenantScopeKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptIdentity
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus.Applied = 0 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ActivityManagementProjectionRevision() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.DefinitionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ResourceId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ResourceId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.SearchText.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.SearchText.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.SortKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.SortKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidFromKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidFromKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidFromSequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidFromSequence.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidToKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidToKey.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidToSequenceExclusive.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.ValidToSequenceExclusive.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.VisibilityKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision.VisibilityKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot.ActivityManagementProjectionSnapshot() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot.AsOf.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot.AsOf.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot.Sequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionSnapshot.Sequence.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.ActivityManagementProjectionWatermark() -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.AdvancedAt.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.AdvancedAt.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.RetainedFromSequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.RetainedFromSequence.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.Sequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.Sequence.set -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ActivityManagementVersionProjectionReference(string! DefinitionVersionId, string! Version, Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle Lifecycle, string! ProviderKey, string! ProviderSchemaVersion) -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Deconstruct(out string! DefinitionVersionId, out string! Version, out Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle Lifecycle, out string! ProviderKey, out string! ProviderSchemaVersion) -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.DefinitionVersionId.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Equals(Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Lifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Lifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ProviderKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ProviderSchemaVersion.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ProviderSchemaVersion.init -> void
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityDefinitionVersionConflictException
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityDefinitionVersionConflictException.ActivityDefinitionVersionConflictException(string! definitionId, string! version) -> void
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityDefinitionVersionConflictException.DefinitionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityDefinitionVersionConflictException.Version.get -> string!
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityTypeKeyTakenException
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityTypeKeyTakenException.ActivityTypeKey.get -> string!
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityTypeKeyTakenException.ActivityTypeKeyTakenException(string! activityTypeKey) -> void
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityVersionAlreadyPublishedException
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityVersionAlreadyPublishedException.ActivityVersionAlreadyPublishedException(string! definitionVersionId, string! message, System.Exception? innerException = null) -> void
+Elsa.Activities.Design.Persistence.Core.Exceptions.ActivityVersionAlreadyPublishedException.DefinitionVersionId.get -> string!
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.ActivityDefinitionFilter() -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.ActivityTypeKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.ActivityTypeKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.ActivityTypeKeys.get -> System.Collections.Generic.IEnumerable<string!>?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.ActivityTypeKeys.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Category.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Category.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Description.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Description.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.DisplayName.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.DisplayName.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Id.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Id.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Ids.get -> System.Collections.Generic.IEnumerable<string!>?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.Ids.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.SearchTerm.get -> string?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.SearchTerm.init -> void
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.TenantAgnostic.get -> bool?
+Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter.TenantAgnostic.init -> void
+Elsa.Activities.Design.Persistence.Core.Services.ActivityCatalogEntry
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionFactory
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionFactory.ActivityDefinitionFactory(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator) -> void
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionFactory.Create(string! activityTypeKey, string! category, string? displayName = null, string? description = null, string? id = null) -> Elsa.Activities.Design.Core.Contracts.IActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.ActivityDefinitionLookup(Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore! versionStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore! definitionStore) -> void
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.ActivityDefinitionLookup(Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore! versionStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore! definitionStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore? authoringStore, Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore? publicationStore) -> void
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.FindRecommendedVersion(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionSummary?>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.FindVersion(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion?>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.GetDefinition(string! idOrActivityTypeKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Contracts.IActivityDefinition!>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.GetVersion(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion!>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.ListDefinitions(string? id = null, string? category = null, string? searchTerm = null, string? displayName = null, string? description = null, bool? tenantAgnostic = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Contracts.IActivityDefinition!>!>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionLookup.ListVersions(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionSummary!>!>!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionFactory
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionFactory.ActivityDefinitionVersionFactory(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionHasher! hasher) -> void
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionFactory.Create(Elsa.Activities.Design.Core.Contracts.IActivityDefinition! definition, string! version, string! providerKey, string! providerSchemaVersion, string! consumerKey, string! consumerSchemaVersion, System.Text.Json.JsonElement descriptorPayload, string! sourceKind, string! sourceId, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>! inputs, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.OutputDefinition!>! outputs, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.ActivityDesignFacet!>! designFacets, Elsa.Activities.Design.Core.Models.ActivityExecutionType executionType = Elsa.Activities.Design.Core.Models.ActivityExecutionType.Action, string? id = null) -> Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion!
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome.AlreadyWritten = 1 -> Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome.Conflict = 2 -> Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome
+Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome.Write = 0 -> Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome
+Elsa.Activities.Design.Persistence.Core.Services.DefaultActivityDefinitionHasher
+Elsa.Activities.Design.Persistence.Core.Services.DefaultActivityDefinitionHasher.DefaultActivityDefinitionHasher() -> void
+Elsa.Activities.Design.Persistence.Core.Services.DefaultActivityDefinitionHasher.Hash(Elsa.Activities.Design.Core.Contracts.IActivityDefinition! definition, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion! version) -> string!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityDependencyProjectionUnavailableException
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityDependencyProjectionUnavailableException.ActivityDependencyProjectionUnavailableException() -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityDependencyWatermarkExpiredException
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityDependencyWatermarkExpiredException.ActivityDependencyWatermarkExpiredException(string! watermark) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityDependencyWatermarkExpiredException.Watermark.get -> string!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.ActivityManagementProjectionPage(System.Collections.Generic.IReadOnlyList<T>! Items, int? NextOffset, long TotalCount, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot! Snapshot) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Deconstruct(out System.Collections.Generic.IReadOnlyList<T>! Items, out int? NextOffset, out long TotalCount, out Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot! Snapshot) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Equals(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Items.get -> System.Collections.Generic.IReadOnlyList<T>!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Items.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.NextOffset.get -> int?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.NextOffset.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Snapshot.get -> Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Snapshot.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.TotalCount.get -> long
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.TotalCount.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ActivityManagementProjectionPageQuery(string? TenantId, long? SnapshotSequence, int Offset, int Limit, string? Search = null, Elsa.Activities.Design.Core.Models.ActivityContentAuthorityKind? Authority = null, string? ProviderKey = null, Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus? DraftStatus = null, Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle? VersionLifecycle = null, bool ArchivedOnly = false) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ArchivedOnly.get -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ArchivedOnly.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Authority.get -> Elsa.Activities.Design.Core.Models.ActivityContentAuthorityKind?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Authority.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Deconstruct(out string? TenantId, out long? SnapshotSequence, out int Offset, out int Limit, out string? Search, out Elsa.Activities.Design.Core.Models.ActivityContentAuthorityKind? Authority, out string? ProviderKey, out Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus? DraftStatus, out Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle? VersionLifecycle, out bool ArchivedOnly) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.DraftStatus.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionDraftStatus?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.DraftStatus.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Equals(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Limit.get -> int
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Limit.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Offset.get -> int
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Offset.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ProviderKey.get -> string?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ProviderKey.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Search.get -> string?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Search.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.SnapshotSequence.get -> long?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.SnapshotSequence.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.TenantId.get -> string?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.TenantId.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.VersionLifecycle.get -> Elsa.Activities.Design.Core.Models.ActivityDefinitionVersionLifecycle?
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.VersionLifecycle.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot!
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.ActivityManagementSnapshot(long Sequence, System.DateTimeOffset AsOf) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.AsOf.get -> System.DateTimeOffset
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.AsOf.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.Deconstruct(out long Sequence, out System.DateTimeOffset AsOf) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.Equals(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.Sequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.Sequence.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshotExpiredException
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshotExpiredException.ActivityManagementSnapshotExpiredException(long sequence) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshotExpiredException.Sequence.get -> long
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore.FindAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionAuthoringStore.ListAsync(System.Collections.Generic.IEnumerable<string!>! definitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionAuthoringState!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionDraftStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionDraftStore.FindAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionDraftStore.ListActiveIdsByDefinitionAsync(string! definitionId, string? tenantId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionDraftStore.ListByDefinitionAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraft!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionLayoutStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionLayoutStore.FindDraftLayoutAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftLayout?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionLayoutStore.FindVersionLayoutAsync(string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionLayout?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore.FindDefinitionAsync(string! definitionId, string? tenantId, long? snapshotSequence = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore.GetCurrentSnapshotAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore.ReadDefinitionsAsync(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionManagementProjectionRevision!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore.ReadDraftsAsync(string! definitionId, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionDraftManagementProjectionRevision!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionManagementProjectionStore.ReadVersionsAsync(string! definitionId, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionManagementProjectionRevision!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore.ExistsByActivityTypeKeyAsync(string! activityTypeKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore.FindAsync(Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore.FindByIdOrActivityTypeKeyAsync(string! id, string! activityTypeKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionStore.ListAsync(Elsa.Activities.Design.Persistence.Core.Filters.ActivityDefinitionFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore.FindAsync(string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionPublicationStore.ListByDefinitionAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.FindByDefinitionAndSortKeyAsync(string! definitionId, string! semVerSortKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.GetAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.GetWithDefinitionAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.ListByDefinitionAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDefinitionVersionStore.ListByDefinitionIdsAsync(System.Collections.Generic.IEnumerable<string!>! definitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDependencyProjectionRebuilder
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDependencyProjectionRebuilder.RebuildAsync(Elsa.Activities.Design.Core.Models.ActivityDependencyProjectionRebuild! rebuild, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDependencyProjectionStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDependencyProjectionStore.ReadAsync(Elsa.Activities.Design.Core.Models.ActivityDependencyProjectionReadRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityDependencyProjectionSlice!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDirectDependencyStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDirectDependencyStore.ListOutboundAsync(string! ownerVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyEdge!>!>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDraftValidationStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityDraftValidationStore.FindAsync(string! draftId, long revision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityDraftValidationState?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityForkStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityForkStore.FindCandidateAsync(string! candidateId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityForkStore.FindReceiptAsync(string! receiptId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore.FindAsync(string! receiptId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore.FindByIdempotencyKeyAsync(string! planId, string! idempotencyKeyHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore.RejectAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt! receipt, int statusCode, string! errorCode, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>! diagnostics, System.DateTimeOffset rejectedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore.TryCreateAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt! receipt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradeApplyReceiptStore.TryReclaimAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt! receipt, System.DateTimeOffset reclaimedAt, System.DateTimeOffset leaseExpiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityUpgradeApplyReceipt?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradePlanStore
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradePlanStore.FindAsync(string! planId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Core.Models.ActivityUpgradePlan?>!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradePlanStore.LinkSuccessorAsync(string! planId, string! successorPlanId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Stores.IActivityUpgradePlanStore.SaveAsync(Elsa.Activities.Design.Core.Models.ActivityUpgradePlan! plan, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Activities.Design.Persistence.Core.Stores.IRecommendedActivityDefinitionPickerStore
+Elsa.Activities.Design.Persistence.Core.Stores.IRecommendedActivityDefinitionPickerStore.ReadAsync(string? tenantId, int offset, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage!>!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Deconstruct(out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, out Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Version) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Definition.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Definition.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Equals(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.RecommendedActivityDefinitionPickerItem(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! Definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! Version) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Version.get -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Version.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem!>! Items, out int? NextOffset) -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Equals(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage? other) -> bool
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem!>!
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Items.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.NextOffset.get -> int?
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.NextOffset.init -> void
+Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.RecommendedActivityDefinitionPickerPage(System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem!>! Items, int? NextOffset) -> void
+const Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.EntityFramework = "entity-framework" -> string!
+const Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.CurrentId = "current" -> string!
+const Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.CurrentId = "current" -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.ToString() -> string!
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Equals(object? obj) -> bool
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.GetHashCode() -> int
+override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.ToString() -> string!
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend?
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Fingerprint(params string?[]! values) -> string!
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.HasUnownedReplacementContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.IsFrameworkDefault(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend! backend) -> void
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.RemoveFrameworkDefaults(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ReplacementContractTypes.get -> System.Collections.Generic.IReadOnlySet<System.Type!>!
+static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.DefinitionTypeKey(string? tenantId, string! activityTypeKey) -> string!
+static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.DraftKey(string! draftId) -> string!
+static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.PublicationDefinitionKey(string! definitionId) -> string!
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionVersionAdded? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityForkApplyResult? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationDesignMutation? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationResult? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityContractProposalRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ApplyActivityForkCandidateRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ArchiveActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ChangeActivityVersionLifecycleRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftConflictCopyRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.CreateActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.DiscardActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.ReplaceActivityDraftRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.RestoreActivityDefinitionRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.SaveActivityForkCandidateRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.SetActivityDefinitionRecommendationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDefinitionPresentationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.From(Elsa.Activities.Design.Core.Contracts.IActivityDefinition! source) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.From(Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion! source, string? definitionId = null) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity.Compute(string? tenantId, string! actorId, string! idempotencyKey) -> string!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity.RetentionKey(System.DateTimeOffset retainUntil) -> string!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial.Encode(string? tenantId, string! actorId, string! idempotencyKey) -> string!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial.ExactHash(string! value) -> string!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptIdentity.Compute(string? tenantId, string! actorId, string! idempotencyKey) -> string!
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.operator !=(Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? left, Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.operator ==(Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? left, Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Services.ActivityCatalogEntry.From(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! publication) -> Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!
+static Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Classify(string? storedHash, string? expectedOldHash, string? incomingHash) -> Elsa.Activities.Design.Persistence.Core.Services.ActivityDefinitionVersionRefresh.Outcome
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.operator !=(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>.operator ==(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPage<T>? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.operator !=(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery.operator ==(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementProjectionPageQuery? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.operator !=(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot.operator ==(Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot? left, Elsa.Activities.Design.Persistence.Core.Stores.ActivityManagementSnapshot? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.operator !=(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem? left, Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem.operator ==(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem? left, Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.operator !=(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage? left, Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage? right) -> bool
+static Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.operator ==(Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage? left, Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage? right) -> bool
+~Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>!
+~Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>? other) -> bool
+~Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>!
+~Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.Equals(Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>? other) -> bool
+~static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>? right) -> bool
+~static Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>? left, Elsa.Activities.Design.Persistence.Core.Contracts.ActivityPublicationCommit<TExecutableTemplate, TSourceReference, TReceipt>? right) -> bool
+~static Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.operator !=(Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>? left, Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>? right) -> bool
+~static Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>? left, Elsa.Activities.Design.Persistence.Core.Contracts.SourceActivityPublicationCommit<TExecutableTemplate, TSourceReference>? right) -> bool

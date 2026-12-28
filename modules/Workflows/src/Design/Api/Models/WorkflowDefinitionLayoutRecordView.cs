@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowDefinitionLayoutRecordView(
+internal sealed record WorkflowDefinitionLayoutRecordView(
     string NodeId,
     double X,
     double Y,

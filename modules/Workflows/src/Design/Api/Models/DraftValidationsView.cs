@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Design.Api.Models;
 /// API projection of the derived validation error set for a draft. Wire shape for
 /// <c>GET design/workflows/drafts/{draftId}/validations</c>.
 /// </summary>
-public sealed record DraftValidationsView(string DraftId, IReadOnlyCollection<DraftValidationErrorView> Errors)
+internal sealed record DraftValidationsView(string DraftId, IReadOnlyCollection<DraftValidationErrorView> Errors)
 {
     public static DraftValidationsView From(string draftId, IEnumerable<ValidationError> errors) =>
         new(draftId, errors.Select(DraftValidationErrorView.From).ToArray());
@@ -18,7 +18,7 @@ public sealed record DraftValidationsView(string DraftId, IReadOnlyCollection<Dr
 /// <see cref="Member"/> suffix so clients can bind an error to a node or an input/output/variable
 /// without re-parsing the path; the internal <c>Type</c> category (R3) surfaces as <see cref="Code"/>.
 /// </summary>
-public sealed record DraftValidationErrorView(
+internal sealed record DraftValidationErrorView(
     string Code,
     string Message,
     string? NodeId,

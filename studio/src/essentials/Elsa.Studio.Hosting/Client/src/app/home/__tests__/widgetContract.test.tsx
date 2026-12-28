@@ -73,7 +73,12 @@ describe("Home widget contract", () => {
     flushSync(() => root.render(<AnonymousAuthProvider><HomePage api={api} /></AnonymousAuthProvider>));
     await waitUntil(() => container.textContent?.includes("Total 12") === true);
     expect(container.textContent).toContain("Total 12");
-    expect(container.querySelector("footer")?.textContent).toContain("stale");
+    const footer = container.querySelector("footer")!;
+    expect(footer.textContent).toContain("stale");
+    const timestamp = footer.querySelector<HTMLTimeElement>("time.studio-timestamp");
+    expect(timestamp).not.toBeNull();
+    expect(timestamp?.getAttribute("title")).toBeTruthy();
+    expect(timestamp?.textContent?.toLowerCase()).toMatch(/just now|ago|in /);
     flushSync(() => root.unmount());
   });
 

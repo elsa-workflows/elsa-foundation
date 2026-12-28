@@ -1,0 +1,64 @@
+#nullable enable
+Elsa.Modularity.Nuplane.Extensions.ModularityNuplaneServiceCollectionExtensions
+Elsa.Modularity.Nuplane.Services.FeatureManagementService
+Elsa.Modularity.Nuplane.Services.FeatureManagementService.ApplyAsync(Elsa.Modularity.Core.Models.FeatureApplyRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureApplyResult!>!
+Elsa.Modularity.Nuplane.Services.FeatureManagementService.FeatureManagementService(Elsa.Modularity.Core.Contracts.IShellFeatureConfigurationStore! shellStore, System.Collections.Generic.IEnumerable<Elsa.Modularity.Core.Contracts.IFeatureCatalogContributor!>! contributors, System.Collections.Generic.IEnumerable<Elsa.Modularity.Core.Contracts.IFeatureActivationGuard!>! activationGuards, Elsa.Modularity.Core.Contracts.IFeatureActivationContextPreparer! activationContextPreparer, Elsa.Modularity.Core.Contracts.IRuntimeFeatureCatalogRefresher! runtimeFeatureCatalogRefresher, Elsa.Modularity.Core.Contracts.IShellReloader! shellReloader) -> void
+Elsa.Modularity.Nuplane.Services.FeatureManagementService.GetCatalogAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureCatalogResponse!>!
+Elsa.Modularity.Nuplane.Services.LegacyFeatureActivationContextPreparer
+Elsa.Modularity.Nuplane.Services.LegacyFeatureActivationContextPreparer.LegacyFeatureActivationContextPreparer() -> void
+Elsa.Modularity.Nuplane.Services.LegacyFeatureActivationContextPreparer.PrepareAsync(Elsa.Modularity.Core.Models.FeatureActivationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Modularity.Core.Models.FeatureActivationContext!>!
+Elsa.Modularity.Nuplane.Services.ManifestHintReader
+Elsa.Modularity.Nuplane.Services.ManifestHintResult
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.<Clone>$() -> Elsa.Modularity.Nuplane.Services.ManifestHintResult!
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Categories.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Categories.init -> void
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Categories, out System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! Settings) -> void
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Equals(Elsa.Modularity.Nuplane.Services.ManifestHintResult? other) -> bool
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.ManifestHintResult(System.Collections.Generic.IReadOnlyList<string!>! Categories, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! Settings) -> void
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Settings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>!
+Elsa.Modularity.Nuplane.Services.ManifestHintResult.Settings.init -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestCatalogMapper
+Elsa.Modularity.Nuplane.Services.PackageManifestFeatureCatalogContributor
+Elsa.Modularity.Nuplane.Services.PackageManifestFeatureCatalogContributor.ContributeAsync(Elsa.Modularity.Core.Models.FeatureCatalogContributionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Modularity.Nuplane.Services.PackageManifestFeatureCatalogContributor.PackageManifestFeatureCatalogContributor(Nuplane.Admin.INuplaneAdminOperations! nuplaneAdmin) -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.<Clone>$() -> Elsa.Modularity.Nuplane.Services.PackageManifestReadResult!
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Deconstruct(out string? Path, out string? Hash, out Elsa.Specifications.PackageManifests.ElsaPackageManifest? Manifest, out string? ReadError) -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Equals(Elsa.Modularity.Nuplane.Services.PackageManifestReadResult? other) -> bool
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Hash.get -> string?
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Hash.init -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Manifest.get -> Elsa.Specifications.PackageManifests.ElsaPackageManifest?
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Manifest.init -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.PackageManifestReadResult(string? Path, string? Hash, Elsa.Specifications.PackageManifests.ElsaPackageManifest? Manifest, string? ReadError) -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Path.get -> string?
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Path.init -> void
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.ReadError.get -> string?
+Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.ReadError.init -> void
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogContributor
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogContributor.ContributeAsync(Elsa.Modularity.Core.Models.FeatureCatalogContributionContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogContributor.RuntimeFeatureCatalogContributor(CShells.Features.IRuntimeFeatureCatalog! runtimeFeatureCatalog) -> void
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogRefresher
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogRefresher.RefreshAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Elsa.Modularity.Nuplane.Services.RuntimeFeatureCatalogRefresher.RuntimeFeatureCatalogRefresher(CShells.Features.IRuntimeFeatureCatalog! runtimeFeatureCatalog) -> void
+Elsa.Modularity.Nuplane.Services.SecretSettingMask
+const Elsa.Modularity.Nuplane.Services.SecretSettingMask.Placeholder = "********" -> string!
+override Elsa.Modularity.Nuplane.Services.ManifestHintResult.Equals(object? obj) -> bool
+override Elsa.Modularity.Nuplane.Services.ManifestHintResult.GetHashCode() -> int
+override Elsa.Modularity.Nuplane.Services.ManifestHintResult.ToString() -> string!
+override Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Equals(object? obj) -> bool
+override Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.GetHashCode() -> int
+override Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.ToString() -> string!
+static Elsa.Modularity.Nuplane.Extensions.ModularityNuplaneServiceCollectionExtensions.AddNuplaneFeatureCatalog(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Modularity.Nuplane.Services.ManifestHintReader.Read(System.Type! featureType) -> Elsa.Modularity.Nuplane.Services.ManifestHintResult!
+static Elsa.Modularity.Nuplane.Services.ManifestHintResult.operator !=(Elsa.Modularity.Nuplane.Services.ManifestHintResult? left, Elsa.Modularity.Nuplane.Services.ManifestHintResult? right) -> bool
+static Elsa.Modularity.Nuplane.Services.ManifestHintResult.operator ==(Elsa.Modularity.Nuplane.Services.ManifestHintResult? left, Elsa.Modularity.Nuplane.Services.ManifestHintResult? right) -> bool
+static Elsa.Modularity.Nuplane.Services.PackageManifestCatalogMapper.Apply(Elsa.Modularity.Core.Models.FeatureCatalogContributionContext! context, Elsa.Specifications.PackageManifests.ElsaPackageManifest! manifest, string? manifestPath, string? manifestHash, string? packageId, string? packageVersion) -> void
+static Elsa.Modularity.Nuplane.Services.PackageManifestCatalogMapper.ReadManifestBytes(byte[]! bytes, string! path) -> Elsa.Modularity.Nuplane.Services.PackageManifestReadResult!
+static Elsa.Modularity.Nuplane.Services.PackageManifestFeatureCatalogContributor.ReadManifest(string! installPath) -> Elsa.Modularity.Nuplane.Services.PackageManifestReadResult!
+static Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Found(string! path, string! hash, Elsa.Specifications.PackageManifests.ElsaPackageManifest! manifest) -> Elsa.Modularity.Nuplane.Services.PackageManifestReadResult!
+static Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.Missing(string! readError) -> Elsa.Modularity.Nuplane.Services.PackageManifestReadResult!
+static Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.operator !=(Elsa.Modularity.Nuplane.Services.PackageManifestReadResult? left, Elsa.Modularity.Nuplane.Services.PackageManifestReadResult? right) -> bool
+static Elsa.Modularity.Nuplane.Services.PackageManifestReadResult.operator ==(Elsa.Modularity.Nuplane.Services.PackageManifestReadResult? left, Elsa.Modularity.Nuplane.Services.PackageManifestReadResult? right) -> bool
+static Elsa.Modularity.Nuplane.Services.SecretSettingMask.MaskConfiguration(System.Text.Json.JsonElement configuration, System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! settings) -> System.Text.Json.JsonElement
+static Elsa.Modularity.Nuplane.Services.SecretSettingMask.MaskDefaults(System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>! settings) -> System.Collections.Generic.IReadOnlyList<Elsa.Modularity.Core.Models.FeatureSettingDescriptor!>!
+static Elsa.Modularity.Nuplane.Services.SecretSettingMask.Restore(System.Text.Json.JsonElement requested, System.Text.Json.JsonElement? stored) -> System.Text.Json.JsonElement

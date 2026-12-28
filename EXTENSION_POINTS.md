@@ -52,6 +52,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
+| Actors (durable actor types and turn capabilities) | [`foundation/Actors/src/Core/EXTENSION_POINTS.md`](foundation/Actors/src/Core/EXTENSION_POINTS.md) |
 | Events (substrate — `IEvent`, `IEventHandler<T>`, strategies) | [`foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md`](foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md) |
 | Mediator (command / request pipelines) | [`foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md`](foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md) |
 | Pipelines (middleware — Core-only, no feature project) | [`foundation/Pipelines/src/Core/EXTENSION_POINTS.md`](foundation/Pipelines/src/Core/EXTENSION_POINTS.md) |
@@ -136,7 +137,7 @@ not automatic constitution violations.
 | Domain | Catalog |
 |---|---|
 | Provider-neutral persistence scope | [`IPersistenceAccessContextAccessor`](foundation/Persistence/src/Core/Contracts/IPersistenceAccessContextAccessor.cs) |
-| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md`](foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md) |
+| Entity Framework persistence policy (history table, provider guard, migrate vs validate; shared policy under ADR 0073) | [`foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md`](foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md) |
 
 ### Activities
 

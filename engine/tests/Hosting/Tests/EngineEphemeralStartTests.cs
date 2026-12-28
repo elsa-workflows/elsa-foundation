@@ -19,8 +19,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -56,29 +57,29 @@ public sealed class EngineEphemeralStartTests
         Assert.Equal(EventReplyStatus.Accepted, reply.Status);
         // Only a fault leaves something behind that shows the run took place.
         while ((await host.ListRunsAsync()).Count == 0) await Task.Delay(20, host.Token);
-        Assert.Equal(Contract.ActorStatus.Faulted, Assert.Single(await host.ListRunsAsync()).Header.Status);
+        Assert.Equal(ActorCore.ActorStatus.Faulted, Assert.Single(await host.ListRunsAsync()).Header.Status);
     }
 
     [Fact]
-    public Task A_run_that_faults_is_saved_without_its_values_on_Sqlite() => CheckFaultRecordAsync(postgres: false);
+    public Task A_run_that_faults_is_saved_without_its_values_on_Sqlite() => CheckFaultRecordAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task A_run_that_faults_is_saved_without_its_values_on_PostgreSql()
     {
         ServerTestDatabase.RequireServer();
-        return CheckFaultRecordAsync(postgres: true);
+        return CheckFaultRecordAsync(server: true);
     }
 
-    private static async Task CheckFaultRecordAsync(bool postgres)
+    private static async Task CheckFaultRecordAsync(bool server)
     {
-        await using var host = await Host.StartAsync(postgres, Workflow(PersistenceMode.Ephemeral, Fault(Literal("message", "no stock", "String"))));
+        await using var host = await Host.StartAsync(server, Workflow(PersistenceMode.Ephemeral, Fault(Literal("message", "no stock", "String"))));
 
         var reply = await host.RequestAsync();
 
         Assert.Equal((EventReplyStatus.Ended, EventRunStatus.Faulted), (reply.Status, reply.RunStatus));
         var run = Assert.Single(await host.ListRunsAsync());
-        Assert.Equal((reply.RunId, Contract.ActorStatus.Faulted), (run.Header.Ref.Id, run.Header.Status));
+        Assert.Equal((reply.RunId, ActorCore.ActorStatus.Faulted), (run.Header.Ref.Id, run.Header.Status));
         Assert.Contains("no stock", await host.ReadJournalAsync(run.Header.Ref), StringComparison.Ordinal);
         await host.AssertNothingStoredAsync(Secret);
     }
@@ -116,7 +117,7 @@ public sealed class EngineEphemeralStartTests
         await host.RequestAsync();
 
         var run = Assert.Single(await host.ListRunsAsync());
-        Assert.Equal(Contract.ActorStatus.Faulted, run.Header.Status);
+        Assert.Equal(ActorCore.ActorStatus.Faulted, run.Header.Status);
         await host.AssertNothingStoredAsync(Secret);
     }
 
@@ -210,9 +211,9 @@ public sealed class EngineEphemeralStartTests
         internal EngineTestStores Stores => _stores;
         internal CancellationToken Token => _deadline.Token;
 
-        internal static async Task<Host> StartAsync(bool postgres, WorkflowExecutable workflow, PersistenceMode defaultMode = PersistenceMode.Balanced)
+        internal static async Task<Host> StartAsync(bool server, WorkflowExecutable workflow, PersistenceMode defaultMode = PersistenceMode.Balanced)
         {
-            var host = new Host(await EngineTestStores.CreateAsync(postgres, CancellationToken.None), defaultMode);
+            var host = new Host(await EngineTestStores.CreateAsync(server, CancellationToken.None), defaultMode);
             await using var scope = await host._services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Scope);
             var services = scope.ServiceProvider;
             await services.GetRequiredService<RuntimeDbContext>().Database.MigrateAsync(host.Token);
@@ -247,7 +248,7 @@ public sealed class EngineEphemeralStartTests
         internal async Task<IReadOnlyList<Contract.ActorView>> ListRunsAsync() =>
             (await (await _shell.ReadAsync(Token)).ListAsync(_tenant, new(), cancellationToken: Token)).Items;
 
-        internal async Task<string> ReadJournalAsync(Contract.ActorRef run)
+        internal async Task<string> ReadJournalAsync(ActorCore.ActorRef run)
         {
             var page = await _services.GetRequiredService<EngineRuns>().ReadSequencedJournalAsync(run, 0, null, 64, Token);
             return string.Join('\n', page!.Items.Select(item => item.Entry));

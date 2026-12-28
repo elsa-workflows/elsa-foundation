@@ -21,13 +21,13 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
-    <ProjectReference Include="../../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Schema.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.PostgreSql" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Server" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Persistence.Sqlite" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />

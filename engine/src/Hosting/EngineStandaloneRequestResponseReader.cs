@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 
 namespace Elsa.Workflows.Engine.Hosting;

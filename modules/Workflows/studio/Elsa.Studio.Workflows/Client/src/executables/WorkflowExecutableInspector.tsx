@@ -1,4 +1,4 @@
-import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { useMay, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { qualifyStudioBackendPath } from "@elsa-workflows/studio-sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, Background, type Edge, type Node } from "@xyflow/react";
@@ -47,7 +47,7 @@ import {
   computeExecutableSourceDrift,
   createDraftSnapshotId,
   dispatchAiAction,
-  findAiAction,
+  useAiAction,
   formatExecutableSourceKind,
   formatReferenceScope
 } from "../editor/editorHelpers";
@@ -68,6 +68,7 @@ import { WorkflowReadOnlyMiniMap } from "../canvas/WorkflowReadOnlyMiniMap";
 import { RetainFlowViewport } from "../canvas/RetainFlowViewport";
 import { GraphAuthoringWorkbench } from "../canvas/GraphAuthoringWorkbench";
 import { StudioLink } from "../shared/StudioLink";
+import { workflowPermissions } from "../shared/workflowPermissions";
 import { WorkflowEditorToolbarFrame } from "../editor/WorkflowEditorToolbar";
 import "./executableInspector.css";
 import type { WorkflowAssistantController } from "../assistant/workflowAssistant";
@@ -119,7 +120,8 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, assistant, r
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [activeInspectorTab, setActiveInspectorTab] = useState<"activity" | "identity" | "references">("identity");
   const sidePanelLayout = useSidePanelLayout(undefined, { palettePresent: false });
-  const explainAction = findAiAction(ai, "assistant.workflows.explain-executable");
+  const may = useMay();
+  const explainAction = useAiAction(ai, "assistant.workflows.explain-executable");
 
   const loadId = useRef(0);
   const load = useCallback(async () => {
@@ -306,7 +308,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, assistant, r
         metadata={chosenReference ? <span className="wf-executable-header-meta">{formatExecutableSourceKind(chosenReference.sourceKind)} · {formatReferenceScope(chosenReference.scope)}</span> : null}
         actions={<>
           <StudioRefreshControl refresh={{ id: "executable", label: "Refresh executable", onRefresh: load }} />
-          {toolbarData ? (
+          {toolbarData && may(workflowPermissions.run) ? (
             <ExecutableRunButton
               target={publishedRunTarget}
               runningArtifactId={executableRun.runningArtifactId}
@@ -319,7 +321,7 @@ export function WorkflowExecutableInspectorWorkbench({ context, ai, assistant, r
           {toolbarData && explainAction ? (
             <StudioButton type="button" disabled={state === "loading"} onClick={explain}><Sparkles size={13} /> Explain</StudioButton>
           ) : null}
-          {toolbarData ? (
+          {toolbarData && may(workflowPermissions.read) ? (
             <SourceDefinitionAction
               reference={chosenReference}
               sourceDefinition={currentSourceDefinition}

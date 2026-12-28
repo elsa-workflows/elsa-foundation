@@ -63,7 +63,7 @@ internal static partial class RootEventAdmission
         if (messages.Count != 0) pressure?.Require(messages.Select(message => message.Partition).Distinct().ToArray());
         var cohort = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(messages.Select(message => message.Id).ToArray()));
         engine.Add(new PreparedWaitReceiptEntity { Tenant = tenant, Operation = operation, Request = request, Cohort = cohort, Count = messages.Count });
-        await SendAsync(db, engine, messages, token);
+        await DeliveryStore.SendAsync(db, engine, messages, token);
         return new(cohort, messages.Count);
     }
 }

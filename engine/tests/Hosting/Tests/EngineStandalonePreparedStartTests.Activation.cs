@@ -31,8 +31,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using Contract = Elsa.Actors.Core;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -55,11 +55,11 @@ public sealed partial class EngineStandalonePreparedStartTests
         return RunActivationAsync(true);
     }
 
-    private static async Task RunActivationAsync(bool postgres)
+    private static async Task RunActivationAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
         var token = deadline.Token;
-        await using var stores = await EngineTestStores.CreateAsync(postgres, token);
+        await using var stores = await EngineTestStores.CreateAsync(server, token);
         var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var model = ExecutableOf("standalone-activated-v1", Definition, SetOutput("result", "value", Literal("value", "exact actor")));
         var executable = new WorkflowExecutable(model.Identity, model.RootActivity, model.CreatedAt,

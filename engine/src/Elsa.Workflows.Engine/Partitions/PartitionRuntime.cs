@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Partitions;
 
 /// <summary>The owner's defaults of 12 November. A test or the simulation may choose its own.</summary>
-public static class Defaults
+internal static class Defaults
 {
     /// <summary>A node's lease.</summary>
     public static readonly TimeSpan Lease = TimeSpan.FromSeconds(10);
@@ -14,7 +14,7 @@ public static class Defaults
 
     /// <summary>
     /// Virtual partitions of SQLite: the same 1,024. It has one writer, so one node owns them all, as one set with one
-    /// poll per pass and a flush that fences the partitions it touches. A store without owned sets (<c>commit=ef</c>)
+    /// poll per pass and a flush that fences the partitions it touches. A store without owned sets
     /// gets a worker per partition, so a deployment that chooses it passes a smaller count.
     /// </summary>
     public const int SqlitePartitions = VirtualPartitions.Provisional;
@@ -27,7 +27,7 @@ public static class Defaults
 /// Like the rest of the engine it has no clock, thread, timer or random number of its own: its host decides when a
 /// round or a pass happens.
 /// </summary>
-public sealed class PartitionRuntime(string node, IMembership membership, int partitions, TimeSpan window, IWakeSignal? wake = null, Flaw flaws = Flaw.None) : IActorRuntime
+internal sealed class PartitionRuntime(string node, IMembership membership, int partitions, TimeSpan window, IWakeSignal? wake = null, Flaw flaws = Flaw.None) : IActorRuntime
 {
     private readonly IScopeActivation?[] _active = new IScopeActivation?[partitions];
     private readonly bool[] _activating = new bool[partitions], _passing = new bool[partitions];
@@ -517,7 +517,7 @@ public sealed class PartitionRuntime(string node, IMembership membership, int pa
 /// share and a leave only the leaver's partitions, and a node's set may be scattered, which costs nothing with a fence row
 /// per partition.
 /// </summary>
-public static class Balancer
+internal static class Balancer
 {
     public static (IReadOnlyList<int> Release, IReadOnlyList<int> Take) Plan(int partitions, ClusterView cluster, IReadOnlyCollection<int> owned, IReadOnlyCollection<int> activating, Flaw flaws = Flaw.None)
     {

@@ -6,7 +6,8 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -64,8 +65,14 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
             .FindAsync(scope, slotId, revision, cancellationToken);
     }
 
-    public ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken) =>
-        ApplyAsync(scopes, publication, restore: false, cancellationToken);
+    public async ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken)
+    {
+        try { await ApplyAsync(scopes, publication, restore: false, cancellationToken); }
+        catch (OperationCanceledException silent) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The database did not answer within {ReadBudget} for the event publication of slot '{publication.SlotId}'.", silent);
+        }
+    }
 
     private async ValueTask ApplyAsync(IServiceScopeFactory runtimeScopes, RuntimeEventPublication publication,
         bool restore, CancellationToken cancellationToken)

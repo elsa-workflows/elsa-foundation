@@ -79,6 +79,16 @@ export function migrationProviderChoices(
     );
 }
 
+/** What the implementation of a draft can be changed to. */
+export function draftMigrationChoices(
+  capabilities: ActivityAuthoringCapabilities | undefined,
+  contributions: StudioActivityDefinitionImplementationEditorContribution[],
+  { providerKey, schemaVersion }: { providerKey: string; schemaVersion: string }
+) {
+  return migrationProviderChoices(capabilities, contributions, providerKey, schemaVersion)
+    .filter(choice => choice.contribution && (choice.providerKey !== providerKey || choice.schemaVersion !== schemaVersion));
+}
+
 export function hasMigrationProviderChoice(
   capabilities: ActivityAuthoringCapabilities | undefined,
   contributions: StudioActivityDefinitionImplementationEditorContribution[],

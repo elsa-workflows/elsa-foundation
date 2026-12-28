@@ -24,7 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
-    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\Secrets\src\Core\Elsa.Secrets.Core.csproj" />
   </ItemGroup>

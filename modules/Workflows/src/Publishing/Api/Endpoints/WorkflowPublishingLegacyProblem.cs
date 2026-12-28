@@ -83,6 +83,7 @@ internal static class WorkflowPublishingLegacyProblems
         StatusCodes.Status404NotFound => "Not Found",
         StatusCodes.Status409Conflict => "Conflict",
         StatusCodes.Status500InternalServerError => "One or more errors occurred.",
+        StatusCodes.Status503ServiceUnavailable => "Service Unavailable",
         _ => "HTTP error"
     };
 }

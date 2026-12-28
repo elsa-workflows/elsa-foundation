@@ -45,7 +45,7 @@
       "medianMinutes": null
     },
     {
-      "project": "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+      "project": "engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj",
       "tier": "pr",
       "medianMinutes": null
     },
@@ -360,7 +360,7 @@
       "medianMinutes": 0.0
     },
     {
-      "project": "foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
+      "project": "foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.07
     },
@@ -375,12 +375,12 @@
       "medianMinutes": 0.17
     },
     {
-      "project": "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj",
       "tier": "pr",
       "medianMinutes": 0.02
     },
     {
-      "project": "foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
+      "project": "foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.33
     },
@@ -680,11 +680,6 @@
       "medianMinutes": null
     },
     {
-      "project": "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
-      "tier": "pr",
-      "medianMinutes": 0.12
-    },
-    {
       "project": "modules/Integrations/tests/Connectors/Microsoft365/Tests/Elsa.Integrations.Connectors.Microsoft365.Tests.csproj",
       "tier": "pr",
       "medianMinutes": 0.01
@@ -758,7 +753,7 @@
         "name": "pr-1",
         "qualifiedBuildRootsSha256": "080fc7bebab702dfab11b69a562d77a91f53921bcbf13fc0d62e6ed8a6d3dec5",
         "units": [
-          "engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj",
+          "engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj",
           "modules/Activities/tests/Compensation/Tests/Elsa.Activities.Compensation.Tests.csproj",
           "modules/Activities/tests/Design/Persistence/EntityFrameworkCore/Tests/Elsa.Activities.Design.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Identity/tests/Tests/Elsa.Foundation.Identity.Tests.csproj",
@@ -770,16 +765,15 @@
           "modules/Identity/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Activities/tests/DispatchWorkflow/Tests/Elsa.Activities.DispatchWorkflow.Tests.csproj",
           "modules/Diagnostics.StructuredLogs/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore.Tests.csproj",
-          "modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj",
           "modules/Http/tests/Activities/Tests/Elsa.Activities.Http.Tests.csproj",
           "modules/Workflows/tests/Publishing/Tests/Elsa.Workflows.Publishing.Tests.csproj",
           "tests/Architecture/Analyzers/Tests/Elsa.Architecture.Analyzers.Tests.csproj",
-          "foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj",
+          "foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj",
           "modules/Secrets/tests/Tests/Elsa.Secrets.Tests.csproj",
           "foundation/Preferences/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Tests.csproj",
           "engine/tests/Runtime/Scheduling/Tests/Elsa.Workflows.Runtime.Scheduling.Tests.csproj",
           "engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj",
-          "foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj",
+          "foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj",
           "modules/Diagnostics.OpenTelemetry/tests/Tests/Elsa.Diagnostics.OpenTelemetry.Tests.csproj",
           "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
           "foundation/Serialization/tests/Tests/Elsa.Serialization.Tests.csproj",
@@ -804,7 +798,7 @@
           "modules/Workflows/tests/Publishing/Api/Tests/Elsa.Workflows.Publishing.Api.Tests.csproj",
           "modules/Activities/tests/Design/Tests/Elsa.Activities.Design.Tests.csproj",
           "modules/Workflows/tests/Design/Tests/Elsa.Workflows.Design.Tests.csproj",
-          "foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj",
+          "foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Workflows/tests/Design/CodeGeneration/Tests/Elsa.Workflows.Design.CodeGeneration.Tests.csproj",
           "modules/Diagnostics.OpenTelemetry/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore.Tests.csproj",
           "modules/Secrets/tests/Persistence/EntityFrameworkCore/Tests/Elsa.Secrets.Persistence.EntityFrameworkCore.Tests.csproj",

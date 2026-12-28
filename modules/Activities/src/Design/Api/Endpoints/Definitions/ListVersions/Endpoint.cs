@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Definitions.ListVersions;
 [Get("/design/activities/definitions/{definitionId}/versions")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<ListReusableActivityVersions, ActivityManagementPageView<ReusableActivityVersionManagementView>>
+internal sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<ListReusableActivityVersions, ActivityManagementPageView<ReusableActivityVersionManagementView>>
 {
     public override void Configure(ApiEndpointOptions options)
     {

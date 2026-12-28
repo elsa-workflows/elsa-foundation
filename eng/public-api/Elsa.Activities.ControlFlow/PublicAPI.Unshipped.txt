@@ -1,0 +1,211 @@
+#nullable enable
+Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature
+Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature.ActivitiesControlFlowFeature() -> void
+Elsa.Activities.ControlFlow.ActivitiesControlFlowFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.ControlFlow.Exceptions.ControlFlowExecutionException
+Elsa.Activities.ControlFlow.Exceptions.ControlFlowExecutionException.ControlFlowExecutionException(string! message) -> void
+Elsa.Activities.ControlFlow.Exceptions.ControlFlowExecutionException.ControlFlowExecutionException(string! message, System.Exception! innerException) -> void
+Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure
+Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure.Body.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure.LoopAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? body = null) -> void
+Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure
+Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure.Body.get -> string?
+Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure.LoopExecutableStructure(string? body = null) -> void
+Elsa.Activities.Do.Activities.Do
+Elsa.Activities.Do.Activities.Do.Condition.get -> bool
+Elsa.Activities.Do.Activities.Do.Condition.set -> void
+Elsa.Activities.Do.Activities.Do.Do() -> void
+Elsa.Activities.For.Activities.For
+Elsa.Activities.For.Activities.For.End.get -> int
+Elsa.Activities.For.Activities.For.End.set -> void
+Elsa.Activities.For.Activities.For.EndInclusive.get -> bool
+Elsa.Activities.For.Activities.For.EndInclusive.set -> void
+Elsa.Activities.For.Activities.For.For() -> void
+Elsa.Activities.For.Activities.For.Start.get -> int
+Elsa.Activities.For.Activities.For.Start.set -> void
+Elsa.Activities.For.Activities.For.Step.get -> int
+Elsa.Activities.For.Activities.For.Step.set -> void
+Elsa.Activities.For.Internal.ForRange
+Elsa.Activities.For.Internal.ForRange.End.get -> int
+Elsa.Activities.For.Internal.ForRange.EndInclusive.get -> bool
+Elsa.Activities.For.Internal.ForRange.Equals(Elsa.Activities.For.Internal.ForRange other) -> bool
+Elsa.Activities.For.Internal.ForRange.ForRange() -> void
+Elsa.Activities.For.Internal.ForRange.HasFirst.get -> bool
+Elsa.Activities.For.Internal.ForRange.Next(int current) -> int?
+Elsa.Activities.For.Internal.ForRange.Start.get -> int
+Elsa.Activities.For.Internal.ForRange.Step.get -> int
+Elsa.Activities.ForEach.Activities.ForEach
+Elsa.Activities.ForEach.Activities.ForEach.Collection.get -> object?
+Elsa.Activities.ForEach.Activities.ForEach.Collection.set -> void
+Elsa.Activities.ForEach.Activities.ForEach.ExposeIndex.get -> bool
+Elsa.Activities.ForEach.Activities.ForEach.ExposeIndex.set -> void
+Elsa.Activities.ForEach.Activities.ForEach.ForEach() -> void
+Elsa.Activities.If.Activities.If
+Elsa.Activities.If.Activities.If.Condition.get -> bool
+Elsa.Activities.If.Activities.If.Condition.set -> void
+Elsa.Activities.If.Activities.If.If() -> void
+Elsa.Activities.If.Models.IfAuthoredStructure
+Elsa.Activities.If.Models.IfAuthoredStructure.Else.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.If.Models.IfAuthoredStructure.IfAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? then = null, Elsa.Workflows.Design.Core.Models.ActivityNode? else = null) -> void
+Elsa.Activities.If.Models.IfAuthoredStructure.Then.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.If.Models.IfExecutableStructure
+Elsa.Activities.If.Models.IfExecutableStructure.Else.get -> string?
+Elsa.Activities.If.Models.IfExecutableStructure.IfExecutableStructure(string? then = null, string? else = null) -> void
+Elsa.Activities.If.Models.IfExecutableStructure.Then.get -> string?
+Elsa.Activities.Parallel.Activities.Parallel
+Elsa.Activities.Parallel.Activities.Parallel.Parallel() -> void
+Elsa.Activities.Parallel.Models.ParallelAuthoredBranch
+Elsa.Activities.Parallel.Models.ParallelAuthoredBranch.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Parallel.Models.ParallelAuthoredBranch.Name.get -> string!
+Elsa.Activities.Parallel.Models.ParallelAuthoredBranch.ParallelAuthoredBranch(string! name, Elsa.Workflows.Design.Core.Models.ActivityNode? activity = null) -> void
+Elsa.Activities.Parallel.Models.ParallelAuthoredStructure
+Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.Branches.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelAuthoredBranch!>!
+Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.ParallelAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelAuthoredBranch!>? branches = null, int? threshold = null) -> void
+Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.Threshold.get -> int?
+Elsa.Activities.Parallel.Models.ParallelExecutableBranch
+Elsa.Activities.Parallel.Models.ParallelExecutableBranch.Activity.get -> string?
+Elsa.Activities.Parallel.Models.ParallelExecutableBranch.Name.get -> string!
+Elsa.Activities.Parallel.Models.ParallelExecutableBranch.ParallelExecutableBranch(string! name, string? activity = null) -> void
+Elsa.Activities.Parallel.Models.ParallelExecutableStructure
+Elsa.Activities.Parallel.Models.ParallelExecutableStructure.Branches.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelExecutableBranch!>!
+Elsa.Activities.Parallel.Models.ParallelExecutableStructure.ParallelExecutableStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelExecutableBranch!>? branches = null, int? threshold = null) -> void
+Elsa.Activities.Parallel.Models.ParallelExecutableStructure.Threshold.get -> int?
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.Collection.get -> object?
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.Collection.set -> void
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.ExposeIndex.get -> bool
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.ExposeIndex.set -> void
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.MaxDegreeOfParallelism.get -> int
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.MaxDegreeOfParallelism.set -> void
+Elsa.Activities.ParallelForEach.Activities.ParallelForEach.ParallelForEach() -> void
+Elsa.Activities.Switch.Activities.Switch
+Elsa.Activities.Switch.Activities.Switch.Switch() -> void
+Elsa.Activities.Switch.Activities.Switch.Value.get -> string?
+Elsa.Activities.Switch.Activities.Switch.Value.set -> void
+Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator
+Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.SwitchDuplicateCaseValidator(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService) -> void
+Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.Validate(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>
+Elsa.Activities.Switch.Models.SwitchAuthoredCase
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.CaseId.get -> string?
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.CaseId.init -> void
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.Condition.get -> Elsa.Workflows.Design.Core.Models.ArgumentState?
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.Condition.init -> void
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.Match.get -> string!
+Elsa.Activities.Switch.Models.SwitchAuthoredCase.SwitchAuthoredCase(string! match, Elsa.Workflows.Design.Core.Models.ActivityNode? activity = null) -> void
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure.Cases.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Switch.Models.SwitchAuthoredCase!>!
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure.Default.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure.MatchesAny.get -> bool
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure.Mode.get -> string?
+Elsa.Activities.Switch.Models.SwitchAuthoredStructure.SwitchAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Switch.Models.SwitchAuthoredCase!>? cases = null, Elsa.Workflows.Design.Core.Models.ActivityNode? default = null, string? mode = null) -> void
+Elsa.Activities.Switch.Models.SwitchExecutableCase
+Elsa.Activities.Switch.Models.SwitchExecutableCase.Activity.get -> string?
+Elsa.Activities.Switch.Models.SwitchExecutableCase.ConditionInputKey.get -> string?
+Elsa.Activities.Switch.Models.SwitchExecutableCase.ConditionInputKey.init -> void
+Elsa.Activities.Switch.Models.SwitchExecutableCase.Match.get -> string!
+Elsa.Activities.Switch.Models.SwitchExecutableCase.SwitchExecutableCase(string! match, string? activity = null) -> void
+Elsa.Activities.Switch.Models.SwitchExecutableStructure
+Elsa.Activities.Switch.Models.SwitchExecutableStructure.Cases.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Switch.Models.SwitchExecutableCase!>!
+Elsa.Activities.Switch.Models.SwitchExecutableStructure.Default.get -> string?
+Elsa.Activities.Switch.Models.SwitchExecutableStructure.MatchesAny.get -> bool
+Elsa.Activities.Switch.Models.SwitchExecutableStructure.Mode.get -> string?
+Elsa.Activities.Switch.Models.SwitchExecutableStructure.SwitchExecutableStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Switch.Models.SwitchExecutableCase!>? cases = null, string? default = null, string? mode = null) -> void
+Elsa.Activities.Switch.Models.SwitchModes
+Elsa.Activities.While.Activities.While
+Elsa.Activities.While.Activities.While.Condition.get -> bool
+Elsa.Activities.While.Activities.While.Condition.set -> void
+Elsa.Activities.While.Activities.While.While() -> void
+Elsa.Workflows.ControlFlowBuilderExtensions
+const Elsa.Activities.Do.Activities.Do.BodySlotName = "Do.Body" -> string!
+const Elsa.Activities.Do.Activities.Do.BreakOutcome = "Break" -> string!
+const Elsa.Activities.Do.Activities.Do.StructureKind = "elsa.do.structure" -> string!
+const Elsa.Activities.Do.Activities.Do.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.For.Activities.For.BodySlotName = "For.Body" -> string!
+const Elsa.Activities.For.Activities.For.BreakOutcome = "Break" -> string!
+const Elsa.Activities.For.Activities.For.IndexVariableName = "index" -> string!
+const Elsa.Activities.For.Activities.For.StructureKind = "elsa.for.structure" -> string!
+const Elsa.Activities.For.Activities.For.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.ForEach.Activities.ForEach.BodySlotName = "ForEach.Body" -> string!
+const Elsa.Activities.ForEach.Activities.ForEach.CurrentIndexVariableName = "currentIndex" -> string!
+const Elsa.Activities.ForEach.Activities.ForEach.CurrentItemVariableName = "currentItem" -> string!
+const Elsa.Activities.ForEach.Activities.ForEach.StructureKind = "elsa.foreach.structure" -> string!
+const Elsa.Activities.ForEach.Activities.ForEach.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.If.Activities.If.ElseSlotName = "If.Else" -> string!
+const Elsa.Activities.If.Activities.If.StructureKind = "elsa.if.structure" -> string!
+const Elsa.Activities.If.Activities.If.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.If.Activities.If.ThenSlotName = "If.Then" -> string!
+const Elsa.Activities.Parallel.Activities.Parallel.BranchSlotPrefix = "Parallel.Branch[" -> string!
+const Elsa.Activities.Parallel.Activities.Parallel.BranchSlotSuffix = "]" -> string!
+const Elsa.Activities.Parallel.Activities.Parallel.StructureKind = "elsa.parallel.structure" -> string!
+const Elsa.Activities.Parallel.Activities.Parallel.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.ParallelForEach.Activities.ParallelForEach.BodySlotName = "ParallelForEach.Body" -> string!
+const Elsa.Activities.ParallelForEach.Activities.ParallelForEach.StructureKind = "elsa.parallelforeach.structure" -> string!
+const Elsa.Activities.ParallelForEach.Activities.ParallelForEach.StructureSchemaVersion = "1.0.0" -> string!
+const Elsa.Activities.Switch.Activities.Switch.CaseSlotPrefix = "Switch.Case[" -> string!
+const Elsa.Activities.Switch.Activities.Switch.CaseSlotSuffix = "]" -> string!
+const Elsa.Activities.Switch.Activities.Switch.DefaultSlotName = "Switch.Default" -> string!
+const Elsa.Activities.Switch.Activities.Switch.StructureKind = "elsa.switch.structure" -> string!
+const Elsa.Activities.Switch.Activities.Switch.StructureSchemaVersion = "2.0.0" -> string!
+const Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.ErrorType = "Switch/DuplicateCase" -> string!
+const Elsa.Activities.Switch.Models.SwitchModes.MatchAny = "MatchAny" -> string!
+const Elsa.Activities.Switch.Models.SwitchModes.MatchFirst = "MatchFirst" -> string!
+const Elsa.Activities.Switch.Models.SwitchModes.ModeKey = "mode" -> string!
+const Elsa.Activities.While.Activities.While.BodySlotName = "While.Body" -> string!
+const Elsa.Activities.While.Activities.While.StructureKind = "elsa.while.structure" -> string!
+const Elsa.Activities.While.Activities.While.StructureSchemaVersion = "1.0.0" -> string!
+override Elsa.Activities.Do.Activities.Do.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Do.Activities.Do.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.Do.Activities.Do.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.Do.Activities.Do.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.For.Activities.For.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.For.Activities.For.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.For.Activities.For.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.For.Activities.For.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.For.Internal.ForRange.GetHashCode() -> int
+override Elsa.Activities.ForEach.Activities.ForEach.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.ForEach.Activities.ForEach.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.ForEach.Activities.ForEach.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.ForEach.Activities.ForEach.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.ForEach.Activities.ForEach.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.If.Activities.If.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.If.Activities.If.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.If.Activities.If.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.If.Activities.If.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.Parallel.Activities.Parallel.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Parallel.Activities.Parallel.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.Parallel.Activities.Parallel.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.Parallel.Activities.Parallel.OnChildFaulted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildFaulted! child) -> void
+override Elsa.Activities.Parallel.Activities.Parallel.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.Parallel.Activities.Parallel.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.OnChildFaulted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildFaulted! child) -> void
+override Elsa.Activities.ParallelForEach.Activities.ParallelForEach.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.Switch.Activities.Switch.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Switch.Activities.Switch.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.Switch.Activities.Switch.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.Switch.Activities.Switch.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!
+override Elsa.Activities.While.Activities.While.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.While.Activities.While.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
+override Elsa.Activities.While.Activities.While.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.While.Activities.While.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.While.Activities.While.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+static Elsa.Activities.For.Internal.ForRange.Create(int start, int end, int step, bool endInclusive = false) -> Elsa.Activities.For.Internal.ForRange
+static Elsa.Activities.For.Internal.ForRange.operator !=(Elsa.Activities.For.Internal.ForRange left, Elsa.Activities.For.Internal.ForRange right) -> bool
+static Elsa.Activities.For.Internal.ForRange.operator ==(Elsa.Activities.For.Internal.ForRange left, Elsa.Activities.For.Internal.ForRange right) -> bool
+static Elsa.Activities.Parallel.Activities.Parallel.BranchSlotName(string! name) -> string!
+static Elsa.Activities.Switch.Activities.Switch.CaseSlotName(string! match) -> string!
+static Elsa.Activities.Switch.Activities.Switch.ConditionInputKey(string! caseId) -> string!
+static Elsa.Workflows.ControlFlowBuilderExtensions.DoWhile(this Elsa.Workflows.ISequenceBuilder! sequence, System.Action<Elsa.Workflows.ISequenceBuilder!>! body, Elsa.Workflows.WorkflowValue<bool>! condition, string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.For(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.ActivityArgument<int> start, Elsa.Workflows.ActivityArgument<int> end, System.Action<Elsa.Workflows.ISequenceBuilder!, Elsa.Workflows.WorkflowValue<int>!>! body, Elsa.Workflows.ActivityArgument<int> step = default(Elsa.Workflows.ActivityArgument<int>), string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.ForEach<T>(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.IWorkflowValue<System.Collections.Generic.IEnumerable<T>!>! items, System.Action<Elsa.Workflows.ISequenceBuilder!, Elsa.Workflows.WorkflowValue<T>!>! body, string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.If(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.WorkflowValue<bool>! condition, System.Action<Elsa.Workflows.ISequenceBuilder!>! then, System.Action<Elsa.Workflows.ISequenceBuilder!>? else = null, string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.Parallel(this Elsa.Workflows.ISequenceBuilder! sequence, params System.Action<Elsa.Workflows.ISequenceBuilder!>![]! branches) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.ParallelForEach<T>(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.IWorkflowValue<System.Collections.Generic.IEnumerable<T>!>! items, System.Action<Elsa.Workflows.ISequenceBuilder!, Elsa.Workflows.WorkflowValue<T>!>! body, Elsa.Workflows.ActivityArgument<int> maxDegreeOfParallelism = default(Elsa.Workflows.ActivityArgument<int>), string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.Switch(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.WorkflowValue<string!>! value, System.Collections.Generic.Dictionary<string!, System.Action<Elsa.Workflows.ISequenceBuilder!>!>! cases, System.Action<Elsa.Workflows.ISequenceBuilder!>? default = null, string? nodeId = null) -> void
+static Elsa.Workflows.ControlFlowBuilderExtensions.While(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.WorkflowValue<bool>! condition, System.Action<Elsa.Workflows.ISequenceBuilder!>! body, string? nodeId = null) -> void
+~override Elsa.Activities.For.Internal.ForRange.Equals(object obj) -> bool
+~override Elsa.Activities.For.Internal.ForRange.ToString() -> string

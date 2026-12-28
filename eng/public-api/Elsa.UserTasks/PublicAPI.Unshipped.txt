@@ -1,0 +1,63 @@
+#nullable enable
+Elsa.UserTasks.CreateUserTask
+Elsa.UserTasks.CreateUserTask.Actions.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.UserTasks.CreateUserTask.Actions.set -> void
+Elsa.UserTasks.CreateUserTask.AssigneeId.get -> string?
+Elsa.UserTasks.CreateUserTask.AssigneeId.set -> void
+Elsa.UserTasks.CreateUserTask.CreateUserTask() -> void
+Elsa.UserTasks.CreateUserTask.Description.get -> string?
+Elsa.UserTasks.CreateUserTask.Description.set -> void
+Elsa.UserTasks.CreateUserTask.FormId.get -> string?
+Elsa.UserTasks.CreateUserTask.FormId.set -> void
+Elsa.UserTasks.CreateUserTask.FormVersion.get -> string?
+Elsa.UserTasks.CreateUserTask.FormVersion.set -> void
+Elsa.UserTasks.CreateUserTask.GroupId.get -> string?
+Elsa.UserTasks.CreateUserTask.GroupId.set -> void
+Elsa.UserTasks.CreateUserTask.OptionalFormActions.get -> System.Collections.Generic.ICollection<string!>!
+Elsa.UserTasks.CreateUserTask.OptionalFormActions.set -> void
+Elsa.UserTasks.CreateUserTask.Prefill.get -> System.Text.Json.JsonElement
+Elsa.UserTasks.CreateUserTask.Prefill.set -> void
+Elsa.UserTasks.CreateUserTask.Title.get -> string!
+Elsa.UserTasks.CreateUserTask.Title.set -> void
+Elsa.UserTasks.UserTaskActivityResult
+Elsa.UserTasks.UserTaskActivityResult.<Clone>$() -> Elsa.UserTasks.UserTaskActivityResult!
+Elsa.UserTasks.UserTaskActivityResult.Action.get -> string!
+Elsa.UserTasks.UserTaskActivityResult.Action.init -> void
+Elsa.UserTasks.UserTaskActivityResult.CompletionId.get -> string!
+Elsa.UserTasks.UserTaskActivityResult.CompletionId.init -> void
+Elsa.UserTasks.UserTaskActivityResult.Data.get -> System.Text.Json.JsonElement
+Elsa.UserTasks.UserTaskActivityResult.Data.init -> void
+Elsa.UserTasks.UserTaskActivityResult.Deconstruct(out string! TaskId, out string! CompletionId, out string! Action, out System.Text.Json.JsonElement Data) -> void
+Elsa.UserTasks.UserTaskActivityResult.Equals(Elsa.UserTasks.UserTaskActivityResult? other) -> bool
+Elsa.UserTasks.UserTaskActivityResult.TaskId.get -> string!
+Elsa.UserTasks.UserTaskActivityResult.TaskId.init -> void
+Elsa.UserTasks.UserTaskActivityResult.UserTaskActivityResult(string! TaskId, string! CompletionId, string! Action, System.Text.Json.JsonElement Data) -> void
+Elsa.UserTasks.UserTaskWait
+Elsa.UserTasks.UserTaskWait.<Clone>$() -> Elsa.UserTasks.UserTaskWait!
+Elsa.UserTasks.UserTaskWait.CompletionId.get -> string?
+Elsa.UserTasks.UserTaskWait.CompletionId.init -> void
+Elsa.UserTasks.UserTaskWait.Deconstruct(out string! TaskId, out Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation! Request, out bool Opened, out string? CompletionId, out bool Retry) -> void
+Elsa.UserTasks.UserTaskWait.Equals(Elsa.UserTasks.UserTaskWait? other) -> bool
+Elsa.UserTasks.UserTaskWait.Opened.get -> bool
+Elsa.UserTasks.UserTaskWait.Opened.init -> void
+Elsa.UserTasks.UserTaskWait.Request.get -> Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation!
+Elsa.UserTasks.UserTaskWait.Request.init -> void
+Elsa.UserTasks.UserTaskWait.Retry.get -> bool
+Elsa.UserTasks.UserTaskWait.Retry.init -> void
+Elsa.UserTasks.UserTaskWait.TaskId.get -> string!
+Elsa.UserTasks.UserTaskWait.TaskId.init -> void
+Elsa.UserTasks.UserTaskWait.UserTaskWait(string! TaskId, Elsa.Workflows.Runtime.Core.UserTasks.UserTaskCreation! Request, bool Opened = false, string? CompletionId = null, bool Retry = false) -> void
+Elsa.UserTasks.UserTasksRuntimeFeature
+Elsa.UserTasks.UserTasksRuntimeFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.UserTasks.UserTasksRuntimeFeature.UserTasksRuntimeFeature() -> void
+const Elsa.UserTasks.CreateUserTask.ActivityType = "Elsa.CreateUserTask" -> string!
+override Elsa.UserTasks.UserTaskActivityResult.Equals(object? obj) -> bool
+override Elsa.UserTasks.UserTaskActivityResult.GetHashCode() -> int
+override Elsa.UserTasks.UserTaskActivityResult.ToString() -> string!
+override Elsa.UserTasks.UserTaskWait.Equals(object? obj) -> bool
+override Elsa.UserTasks.UserTaskWait.GetHashCode() -> int
+override Elsa.UserTasks.UserTaskWait.ToString() -> string!
+static Elsa.UserTasks.UserTaskActivityResult.operator !=(Elsa.UserTasks.UserTaskActivityResult? left, Elsa.UserTasks.UserTaskActivityResult? right) -> bool
+static Elsa.UserTasks.UserTaskActivityResult.operator ==(Elsa.UserTasks.UserTaskActivityResult? left, Elsa.UserTasks.UserTaskActivityResult? right) -> bool
+static Elsa.UserTasks.UserTaskWait.operator !=(Elsa.UserTasks.UserTaskWait? left, Elsa.UserTasks.UserTaskWait? right) -> bool
+static Elsa.UserTasks.UserTaskWait.operator ==(Elsa.UserTasks.UserTaskWait? left, Elsa.UserTasks.UserTaskWait? right) -> bool

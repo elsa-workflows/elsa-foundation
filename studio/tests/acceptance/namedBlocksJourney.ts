@@ -1,7 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { studioBackendLink } from "./studioBackendLink";
 import { runStatus } from "./runStatus";
-import { blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
+import { blockCommand, blocksMenu, chooseBlockCommand, expectBlockCommandsDisabled } from "./blockCommands";
 import { executeWorkflow } from "./executeWorkflow.mjs";
 import { closeSidePanels, inspectorCloser, openInspector, saveWorkflow } from "../workflowEditor";
 
@@ -183,7 +183,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
       await capture(page, info, `${host}-${kind}-selection`);
       // The command dialog is modal, so the editor's Undo is read before it opens.
-      const undoButton = page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true });
+      const undoButton = page.getByRole("button", { name: "Undo", exact: true });
       const couldUndo = await undoButton.isEnabled();
       await chooseBlockCommand(page, "Extract block…");
       const dialog = page.getByRole("dialog", { name: "Extract named block", exact: true });
@@ -225,13 +225,13 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
       await expect(row("one")).toBeVisible(); await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       if (terminal) await expect(row("complete")).toContainText("Ends reusable activity");
       await capture(page, info, `${host}-${kind}-nested`);
-      await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row(blockId)).toHaveCount(0);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(false);
       // Undo takes the workflow-level result variable back with the block, and Redo restores it.
       if (profile === "expression-results") expect(((await saved()) as Content).state.variables ?? []).toHaveLength(0);
       await expect(page.locator('.wf-sequence-step[aria-pressed="true"], .react-flow__node[aria-pressed="true"]')).toHaveCount(2);
-      await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Redo", exact: true }).click();
       await expect(page.locator(".wf-breadcrumb")).toContainText(name);
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
       if (profile === "expression-results") expect(((await saved()) as Content).state.variables).toHaveLength(1);
@@ -252,10 +252,10 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await displayName.fill("First packed step"); await displayName.press("Tab");
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName).toBe("First packed step");
         await collapseInspector();
-        await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+        await page.getByRole("button", { name: "Undo", exact: true }).click();
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName ?? null).toBe(null);
         await expect(page.locator(".wf-breadcrumb")).toContainText(name);
-        await page.getByRole("button", { name: host === "workflow" ? "Redo" : "Redo Activity Graph edit", exact: true }).click();
+        await page.getByRole("button", { name: "Redo", exact: true }).click();
         await expect.poll(async () => (await saved()).activityPresentation.find(value => value.nodeId === "one")?.displayName).toBe("First packed step");
         await page.locator(".wf-breadcrumb").getByRole("button", { name: "Root", exact: true }).click();
         await canvas(); await expect(row(blockId)).toBeVisible();
@@ -357,7 +357,7 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         };
       }).toEqual({ hasBlock: false, revision: ungroupRevision });
       await capture(page, info, `${host}-${kind}-ungrouped`);
-      await page.getByRole("button", { name: host === "workflow" ? "Undo" : "Undo Activity Graph edit", exact: true }).click();
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
       await expect(row(blockId)).toBeVisible();
       await expect.poll(async () => (await saved()).activityPresentation.some(value => value.nodeId === blockId)).toBe(true);
       if (host === "workflow") item.after = await runWorkflow(draftId);
@@ -420,7 +420,12 @@ export async function namedBlocksJourney(page: Page, info: TestInfo, capture: Ca
         await expect(page.getByRole("status").filter({ hasText: "This is the workflow as it was tested." })).toBeVisible();
       } else await page.goto(studioBackendLink(page, `/workflows/activity-definitions?definition=${definitionId}&section=editor&draft=${draftId}`));
       await canvas(); await expect(row(blockId)).toBeVisible();
-      await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      // The tested version can't be changed. A published activity can: its first change starts a new draft.
+      if (host === "workflow") await expectBlockCommandsDisabled(page, ["Create Sequence block", "Create Flowchart block", "Extract block…", "Ungroup…"]);
+      else {
+        await expect(await blockCommand(page, "Create Sequence block")).toBeEnabled();
+        await page.keyboard.press("Escape");
+      }
       if (host === "activity" && kind === "flowchart") {
         await terminalAffordance();
         await capture(page, info, `${host}-${kind}-terminal-readonly`);

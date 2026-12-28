@@ -1,0 +1,28 @@
+#nullable enable
+Elsa.Activities.Sequence.Activities.Sequence
+Elsa.Activities.Sequence.Activities.Sequence.Sequence() -> void
+Elsa.Activities.Sequence.ActivitiesSequenceFeature
+Elsa.Activities.Sequence.ActivitiesSequenceFeature.ActivitiesSequenceFeature() -> void
+Elsa.Activities.Sequence.ActivitiesSequenceFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Sequence.Exceptions.SequenceExecutionException
+Elsa.Activities.Sequence.Exceptions.SequenceExecutionException.SequenceExecutionException(string! message) -> void
+Elsa.Activities.Sequence.Exceptions.SequenceExecutionException.SequenceExecutionException(string! message, System.Exception! innerException) -> void
+Elsa.Activities.Sequence.Internal.SequenceStartEntryProvider
+Elsa.Activities.Sequence.Internal.SequenceStartEntryProvider.SelectStartChild(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite, string! triggerNodeId) -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode?
+Elsa.Activities.Sequence.Internal.SequenceStartEntryProvider.SequenceStartEntryProvider() -> void
+Elsa.Activities.Sequence.Internal.SequenceStartEntryProvider.StructureKind.get -> string!
+Elsa.Activities.Sequence.Models.SequenceAuthoredStructure
+Elsa.Activities.Sequence.Models.SequenceAuthoredStructure.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
+Elsa.Activities.Sequence.Models.SequenceAuthoredStructure.SequenceAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>? activities = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>? variables = null) -> void
+Elsa.Activities.Sequence.Models.SequenceAuthoredStructure.Variables.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Activities.Sequence.Models.SequenceExecutableStructure
+Elsa.Activities.Sequence.Models.SequenceExecutableStructure.Activities.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Activities.Sequence.Models.SequenceExecutableStructure.SequenceExecutableStructure(System.Collections.Generic.IReadOnlyCollection<string!>? activities = null) -> void
+const Elsa.Activities.Sequence.Activities.Sequence.ActivitiesSlotName = "Sequence.Activities" -> string!
+const Elsa.Activities.Sequence.Activities.Sequence.StructureKind = "elsa.sequence.structure" -> string!
+const Elsa.Activities.Sequence.Activities.Sequence.StructureSchemaVersion = "1.0.0" -> string!
+override Elsa.Activities.Sequence.Activities.Sequence.Execute(Elsa.Activities.CompositeContext! context) -> void
+override Elsa.Activities.Sequence.Activities.Sequence.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
+override Elsa.Activities.Sequence.Activities.Sequence.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
+override Elsa.Activities.Sequence.Activities.Sequence.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
+override Elsa.Activities.Sequence.Activities.Sequence.StartChildren(System.Text.Json.JsonElement? structure) -> System.Collections.Generic.IReadOnlyList<string!>!

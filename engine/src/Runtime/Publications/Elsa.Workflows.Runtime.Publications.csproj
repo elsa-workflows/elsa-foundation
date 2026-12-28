@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
-
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Tests" />
@@ -13,7 +9,7 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />
-    <ProjectReference Include="../../Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../Core/Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>
 

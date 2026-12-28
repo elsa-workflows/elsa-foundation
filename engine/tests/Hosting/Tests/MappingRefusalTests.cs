@@ -4,7 +4,7 @@ using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -149,7 +149,7 @@ public sealed class MappingRefusalTests
         var node = WriteLine("w", Literal("text", "hi")).With(Literal("color", "red", "String"));
         var run = await NativeTurn.StartAsync(MapShipped(Executable(node)));
 
-        Assert.Equal(Elsa.Workflows.Engine.Contracts.ActorStatus.Faulted, run.Status);
+        Assert.Equal(Elsa.Actors.Core.ActorStatus.Faulted, run.Status);
         Assert.Equal("hosted.input-unknown", run.SubStatus);
     }
 

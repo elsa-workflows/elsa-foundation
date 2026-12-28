@@ -1,10 +1,10 @@
 using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Hosting;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -102,7 +102,7 @@ public sealed class MigratedStoreTests : IDisposable
         foreach (var policy in new[] { AutoMigrate, Validate })
         {
             await EngineMigrations.ApplyAsync("PostgreSql", connectionString, policy);
-            await PostgresPreviewHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
+            await ServerHosting.PrepareStoreAsync(options, ActorType, Tenant, default);
         }
 
         await using var schema = Schema();
@@ -119,7 +119,7 @@ public sealed class MigratedStoreTests : IDisposable
     [Fact]
     public async Task The_engine_maps_only_columns_that_the_migrations_create()
     {
-        await using var engine = PostgresPreviewHosting.CreateShippedContext(
+        await using var engine = ServerHosting.CreateContext(
             StoreOptions.For("PostgreSql", "Host=localhost;Database=elsa"), ActorType, Tenant);
         await using var schema = Schema();
         var created = Columns(schema).ToHashSet(StringComparer.Ordinal);

@@ -1,10 +1,9 @@
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -12,7 +11,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string OperatorKind = "sqlite-root-terminate";
 
-    internal static async Task<int> RunTerminateAsync(bool fenceInBatch)
+    internal static async Task<int> RunTerminateAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
@@ -24,10 +23,10 @@ internal static partial class SqliteHostLifetimeChecks
             var scope = EmbeddedTenant.Bind(OperatorKind);
             var other = ContractScopes.Bind("different-tenant");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, OperatorKind,
-                (_, _, kind) => kind == Contract.Kinds.Terminate, cancellationToken: token);
+                (_, _, kind) => kind == ActorCore.Kinds.Terminate, cancellationToken: token);
             var unauthorized = await SqliteEmbeddedHosting.OpenFoundationAsync(path, OperatorKind, cancellationToken: token);
             var actor = new TerminationActor();
-            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
@@ -36,7 +35,7 @@ internal static partial class SqliteHostLifetimeChecks
             var firstSelection = RootSelection.SealRunning(cursor, scope.Tenant, first.Id);
             var secondSelection = RootSelection.SealRunning(cursor, scope.Tenant, second.Id);
             Require(await SendTerminateAsync(ingress, scope, first, "first", firstSelection) is
-                { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "a selection cannot terminate a root before its creator has committed");
 
             await using (var owner = OpenHost("root-owner"))
@@ -46,15 +45,15 @@ internal static partial class SqliteHostLifetimeChecks
                 await WaitForRootAsync(store, scope.Tenant, second, 1, token);
                 await actor.JobEntered.Task.WaitAsync(token);
                 Require(await SendTerminateAsync(unauthorized, scope, first, "forbidden", firstSelection) is
-                    { Outcome: Contract.AdmissionOutcome.Refused }, "ordinary ingress cannot admit operator commands");
+                    { Outcome: ActorCore.AdmissionOutcome.Refused }, "ordinary ingress cannot admit operator commands");
                 Require(await SendTerminateAsync(ingress, other, first, "wrong-tenant", firstSelection) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                     "a running selection is bound to its tenant");
                 Require(await SendTerminateAsync(ingress, scope, first, "wrong-target", secondSelection) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                     "a running selection is bound to its exact root");
                 Require(await SendTerminateAsync(ingress, scope, second, "terminate-job", secondSelection) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, "the owner admits a selected Terminate while a timed job runs");
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the owner admits a selected Terminate while a timed job runs");
                 await WaitForRootAsync(store, scope.Tenant, second, 2, token);
                 await actor.JobCancelled.Task.WaitAsync(token);
                 var jobEnd = (await store.ReadFirstRootAsync(scope.Tenant, second.Id, token))!;
@@ -66,15 +65,15 @@ internal static partial class SqliteHostLifetimeChecks
                     $"({jobEnd.Status}, revision {jobEnd.Revision}, terminal {jobEnd.TerminalRevision}, next generation {jobEnd.NextJobGeneration}, " +
                     $"job rows {string.Join(", ", jobRows)})");
                 await WaitForRootAsync(store, scope.Tenant, withheld, 1, token);
-                var earlier = await ingress.SendAsync(scope, new Contract.Target.Ref(withheld), "withheld", "record", cancellationToken: token);
+                var earlier = await ingress.SendAsync(scope, new ActorCore.Target.Ref(withheld), "withheld", "record", cancellationToken: token);
                 var withheldSelection = RootSelection.SealRunning(cursor, scope.Tenant, withheld.Id);
                 var commandDue = await db.Database.SqlQueryRaw<long>(
                     "SELECT " + SqliteCommitDialect.MillisecondClock + """ AS "Value" """).SingleAsync(token) + 3_000;
-                Require(earlier.Outcome == Contract.AdmissionOutcome.Accepted &&
+                Require(earlier.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                     await SendTerminateAsync(ingress, scope, withheld, "terminate-withheld", withheldSelection, commandDue) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
                     await SendTerminateAsync(ingress, scope, withheld, "terminate-withheld-again", withheldSelection, commandDue) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, "both controls are admitted while the actor withholds earlier ordinary work");
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted }, "both controls are admitted while the actor withholds earlier ordinary work");
                 await WaitForRootAsync(store, scope.Tenant, withheld, 2, token);
                 var withheldEnd = (await store.ReadFirstRootAsync(scope.Tenant, withheld.Id, token))!;
                 Require(withheldEnd is { Status: InstanceStatus.Cancelled, State: "\"ready\"" } &&
@@ -87,17 +86,17 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(owner.LastError is null, "the first owner stops cleanly");
             }
 
-            var exact = new Contract.Target.Ref(first);
+            var exact = new ActorCore.Target.Ref(first);
             Require(await ingress.SendAsync(scope, exact, "future", "record", options: new(DueAt: long.MaxValue), cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier future input is admitted");
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "an earlier future input is admitted");
             Require(await ingress.SendAsync(scope, exact, "ordinary", "record", cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "an earlier ready input is admitted");
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "an earlier ready input is admitted");
             await store.PrepareOwnerAsync(token);
-            store.BindSqliteWorkerNode();
+            store.BindWorkerNode();
             var fence = (await store.TakeAsync(0, "probe", Defaults.Lease, token))!;
             var due = await store.ReadRootTimedJobPublicationTimeAsync(token) + 4_000;
             Require(await SendTerminateAsync(ingress, scope, first, "terminate", firstSelection, due) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the selected command admits a future due time");
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the selected command admits a future due time");
             var poll = await store.PollAsync(0, fence.Epoch, TimeSpan.FromSeconds(10), 10, token);
             Require(poll.Messages is [{ Message.Kind: "record" }], "the worker's poll horizon cannot expose an operator before its database due time");
             await store.ReleaseAsync(0, fence.Epoch, token);
@@ -109,9 +108,9 @@ internal static partial class SqliteHostLifetimeChecks
             Require(ended is { Status: InstanceStatus.Cancelled, State: "\"recorded\"", Revision: 3, TerminalRevision: 3 } &&
                 ended.TerminalAt >= due, "Terminate follows the ready checkpoint, passes the future input, and uses database time");
             Require(await SendTerminateAsync(ingress, scope, first, "terminate", firstSelection) is
-                { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+                { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
                 await SendTerminateAsync(ingress, scope, first, "terminate-again", firstSelection) is
-                { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "the original operator receipt stays replayable after its root ends");
             Require(await db.Messages.CountAsync(row => row.Target == ended.Actor.Id && !row.Done, token) == 1 &&
                 await db.Messages.AllAsync(row => row.InboxScope != InboxKey.FoundationOccurrenceScope || !row.Done ||
@@ -122,20 +121,20 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node) =>
                 SqliteNode.Over(path, node, actor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+                    Loops).WithJobs(scope.Tenant, actor);
 
-            async Task<Contract.ActorRef> AdmitAsync(string definition)
+            async Task<ActorCore.ActorRef> AdmitAsync(string definition)
             {
-                var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(OperatorKind, definition)),
-                    definition, Contract.Kinds.Start, cancellationToken: token);
-                Require(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the creator is admitted");
+                var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(OperatorKind, definition)),
+                    definition, ActorCore.Kinds.Start, cancellationToken: token);
+                Require(admitted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the creator is admitted");
                 return admitted.Actor!.Value;
             }
 
-            ValueTask<Contract.Admission> SendTerminateAsync(Contract.IIngress api, Contract.BoundScope tenant,
-                Contract.ActorRef target, string operation, string selection, long? dueAt = null) =>
-                api.SendAsync(tenant, new Contract.Target.Ref(target), operation, Contract.Kinds.Terminate,
-                    Json.Write(new Contract.OperatorCommand(selection)), new(DueAt: dueAt), token);
+            ValueTask<ActorCore.Admission> SendTerminateAsync(Contract.IIngress api, Contract.BoundScope tenant,
+                ActorCore.ActorRef target, string operation, string selection, long? dueAt = null) =>
+                api.SendAsync(tenant, new ActorCore.Target.Ref(target), operation, ActorCore.Kinds.Terminate,
+                    Json.Write(new ActorCore.OperatorCommand(selection)), new(DueAt: dueAt), token);
         }
         finally { folder.Delete(recursive: true); }
     }
@@ -157,18 +156,18 @@ internal static partial class SqliteHostLifetimeChecks
         return id;
     }
 
-    private sealed class TerminationActor : Contract.IActorType
+    private sealed class TerminationActor : ActorCore.IActorType
     {
         internal TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource JobCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int WithheldModelTurns { get; private set; }
         public string Type => OperatorKind;
-        public bool Withholds(Contract.ActorHeader header) => header.TypeData == "withheld";
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => header.TypeData == "withheld";
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.StartSettings is not null)
             {
@@ -181,13 +180,13 @@ internal static partial class SqliteHostLifetimeChecks
                 turn.State = "\"recorded\"";
                 turn.Record(new { Step = "recorded" });
             }
-            else if (turn.Inbox is [{ Kind: Contract.Kinds.Terminate }])
-                turn.End(Contract.ActorStatus.Cancelled);
+            else if (turn.Inbox is [{ Kind: ActorCore.Kinds.Terminate }])
+                turn.End(ActorCore.ActorStatus.Cancelled);
             else throw new InvalidOperationException("Unexpected input to the operator fixture.");
             return ValueTask.CompletedTask;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             JobEntered.TrySetResult();
             try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }

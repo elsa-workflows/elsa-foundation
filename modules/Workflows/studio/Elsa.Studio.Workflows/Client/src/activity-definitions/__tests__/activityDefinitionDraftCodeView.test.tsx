@@ -27,7 +27,7 @@ describe("ActivityDefinitionDraftCodeView", () => {
 
     await vi.waitFor(() => expect(onBufferStateChange).toHaveBeenLastCalledWith({ dirty: true, valid: false }));
     expect(rendered.container.querySelector(".studio-code-editor-diagnostics")?.textContent)
-      .toContain("must be valid JSON");
+      .toContain("This is not valid JSON.");
     expect(buttonByText(rendered.container, "Apply").disabled).toBe(true);
     expect(onApply).not.toHaveBeenCalled();
   });
@@ -54,23 +54,6 @@ describe("ActivityDefinitionDraftCodeView", () => {
     }));
   });
 
-  it("exposes applied JSON as one host-managed undo and redo operation", () => {
-    const onUndo = vi.fn();
-    const onRedo = vi.fn();
-    const rendered = renderCodeView({
-      canUndo: true,
-      canRedo: true,
-      onUndo,
-      onRedo
-    });
-
-    click(buttonByText(rendered.container, "Undo Apply"));
-    click(buttonByText(rendered.container, "Redo Apply"));
-
-    expect(onUndo).toHaveBeenCalledTimes(1);
-    expect(onRedo).toHaveBeenCalledTimes(1);
-  });
-
   it("resets an unapplied buffer without emitting a host edit", async () => {
     const onApply = vi.fn();
     const onBufferStateChange = vi.fn();
@@ -90,19 +73,11 @@ describe("ActivityDefinitionDraftCodeView", () => {
 
 function renderCodeView({
   draft = createDraft(),
-  canUndo = false,
-  canRedo = false,
   onApply = vi.fn(),
-  onUndo = vi.fn(),
-  onRedo = vi.fn(),
   onBufferStateChange = vi.fn()
 }: {
   draft?: ActivityDefinitionDraftView;
-  canUndo?: boolean;
-  canRedo?: boolean;
   onApply?(draft: ActivityDefinitionDraftView): void;
-  onUndo?(): void;
-  onRedo?(): void;
   onBufferStateChange?(state: { dirty: boolean; valid: boolean }): void;
 } = {}): RenderedCodeView {
   const container = document.createElement("div");
@@ -112,11 +87,7 @@ function renderCodeView({
     <ActivityDefinitionDraftCodeView
       draft={draft}
       readOnly={false}
-      canUndo={canUndo}
-      canRedo={canRedo}
       onApply={onApply}
-      onUndo={onUndo}
-      onRedo={onRedo}
       onBufferStateChange={onBufferStateChange}
     />
   ));

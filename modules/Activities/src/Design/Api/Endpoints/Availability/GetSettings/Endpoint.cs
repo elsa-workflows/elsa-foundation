@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Availability.GetSettings;
 [Get("/design/activities/availability/settings")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [LegacyProblems]
-public sealed class Endpoint(IActivityAvailabilityOperations service) : ApiEndpoint<GetActivityAvailabilitySettings, ActivityAvailabilitySettings>
+internal sealed class Endpoint(IActivityAvailabilityOperations service) : ApiEndpoint<GetActivityAvailabilitySettings, ActivityAvailabilitySettings>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -40,10 +40,10 @@ for (const host of ["workflow", "activity"]) {
       await drag(page, node(page, "write-two").locator(".wf-node-content"), 320, 0);
       await side(source(page), "right");
       await side(target(page), "left");
-      await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+      await page.getByRole("button", { name: "Undo", exact: true }).click();
       await side(source(page), "bottom");
       await side(target(page), "top");
-      await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+      await page.getByRole("button", { name: "Redo", exact: true }).click();
       await side(source(page), "right");
       if (host === "workflow") await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).some(key => key.startsWith("adaptive-ports:")))).toBe(true);

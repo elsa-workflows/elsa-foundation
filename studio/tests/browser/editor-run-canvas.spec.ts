@@ -183,7 +183,7 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     const inspector = page.getByRole("complementary", { name: "Inspector", exact: true });
-    await inspectorTab(page, "Inputs").click();
+    await inspectorTab(page, "Settings").click();
     await expect(inspector.locator("fieldset[disabled]")).toHaveCount(1);
     expect(await page.evaluate(() => (window as unknown as { snapshotNodeHidden: { count: number } }).snapshotNodeHidden.count)).toBe(0);
     const views = editorViews(page);

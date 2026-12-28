@@ -1,8 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
@@ -18,29 +17,6 @@ public sealed partial class EfStore
         return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
             .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
             .SingleOrDefaultAsync(token) ?? true;
-    }
-
-    // Holds the store's format for the whole operation.
-    internal static async ValueTask<IDbContextTransaction?> BeginPinnedRootOperationAsync(EngineDb db, CancellationToken token)
-    {
-        if (db.Database.IsSqlite())
-        {
-            await RequireSqliteOperationalFormatAsync(db, token);
-            return null;
-        }
-        if (!db.HoldsRoots) return null;
-        var dialect = EngineDialect.For(db);
-        var transaction = await dialect.BeginAsync(db, readOnly: false, token);
-        try
-        {
-            await dialect.HoldFormatAsync(db, token);
-            return transaction;
-        }
-        catch
-        {
-            await transaction.DisposeAsync();
-            throw;
-        }
     }
 
     internal sealed record LiveCompoundRoot(long Revision, bool Suspended, string Jobs, long? NextJobGeneration, string Header, string? Fault);
@@ -66,7 +42,7 @@ public sealed partial class EfStore
         var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
             message.Target == root.Actor && message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
-        if (row is null || DecodeRootInput(snapshot.Db, WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
+        if (row is null || DecodeRootInput(WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||
             (held is not null ? command != held : command.ReplyTo is not null)) return null;
         var current = await ReadLiveCompoundRootAsync(snapshot.Engine, root, token);

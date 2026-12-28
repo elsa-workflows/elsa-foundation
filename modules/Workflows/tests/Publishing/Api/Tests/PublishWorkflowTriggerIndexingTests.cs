@@ -1,3 +1,4 @@
+using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Activities;
 using Elsa.Activities.Http.Receiving;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
@@ -223,6 +224,7 @@ public sealed class PublishWorkflowTriggerIndexingTests
             _publicationStore,
             new PublicationPreflightService(),
             activator,
+            new InMemoryDistributedLockProvider(),
             TimeProvider.System,
             workflowVersionStore: new FakeVersionStore(workflowVersion),
             expressionValidator: AlwaysValidExpressionValidator.Instance);

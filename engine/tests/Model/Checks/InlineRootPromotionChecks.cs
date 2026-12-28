@@ -1,44 +1,41 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Partitions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class InlineRootPromotionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
         var scope = ContractScopes.Bind("inline-proof");
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("inline-promotion-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("inline-promotion-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                    throw new InvalidOperationException("Supply a fresh PostgreSQL fixture."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "inline-promotion.db"), Pooling = false
                 }.ToString());
             RootPublicEventHost host = new(WorkflowActorType.ActorType);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, host)
-                : EngineDb.ForRoots(options.Options, publicEventHost: host);
+            EngineDb Open() => new EngineDb(options.Options, host);
 
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            var store = new EfStore(Open);
             await using (var db = Open())
             {
-                if (postgres) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty PostgreSQL database");
+                if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the promotion fixture uses an empty database");
                 await ProductStore.PrepareAsync(db, token);
             }
             var lease = TimeSpan.FromSeconds(10);
@@ -217,8 +214,8 @@ internal static class InlineRootPromotionChecks
                 var rateClock = new RootAdmissionPressureChecks.RateClock();
                 var pressure = new RootAdmissionPressure(new(2, 1, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
                     ordinaryCapacity: 1, operatorCapacity: 1, ordinaryRate: new(1, 1), operatorRate: new(1, 1), rateClock);
-                var physical = new EfStore(Open, postgres, fenceInBatch)
-                    { CommitSql = CommitSql.Owned, ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
+                var physical = new EfStore(Open)
+                    { ProtectChildBirths = ProtectChildrenAsync, AdmissionPressure = pressure };
                 var checkingPressure = false;
                 var protectionCalls = 0;
                 var protectorOffers = new HashSet<string>(StringComparer.Ordinal);
@@ -272,10 +269,9 @@ internal static class InlineRootPromotionChecks
                     }
                 };
                 await physical.PrepareOwnerAsync(token);
-                var firstRoots = postgres ? physical.BindWorkerNode(ActorAdapter.RootWithholding(actor, null))
-                    : physical.BindSqliteWorkerNode(ActorAdapter.RootWithholding(actor, null));
+                var firstRoots = physical.BindWorkerNode(actor, null);
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
-                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
+                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
@@ -319,11 +315,11 @@ internal static class InlineRootPromotionChecks
                         await CountAsync(local, "elsa_engine_journal", "Actor", token) == 1 &&
                         await CountAsync(local, "elsa_engine_message", "Target", token) == 0,
                         "the first physical journal and cursor contain only sealed revision three");
-                    var playback = await store.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
+                    var playback = await store.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
-                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, Contract.ActorStatus.Running), default, 16, token);
+                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, ActorCore.ActorStatus.Running), default, 16, token);
                     Check(listed.Items.Any(item => item.Reference == reference), "the normal actor list projects the exact promoted run");
 
                     await using (var db = Open())
@@ -388,7 +384,7 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, runningJob.Reference.Id);
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, runningJob.Reference.Id, token) is
                         { Revision: 3, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
                         System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal),
                         "the normal owner accepts the job result and stores the terminal output exactly once");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
@@ -434,16 +430,15 @@ internal static class InlineRootPromotionChecks
                     requests.Close();
                     await owner.ReleaseAsync(token);
 
-                    var cold = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+                    var cold = new EfStore(Open);
                     var coldModel = new NativeExecutionModel(new WorkflowRegistry().Add(workflow).Add(longTimer).Add(earlyTimers)
                         .Add(parent).Add(selectedChild).Add(parkWorkflow).Add(initialParkWorkflow).Add(orderedParkWorkflow),
                         new NativeOptions { UseStructuralJournal = true });
                     var coldActor = new WorkflowActorType([coldModel]);
                     await cold.PrepareOwnerAsync(token);
-                    var roots = postgres ? cold.BindWorkerNode(ActorAdapter.RootWithholding(coldActor, null))
-                        : cold.BindSqliteWorkerNode(ActorAdapter.RootWithholding(coldActor, null));
+                    var roots = cold.BindWorkerNode(coldActor, null);
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
-                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync, rootTerminalOutputLimit: 1_024);
+                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync);
                     var observed = 0;
                     var turns = 0;
                     var replayedOrder = new List<string>();
@@ -486,7 +481,7 @@ internal static class InlineRootPromotionChecks
                     await WaitForFinishAsync(coldOwner, cold, parentRun.Reference.Id);
                     Check(await cold.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token) is
                         { Revision: 3, TerminalAt: { } parentEnd, Status: InstanceStatus.Finished, Children: null } &&
-                        await cold.ReadRootTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
+                        await cold.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
                         System.Text.Encoding.UTF8.GetString(childOutput.Values).Contains("selected inline child", StringComparison.Ordinal),
                         "a fresh owner resolves the exact selected child and resumes the parent without replaying its creator");
                     await RecoverParkAsync(coldOwner, cold, parkedRun);
@@ -525,7 +520,7 @@ internal static class InlineRootPromotionChecks
                 }
                 finally { WriteLine.Out = originalTrace; }
 
-                (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
+                (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
                     physical.QueueInlineRoot(target ?? owner, operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values))
                         with { Labels = BirthLabels(selected) },
                         model.CaptureInlineMaterial(selected)) ?? throw new InvalidOperationException("Could not queue an inline workflow.");
@@ -534,7 +529,7 @@ internal static class InlineRootPromotionChecks
                 static Dictionary<string, string> BirthLabels(Workflow selected) =>
                     new(StringComparer.Ordinal) { ["definition"] = selected.Definition, ["executable"] = selected.Id };
 
-                (Contract.ActorRef Reference, Task<InlineRootResult> Outcome) QueueExpected(string operation, Workflow selected, long revision)
+                (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome) QueueExpected(string operation, Workflow selected, long revision)
                 {
                     var queued = Queue(operation, selected);
                     firstRevisions.Add(queued.Reference.Id, revision);
@@ -558,7 +553,7 @@ internal static class InlineRootPromotionChecks
                     Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Finished) &&
                         row is
                             { Revision: 2, TerminalRevision: 2, TerminalAt: { } ended, Status: InstanceStatus.Finished } &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("committed terminal", StringComparison.Ordinal),
                         $"the first durable terminal checkpoint records its output and terminal time in the same commit ({disposition}, row status {row?.Status}, prepared {checkpoint?.Row?.Status})");
                     await using var births = Open();
@@ -648,7 +643,7 @@ internal static class InlineRootPromotionChecks
                     }
                 }
 
-                async Task<Contract.ActorRef> QualifyEarlierTimerAsync()
+                async Task<ActorCore.ActorRef> QualifyEarlierTimerAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("promote-earlier-timer", earlyTimers, 2);
@@ -676,7 +671,7 @@ internal static class InlineRootPromotionChecks
                     return queued.Reference;
                 }
 
-                async Task<Contract.ActorRef> QualifyParkAsync()
+                async Task<ActorCore.ActorRef> QualifyParkAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("park-after-volatile-work", parkWorkflow, 2);
@@ -706,7 +701,7 @@ internal static class InlineRootPromotionChecks
                     return queued.Reference;
                 }
 
-                async Task<(Contract.ActorRef Reference, string Actor, string[] Expected)> QualifyOrderedParkAsync()
+                async Task<(ActorCore.ActorRef Reference, string Actor, string[] Expected)> QualifyOrderedParkAsync()
                 {
                     unwrittenRevision = 0;
                     var queued = QueueExpected("park-ordered-mailbox", orderedParkWorkflow, 2);
@@ -736,12 +731,12 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, queued.Reference.Id);
                     ControlledJob.Attempts.Clear();
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Status: InstanceStatus.Finished, TerminalAt: { } ended } &&
-                        await physical.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("timeout", StringComparison.OrdinalIgnoreCase),
                         "its workflow handles the timeout");
                 }
 
-                async Task RecoverParkAsync(Worker successor, EfStore backend, Contract.ActorRef parked)
+                async Task RecoverParkAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked)
                 {
                     FailAfterLocalTimer.Allow = true;
                     await AdmitRecoveryAsync(successor, backend, parked, "recover-inline-park");
@@ -758,7 +753,7 @@ internal static class InlineRootPromotionChecks
                         "cold Recover retries the one failed timer and never replays the earlier Native work");
                 }
 
-                async Task RecoverInitialParkAsync(Worker successor, EfStore backend, Contract.ActorRef parked)
+                async Task RecoverInitialParkAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked)
                 {
                     var initial = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The initial Park is missing.");
@@ -839,7 +834,7 @@ internal static class InlineRootPromotionChecks
                             $"owned {successor.Owns}. Recent journal entries: {string.Join(" | ", entries)}. Inbox: {string.Join(" | ", inbox)}");
                     }
                     Check(current is { ParkAt: null, TerminalAt: { } ended } && current.Revision >= retryRevision + 2 && FailInitialTurn.Entries == 3 &&
-                        await backend.ReadRootTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
+                        await backend.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("original initial input", StringComparison.Ordinal),
                         $"cold Recover re-enters the original uncommitted start with the exact input and same actor identity " +
                         $"(revision {current?.Revision}, status {current?.Status}, entries {FailInitialTurn.Entries}, fault {current?.Fault})");
@@ -850,7 +845,7 @@ internal static class InlineRootPromotionChecks
                         """, token);
                 }
 
-                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, Contract.ActorRef parked, string operation)
+                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked, string operation)
                 {
                     var (projected, _) = await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
@@ -859,7 +854,7 @@ internal static class InlineRootPromotionChecks
                     var cursor = await admission.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
                     var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token))
-                        .Outcome == Contract.AdmissionOutcome.Accepted;
+                        .Outcome == ActorCore.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
                     await successor.WokenAsync(new InstanceRef(physicalActor!.Actor.Id), token);
@@ -886,7 +881,7 @@ internal static class InlineRootPromotionChecks
                     await using var db = Open();
                     db.Database.SetCommandTimeout(1);
                     await using var write = await db.Database.BeginTransactionAsync(ct);
-                    if (postgres) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", ct);
+                    if (server) await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '1s'", ct);
                     Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
                         UPDATE "elsa_engine_partition" SET "Position" = "Position" WHERE "Id" = {issue.Fence().Partition}
                         """, ct) == 1 && !await HasChildBirthAsync(child.Actor, ct) &&
@@ -908,7 +903,7 @@ internal static class InlineRootPromotionChecks
                     return parentReference == refusedParent ? ChildBirthProtectionOutcome.Refused : ChildBirthProtectionOutcome.Retry;
                 }
 
-                async Task<bool> HasChildBirthAsync(Contract.ActorRef child, CancellationToken ct)
+                async Task<bool> HasChildBirthAsync(ActorCore.ActorRef child, CancellationToken ct)
                 {
                     await using var db = Open();
                     return await db.Database.SqlQuery<bool>($"""
@@ -933,7 +928,7 @@ internal static class InlineRootPromotionChecks
                     {
                         var admitted = StartAsync("volatile-through-pressure", pure);
                         await WaitForAsync(admitted);
-                        Check(await admitted is { Disposition: InlineStartDisposition.Volatile, Actor: null, Status: Contract.ActorStatus.Finished } &&
+                        Check(await admitted is { Disposition: InlineStartDisposition.Volatile, Actor: null, Status: ActorCore.ActorStatus.Finished } &&
                             await CountDurableRowsAsync() == before && protectionCalls == 0,
                             "the bound inline edge finishes write-free despite a full physical pressure list and occupied ordinary capacity");
                     }
@@ -942,7 +937,7 @@ internal static class InlineRootPromotionChecks
                     Check(RootAdmissionPressure.PlaceInlineStart(prefersZero, [0, 1], pressure) == 1,
                         "placement prefers an under-water owned partition ahead of a full one");
                     Check(await StartAsync("rate-limited-before-turn", pure) is
-                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: Contract.RefusalReason.RateLimited, RetryAfter: { } retry }
+                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: ActorCore.RefusalReason.RateLimited, RetryAfter: { } retry }
                             && retry > TimeSpan.Zero && owner.QueuedInlineRootCount == 0 && await CountDurableRowsAsync() == before &&
                             trace.ToString().Split("pure work", StringSplitOptions.None).Length == 2,
                         "the same bound tenant gets a definite rate refusal and retry interval before queueing any work");
@@ -951,7 +946,7 @@ internal static class InlineRootPromotionChecks
                     var durableStart = new StartSpec(durable.Type, durable.TypeData, durable.Input);
                     try
                     {
-                        if (postgres)
+                        if (server)
                             await new RootAdmission(Open, TimeSpan.FromHours(1), pressure: pressure)
                                 .StartProtectedAsync(new(scope.Tenant, "same-tenant-durable", durableStart),
                                     (_, _) => ValueTask.FromResult(true), token, token);
@@ -960,7 +955,7 @@ internal static class InlineRootPromotionChecks
                                 .StartAsync(scope.Tenant, "same-tenant-durable", durableStart, null, null, token);
                         throw new InvalidOperationException("The inline and durable starts did not share their tenant rate bucket.");
                     }
-                    catch (RootAdmissionRefused refusal) when (refusal.Admission.Reason == Contract.RefusalReason.RateLimited)
+                    catch (RootAdmissionRefused refusal) when (refusal.Admission.Reason == ActorCore.RefusalReason.RateLimited)
                     {
                         Check(await CountDurableRowsAsync() == before, "the ordinary provider admission sees the same consumed tenant start permit");
                     }
@@ -970,7 +965,7 @@ internal static class InlineRootPromotionChecks
                     var refused = StartAsync("promotion-refused-by-backlog", shortWait);
                     await WaitForAsync(refused);
                     Check(await refused is { Disposition: InlineStartDisposition.Refused, Actor: null,
-                            RefusalReason: Contract.RefusalReason.InboxFull, RetryAfter: null } &&
+                            RefusalReason: ActorCore.RefusalReason.InboxFull, RetryAfter: null } &&
                         await CountDurableRowsAsync() == before && protectionCalls == 0,
                         "a needed promotion checks the exact partition before protection and refuses without a replay hint");
 
@@ -981,7 +976,7 @@ internal static class InlineRootPromotionChecks
                     Check(await promoted is { Disposition: InlineStartDisposition.Committed, Actor: { } reference } &&
                         await physical.ReadFirstRootAsync(scope.Tenant, reference.Id, token) is { Status: InstanceStatus.Running } &&
                         protectionCalls == 1 && await StartAsync("post-promotion-rate-limit", pure) is
-                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: Contract.RefusalReason.RateLimited },
+                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: ActorCore.RefusalReason.RateLimited },
                         "relief admits the fenced promotion with exactly one tenant permit");
 
                     rateClock.Advance(TimeSpan.FromSeconds(10));
@@ -996,7 +991,7 @@ internal static class InlineRootPromotionChecks
                         "maximum legal ASCII starts fit individually but their UTF-16 captures exhaust the owner budget before the count limit");
                     var small = StartAsync("small-after-byte-refusal", pure);
                     Check(!small.IsCompleted && owner.QueuedInlineRootCount == 3 && await CountDurableRowsAsync() == durableBeforeLimit &&
-                        await StartAsync("rate-after-small", pure) is { RefusalReason: Contract.RefusalReason.RateLimited },
+                        await StartAsync("rate-after-small", pure) is { RefusalReason: ActorCore.RefusalReason.RateLimited },
                         "a byte refusal refunds its reservation, and the same tenant can spend it on a small start without provider writes");
                     await owner.ReleaseAsync(token);
                     Check(await firstLarge is { Disposition: InlineStartDisposition.Unknown } &&
@@ -1097,10 +1092,10 @@ internal static class InlineRootPromotionChecks
                     { Header = header });
             }
 
-            // The presence read of an executable: the PostgreSQL host's, or the shared read inside a SQLite transaction.
+            // The presence read of an executable: the host's, or the shared read inside a SQLite transaction.
             async Task<bool?> PresentAsync(string executable)
             {
-                if (postgres) return await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);
+                if (server) return await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.Proofs(Open, scope).HasLiveExecutableAsync(executable, token);
                 await using var db = Open();
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 await using var engine = EngineDialect.For(db).Open(db);

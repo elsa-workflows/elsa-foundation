@@ -207,7 +207,7 @@ test("Activity Graph Sequence host preserves order, undo, and duplicate focus", 
   await page.getByRole("button", { name: "1. Write Line", exact: true }).click();
   await page.getByRole("button", { name: "Move Write Line down", exact: true }).click();
   expect(await ids()).toEqual(["loop", "write-one", "write-two"]);
-  await page.getByRole("button", { name: "Undo Activity Graph edit", exact: true }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
   expect(await ids()).toEqual(["write-one", "loop", "write-two"]);
 
   await page.getByRole("button", { name: "1. Write Line", exact: true }).click();

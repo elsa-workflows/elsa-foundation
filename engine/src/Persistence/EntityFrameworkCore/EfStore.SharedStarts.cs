@@ -1,4 +1,3 @@
-using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -145,13 +144,12 @@ public sealed partial class EfStore
     private async ValueTask<Committed?> CommitSharedInlineAsync(CommitBatch batch, RootCheckpoints checkpoints,
         long sentAt, CancellationToken token)
     {
-        if (!postgres || !OwnedCommit || _inlineStarts?.AtomicPrimary is not { } protect ||
+        if (_inlineStarts?.AtomicPrimary is not { } protect ||
             batch.Seen.Count != 0 || batch.Trial.Count != 0 || batch.Turns.Count != checkpoints.Commands.Count ||
             checkpoints.Commands.Any(command => command is not InlineRootCheckpoint { SharedStart: not null }) ||
             checkpoints.Publications.Count != 0)
             throw RootShape();
-        StoreBatchRules.Validate(batch, deferUpdateAliases: true, deferInsertAliases: HasActorAliases, ownedSets: OwnedSetsAvailable,
-            supportsJobTrialClear: SupportsJobTrialClear, supportsDueBacklog: SupportsDueBacklog);
+        StoreBatchRules.Validate(batch, ownedSets: OwnedSetsAvailable, supportsDueBacklog: SupportsDueBacklog);
         CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         CommitClockFacts.RejectUnsupported(batch);
         // The local owners of one database share their first-turn commits (EfStore.SharedCommitGroup.cs).

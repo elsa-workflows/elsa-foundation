@@ -1,33 +1,30 @@
 using System.Reflection;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedUnionChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var token = budget.Token;
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-self-timed-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-self-timed-");
         try
         {
             var options = new DbContextOptionsBuilder<EngineDb>();
-            if (postgres)
-                options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                    ?? throw new InvalidOperationException("Use a dedicated PostgreSQL qualification database."));
+            if (server)
+                options.UseServer(ServerDatabase.Connection);
             else
                 options.UseSqlite(new SqliteConnectionStringBuilder
                 {
                     DataSource = Path.Combine(directory!.FullName, "union.db")
                 }.ConnectionString);
-            EngineDb Open() => postgres ? EngineDb.ForRoots(options.Options, new(Probe.ActorType))
-                : EngineDb.ForRoots(options.Options, publicEventHost: new(Probe.ActorType));
-            var store = new EfStore(Open, postgres, fenceInBatch) { CommitSql = CommitSql.Owned };
+            EngineDb Open() => new EngineDb(options.Options, new(Probe.ActorType));
+            var store = new EfStore(Open);
             await using var db = Open();
             const string tenant = "mixed-sends";
             var admission = new RootAdmission(Open, TimeSpan.Zero);
@@ -35,12 +32,12 @@ internal static class RootSelfTimedUnionChecks
 
             var actor = new Probe();
             await store.PrepareOwnerAsync(token);
-            var rootScope = postgres ? store.BindWorkerNode(actor.Withholds) : store.BindSqliteWorkerNode(actor.Withholds);
+            var rootScope = store.BindWorkerNode(actor.Withholds);
             var adapter = new ActorAdapter(new EfStore.RootHeaders(rootScope), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
 
-            var storeProxy = DispatchProxy.Create<IWorkerStore, PostgresRootParkOpeningChecks.ObservedCommit>();
-            var observed = (PostgresRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
+            var storeProxy = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
+            var observed = (ServerRootParkOpeningChecks.ObservedCommit)(object)storeProxy;
             observed.Store = store;
             var negativeVerified = false;
             observed.Write = async (batch, ct) =>

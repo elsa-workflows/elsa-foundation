@@ -34,7 +34,7 @@ it("keeps unapplied authoring JSON while displaying an immutable captured snapsh
   const snapshot = { ...draft, state: { ...draft.state, name: "captured" } };
   const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
   const onApply = vi.fn(() => null);
-  const render = (inspectionSnapshot?: WorkflowDraft) => flushSync(() => root.render(<WorkflowCodeView draft={draft} inspectionSnapshot={inspectionSnapshot} onApply={onApply} />));
+  const render = (inspectionSnapshot?: WorkflowDraft) => flushSync(() => root.render(<WorkflowCodeView draft={draft} readOnly={Boolean(inspectionSnapshot)} inspectionSnapshot={inspectionSnapshot} onApply={onApply} />));
   try {
     render();
     expect(editor.props.languageAdapter).toBe(editor.jsonLanguageAdapter);

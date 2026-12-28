@@ -5,8 +5,8 @@ using Elsa.Workflows.Runtime.Hosting;
 using Elsa.Activities.Primitives;
 using Elsa.Activities.Scheduling.StandaloneTriggers;
 using Elsa.Events;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Serialization.Core;
 using Elsa.Tasks.Core;
@@ -27,8 +27,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -47,11 +48,11 @@ public sealed partial class EngineStandalonePreparedStartTests
         return RunNeutralAsync(true);
     }
 
-    private static async Task RunNeutralAsync(bool postgres)
+    private static async Task RunNeutralAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = deadline.Token;
-        await using (var stores = await EngineTestStores.CreateAsync(postgres, token))
+        await using (var stores = await EngineTestStores.CreateAsync(server, token))
         {
             var provider = stores.Provider;
             var path = stores.FoundationPath;
@@ -126,7 +127,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var reads = await shell.ReadAsync(token);
                     var owner = EmbeddedTenant.Bind(Persistence.Value);
                     var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
-                        actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
+                        actor => actor.Header.Status == ActorCore.ActorStatus.Finished, token);
                     var result = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)
                         .ReadTerminalOutputAsync(owner, finished.Header.Ref, Assert.IsType<long>(finished.Header.EndedAt), includeValues: true, cancellationToken: token);
                     using var output = JsonDocument.Parse(Assert.IsType<byte[]>(result?.Values));
@@ -220,7 +221,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 await port.AdmitAsync(empty, token);
                 Assert.Null(await FindAsync(sourceStore, empty, first));
 
-                if (!postgres)
+                if (!server)
                 {
                     await context.Database.OpenConnectionAsync(token);
                     // A second physical outbox insert in this cohort fails, regardless of which resource EF stages first.
@@ -390,7 +391,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     var receipt = Assert.IsType<RuntimeTargetAcceptanceReceipt>(Progress(delivered).Receipt);
                     Assert.Equal(current.Identity, receipt.Material);
                     await WaitForAsync(reads, owner, new(receipt.ActorReference),
-                        actor => actor.Header.Status == Contract.ActorStatus.Finished, token);
+                        actor => actor.Header.Status == ActorCore.ActorStatus.Finished, token);
                 }
                 Assert.Equal(3, (await reads.ListAsync(owner, new(), cancellationToken: token)).Items.Count);
 

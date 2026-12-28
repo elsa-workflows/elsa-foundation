@@ -7,10 +7,10 @@ namespace Elsa.Workflows.Engine.Partitions.Checks;
 /// <param name="OwnedSet">The case reads the node's one worker: it runs only for a runtime with <see cref="IRuntimeProvider.OneWorkerPerNode"/>.</param>
 /// <param name="Placement">The case tests this placement: it runs only for a runtime that places scopes so (<see cref="IRuntimeProvider.Placement"/>).</param>
 /// <param name="AnyCount">The case holds at any partition count (semantic <c>--partitions</c>); false for one that names the partitions of its count.</param>
-public sealed record RuntimeCase(string Name, Level Level, Func<Harness, Task> Body, HarnessSetup? Setup = null, bool Fence = false, bool OwnedSet = false, Placement? Placement = null, bool AnyCount = true);
+internal sealed record RuntimeCase(string Name, Level Level, Func<Harness, Task> Body, HarnessSetup? Setup = null, bool Fence = false, bool OwnedSet = false, Placement? Placement = null, bool AnyCount = true);
 
 /// <param name="Caught">The case failed on what the fence guards (a check that throws <see cref="FenceException"/>, or a violation of invariant 1 or of the store's ghosts), not on a precondition or a timeout.</param>
-public sealed record RuntimeOutcome(RuntimeCase Case, bool Passed, string Detail, TimeSpan Took, bool Caught = false);
+internal sealed record RuntimeOutcome(RuntimeCase Case, bool Passed, string Detail, TimeSpan Took, bool Caught = false);
 
 /// <summary>A check of what the fence guards failed: a stale writer was not refused, or its writes show.</summary>
 public sealed class FenceException(string message) : Exception(message);
@@ -20,7 +20,7 @@ public sealed class FenceException(string message) : Exception(message);
 /// Reference: what the built-in runtime does where the seam is silent; a runtime that differs is reported, not failed.
 /// After every case the watcher's seam violations and the recorded commits' violations of invariant 1 fail it too.
 /// </summary>
-public static class Cases
+internal static class Cases
 {
     /// <summary>The suite's default: four partitions, a short lease, a short poll interval.</summary>
     public static readonly HarnessSetup Default = new(4, new RuntimeTiming(TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(400)));

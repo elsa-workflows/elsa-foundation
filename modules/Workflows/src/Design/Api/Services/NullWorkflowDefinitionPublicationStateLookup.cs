@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.Api.Services;
 /// <c>GetRequiredService</c>; registering this keeps those hosts from failing when Publishing is absent.
 /// Publishing replaces this registration.
 /// </summary>
-public sealed class NullWorkflowDefinitionPublicationStateLookup : IWorkflowDefinitionPublicationStateLookup
+internal sealed class NullWorkflowDefinitionPublicationStateLookup : IWorkflowDefinitionPublicationStateLookup
 {
     public Task<IReadOnlyDictionary<string, WorkflowDefinitionPublicationSummary>> ListByDefinitionIdsAsync(
         IReadOnlyCollection<string> workflowDefinitionIds,

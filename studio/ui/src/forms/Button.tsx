@@ -2,7 +2,8 @@ import React from "react";
 import "./Button.css";
 
 export type StudioButtonVariant = "primary" | "default" | "ghost" | "danger";
-export type StudioButtonSize = "sm" | "md";
+export type StudioButtonSize = "sm" | "md" | "lg";
+export type StudioIconButtonVariant = "default" | "ghost" | "danger";
 
 /**
  * Thin wrapper over a native `<button>` that applies the shared `.studio-button`
@@ -39,16 +40,18 @@ export function StudioToggleButton({
   return <StudioButton {...props} data-studio-toggle="" aria-pressed={pressed} />;
 }
 
-type StudioIconButtonProps = Omit<React.ComponentPropsWithoutRef<"button">, "aria-label" | "children"> & {
+export type StudioIconButtonProps = Omit<React.ComponentPropsWithoutRef<"button">, "aria-label" | "children"> & {
   "aria-label": string;
   children: React.ReactElement;
-  variant?: Extract<StudioButtonVariant, "default" | "danger">;
+  variant?: StudioIconButtonVariant;
+  size?: StudioButtonSize;
 };
 
 export const StudioIconButton = React.forwardRef<HTMLButtonElement, StudioIconButtonProps>(function StudioIconButton({
   "aria-label": label,
   children,
   variant = "default",
+  size,
   className,
   type = "button",
   title = label,
@@ -61,6 +64,7 @@ export const StudioIconButton = React.forwardRef<HTMLButtonElement, StudioIconBu
       type={type}
       className={className ? `studio-icon-button ${className}` : "studio-icon-button"}
       data-variant={variant}
+      data-size={size}
       aria-label={label}
       title={title}
     >

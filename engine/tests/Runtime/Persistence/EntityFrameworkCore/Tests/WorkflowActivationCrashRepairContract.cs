@@ -153,7 +153,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         await using var node = Start(open());
         var slot = await node.Stores.Authority.FindAsync(DefinitionId, SlotName);
         await node.PrepareCandidateAsync("activation-2", "artifact-2");
-        await node.Stores.References.RetireAsync(WorkflowActivationReferenceIdentity.Create("activation-2"), Now, WorkflowActivationCoordinator.FailedRetireReason);
+        await node.Stores.References.RetireAsync(WorkflowActivationReferenceIdentity.Create("activation-2"), Now, WorkflowActivationSwitchRules.NotServingRetireReason);
 
         var refusal = await node.Stores.Switch.TryActivateAsync(new(DefinitionId, SlotName, "activation-2", WorkflowActivationSource.Publishing, slot!.Revision - 1, Now));
 
@@ -161,7 +161,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         Assert.Equal(slot, await node.Stores.Authority.FindAsync(DefinitionId, SlotName));
         await node.AssertConsistentAsync("activation-1");
         await node.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Prepared);
-        Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, (await node.FindReferenceAsync("activation-2")).DeletedReason);
+        Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, (await node.FindReferenceAsync("activation-2")).DeletedReason);
     }
 
     /// <summary>
@@ -210,7 +210,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         Assert.Null(result.CompensationDiagnostic);
         await other.AssertConsistentAsync("activation-1");
         await other.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Missing);
-        Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, (await other.FindReferenceAsync("activation-2")).DeletedReason);
+        Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, (await other.FindReferenceAsync("activation-2")).DeletedReason);
     }
 
     /// <summary>A restore needs it, also after a later activation of the empty slot failed.</summary>
@@ -601,7 +601,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         public WorkflowActivationCoordinator Coordinator { get; }
         public RecordingLogger<WorkflowActivationCoordinator> Log { get; } = new();
 
-        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default)
+        public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default, string slotName = SlotName)
         {
             var executable = Executable(artifactId);
             await Stores.Executables.SaveAsync(executable, CancellationToken.None);
@@ -609,10 +609,10 @@ internal static partial class WorkflowActivationCrashRepairContract
                 new WorkflowActivationCommand(
                     executable,
                     Reference(artifactId),
-                    SlotName,
+                    slotName,
                     activationId,
                     WorkflowActivationSource.Publishing,
-                    await RevisionAsync()),
+                    await RevisionAsync(slotName)),
                 cancellationToken);
         }
 
@@ -684,7 +684,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         }
 
         public async Task AssertRetiredAsync(string activationId) =>
-            Assert.Equal(WorkflowActivationCoordinator.ReplacedRetireReason, (await FindReferenceAsync(activationId)).DeletedReason);
+            Assert.Equal(WorkflowActivationSwitchRules.ReplacedRetireReason, (await FindReferenceAsync(activationId)).DeletedReason);
 
         public async Task AssertLiveAsync(string activationId) => Assert.Null((await FindReferenceAsync(activationId)).DeletedAt);
 
@@ -758,7 +758,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         public async Task AssertDiscardedAsync(string activationId)
         {
             await AssertProjectionsAsync(activationId, WorkflowActivationProjectionState.Missing);
-            Assert.Equal(WorkflowActivationCoordinator.FailedRetireReason, (await FindReferenceAsync(activationId)).DeletedReason);
+            Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, (await FindReferenceAsync(activationId)).DeletedReason);
         }
 
         public ValueTask DisposeAsync() => Stores.Lifetime?.DisposeAsync() ?? ValueTask.CompletedTask;
@@ -767,7 +767,7 @@ internal static partial class WorkflowActivationCrashRepairContract
             await Stores.References.FindAsync(WorkflowActivationReferenceIdentity.Create(activationId))
             ?? throw new InvalidOperationException($"Activation '{activationId}' has no source reference.");
 
-        private async Task<long> RevisionAsync() => (await Stores.Authority.FindAsync(DefinitionId, SlotName))?.Revision ?? 0;
+        private async Task<long> RevisionAsync(string slotName = SlotName) => (await Stores.Authority.FindAsync(DefinitionId, slotName))?.Revision ?? 0;
     }
 
     /// <summary>Prepares one trigger binding and one recurring schedule per activation, on the same stimulus.</summary>
@@ -899,10 +899,10 @@ internal static partial class WorkflowActivationCrashRepairContract
             return transition;
         }
 
-        public override async ValueTask<bool> TryDiscardAsync(WorkflowExecutableSourceReference reference, CancellationToken cancellationToken = default)
+        public override async ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default)
         {
             await Once(ref _beforeDiscard);
-            return await base.TryDiscardAsync(reference, cancellationToken);
+            return await base.TryDiscardAsync(activationId, cancellationToken);
         }
 
         public override async ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)

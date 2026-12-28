@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { BpmnElementConfiguration, BpmnElementInspector } from "../BpmnElementInspector";
+import { BpmnElementConfiguration } from "../BpmnElementInspector";
 import type { BpmnElement, BpmnSequenceFlow } from "../bpmnTypes";
 
 // A retained defaultFlowId must disable its condition even when an imported flow omits isDefault.
@@ -11,7 +11,7 @@ describe("BPMN routing inspector", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     const add = vi.fn();
-    flushSync(() => root.render(<BpmnElementInspector
+    flushSync(() => root.render(<BpmnElementConfiguration
       element={{ elementId: "gateway", elementType: "exclusiveGateway", defaultFlowId: "fallback" }}
       outboundFlows={[
         { flowId: "high", sourceRef: "gateway", targetRef: "high-end", conditionOutcome: "High" },
@@ -21,8 +21,6 @@ describe("BPMN routing inspector", () => {
       targetLabelFor={flow => flow.targetRef} onAddDecision={add} readOnly={readOnly}
     />));
     try {
-      expect(container.querySelector(".wf-inspector-context h3")?.textContent).toBe("Exclusive gateway");
-      expect(container.querySelector(".wf-inspector-tab-panel .wf-form-field")).not.toBeNull();
       const condition = container.querySelector<HTMLInputElement>("[aria-label='Match outcome for flow to high-end']")!;
       expect(condition.disabled).toBe(readOnly);
       expect(container.querySelector<HTMLInputElement>("[aria-label='Match outcome for flow to fallback-end']")?.disabled).toBe(true);

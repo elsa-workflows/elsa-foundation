@@ -1,7 +1,8 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -27,7 +28,7 @@ public sealed partial class EfStore : IInlineRootStore
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
         EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, SharedTransactions.Opened(atomicPrimary), commitGroup);
 
-    (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+    (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
         object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope, HeldRootRequest? held) =>
         QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
 
@@ -42,11 +43,7 @@ public sealed partial class EfStore : IInlineRootStore
         if (additionalScope?.Tenant == scope.Tenant)
             throw new ArgumentException("The additional inline scope must name a tenant of its own.", nameof(additionalScope));
         await using var db = create();
-        var supportsAtomic = postgres;
-        if (!OwnedCommit ||
-            atomicPrimary is not null && !supportsAtomic)
-            throw new NotSupportedException("Inline starts require the owned writer, and a database server for an atomic primary start.");
-        await using var transaction = await BeginCommitAsync(db, token);
+        await using var transaction = await Database.BeginAsync(db, readOnly: false, token);
         var issuer = await LockFormatAndReadIssuerKeyAsync(db, token);
         await transaction.CommitAsync(token);
         lock (_workerBinding)
@@ -59,12 +56,12 @@ public sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
-        Contract.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+        ActorCore.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
 
-    internal (Contract.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, Contract.BoundScope? selectedScope = null, HeldRootRequest? held = null)
     {
         if (_inlineStarts is not { } inline || !ReferenceEquals(_owner?.InlineIssuer, inline)) return null;
@@ -103,7 +100,7 @@ public sealed partial class EfStore : IInlineRootStore
         PartitionFence fence, TimeSpan receiptWindow, ProtectRootStartAsync protect,
         InlineStarts? installed, InlineRootCreatorWitness? witness, Func<TimeSpan> leaseRemaining, CancellationToken token, bool atomic = false)
     {
-        if (!OwnedCommit || creator.Start is not { Ephemeral: true, Parent: null } spec ||
+        if (creator.Start is not { Ephemeral: true, Parent: null } spec ||
             creator.FoundationRootBinding is not { } binding || binding.Actor != creator.Target.Id || binding.Tenant != scope.Tenant ||
             !PreparedStartRules.IsInlineOperation(creator.Id) ||
             creator.Due is not null || creator.ReplyTo is not null && installed is null || creator.KeepUntil is not null ||
@@ -134,6 +131,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationSelfSend.AuthoredOrdinal(timer) is null))
             return null;
 
+        if (turn.Contributions is { } staged && !SupportsContributions(turn, staged)) throw RootShape();
         var fingerprint = CreationProtocol.Fingerprint(spec, creator.Kind, creator.Payload)!;
         var root = new WorkerRoot(binding.Tenant, binding.Reference, binding.Actor, fence.Partition, fingerprint);
         var children = turn.FoundationRootChildSends is { } childSends
@@ -150,8 +148,7 @@ public sealed partial class EfStore : IInlineRootStore
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
-            FoundationTerminalOutput = row.Status == InstanceStatus.Finished ? turn.FoundationTerminalOutput : null,
-            FoundationRecordedValues = turn.FoundationRecordedValues
+            Contributions = turn.Contributions
         };
         var expected = new InstanceRow(binding.Actor, spec.Model, spec.Definition, row.Status,
             row.State, row.Revision, Parent: null, Fault: parked ? row.Fault : null, Jobs: row.Jobs,
@@ -239,10 +236,8 @@ public sealed partial class EfStore : IInlineRootStore
         return new(journal, MakeCheckpoint(stage, offer));
 
         InlineRootCheckpoint MakeCheckpoint(PreparedRootStart prepared, PendingRootStart authorized) =>
-            new((FirstRootCheckpoint)first.Checkpoint, scope, prepared, authorized.Issuance,
+            new((FirstRootCheckpoint)WithContributions(first.Checkpoint, turn.Contributions), scope, prepared, authorized.Issuance,
                 (long)receiptWindow.TotalMilliseconds, fence.Epoch, witness?.LeaseRemaining,
-                turn.FoundationTerminalOutput is { } output ? new RootTerminalOutputCheckpoint(root, row.Revision, output) : null,
-                turn.FoundationRecordedValues is { } values ? new RecordedValuesCheckpoint(root, row.Revision, values) : null,
                 park, publications ?? []);
 
         async ValueTask<bool> ProtectChildrenAsync(RootChildEffects effects, CancellationToken ct)
@@ -254,7 +249,7 @@ public sealed partial class EfStore : IInlineRootStore
         async Task<(PreparedRootStart, PendingRootStart, TimeSpan)?> PrepareAsync(CancellationToken ct)
         {
             await using var db = create();
-            await using var transaction = await BeginCommitAsync(db, ct);
+            await using var transaction = await Database.BeginAsync(db, readOnly: false, ct);
             var store = await EngineDialect.For(db).HoldFormatAsync(db, ct);
             var (now, issuer) = (store.Now, (store.Issuer ?? throw StoreIssuer.Missing()).Key);
             if (installed is not null && !issuer.AsSpan().SequenceEqual(installed.Key))
@@ -279,7 +274,7 @@ public sealed partial class EfStore : IInlineRootStore
         async Task DisarmAsync(PreparedRootStart preparation, string issuance, CancellationToken ct)
         {
             await using var db = create();
-            await using var transaction = await BeginCommitAsync(db, ct);
+            await using var transaction = await Database.BeginAsync(db, readOnly: false, ct);
             var issuer = await LockFormatAndReadIssuerKeyAsync(db, ct);
             if (PreparedStartRules.Verify(issuer, scope, new(preparation.Reference), issuance) != preparation) return;
             await using var engine = EngineDialect.For(db).Open(db);
@@ -293,8 +288,8 @@ public sealed partial class EfStore : IInlineRootStore
     // publication or output: those are effects beyond the rows of this commit.
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
-            FoundationInlinePark: null, FoundationRootPublications: null, FoundationTerminalOutput: null,
-            FoundationRecordedValues: null,
+            FoundationInlinePark: null, FoundationRootPublications: null,
+            Contributions: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0
             : row is { Status: InstanceStatus.Running, Jobs: null } &&
@@ -337,7 +332,7 @@ public sealed partial class EfStore : IInlineRootStore
 
     internal sealed record InlineRootCheckpoint(FirstRootCheckpoint First, Contract.BoundScope Scope, PreparedRootStart Stage, string Issuance,
         long ReceiptWindow, long Epoch,
-        Func<TimeSpan>? LeaseRemaining, RootTerminalOutputCheckpoint? Output, RecordedValuesCheckpoint? RecordedValues,
+        Func<TimeSpan>? LeaseRemaining,
         InlineParkOpening? Park, IReadOnlyList<AuthoredRootPublication> Publications)
         : QualifiedRootCheckpoint(First.JournalRevision)
     {
@@ -360,9 +355,7 @@ public sealed partial class EfStore : IInlineRootStore
                 return false;
             FirstTurnWriter.AddWorkflow(db, engine, First);
             await engine.SaveChangesAsync(token);
-            return (Output is null || await Output.BindCheckpointAsync(db, token)) &&
-                (RecordedValues is null || await RecordedValues.BindCheckpointAsync(db, token)) &&
-                await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
+            return await ChildWriter.TrySaveAsync(db, engine, Stage.Tenant, First.ChildEffects, token) &&
                 (Park is null || await TrySaveParkAsync(db, engine, Park, token)) &&
                 await dialect.ReadTimeAsync(db, token) < Math.Min(Stage.Deadline, currentLease) &&
                 !(LeaseRemaining?.Invoke() <= TimeSpan.Zero);
@@ -384,7 +377,7 @@ public sealed partial class EfStore : IInlineRootStore
                 if (message.Due <= db.FencedAt) WorkflowInbox.Keep(message, ParkKeepReason.Arrived);
                 return message;
             }).ToArray();
-            if (!messages.Select(row => DecodeRootInput(db, WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
+            if (!messages.Select(row => DecodeRootInput(WorkflowInbox.ToEngine(row), Stage.Reference, park.Issuer))
                 .SequenceEqual(park.Inputs.Select(input => input.Input))) return false;
             await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
             return true;

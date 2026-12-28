@@ -32,6 +32,7 @@ import {
   readWorkflowErrorPayload
 } from "./editorHelpers";
 import type { WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestRunState } from "./editorTypes";
+import type { WorkflowEditorReloadOptions } from "./useWorkflowEditorData";
 import {
   anonymousArtifactFileName,
   describeExecutableArtifactExportFailure,
@@ -69,7 +70,7 @@ interface WorkflowOperationsParams {
   /** The live history line, captured together with the publication review snapshot (spec 1193 FR-010). */
   lineage?(): Iterable<string>;
   flushPendingSave(): Promise<void>;
-  reload(options?: { shouldLoadDraft(): boolean }): Promise<void>;
+  reload(options?: WorkflowEditorReloadOptions): Promise<void>;
   startTestRun(testRun: WorkflowTestRunState): void;
   updateTestRunResult?(testRun: WorkflowTestRunState): void;
   onPublished(): void;
@@ -376,7 +377,7 @@ export function useWorkflowOperations({
             && (currentSignature === getDraftSignature(publicationReview.draftSnapshot)
               || Boolean(savedDraft && currentSignature === getDraftSignature(savedDraft)));
         };
-        await reload({ shouldLoadDraft });
+        await reload({ shouldLoadDraft, preserveView: true });
         if (!shouldLoadDraft()) {
           setStatus("Newer edits remain in your draft.");
         }

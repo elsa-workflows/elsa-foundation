@@ -28,7 +28,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions.Restore;
 /// </remarks>
 [Post("versions/{versionId}/restore")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowVersionDetailsReader versions,
     IWorkflowDefinitionVersionStore versionStore,
     IWorkflowDefinitionVersionLayoutStore layoutStore,

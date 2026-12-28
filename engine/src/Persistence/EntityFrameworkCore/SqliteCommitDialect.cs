@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>
@@ -9,6 +8,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDialect.MillisecondClock, "1", "0")
 {
     internal const string MillisecondClock = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
+
+    public override int ValuesRows => 1;
 
     /// <summary>Row ord of a message insert takes max(Seq) + ord: SQLite evaluates the uncorrelated subquery once per statement.</summary>
     public override string? Seq(string ordinal) => $"""(SELECT COALESCE(MAX("Seq"), 0) FROM "elsa_engine_message") + {ordinal}""";
@@ -22,10 +23,6 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
     /// <summary>One writer: the fence rows need no lock statement.</summary>
     protected override void Lock(OwnedCommand c, IReadOnlyList<int> ids) { }
 
-    /// <summary>SQLite names VALUES columns column1, column2, ...: the SELECT names them.</summary>
-    protected override string ValuesSelect(IReadOnlyList<string> rows, IReadOnlyList<SetColumn> columns) =>
-        $"SELECT column1 AS \"ord\"{string.Concat(columns.Select((column, i) => $", column{i + 2} AS \"v{column.Name}\""))} FROM (VALUES {string.Join(", ", rows.Select(row => "(" + row + ")"))}) WHERE column1 IS NOT NULL";
-
     /// <summary>
     /// No DELETE ... FROM on SQLite: the rows go by rowid, so the join drives from the set and seeks each row by its key.
     /// Instances has no rowid in the shipped schema (WITHOUT ROWID, EfStore.SqliteShippedDefinitions.cs) and goes by its key, Id.
@@ -36,7 +33,7 @@ internal sealed class SqliteCommitDialect() : ReturningDialect(SqliteCommitDiale
         return $"""DELETE FROM "{table}" WHERE {row} IN (SELECT t.{row} FROM {source} JOIN "{table}" AS t ON {on})""";
     }
 
-    public override string DeleteExpired(string table, string until, int count, string and = "") => $"""
-        DELETE FROM "{table}" WHERE rowid IN (SELECT rowid FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count})
+    protected override string DeletePage(string table, string until, int count, string where) => $"""
+        DELETE FROM "{table}" WHERE rowid IN (SELECT rowid FROM "{table}" {where} ORDER BY "{until}" LIMIT {count})
         """;
 }

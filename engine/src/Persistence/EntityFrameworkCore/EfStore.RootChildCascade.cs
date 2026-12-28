@@ -60,7 +60,7 @@ public sealed partial class EfStore
             m.InboxScope == InboxKey.FoundationOccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
             .OrderBy(m => m.Seq).ToListAsync(token);
         return rows.Count == ids.Length
-            ? [.. rows.Select(record => DecodeRootInput(db, record, root.Reference, RootSelfIssuer))] : null;
+            ? [.. rows.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer))] : null;
     }
 
     // A worker-assignment store counts one logical job per entry, independent of how many physical rows represent it.

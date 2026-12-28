@@ -8,4 +8,4 @@ Elsa.Activities.Scripting
 Elsa.Expressions.Api
 Elsa.Expressions.JavaScript
 Elsa.Workflows.Design.JavaScript
-Elsa.Workflows.Runtime.JavaScript
+Elsa.Workflows.Runtime.Api.JavaScript

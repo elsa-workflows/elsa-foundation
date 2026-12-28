@@ -8,8 +8,8 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// Published activation reference.
 /// </summary>
 /// <remarks>
-/// An activation always has a live Published source reference, minted before its switch, so these are all the slots an
-/// activation can occupy. A feature that keeps its own record of activations outside the runtime's commit
+/// A slot's switch makes the Published source reference of the activation it names live in the same commit, so these are all
+/// the occupied slots. A feature that keeps its own record of activations outside the runtime's commit
 /// (<see cref="IWorkflowActivationSwitch"/>), such as Publishing's journal (#2223), sweeps them to bring that record into
 /// line. A failure never stops the sweep or the shell from starting: the caller is told, and logs it in its own words.
 /// </remarks>

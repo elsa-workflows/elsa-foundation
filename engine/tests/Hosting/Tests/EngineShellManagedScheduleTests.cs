@@ -4,7 +4,7 @@ using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
@@ -18,8 +18,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -32,21 +33,21 @@ public sealed class EngineShellManagedScheduleTests
     private static readonly PersistenceScope Persistence = new(PersistenceScope.DefaultValue);
 
     [Fact]
-    public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(postgres: false);
+    public Task Sqlite_shell_reloads_and_fires_durable_schedules() => RunAsync(server: false);
 
     [Trait("Database", "Server")]
     [SkippableFact]
     public Task PostgreSql_shell_reloads_and_fires_durable_schedules()
     {
         ServerTestDatabase.RequireServer();
-        return RunAsync(postgres: true);
+        return RunAsync(server: true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
-        await using var stores = await EngineTestStores.CreateAsync(postgres, token);
+        await using var stores = await EngineTestStores.CreateAsync(server, token);
         await RunCoreAsync(stores.Provider, stores.Foundation, stores.Runtime, stores.FoundationPath, token);
     }
 
@@ -183,7 +184,7 @@ public sealed class EngineShellManagedScheduleTests
                         Require(occurrence.Scope == scope && occurrence.ActivationId == publication.Slot.ActiveActivationId &&
                             occurrence.PublicationRevision == publication.Slot.Revision && occurrence.Executable == executable.Identity &&
                             occurrence.TriggerNode == Trigger, $"the occurrence retains exact publication and trigger authority for {key}");
-                        var start = JsonSerializer.Deserialize<Contract.StartSpec>(occurrence.PinnedStart);
+                        var start = JsonSerializer.Deserialize<ActorCore.StartSpec>(occurrence.PinnedStart);
                         Require(start is not null && EngineExecutableSelection.Read(start.Type, start.TypeData) is { } selection &&
                             selection.Definition == executable.Identity.DefinitionId && selection.Executable == canonicalMaterial,
                             $"the accepted start pins exact canonical material separately from {key}'s logical definition");
@@ -191,8 +192,8 @@ public sealed class EngineShellManagedScheduleTests
                         Require(JsonSerializer.Deserialize<Elsa.Workflows.Engine.Model.NativeStart>(start!.Input!)?.Mode == mode,
                             $"the managed occurrence pins the publication's {mode} mode");
                         var actor = await shellRuns.GetAsync(new(delivery.ActorReference), wait.Token);
-                        if (actor.Run is not { } run || run.View.Header.Status == Contract.ActorStatus.Running) continue;
-                        Require(run.View.Header.Status == Contract.ActorStatus.Finished && run.Run.Workflow == executable.Identity.ArtifactId &&
+                        if (actor.Run is not { } run || run.View.Header.Status == ActorCore.ActorStatus.Running) continue;
+                        Require(run.View.Header.Status == ActorCore.ActorStatus.Finished && run.Run.Workflow == executable.Identity.ArtifactId &&
                             run.Run.Definition == executable.Identity.DefinitionId,
                             $"the exact acknowledged birth finished on {executable.Identity.ArtifactId}");
                         var history = await shellRuns.ReadSequencedJournalAsync(new(delivery.ActorReference), 0, null, 64, wait.Token);

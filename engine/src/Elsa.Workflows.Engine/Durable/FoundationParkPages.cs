@@ -59,7 +59,7 @@ internal sealed record ParkRecoveryPage(InMemoryStore.FoundationParkMark Park, I
     }
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal const int ParkPageLimit = 170;
 

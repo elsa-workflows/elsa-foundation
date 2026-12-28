@@ -5,7 +5,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore;
 public sealed class IdentityIamSqliteDbContext(DbContextOptions<IdentityIamSqliteDbContext> options)
     : IdentityIamDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
     protected override string ExpectedProviderNameValue => ExpectedProviderName;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) =>
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
@@ -14,7 +14,7 @@ public sealed class IdentityIamSqliteDbContext(DbContextOptions<IdentityIamSqlit
 public sealed class IdentityIamSqlServerDbContext(DbContextOptions<IdentityIamSqlServerDbContext> options)
     : IdentityIamDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
     protected override string ExpectedProviderNameValue => ExpectedProviderName;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) =>
         ApplyOrdinalCollation(modelBuilder, ExpectedProviderName);
@@ -23,7 +23,7 @@ public sealed class IdentityIamSqlServerDbContext(DbContextOptions<IdentityIamSq
 public sealed class IdentityIamPostgreSqlDbContext(DbContextOptions<IdentityIamPostgreSqlDbContext> options)
     : IdentityIamDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
     protected override string ExpectedProviderNameValue => ExpectedProviderName;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
@@ -38,7 +38,7 @@ public sealed class IdentityIamMySqlDbContext(DbContextOptions<IdentityIamMySqlD
 {
     private const string CharacterSetAnnotation = "MySQL:Charset";
 
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     public const string CharacterSet = "utf8mb4";
     protected override string ExpectedProviderNameValue => ExpectedProviderName;
 

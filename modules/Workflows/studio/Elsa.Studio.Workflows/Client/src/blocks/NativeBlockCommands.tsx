@@ -1,7 +1,6 @@
 import { describeWorkflowError } from "../editor/editorHelpers";
 import { describeNativeBlockChange } from "./nativeBlockPreview";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
 import { Boxes } from "lucide-react";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { StudioButton, OverflowMenu, StudioDialog, StudioDialogFooter, TechnicalDetails, StudioField } from "@elsa-workflows/studio-ui";
@@ -35,7 +34,6 @@ export interface NativeBlockCommandProps {
   open(nodeId: string): void;
   /** Present when the owning resource can author reusable activities; it owns promotion's validation and history too. */
   promotion?: BlockPromotionHost;
-  toolbarHost?: HTMLElement | null;
 }
 export function NativeBlockCommands(props: NativeBlockCommandProps) {
   const current = useRef(props);
@@ -166,32 +164,31 @@ export function NativeBlockCommands(props: NativeBlockCommandProps) {
   const title = action === "extract" ? "Extract named block" : action === "ungroup" ? "Ungroup block" : action === "bpmn" ? "Create BPMN subprocess" : `Create ${kindLabel} block`;
   const label = selected && props.context.document.activityPresentation.find(item => item.nodeId === selected.nodeId)?.displayName;
   const childCount = selected ? getChildSlots(selected, props.context.catalog).reduce((sum, slot) => sum + slot.activities.length, 0) : 0;
-  const commandGroup = <div className="wf-block-commands" role="group" aria-label="Named block commands">
-    <OverflowMenu ariaLabel="Blocks" menuLabel="Block commands" triggerTitle="Named block commands"
-      triggerIcon={<Boxes size={15} aria-hidden="true" />} triggerText="Blocks" triggerClassName="wf-block-menu-trigger"
-      minWidth={240}
-      items={[
-        ...(bpmnScope ? [{ id: "bpmn", label: "Create BPMN subprocess", onSelect: () => begin("bpmn") }]
-          : [{ id: "sequence", label: "Create Sequence block", onSelect: () => begin("sequence") },
-            { id: "flowchart", label: "Create Flowchart block", onSelect: () => begin("flowchart") }]
-        ).map(item => ({ ...item, group: "Create and organize blocks", disabled: createOrExtractDisabled, describedBy: bpmnVersionDescription })),
-        { id: "extract", group: "Create and organize blocks", label: "Extract block…", disabled: createOrExtractDisabled || !props.selectedNodeIds.length,
-          describedBy: bpmnVersionDescription, onSelect: () => begin("extract") },
-        { id: "ungroup", group: "Create and organize blocks", label: "Ungroup…", disabled: !props.context.canEdit || !supported || !isBlock, onSelect: () => begin("ungroup") },
-        ...(isBlock && selected ? [{ id: "open", group: "Selected block", label: `Open ${label || "block"} (${childCount} steps)`, onSelect: () => props.open(selected.nodeId) },
-          ...(promotion ? [{ id: "promote", group: "Selected block", label: "Promote to reusable activity…",
-            disabled: !props.context.canEdit || promotion.capabilitiesState !== "ready", describedBy: promotionUnavailable ? promotionReasonId : undefined,
-            onSelect: () => { setPromotionStatus(null); setPromoting(selected.nodeId); } }] : [])] : [])
-      ]}
-      notes={unavailable || bpmnVersionUnavailable || promotionUnavailable ? <div className="wf-block-menu-notes">
-        {unavailable ? <p>{unavailable}</p> : null}
-        {bpmnVersionUnavailable ? <p id={bpmnVersionReasonId}>{bpmnVersionUnavailable}</p> : null}
-        {promotionUnavailable ? <p id={promotionReasonId}>{promotionUnavailable}</p> : null}
-      </div> : null} />
-    {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
-  </div>;
   return <>
-    {props.toolbarHost === undefined ? commandGroup : props.toolbarHost ? createPortal(commandGroup, props.toolbarHost) : null}
+    <div className="wf-block-commands" role="group" aria-label="Named block commands">
+      <OverflowMenu ariaLabel="Blocks" menuLabel="Block commands" triggerTitle="Named block commands"
+        triggerIcon={<Boxes size={15} aria-hidden="true" />} triggerText="Blocks" triggerClassName="wf-block-menu-trigger"
+        minWidth={240}
+        items={[
+          ...(bpmnScope ? [{ id: "bpmn", label: "Create BPMN subprocess", onSelect: () => begin("bpmn") }]
+            : [{ id: "sequence", label: "Create Sequence block", onSelect: () => begin("sequence") },
+              { id: "flowchart", label: "Create Flowchart block", onSelect: () => begin("flowchart") }]
+          ).map(item => ({ ...item, group: "Create and organize blocks", disabled: createOrExtractDisabled, describedBy: bpmnVersionDescription })),
+          { id: "extract", group: "Create and organize blocks", label: "Extract block…", disabled: createOrExtractDisabled || !props.selectedNodeIds.length,
+            describedBy: bpmnVersionDescription, onSelect: () => begin("extract") },
+          { id: "ungroup", group: "Create and organize blocks", label: "Ungroup…", disabled: !props.context.canEdit || !supported || !isBlock, onSelect: () => begin("ungroup") },
+          ...(isBlock && selected ? [{ id: "open", group: "Selected block", label: `Open ${label || "block"} (${childCount} steps)`, onSelect: () => props.open(selected.nodeId) },
+            ...(promotion ? [{ id: "promote", group: "Selected block", label: "Promote to reusable activity…",
+              disabled: !props.context.canEdit || promotion.capabilitiesState !== "ready", describedBy: promotionUnavailable ? promotionReasonId : undefined,
+              onSelect: () => { setPromotionStatus(null); setPromoting(selected.nodeId); } }] : [])] : [])
+        ]}
+        notes={unavailable || bpmnVersionUnavailable || promotionUnavailable ? <div className="wf-block-menu-notes">
+          {unavailable ? <p>{unavailable}</p> : null}
+          {bpmnVersionUnavailable ? <p id={bpmnVersionReasonId}>{bpmnVersionUnavailable}</p> : null}
+          {promotionUnavailable ? <p id={promotionReasonId}>{promotionUnavailable}</p> : null}
+        </div> : null} />
+      {bpmnScope && props.endpoint ? <Suspense fallback={<span role="status">Loading BPMN interchange…</span>}><BpmnInterchangeCommands {...props} endpoint={props.endpoint} /></Suspense> : null}
+    </div>
     {promotionStatus ? <p className="wf-block-command-notice" role="status">{promotionStatus.message}</p> : null}
     {promoting && props.promotion && props.endpoint ? <Suspense fallback={<span role="status">Loading reusable activity promotion…</span>}>
       <BlockPromotionDialog endpoint={props.endpoint} context={props.context} createPosition={props.createPosition} host={props.promotion} blockNodeId={promoting}

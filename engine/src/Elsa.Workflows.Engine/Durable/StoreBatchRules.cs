@@ -6,8 +6,13 @@ namespace Elsa.Workflows.Engine.Durable;
 /// <summary>Reject malformed row mutations before any effect; one row mutation per actor per batch.</summary>
 public static class StoreBatchRules
 {
-    public static void Validate(CommitBatch batch,bool deferUpdateAliases=false,bool deferInsertAliases=false,bool ownedSets=false,
-        bool supportsJobTrialClear=false,bool supportsFoundationParkResolution=false,bool supportsFoundationValues=false,bool supportsDueBacklog=false,bool supportsFoundationSelfRecalls=false, bool supportsRootTimerRearms=false)
+    public static void Validate(CommitBatch batch,bool ownedSets=false,
+        bool supportsJobTrialClear=false,bool supportsFoundationParkResolution=false,bool supportsFoundationValues=false,bool supportsDueBacklog=false,bool supportsFoundationSelfRecalls=false, bool supportsRootTimerRearms=false) =>
+        Validate(batch, ownedSets, supportsJobTrialClear, supportsFoundationParkResolution, supportsFoundationValues, supportsDueBacklog,
+            supportsFoundationSelfRecalls, supportsRootTimerRearms, supportsContributions: false);
+
+    internal static void Validate(CommitBatch batch, bool ownedSets, bool supportsJobTrialClear, bool supportsFoundationParkResolution,
+        bool supportsFoundationValues, bool supportsDueBacklog, bool supportsFoundationSelfRecalls, bool supportsRootTimerRearms, bool supportsContributions)
     {
         if (batch.ClearJobTrials.Count > 0 && (!supportsJobTrialClear || batch.HandOver || batch.Turns.Count > 0 ||
             batch.Seen.Count > 0 || batch.Trial.Count > 0 || batch.ClearJobTrials.Distinct().Count() != batch.ClearJobTrials.Count))
@@ -55,6 +60,9 @@ public static class StoreBatchRules
         }
         foreach (var turn in batch.Turns)
         {
+            if (turn.Contributions is { } contributions &&
+                (!supportsContributions || !contributions.Matches(turn)))
+                throw new StoreException(Failure.Definite, "Contributions require a supported writer and their actor's checkpoint.");
             if (!supportsRootTimerRearms && turn.FoundationRootTimerRearms is not null)
                 throw new StoreException(Failure.Definite, "Qualified root timer re-arms require the root checkpoint writer.");
             if (!supportsFoundationSelfRecalls && turn.FoundationSelfRecalls is not null)
@@ -97,8 +105,7 @@ public static class StoreBatchRules
                     throw new StoreException(Failure.Definite,"A row-bearing Delete must be a canonical retirement marker.");
             }
             if (turn.Row is { } value) ValidateIdentity(value);
-            if (turn.Row is { } row && !StringComparer.Ordinal.Equals(turn.Instance,row.Id) &&
-                !(turn.Expected is null?deferInsertAliases:deferUpdateAliases))
+            if (turn.Row is { } row && !StringComparer.Ordinal.Equals(turn.Instance,row.Id))
                 throw new StoreException(Failure.Definite,"Turn and row must name the same physical actor.");
             if (turn.Row is { } mutation && !rows.Add(mutation.Id))
                 throw new StoreException(Failure.Definite,"A batch cannot mutate the same row twice.");

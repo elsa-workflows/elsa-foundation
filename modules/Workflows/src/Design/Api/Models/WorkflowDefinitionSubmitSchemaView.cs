@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Models;
 /// <param name="SchemaVersion">The version of the published schema document contract.</param>
 /// <param name="Fingerprint">Canonical <c>sha256:</c> fingerprint of <paramref name="Schema"/> for change detection.</param>
 /// <param name="Schema">The exported JSON Schema of the submit command body.</param>
-public sealed record WorkflowDefinitionSubmitSchemaView(
+internal sealed record WorkflowDefinitionSubmitSchemaView(
     string SchemaVersion,
     string Fingerprint,
     JsonElement Schema);

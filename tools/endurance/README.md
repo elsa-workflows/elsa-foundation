@@ -40,6 +40,7 @@ exactly once. Elsa promises this instead:
 |---|---|
 | Work that Elsa accepted is done completely, whatever fails. | Every accepted order shows all its steps to the outside world. |
 | Work that Elsa refused does not happen. After an unclear answer, it happens completely or not at all. | Refused orders have no effects. Orders with an unclear answer have none, or all. Only a second run of a singleton may be refused: any other refusal is a finding. |
+| While the database is away, the API asks to come back later. | It answers 503. Any 500 is a finding. |
 | A step that was interrupted may run again. It then has the same `Idempotency-Key`, so the receiver can recognise it. | A step may arrive several times under one key, with the same content. A second key for a step is a finding: it would be a second payment. |
 | Once a step has completed, its result stays the same, and it doesn't run again. | The receiver gives each effect its own receipt. Later steps have to send back exactly those receipts. |
 | A start with an idempotency key can be asked again, and there is still one run. | The caller asks again after every unclear answer. |
@@ -47,6 +48,7 @@ exactly once. Elsa promises this instead:
 | A parent continues once with the result of each child. | The parent sends back the receipts of its children. |
 | A delay is never too short, and survives the host that started it. | The receiver measures the time between the steps. |
 | A timer never starts more runs than it was due, and goes on after every fault. | The runs are counted, and the timer may not be silent for two minutes. |
+| A workflow can be started on every host from the moment that it is published. Publishing or deleting one disturbs no other workflow, and no run that has started. | Workflows are published, started once and deleted during the whole load. A start of any workflow that is refused is a finding. |
 | Only one run of a singleton workflow is active. | The times between the first and the last step of the runs never overlap. |
 | A waiting run can be cancelled, and no later step runs once Elsa has confirmed it. | The cancellation has to be confirmed before a wait of three minutes is over. The order stays open until after the moment at which the next step would have run. |
 | Nothing stays behind. | At the end the tables of the engine hold no run, overdue message, wait or job of an ended run that is still there a minute later. What stays is named. |

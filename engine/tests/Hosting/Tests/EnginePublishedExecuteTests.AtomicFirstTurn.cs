@@ -49,8 +49,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using Declared = Elsa.Activities;
 
 
@@ -135,10 +136,10 @@ public sealed partial class EnginePublishedExecuteTests
             using var response = await http.SendAsync(request, token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-            var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+            var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var reads = await shell.ReadAsync(token);
             var bound = EmbeddedTenant.Bind(Scope.Value);
-            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Faulted })
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: ActorCore.ActorStatus.Faulted })
                 await Task.Delay(25, token);
 
             Assert.Equal(0, Volatile.Read(ref burstAttempts));
@@ -166,7 +167,7 @@ public sealed partial class EnginePublishedExecuteTests
 
     private sealed class RecordingCredentialResolver(IServiceScopeFactory scopes) : IRuntimeSecretResolver
     {
-        public ConcurrentQueue<(string Name, Contract.ActorRef? RecordedActor)> Calls { get; } = new();
+        public ConcurrentQueue<(string Name, ActorCore.ActorRef? RecordedActor)> Calls { get; } = new();
 
         public async ValueTask<RuntimeSecretResolution> ResolveAsync(RuntimeSecretResolutionRequest request, CancellationToken cancellationToken)
         {
@@ -177,7 +178,7 @@ public sealed partial class EnginePublishedExecuteTests
             var reference = await store.Database.SqlQueryRaw<string>(
                 $"SELECT {sql.DelimitIdentifier("Reference")} AS {sql.DelimitIdentifier("Value")} FROM elsa_engine_root")
                 .SingleOrDefaultAsync(cancellationToken);
-            Calls.Enqueue((request.Reference.Name, reference is null ? null : new Contract.ActorRef(reference)));
+            Calls.Enqueue((request.Reference.Name, reference is null ? null : new ActorCore.ActorRef(reference)));
             return RuntimeSecretResolution.Success(DummyCredential);
         }
     }
@@ -236,7 +237,7 @@ public sealed partial class EnginePublishedExecuteTests
             // The receipt already carries the committed end of the first burst. A new owner can briefly hold no partition;
             // such a start takes durable admission, so retry until an owner takes one inline.
             WorkflowExecutionStartDispatchView first;
-            List<Contract.ActorRef> admittedDurably = [];
+            List<ActorCore.ActorRef> admittedDurably = [];
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             while (true)
             {
@@ -249,12 +250,12 @@ public sealed partial class EnginePublishedExecuteTests
             }
             // Starts that fell back to durable admission finish first, so their creator messages are consumed.
             foreach (var fallback in admittedDurably)
-                while (await reads.GetAsync(bound, fallback, token) is not { Header.Status: Contract.ActorStatus.Finished })
+                while (await reads.GetAsync(bound, fallback, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                     await Task.Delay(50, token);
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), first.CommandDispatchStatus);
             Assert.Equal("Finished", first.ActorStatus);
             var view = await reads.GetAsync(bound, new(Assert.IsType<string>(first.WorkflowExecutionId)), token);
-            Assert.Equal(Contract.ActorStatus.Finished, view?.Header.Status);
+            Assert.Equal(ActorCore.ActorStatus.Finished, view?.Header.Status);
 
             // One transaction wrote the receipt, the birth, the checkpoint and its history, and no pin: the activation's
             // open protection row covers the start (#6350). The starts are
@@ -286,9 +287,9 @@ public sealed partial class EnginePublishedExecuteTests
             // A workflow outside the gate takes durable admission: accepted without a committed first turn, then it runs.
             var durable = await StartAsync(output, HttpStatusCode.OK);
             Assert.NotEqual("Committed", durable.PersistenceOutcome);
-            var later = new Contract.ActorRef(Assert.IsType<string>(durable.WorkflowExecutionId));
+            var later = new ActorCore.ActorRef(Assert.IsType<string>(durable.WorkflowExecutionId));
             Contract.ActorView? ended;
-            while ((ended = await reads.GetAsync(bound, later, token)) is not { Header.Status: Contract.ActorStatus.Finished })
+            while ((ended = await reads.GetAsync(bound, later, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, later,
                 ended.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
@@ -349,7 +350,7 @@ public sealed partial class EnginePublishedExecuteTests
         var shared = database.ConnectionString;
         // The test's gate lets every workflow take the local owner. The wrapper can offer one operation twice.
         var repeat = false;
-        Contract.ActorRef? firstOfRepeated = null;
+        ActorCore.ActorRef? firstOfRepeated = null;
         InlineStartOutcome? secondOfRepeated = null;
         // Or offer one operation several times at once, as concurrent attempts of one keyed Execute reach the owner.
         var copies = 0;
@@ -420,9 +421,9 @@ public sealed partial class EnginePublishedExecuteTests
             var recorded = await StartAsync(output);
             Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.Accepted), recorded.CommandDispatchStatus);
             Assert.NotEqual("Committed", recorded.PersistenceOutcome);
-            var actor = new Contract.ActorRef(Assert.IsType<string>(recorded.WorkflowExecutionId));
+            var actor = new ActorCore.ActorRef(Assert.IsType<string>(recorded.WorkflowExecutionId));
             Contract.ActorView? ended;
-            while ((ended = await reads.GetAsync(bound, actor, token)) is not { Header.Status: Contract.ActorStatus.Finished })
+            while ((ended = await reads.GetAsync(bound, actor, token)) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             var written = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads).ReadTerminalOutputAsync(bound, actor,
                 ended.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
@@ -535,7 +536,7 @@ public sealed partial class EnginePublishedExecuteTests
         // The partition count is fixed at creation, so the store is prepared here, as the host does it. The shell then finds an
         // established store and only checks it.
         await EngineMigrations.ApplyAsync(ServerTestDatabase.Provider, shared, new(), cancellationToken: token);
-        await Elsa.Workflows.Engine.Persistence.PostgreSql.PostgresPreviewHosting.PrepareStoreAsync(store, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
+        await Elsa.Workflows.Engine.Persistence.Server.ServerHosting.PrepareStoreAsync(store, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             publisherScope: null, token, partitions: 2);
         var scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         await using var publication = await scopes.CreateAsyncScopeAsync(Scope);
@@ -613,7 +614,7 @@ public sealed partial class EnginePublishedExecuteTests
                     while (pending.Count > 0)
                     {
                         foreach (var reference in pending.ToArray())
-                            if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
+                            if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: ActorCore.ActorStatus.Finished })
                                 pending.Remove(reference);
                         Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(admittedAt) < TimeSpan.FromSeconds(30),
                             "A round of durable starts did not finish while eligible starts kept arriving.");
@@ -674,7 +675,7 @@ public sealed partial class EnginePublishedExecuteTests
             // No start is pending now. A durable start admitted after the refused ones runs to its end, so nothing
             // those starts left on the owner stands in the way of its load.
             var afterwards = Assert.IsType<string>((await StartAsync(durable)).WorkflowExecutionId);
-            while (await reads.GetAsync(bound, new(afterwards), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            while (await reads.GetAsync(bound, new(afterwards), token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
 
             async Task<WorkflowExecutionStartDispatchView> StartAsync(WorkflowExecutable executable)
@@ -795,12 +796,12 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
             Assert.Equal("Committed", delayed.PersistenceOutcome);
             Assert.Equal("Running", delayed.ActorStatus);
-            var actor = new Contract.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
+            var actor = new ActorCore.ActorRef(Assert.IsType<string>(delayed.WorkflowExecutionId));
             Assert.Equal(new(Revision: 1, HistoryRows: 1, Messages: 1), await ReadStoredRunAsync(engine, actor.Id, token));
             Assert.True(await MessagesOf(engine, [actor.Id]).AnyAsync(timer => timer.Due > 0 && timer.Sender == timer.Target && timer.Seen > 0, token));
             await AssertWrittenInOneTransactionAsync(runtime, [actor.Id], token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(5), "The test read the timer row too late to tell.");
-            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(5));
             // The timer was applied once: one more history row, revision 2, and no timer row left.
@@ -817,18 +818,18 @@ public sealed partial class EnginePublishedExecuteTests
             Assert.Equal([InlineStartDisposition.Refused], ownerOutcomes.Where(item => item.Definition == twice.Identity.DefinitionId).Select(item => item.Disposition));
             Assert.True(answered < TimeSpan.FromSeconds(2.5), $"Execute was held for {answered.TotalMilliseconds:F0} ms.");
             Assert.Null(forkedWait.PersistenceOutcome);
-            actor = new Contract.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
+            actor = new ActorCore.ActorRef(Assert.IsType<string>(forkedWait.WorkflowExecutionId));
             int timers;
             while ((timers = await MessagesOf(engine, [actor.Id]).CountAsync(message => message.Due > 0, token)) == 0)
             {
                 // The rows exist from the first turn's commit until the timers fire, 3 seconds later. A test that sees the
                 // run finished without having seen them cannot tell whether the timers were durable, so it fails.
-                Assert.False((await reads.GetAsync(bound, actor, token))?.Header.Status == Contract.ActorStatus.Finished,
+                Assert.False((await reads.GetAsync(bound, actor, token))?.Header.Status == ActorCore.ActorStatus.Finished,
                     "The run finished before the test saw its timer rows.");
                 await Task.Delay(25, token);
             }
             Assert.Equal(2, timers);
-            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+            while (await reads.GetAsync(bound, actor, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(50, token);
             Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(asked) >= TimeSpan.FromSeconds(3));
 
@@ -928,7 +929,7 @@ public sealed partial class EnginePublishedExecuteTests
             await using var engine = ServerTestDatabase.OpenEngine(shared);
             // Until the dead owner's lease has run out on the database clock, the partition keeps its epoch and the
             // run does not move: the successor waits for the lease.
-            while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+            while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: ActorCore.ActorStatus.Finished })
             {
                 // The clock is read first, so a partition that is taken right after the lease ran out does not count.
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -1008,7 +1009,7 @@ public sealed partial class EnginePublishedExecuteTests
             while (pending.Count > 0)
             {
                 foreach (var reference in pending.ToArray())
-                    if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: Contract.ActorStatus.Finished })
+                    if (await reads.GetAsync(bound, new(reference), token) is { Header.Status: ActorCore.ActorStatus.Finished })
                         pending.Remove(reference);
                 await Task.Delay(50, token);
             }
@@ -1132,9 +1133,9 @@ public sealed partial class EnginePublishedExecuteTests
             foreach (var reference in references.Where((reference, index) => index % 3 == 2 && reference is not null).TakeLast(20))
             {
                 Contract.ActorView? view;
-                while ((view = await reads.GetAsync(bound, new(reference), token)) is not { Header.Status: not Contract.ActorStatus.Running })
+                while ((view = await reads.GetAsync(bound, new(reference), token)) is not { Header.Status: not ActorCore.ActorStatus.Running })
                     await Task.Delay(20, token);
-                Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
             }
             // Each owner keeps at most the ended ones of its bound once its next pass has run.
             var kept = 4 * new Elsa.Workflows.Engine.Durable.WorkerOptions().MaxEndedInstances;
@@ -1258,7 +1259,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
                 var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
-                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: Contract.ActorStatus.Finished })
+                while (await reads.GetAsync(bound, new(reference), token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                     await Task.Delay(10, token);
             }
         }

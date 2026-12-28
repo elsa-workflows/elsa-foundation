@@ -9,11 +9,10 @@ using Elsa.Cluster.Core.Contracts;
 using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.Core.Services;
 using Elsa.Cluster.Readability;
-using Elsa.ExtensionBuilder.Api;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore;
 using Elsa.Foundation.Hosting;
 using Elsa.Modularity.Core.Contracts;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Workbench;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
@@ -25,6 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Nuplane.Abstractions;
+using Nuplane.Loading;
 using Nuplane.Reconciliation;
 using Xunit;
 
@@ -110,10 +110,10 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates"),
         Entries(
             IntentionallyPerShell + "registered as a shell initializer, so each shell runs the validation of its own container's provider bindings",
-            "Elsa.Persistence.EntityFramework.EfProviderBindingValidator"),
+            "Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator"),
         Entries(
             IntentionallyPerShell + "holds no state; it reads the ISupersededAssemblySource every container shares",
-            "Elsa.Modularity.EntityFramework.IEfModuleAssemblySource"),
+            "Elsa.Modularity.EntityFrameworkCore.IEfModuleAssemblySource"),
         Entries(
             IntentionallyPerShell + "holds no state; each shell's permission catalog aggregates the contributors of its own container, the host's root-registered ones copied in",
             "Elsa.Foundation.Identity.Core.Authorization.IPermissionContributor"),
@@ -124,8 +124,8 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Nuplane.Store.Maintenance.PackageStoreMaintenanceOptionsValidator"),
         Entries(
             "unreachable from shell code: a hosted service the host starts once, and a shell container never starts its copy (a disposable one could not be shared in any case)",
-            "Elsa.Persistence.EntityFramework.EfModuleMigrator<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext>",
-            "Elsa.Persistence.EntityFramework.EfModuleMigrator<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext>",
+            "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Cluster.EntityFrameworkCore.ClusterMembershipDbContext>",
+            "Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext>",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityStoreInitializer",
             "Elsa.Workbench.Readiness.DefaultShellWarmup",
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictStoreMigrator"),
@@ -134,7 +134,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             "Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictMigrationSwitch"),
         Entries(
             IntentionallyPerShell + "each shell lists its own stores for MigrateElsaAsync; the copies of the host's say HostOwned, so a shell never migrates through them",
-            "Elsa.Persistence.EntityFramework.HostMigration.IElsaStoreMigration"),
+            "Elsa.Persistence.EntityFrameworkCore.HostMigration.IElsaStoreMigration"),
         Entries(
             UnreachableFromShells + "; these registrations support the host's reconciliation/loading route, which shells reach only through the shared adapter",
             "Nuplane.Abstractions.PackageStoreProtection.IPackageStoreAdmission",
@@ -187,37 +187,23 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
     private static IEnumerable<KeyValuePair<string, string>> Entries(string reason, params string[] types) =>
         types.Select(type => KeyValuePair.Create(type, reason));
 
-    /// <summary>The root singletons the optional Extension Builder composes (#2294); the host's build worker drains the queue and only the host's storage holds the state gate.</summary>
-    private static readonly string[] ExtensionBuilderHostOwned =
-    [
-        "Elsa.ExtensionBuilder.Api.ExtensionBuilderBackgroundBuildQueue",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderBuildQueue",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderStorage",
-        "Elsa.ExtensionBuilder.Api.IExtensionBuilderTemplateCatalog"
-    ];
-
     /// <summary>
-    /// Each host, on the in-process membership it is a cluster of one with, and on the durable EF membership that joins a cluster;
-    /// the Workbench also with the optional Extension Builder enabled, which composes root singletons of its own.
+    /// Each host runs with either in-process membership or durable EF membership.
     /// </summary>
-    public static TheoryData<string, bool, bool> Hosts => new()
+    public static TheoryData<string, bool> Hosts => new()
     {
-        { "Elsa.Foundation.Host", false, false },
-        { "Elsa.Foundation.Host", true, false },
-        { "Elsa.Workbench.Host", false, false },
-        { "Elsa.Workbench.Host", true, false },
-        { "Elsa.Workbench.Host", false, true }
+        { "Elsa.Foundation.Host", false },
+        { "Elsa.Foundation.Host", true },
+        { "Elsa.Workbench.Host", false },
+        { "Elsa.Workbench.Host", true },
     };
 
     [Theory]
     [MemberData(nameof(Hosts))]
-    public async Task A_shell_of_the_real_composition_holds_the_hosts_own_instance_of_every_singleton_it_does_not_own(string host, bool durableMembership, bool extensionBuilder)
+    public async Task A_shell_of_the_real_composition_holds_the_hosts_own_instance_of_every_singleton_it_does_not_own(string host, bool durableMembership)
     {
         using var content = ContentRoot.For(host);
-        string[] arguments = extensionBuilder
-            ? [.. content.Arguments(durableMembership), $"--{ExtensionBuilderServiceCollectionExtensions.EnabledConfigurationKey}", "true"]
-            : content.Arguments(durableMembership);
-        using var built = BuiltHost.Run(EntryAssembly(host), arguments);
+        using var built = BuiltHost.Run(EntryAssembly(host), content.Arguments(durableMembership));
         var root = built.Host.Services;
 
         var shell = await root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ProbeShell);
@@ -225,6 +211,13 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Equal(durableMembership ? ClusterProviderKind.Durable : ClusterProviderKind.InProcess, root.GetRequiredService<IClusterMembership>().ProviderKind);
         var compared = SingletonServiceTypes(root).Select(type => (Type: type, Difference: Difference(type, root, shell.ServiceProvider))).ToArray();
         var rootOnly = RootOnly;
+        if (host == "Elsa.Foundation.Host")
+        {
+            rootOnly = new Dictionary<Type, string>(RootOnly)
+            {
+                [typeof(IPackageActivationGate)] = "The Nuplane loader uses the package activation gate in the root host."
+            };
+        }
 #if ELSA_DASHBOARD_QUALIFICATION
         if (host == "Elsa.Workbench.Host")
         {
@@ -263,13 +256,6 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         }
         if (durableMembership)
             Assert.Contains(typeof(EfDataProtectionKeyRepository), compared.Select(service => service.Type));
-        // The Extension Builder's singletons are internal to its assembly, so they are named here: the comparison must have seen
-        // every one when the switch is on, and none when it is off, which is what makes it optional.
-        var extensionBuilderCompared = compared.Select(service => Describe(service.Type)).Where(type => type.StartsWith("Elsa.ExtensionBuilder.", StringComparison.Ordinal)).ToArray();
-        if (extensionBuilder)
-            Assert.All(ExtensionBuilderHostOwned, type => Assert.Contains(type, extensionBuilderCompared));
-        else
-            Assert.Empty(extensionBuilderCompared);
     }
 
     /// <summary>
@@ -390,20 +376,17 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Empty(shell.ServiceProvider.GetServices<NuplanePackageGenerationBuildParticipant>());
         var monitor = root.GetRequiredService<IOptionsMonitor<NuplaneIntegrationOptions>>();
         var configuration = (IConfigurationRoot)root.GetRequiredService<IConfiguration>();
-        var foundationNuplane = host == "Elsa.Foundation.Host";
-        var initialReload = foundationNuplane;
+        var initialReload = host == "Elsa.Foundation.Host";
 
         Assert.Equal(initialReload, monitor.CurrentValue.AutoReload);
         Assert.True(monitor.CurrentValue.Enabled);
-        Assert.Equal(
-            foundationNuplane ? NuplaneRefreshTrigger.EveryEligibleCompletion : NuplaneRefreshTrigger.ChangedOrPending,
-            monitor.CurrentValue.RefreshTrigger);
+        Assert.Equal(NuplaneRefreshTrigger.ChangedOrPending, monitor.CurrentValue.RefreshTrigger);
 
         content.SetReloadOnPackageChange(!initialReload);
         configuration.Reload();
 
-        Assert.Equal(foundationNuplane ? true : !initialReload, monitor.CurrentValue.AutoReload);
-        Assert.Equal(foundationNuplane ? !initialReload : true, monitor.CurrentValue.Enabled);
+        Assert.Equal(!initialReload, monitor.CurrentValue.AutoReload);
+        Assert.True(monitor.CurrentValue.Enabled);
     }
 
     /// <summary>

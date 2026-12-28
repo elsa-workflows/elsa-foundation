@@ -1,53 +1,92 @@
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using System.Text;
-using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed partial class ActorAdapter
 {
-    private sealed class ActorTurn : Contract.IActorTurn, Contract.IRetainedRootResponseTurn
+    private sealed class ContributingTurn(ActorAdapter owner, Durable.TurnInput input, ActorCore.ActorHeader header,
+        object? ambient, ContributionRules declaration)
+        : ActorTurn(owner, input, header, ambient), ActorCore.IActorContributionSink
+    {
+        private readonly Lock _gate = new();
+
+        // Null during the synchronous part of TurnAsync. Observe the original operation because a
+        // source can already be complete while its continuation (including an AsTask proxy) is queued.
+        private ValueTaskAwaiter? _invocation;
+
+        public async ValueTask InvokeAsync(ActorCore.IActorType actor)
+        {
+            ValueTaskAwaiter operation;
+            try
+            {
+                operation = actor.TurnAsync(this, CancellationToken.None).GetAwaiter();
+                lock (_gate) _invocation = operation;
+                if (!operation.IsCompleted)
+                {
+                    // A source may run the callback under its own lock while Add is reading its status.
+                    // Signal only. Never acquire the sink lock on that callback's stack.
+                    var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    operation.UnsafeOnCompleted(ready.SetResult);
+                    await ready.Task.ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                // GetResult may release a pooled source for reuse. Stop consulting it before consuming it.
+                lock (_gate) _invocation = ValueTask.CompletedTask.GetAwaiter();
+            }
+            operation.GetResult();
+        }
+
+        public void Add<T>(T data) where T : notnull
+        {
+            lock (_gate)
+            {
+                if (_invocation is { IsCompleted: true }) throw new InvalidOperationException("The actor turn has ended.");
+                Stage(declaration, data);
+            }
+        }
+    }
+
+    private class ActorTurn : ActorCore.IActorTurn, ActorCore.IRetainedRootResponseTurn
     {
         private readonly Elsa.Workflows.Engine.Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
         private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? _issueSelf;
         private readonly Func<string, string>? _rootJobHandle;
         private readonly bool _rootTimedJobs;
-        private readonly int _terminalOutputLimit;
         private readonly string? _primaryChildType;
-        private List<Contract.ActorValueRecord>? _recordedValues;
+        private TurnContributions.Builder? _contributions;
         private Elsa.Workflows.Engine.Durable.InMemoryStore Store => _inMemory ?? throw new NotSupportedException("The ordinary-root provider does not implement this authored effect.");
         private readonly Elsa.Workflows.Engine.Durable.TurnInput _input;
         private readonly Elsa.Workflows.Engine.Durable.DurableTurn _turn;
         private readonly List<Elsa.Workflows.Engine.Durable.CreationAddress> _children;
-        private readonly Dictionary<Contract.ActorRef, Elsa.Workflows.Engine.Durable.CreationAddress> _stagedChildren = [];
-        private readonly Dictionary<Contract.Message, Elsa.Workflows.Engine.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<ActorCore.ActorRef, Elsa.Workflows.Engine.Durable.CreationAddress> _stagedChildren = [];
+        private readonly Dictionary<ActorCore.Message, Elsa.Workflows.Engine.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
         private readonly List<object> _entries = [];
         private readonly HashSet<Elsa.Workflows.Engine.Durable.InboxKey> _repliedAfterEmit = [];
         private readonly Elsa.Workflows.Engine.Durable.InstanceRow _row;
         private Elsa.Workflows.Engine.Durable.FoundationHeaderChange? _header;
-        private Contract.ActorStatus _status;
+        private ActorCore.ActorStatus _status;
         private object? _output;
-        private object? _recordedOutput;
         private string? _childNoticeMetadata;
         private RetainedRootResponse? _retainedResponse;
         private bool _emitted;
         private bool _migrated;
 
-        public ActorTurn(Elsa.Workflows.Engine.Durable.InMemoryStore? store, IRootDispatchHeaders? roots, Elsa.Workflows.Engine.Durable.TurnInput input, Contract.ActorHeader header, object? ambient,
-            Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf, Func<string, string>? rootJobHandle, bool rootTimedJobs,
-            int terminalOutputLimit, string? primaryChildType)
+        public ActorTurn(ActorAdapter owner, Durable.TurnInput input, ActorCore.ActorHeader header, object? ambient)
         {
-            _inMemory = store;
-            _roots = roots;
-            _issueSelf = issueSelf;
-            _rootJobHandle = rootJobHandle;
-            _rootTimedJobs = rootTimedJobs;
-            _terminalOutputLimit = terminalOutputLimit;
-            _primaryChildType = primaryChildType;
+            _inMemory = owner.inMemory;
+            _roots = owner.roots;
+            _issueSelf = owner.issueSelf;
+            _rootJobHandle = owner.rootJobHandle;
+            _rootTimedJobs = owner.rootTimedJobSettlement;
+            _primaryChildType = owner.auxiliaryActor is null ? null : owner.actor.Type;
             _input = input;
             Now = input.Services.Now;
             _turn = new(input, foundation: true);
@@ -58,7 +97,7 @@ internal sealed partial class ActorAdapter
             Memory = input.Memory;
             _status = header.Status;
             _children = Elsa.Workflows.Engine.Durable.ChildRegistry.Read(_row.Children);
-            var inbox = new List<Contract.Message>();
+            var inbox = new List<ActorCore.Message>();
             foreach (var entry in _turn.Inbox)
             {
                 var message = Project(entry);
@@ -68,17 +107,17 @@ internal sealed partial class ActorAdapter
             Inbox = inbox.AsReadOnly();
         }
 
-        public Contract.ActorHeader Header { get; }
-        public Contract.ActorStartSettings? StartSettings => _input.Spec is { } start
-            ? new(start.Ephemeral, (Contract.History)start.History)
+        public ActorCore.ActorHeader Header { get; }
+        public ActorCore.ActorStartSettings? StartSettings => _input.Spec is { } start
+            ? new(start.Ephemeral, (ActorCore.History)start.History)
             : null;
         public long Now { get; }
-        public IReadOnlyList<Contract.Message> Inbox { get; }
+        public IReadOnlyList<ActorCore.Message> Inbox { get; }
         public string? State { get; set; }
         public object? Memory { get; set; }
         public object? Ambient { get; }
 
-        void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
+        void ActorCore.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
         {
             if (_roots is null || _row is not { Parent: null, FoundationInlineBirth: null })
                 throw new NotSupportedException("Retained responses require a persisted root.");
@@ -96,36 +135,36 @@ internal sealed partial class ActorAdapter
             _turn.Emit(channel, item);
         }
 
-        public void Reply(Contract.Message message, string channel, object? item)
+        public void Reply(ActorCore.Message message, string channel, object? item)
         {
             var request = Received(message);
             _turn.Reply(request, channel, item);
             if (_emitted) _repliedAfterEmit.Add(request.InboxKey);
         }
-        public void Hold(Contract.Message message) => _turn.Hold(Received(message));
+        public void Hold(ActorCore.Message message) => _turn.Hold(Received(message));
 
-        public string Send(Contract.ActorRef target, string kind, string? payload = null, long? dueAt = null)
+        public string Send(ActorCore.ActorRef target, string kind, string? payload = null, long? dueAt = null)
         {
             HeaderLimits.RequireKind(kind, nameof(kind));
             HeaderLimits.RequireContent(payload, nameof(payload));
             var address = target == Header.Ref ? new Elsa.Workflows.Engine.Durable.CreationAddress(_row.Id, _row.Creation)
                 : _stagedChildren.GetValueOrDefault(target) ?? KnownTarget(target) ??
                   throw new ArgumentException("The actor reference was not found.", nameof(target));
-            if (kind is Contract.Kinds.Start or Contract.Kinds.Event or Contract.Kinds.ChildFinished or Contract.Kinds.JobFinished)
+            if (kind is ActorCore.Kinds.Start or ActorCore.Kinds.Event or ActorCore.Kinds.ChildFinished or ActorCore.Kinds.JobFinished)
                 throw new ArgumentException("The foundation issues this message kind.", nameof(kind));
             if (_issueSelf is not null && target == Header.Ref)
                 return _turn.SendToSelf(_issueSelf.Handle, kind, payload, dueAt, recordOrdinal: true);
             if (target != Header.Ref && _roots?.ChildMessageHandle is { } issue)
             {
                 if (!_children.Contains(address) || dueAt is not null ||
-                    !(Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.IsOrdinaryKind(kind) || kind == Contract.Kinds.Terminate && payload is null))
+                    !(Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.IsOrdinaryKind(kind) || kind == ActorCore.Kinds.Terminate && payload is null))
                     throw new NotSupportedException("A root sends only immediate ordinary inputs or Terminate to an attached child.");
                 return _turn.SendFromActor(issue, new(address.Id), address.Creation, kind, payload, dueAt, rootChild: true);
             }
             return _turn.SendFromActor(Store, new(address.Id), address.Creation, kind, payload, dueAt);
         }
 
-        private Elsa.Workflows.Engine.Durable.CreationAddress? KnownTarget(Contract.ActorRef target) =>
+        private Elsa.Workflows.Engine.Durable.CreationAddress? KnownTarget(ActorCore.ActorRef target) =>
             _roots?.SupportsChildren == true
                 ? _children.FirstOrDefault(child => _roots.ChildReference(Header.Tenant, child) == target.Id)
                 : Store.FoundationTarget(Header.Tenant, target.Id);
@@ -138,20 +177,20 @@ internal sealed partial class ActorAdapter
             else _turn.RecallFromActor(Store, id);
         }
 
-        public Contract.ActorRef Start(Contract.StartSpec spec, Contract.Placement placement = Contract.Placement.WithParent, bool detached = false)
+        public ActorCore.ActorRef Start(ActorCore.StartSpec spec, ActorCore.Placement placement = ActorCore.Placement.WithParent, bool detached = false)
         {
             HeaderLimits.ValidateStart(spec.Type, spec.TypeData, spec.Input);
             if (_primaryChildType is { } primary && (Header.Type != primary || spec.Type != primary))
                 throw new NotSupportedException("Only the primary root type can start children of its own type on this owner.");
-            if (_roots?.SupportsChildren == true && placement != Contract.Placement.WithParent)
+            if (_roots?.SupportsChildren == true && placement != ActorCore.Placement.WithParent)
                 throw new NotSupportedException("The store places children in their parent's partition.");
-            var destination = placement == Contract.Placement.Spread
+            var destination = placement == ActorCore.Placement.Spread
                 ? InstanceRef.Spread(FormattableString.Invariant($"{Header.Ref.Id}/{_turn.Revision}/{_turn.Ordinal}"), _input.Services.Partitions)
                 : _turn.Actor.Partition;
             var creator = new Elsa.Workflows.Engine.Durable.StartSpec(spec.Type, spec.TypeData, spec.Input, detached ? null : _row.Id, spec.Ephemeral,
                 (Elsa.Workflows.Engine.Durable.History)spec.History, ParentCreation: detached ? 0 : _row.Creation, Labels: StartLabels.Encode(spec.Labels));
             var child = new Elsa.Workflows.Engine.Durable.CreationAddress(_turn.StartFoundationChild(creator, destination).Id, 1);
-            var reference = new Contract.ActorRef(_roots?.ChildReference(Header.Tenant, child) ??
+            var reference = new ActorCore.ActorRef(_roots?.ChildReference(Header.Tenant, child) ??
                 Store.ReferenceFor(Header.Tenant, child));
             _stagedChildren.Add(reference, child);
             if (!detached) _children.Add(child);
@@ -168,7 +207,7 @@ internal sealed partial class ActorAdapter
             try { _turn.StartJobWithPayload(key, arguments, deadline, pool, boundMessage: true); }
             catch (Elsa.Workflows.Engine.Durable.MetadataLimitExceeded error)
             {
-                throw new Contract.MetadataLimitExceeded(error.ParamName, error.LimitBytes);
+                throw new ActorCore.MetadataLimitExceeded(error.ParamName, error.LimitBytes);
             }
         }
 
@@ -236,7 +275,7 @@ internal sealed partial class ActorAdapter
 
         public void Record(object entry)
         {
-            if (entry is Contract.ActorLifecycle.Migrated && Inbox is [{ Kind: Contract.Kinds.Migrate }])
+            if (entry is ActorCore.ActorLifecycle.Migrated && Inbox is [{ Kind: ActorCore.Kinds.Migrate }])
             {
                 _migrated = true;
                 return;
@@ -244,27 +283,25 @@ internal sealed partial class ActorAdapter
             if (_row.History == Elsa.Workflows.Engine.Durable.History.Full) _entries.Add(System.Text.Json.JsonSerializer.SerializeToElement(entry));
         }
 
-        public void End(Contract.ActorStatus status, object? output = null)
+        public void End(ActorCore.ActorStatus status, object? output = null)
         {
-            if (_status != Contract.ActorStatus.Running || status is not (Contract.ActorStatus.Finished or Contract.ActorStatus.Faulted or Contract.ActorStatus.Cancelled))
+            if (_status != ActorCore.ActorStatus.Running || status is not (ActorCore.ActorStatus.Finished or ActorCore.ActorStatus.Faulted or ActorCore.ActorStatus.Cancelled))
                 throw new InvalidOperationException("Only a running actor can end, once, with a final status.");
             (_status, _output) = (status, output);
         }
 
-        public void EndWithChildNotice(Contract.ActorStatus status, object? output, string noticeMetadata)
+        public void EndWithChildNotice(ActorCore.ActorStatus status, object? output, string noticeMetadata)
         {
             Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.RequireContent(noticeMetadata, nameof(noticeMetadata), limit: 4096);
             End(status, output);
             _childNoticeMetadata = noticeMetadata;
         }
 
-        public void RecordOutput(object output) => _recordedOutput = output;
-
         internal void EnsureTerminated()
         {
-            if (_row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && _status != Contract.ActorStatus.Cancelled)
+            if (_row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && _status != ActorCore.ActorStatus.Cancelled)
             {
-                (_status, _output) = (Contract.ActorStatus.Cancelled, null);
+                (_status, _output) = (ActorCore.ActorStatus.Cancelled, null);
                 _childNoticeMetadata = null;
             }
         }
@@ -278,28 +315,26 @@ internal sealed partial class ActorAdapter
             _header = new(typeData, labels.ToFrozenDictionary(StringComparer.Ordinal));
         }
 
-        public void RecordValue(Contract.ActorValueRecord value)
+        protected void Stage<T>(ContributionRules rules, T data) where T : notnull
         {
-            if (_roots is null)
-                throw new NotSupportedException("Recording values requires a retained actor.");
-
-            (_recordedValues ??= []).Add(value);
+            var buffer = _contributions ?? new TurnContributions.Builder();
+            buffer.Add(rules, data);
+            _contributions = buffer;
         }
 
         public Elsa.Workflows.Engine.Durable.TurnOutcome Seal()
         {
             var wasRunning = _row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running;
-            var ended = wasRunning && _status != Contract.ActorStatus.Running;
+            var ended = wasRunning && _status != ActorCore.ActorStatus.Running;
             // A Cancelled run never starts a child it would have waited for: one this turn started goes with its unsent start, as
             // a job does (#6923). A detached child is a run of its own and starts.
-            if (ended && _status == Contract.ActorStatus.Cancelled)
+            if (ended && _status == ActorCore.ActorStatus.Cancelled)
                 foreach (var child in _stagedChildren.Values.Where(_children.Remove)) _turn.WithdrawChild(child);
             var outcome = _turn.Outcome((Elsa.Workflows.Engine.Durable.InstanceStatus)_status);
             outcome.Memory = new(Memory);
-            outcome.FoundationRecordedValues = _recordedValues;
             outcome.FoundationRetainedResponse = _retainedResponse;
-            var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Terminate) ||
-                ended && _status == Contract.ActorStatus.Cancelled;
+            var cascades = outcome.Consumed.Any(delivery => delivery.Message.Kind == ActorCore.Kinds.Terminate) ||
+                ended && _status == ActorCore.ActorStatus.Cancelled;
             // A root provider settles the jobs still registered at the model's own end (Finished or Faulted; a cancelled job
             // stays registered until then) in a cascade of those jobs alone, which its terminal commit discharges. Its
             // children are untouched, as at an end with no job.
@@ -308,7 +343,7 @@ internal sealed partial class ActorAdapter
             outcome.Replied.RemoveAll(reply => _repliedAfterEmit.Contains(reply.Message));
             for (var i = 0; i < outcome.Replied.Count; i++)
                 outcome.Replied[i] = outcome.Replied[i] with { FromFoundation = true };
-            foreach (var notice in outcome.Consumed.Where(entry => entry.Message.Kind == Contract.Kinds.ChildFinished))
+            foreach (var notice in outcome.Consumed.Where(entry => entry.Message.Kind == ActorCore.Kinds.ChildFinished))
             {
                 var message = notice.Message;
                 if (message.Read<Elsa.Workflows.Engine.Durable.FoundationChildNotice>().Final) _children.Remove(new(message.Sender!, message.SenderCreation));
@@ -318,18 +353,17 @@ internal sealed partial class ActorAdapter
                 : settlesJobs ? new Elsa.Workflows.Engine.Durable.CascadeRegistry(_turn.MoveJobsToCascade(), []) : null;
             var row = _row.WithFoundationState(State) with { Revision = _turn.Revision, Status = (Elsa.Workflows.Engine.Durable.InstanceStatus)_status, Jobs = _turn.Jobs(),
                 Children = cascades ? null : Elsa.Workflows.Engine.Durable.ChildRegistry.Write(_children) };
+            _contributions?.ValidateCompletion(ended && _status == ActorCore.ActorStatus.Finished);
             if (ended)
             {
                 if (row.Parent is not null)
                     _turn.AddTerminalNotice(Elsa.Workflows.Engine.Durable.FoundationChildNotice.Create(row,
                         _output is null ? null : Elsa.Workflows.Engine.Durable.Json.Write(_output), final: true, noticeMetadata: _childNoticeMetadata));
                 outcome.Unsubscribe = true;
-                if (_terminalOutputLimit > 0 && _status == Contract.ActorStatus.Finished && _output is JsonObject outputs)
-                    outcome.FoundationTerminalOutput = TerminalOutputEncoding.Capture(outputs, _terminalOutputLimit, _recordedOutput as JsonObject);
             }
             if (_input.Row is null) _entries.Insert(0, "start");
             if (ended) _entries.Add("end");
-            if (_migrated && outcome.Consumed.Any(delivery => delivery.Message.Kind == Contract.Kinds.Migrate)) _entries.Add("migrate");
+            if (_migrated && outcome.Consumed.Any(delivery => delivery.Message.Kind == ActorCore.Kinds.Migrate)) _entries.Add("migrate");
             var entries = _input.Pending is List<object> pending ? [.. pending, .. _entries] : _entries;
             var journal = entries.Count > 0 ? Elsa.Workflows.Engine.Durable.Json.Write(entries) :
                 _row.History == Elsa.Workflows.Engine.Durable.History.State && State != (_row.FoundationNullState ? null : _row.State) ? "[]" : null;
@@ -337,20 +371,20 @@ internal sealed partial class ActorAdapter
             if (row.FoundationInlineBirth is not null)
             {
                 var until = _input.Unwritten ? _input.Until : InlineUntil();
-                var completesWriteFree = _recordedValues is null && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
+                var completesWriteFree = _contributions?.RequiresCheckpoint != true && ended && _input.Spec?.RequiresInlineCommit != true && _roots?.AllowsWriteFreeInlineCompletion(Header.Tenant) != false &&
                     cascade is null or { Count: 0 } && (_input.Row is null || _input.CheckpointTime < until) &&
                     _turn.SentCount == 0 && _turn.SubscribedCount == 0 &&
                     outcome.Held.Count == 0 && outcome.Consumed.TrueForAll(item => !item.Durable);
                 if (completesWriteFree)
                 {
-                    if (_status != Contract.ActorStatus.Faulted) return outcome;
+                    if (_status != ActorCore.ActorStatus.Faulted) return outcome;
                     outcome.SavesOnlyFault = true;
                 }
 
                 // A start that must commit with its first turn is durable work: it never waits in memory. A turn of
                 // such a start that did not end is sealed. The store commits it with its timer when it waits on one
                 // timer of its own, and refuses it otherwise, so durable admission takes it.
-                if (_recordedValues is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
+                if (_contributions is null && !ended && _input.Spec?.RequiresInlineCommit != true && outcome.Held.Count == 0 && _turn.CanWaitInMemory(until) &&
                     (_roots?.SupportsInlineStarts != true || _turn.CanKeepInlineMailbox()))
                 {
                     _turn.WaitInMemory();
@@ -360,6 +394,7 @@ internal sealed partial class ActorAdapter
                     return _turn.Seal(outcome, row with { FoundationInlineHeader = outcome.Header }, State, null);
                 }
             }
+            outcome.Contributions = _contributions?.Seal(row);
             var sealedTurn = _turn.Seal(outcome, row, State, journal);
             if (cascade is null) return sealedTurn;
             var opened = Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(sealedTurn, cascade);
@@ -376,7 +411,7 @@ internal sealed partial class ActorAdapter
                 : configured;
         }
 
-        private Elsa.Workflows.Engine.Durable.Message Received(Contract.Message message) =>
+        private Elsa.Workflows.Engine.Durable.Message Received(ActorCore.Message message) =>
             _messages.TryGetValue(message, out var received) ? received :
                 throw new ArgumentException("The message was not received in this turn.", nameof(message));
 
@@ -386,19 +421,19 @@ internal sealed partial class ActorAdapter
             _roots is null ? Store.FoundationReferenceOf(Header.Tenant, sender, creation) :
                 _roots.ChildReference(Header.Tenant, new(sender, creation));
 
-        private Contract.Message Project(Elsa.Workflows.Engine.Durable.Message message)
+        private ActorCore.Message Project(Elsa.Workflows.Engine.Durable.Message message)
         {
             if (_roots is not null && _issueSelf is { } issuer &&
                 Elsa.Workflows.Engine.Durable.FoundationInlineRetry.Matches(issuer, _row, message))
-                return new(message.Id, Contract.Kinds.Start, message.Payload);
+                return new(message.Id, ActorCore.Kinds.Start, message.Payload);
             var sender = message.Sender == _row.Id && message.SenderCreation == _row.Creation ? Header.Ref
                 : message.Sender is { } source && SenderReference(source, message.SenderCreation) is { } reference
-                    ? new Contract.ActorRef(reference) : (Contract.ActorRef?)null;
-            var logicalId = message.Kind == Contract.Kinds.JobFinished && !message.FoundationJobResult ? message.Id + "/result" : message.Id;
+                    ? new ActorCore.ActorRef(reference) : (ActorCore.ActorRef?)null;
+            var logicalId = message.Kind == ActorCore.Kinds.JobFinished && !message.FoundationJobResult ? message.Id + "/result" : message.Id;
             var id = _roots?.SupportsChildren == true && (message.BindFoundationChild || message.FoundationRootChildNotice)
                 ? "~" + Elsa.Workflows.Engine.Durable.FoundationRootCreator.OperationDigest(message.Id)
                 : (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Workflows.Engine.Durable.InboxKey.EventCreatorScope) && message.StorageId is null
-                ? message.Kind == Contract.Kinds.JobFinished && _rootJobHandle is { } handle
+                ? message.Kind == ActorCore.Kinds.JobFinished && _rootJobHandle is { } handle
                     ? handle("inbox:" + logicalId) : Store.MessageHandle("inbox:" + logicalId)
                 : message.Id;
             if (message.Start is null && Elsa.Workflows.Engine.Durable.EventRouting.MatchFor(message) is { } match)
@@ -406,19 +441,19 @@ internal sealed partial class ActorAdapter
                 if (!match.Key.StartsWith(Qualify(""), StringComparison.Ordinal))
                     throw new InvalidOperationException("An event from another scope reached this turn.");
                 var key = match.Key[(Header.Tenant.Length + 1)..];
-                var delivery = new Contract.EventDelivered(key, match.Event, match.Wait);
-                return new(match.Event, Contract.Kinds.Event, message.Payload, Event: delivery);
+                var delivery = new ActorCore.EventDelivered(key, match.Event, match.Wait);
+                return new(match.Event, ActorCore.Kinds.Event, message.Payload, Event: delivery);
             }
-            if (message.Kind == Contract.Kinds.ChildFinished)
+            if (message.Kind == ActorCore.Kinds.ChildFinished)
             {
                 var result = message.Read<Elsa.Workflows.Engine.Durable.FoundationChildNotice>();
-                var payload = Elsa.Workflows.Engine.Durable.Json.Write(new Contract.ChildFinished(sender!.Value, (Contract.ActorStatus)result.Status, result.Output, result.Final)
+                var payload = Elsa.Workflows.Engine.Durable.Json.Write(new ActorCore.ChildFinished(sender!.Value, (ActorCore.ActorStatus)result.Status, result.Output, result.Final)
                 {
                     NoticeMetadata = result.NoticeMetadata
                 });
                 return new(id, message.Kind, payload, sender);
             }
-            return new(id, message.Start is null ? message.Kind : Contract.Kinds.Start, message.Start?.Input ?? message.Payload, sender);
+            return new(id, message.Start is null ? message.Kind : ActorCore.Kinds.Start, message.Start?.Input ?? message.Payload, sender);
         }
     }
 }

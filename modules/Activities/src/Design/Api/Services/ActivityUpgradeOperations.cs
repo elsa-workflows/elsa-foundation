@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
@@ -10,7 +11,7 @@ using Elsa.Primitives.Diagnostics;
 namespace Elsa.Activities.Design.Api.Services;
 
 /// <summary>The staged upgrade-plan operations the Design endpoints dispatch to.</summary>
-public sealed class ActivityUpgradeOperations(
+internal sealed class ActivityUpgradeOperations(
     IActivityUpgradePlanner planner,
     IActivityUpgradePlanRefresher refresher,
     IActivityUpgradePlanApplier applier,
@@ -145,7 +146,7 @@ public sealed class ActivityUpgradeOperations(
 }
 
 /// <summary>The upgrade-plan seam, one method per route.</summary>
-public interface IActivityUpgradeOperations
+internal interface IActivityUpgradeOperations
 {
     Task<ActivityUpgradePlanView> CreatePlanAsync(CreateActivityUpgradePlan command, CancellationToken cancellationToken);
     Task<ActivityUpgradePlanView> GetPlanAsync(GetActivityUpgradePlan request, CancellationToken cancellationToken);

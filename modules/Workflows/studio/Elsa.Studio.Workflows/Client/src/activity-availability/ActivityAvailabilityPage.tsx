@@ -64,12 +64,14 @@ export function ActivityAvailabilityPage({ context }: { context: StudioEndpointC
       : "Choose which activities people can add to workflows. Activities that a workflow already contains stay in it."}
     loading={settingsQuery.isFetching || diagnosticsQuery.isFetching}
     error={settingsQuery.isError || diagnosticsQuery.isError ? "Check that the server is running and that you may manage activities." : null}
-    onRefresh={async () => { await Promise.all([settingsQuery.refetch(), diagnosticsQuery.refetch(), catalogQuery.refetch()]); }}
     save={readOnly ? undefined : {
-      dirty, saving, onSave: save,
+      dirty,
+      saving,
       error: saveMutation.isError ? saveErrorMessage(saveMutation.error) : null,
+      onSave: save,
       onDiscard: () => { setEdited(null); saveMutation.reset(); }
-    }}>
+    }}
+    onRefresh={async () => { await Promise.all([settingsQuery.refetch(), diagnosticsQuery.refetch(), catalogQuery.refetch()]); }}>
     {settings && diagnostics ? <>
       <StudioPageSection title="Starting point" description={readOnly ? undefined : "Another starting point clears the choices below."}>
         <StudioRadioGroup label="Starting point" disabled={readOnly} value={draft.mode} onChange={mode => setEdited(mode === saved.mode ? saved : { mode, activityTypes: [], sets: [] })} options={[

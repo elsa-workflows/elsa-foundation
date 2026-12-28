@@ -1,6 +1,6 @@
 using CShells.Configuration;
 using Elsa.Modularity.Api;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.Extensions.Configuration;
 
 [assembly: EfToolingShellDefaults(typeof(Elsa.Workbench.WorkbenchEfToolingShellDefaults))]

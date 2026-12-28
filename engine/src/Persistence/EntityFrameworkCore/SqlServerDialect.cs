@@ -22,12 +22,35 @@ internal sealed class SqlServerDialect : EngineDialect
 
     private readonly SharedOptions<EngineSqlServerDbContext> _options = new(options => options.UseSqlServer());
 
-    internal override Engine Engine { get; } = new SqlServerEngine();
+    internal override CommitDialect Commit { get; } = new SqlServerCommitDialect();
 
-    // An update lock would let others share the row, and the holder would not see what they add to the workflow.
-    internal override string HoldHint => "WITH (XLOCK, ROWLOCK)";
+    internal override Failure? Classify(Exception error) => (error as SqlException)?.Number switch
+    {
+        null => null,
+        1205 or 1222 => Failure.Transient, // a deadlock, a lock that took too long
+        2627 or 2601 or 547 or 515 or 8152 or 2628 => Failure.Definite, // a key or a constraint, a null, a value that is too long
+        _ => Failure.Unknown
+    };
 
-    private const string SharedHoldHint = "WITH (REPEATABLEREAD, ROWLOCK)";
+    // The pool resets the limit when it hands the connection out again.
+    internal override string LimitLockWait(TimeSpan limit) => FormattableString.Invariant($"SET LOCK_TIMEOUT {Math.Max(1, (long)limit.TotalMilliseconds)}");
+
+    // SQL Server has no ON CONFLICT. The hint keeps a second first beat of the node from inserting it as well.
+    protected override string Beat(long? lease) => $"""
+        MERGE "elsa_engine_node" WITH (HOLDLOCK) AS node
+        USING (SELECT {"{0}"} AS "Id", clock.now AS "SeenAt", {LeaseUntil("clock.now", lease)} AS "LeaseUntil" FROM (SELECT {Clock} AS now) clock) AS beat
+        ON node."Id" = beat."Id"
+        WHEN MATCHED THEN UPDATE SET "SeenAt" = beat."SeenAt",{(lease is null ? "" : """ "LeaseUntil" = beat."LeaseUntil",""")} {NodeAdvertisement.Update}
+        WHEN NOT MATCHED THEN INSERT ("Id", "SeenAt", "LeaseUntil", {NodeAdvertisement.Columns})
+            VALUES (beat."Id", beat."SeenAt", beat."LeaseUntil", {NodeAdvertisement.Parameters})
+        OUTPUT inserted."SeenAt" AS "Value";
+        """;
+
+    // An update lock would let others share the row, and the holder would not see what they add to the workflow. Without FORCESEEK,
+    // SQL Server reads all of a small table, and waits for rows that others hold.
+    internal override string HoldHint => "WITH (XLOCK, ROWLOCK, FORCESEEK)";
+
+    private const string SharedHoldHint = "WITH (REPEATABLEREAD, ROWLOCK, FORCESEEK)";
 
     // The rows are locked in the order in which the plan reads the tables, and this keeps it the order of the query.
     internal override string ForUpdate(params string[] tables) => "OPTION (FORCE ORDER)";
@@ -37,8 +60,6 @@ internal sealed class SqlServerDialect : EngineDialect
 
     protected override string SelectFree(string table, string where, string order, int count) =>
         $"SELECT TOP ({count}) * FROM {table} WITH (XLOCK, ROWLOCK, READPAST) WHERE {where} ORDER BY \"{order}\"";
-
-    protected override string Clock => Engine.Now;
 
     internal override bool HasNodeSignals => true;
 
@@ -87,8 +108,13 @@ internal sealed class SqlServerDialect : EngineDialect
         WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_event_horizon" WITH (UPDLOCK, HOLDLOCK) WHERE "Tenant" = {0})
         """;
 
-    internal override string DeleteJobReceipts => """
-        DELETE TOP ({2}) FROM "elsa_engine_worker_assignment" WITH (ROWLOCK, READPAST) WHERE "Tenant" = {0} AND "ReceiptUntil" <= {1}
+    internal override string WorkerAssignmentIndexes => """
+        SELECT i.name AS "Name", i.is_unique AS "Unique", CONCAT(
+            (SELECT STRING_AGG(CONCAT(c.name, IIF(k.is_descending_key = 1, ' DESC', '')), ', ') WITHIN GROUP (ORDER BY k.key_ordinal)
+                FROM sys.index_columns k JOIN sys.columns c ON c.object_id = k.object_id AND c.column_id = k.column_id
+                WHERE k.object_id = i.object_id AND k.index_id = i.index_id AND k.is_included_column = 0),
+            ' WHERE ' + i.filter_definition) AS "Columns"
+        FROM sys.indexes i WHERE i.object_id = OBJECT_ID('elsa_engine_worker_assignment') AND i.is_disabled = 0 AND i.name IS NOT NULL
         """;
 
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqlServerDbContext(_options.For(host));

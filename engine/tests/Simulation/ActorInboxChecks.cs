@@ -1,5 +1,6 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -57,7 +58,7 @@ internal static class ActorInboxChecks
             (await reader.InboxAsync(scope, replacement)).Items.Count == 0,
             "a pending earlier-life timer remains invisible in either the retired actor or its successor's inbox");
 
-        Contract.ActorRef Admit(long generation)
+        ActorCore.ActorRef Admit(long generation)
         {
             var id = generation.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var spec = new StartSpec("inbox", "probe", Creation: new(generation, generation - 1, id));
@@ -81,9 +82,9 @@ internal static class ActorInboxChecks
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
         Contract.IActorReads reads = new ActorList(store, 16);
         var probe = new HeldProbe();
-        var start = new Contract.Target.Start(new(probe.Type, "probe"));
-        var subject = (await ingress.SendAsync(scope, start, "begin", Contract.Kinds.Start)).Actor!.Value;
-        var target = new Contract.Target.Ref(subject);
+        var start = new ActorCore.Target.Start(new(probe.Type, "probe"));
+        var subject = (await ingress.SendAsync(scope, start, "begin", ActorCore.Kinds.Start)).Actor!.Value;
+        var target = new ActorCore.Target.Ref(subject);
         var owner = await Activate("hold-first");
         await Pump(owner);
         await ingress.SendAsync(scope, target, "a", "fc-hold");
@@ -91,7 +92,7 @@ internal static class ActorInboxChecks
         await ingress.SendAsync(scope, target, "b", "fc-hold");
         await Pump(owner);
         var duplicate = await ingress.SendAsync(scope, target, "a", "fc-hold");
-        check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && (await reads.InboxAsync(scope, subject)).Items is
+        check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && (await reads.InboxAsync(scope, subject)).Items is
             [{ Id: "a", State: Contract.DeliveryState.Held }, { Id: "b", State: Contract.DeliveryState.Held }] &&
             Applied().Count == 0, "Hold keeps multiple public messages unconsumed in their original order");
 
@@ -118,11 +119,11 @@ internal static class ActorInboxChecks
         List<string> Applied() => Json.Read<List<string>>(store.ReadFoundationActor(scope.Tenant, subject.Id).Actor!.Row.State);
     }
 
-    private sealed class HeldProbe : Contract.IActorType
+    private sealed class HeldProbe : ActorCore.IActorType
     {
         public string Type => "hold-order";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var result = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             if (turn.Inbox.Any(message => message.Kind == "release"))
@@ -133,10 +134,10 @@ internal static class ActorInboxChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     private static async Task Pump(IScopeActivation activation)

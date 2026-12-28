@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Xunit;
 

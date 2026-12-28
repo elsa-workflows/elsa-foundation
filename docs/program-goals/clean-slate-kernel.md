@@ -159,7 +159,7 @@ through normal application startup. The receipt checks the default path without 
 and drives two enabled Workbench processes through restart and replay.
 
 For the shipped Core Preview, the EF Core edge from [ADR 0099](../adr/0099-clean-slate-execution-kernel.md) lives in
-`Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` and its consumer `Elsa.Workflows.Engine.Persistence.PostgreSql`.
+`Elsa.Workflows.Engine.Persistence.EntityFrameworkCore` and its consumer `Elsa.Workflows.Engine.Persistence.Server`.
 The architecture guard checks the exact EF package set of both projects in Debug and Release. The provider carries
 the four relational engines. The PostgreSQL package uses the ordinary PostgreSQL preview configuration. The Actor
 Foundation contracts, placement, durable runtime and generic node lifetime remain provider-neutral.
@@ -407,7 +407,7 @@ records it, and nothing retries it. Built and run in the prototype except where 
 | The turn that wrote the response writes nothing else, so it has no commit (Ephemeral, or nothing to write) | The response, at once (run: NATIVE.md section 4, case 5) |
 | The owner resets on the receiving node while the request waits | 503 at once (run) |
 | The owning process dies after `COMMIT` and before the release, and it is also the receiving node | A dropped connection, with the process (reasoned) |
-| The owner is on another node and is lost before its turn commits | The delivery keeps `ReplyTo` on its durable row (`ReplyTo` in `EfStore.cs`, written by the owned insert in `EfStore.Owned.cs`). The new owner runs the turn again; the caller receives the response when the commit lands and the carrier reaches the live receiver before its deadline. Otherwise the caller gets 504 at the deadline ([run on PostgreSQL](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md#postgresql-http-across-abrupt-owner-loss) with a fixture-local reply link) |
+| The owner is on another node and is lost before its turn commits | The delivery keeps `ReplyTo` on its durable row (`ReplyTo` in `EngineEntities.cs`, written by the owned insert in `EfStore.Owned.cs`). The new owner runs the turn again; the caller receives the response when the commit lands and the carrier reaches the live receiver before its deadline. Otherwise the caller gets 504 at the deadline ([run on PostgreSQL](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md#postgresql-http-across-abrupt-owner-loss) with a fixture-local reply link) |
 | The owner is on another node and is lost after its turn commits, before the release | 504 at the reply deadline, the route's timeout ([run on PostgreSQL](https://github.com/elsa-workflows/elsa-foundation/blob/28911f13c6831438b7e8bd54071bca4ead7a3fe9/prototypes/kernel-model/NATIVE.md#postgresql-http-across-abrupt-owner-loss) with a separate receiver process) |
 | The turn that wrote the response parks | 500 at once; the held response is dropped (owner, 17 November) |
 | The client disconnects or times out | Nothing; the workflow is not cancelled. A route option that maps a disconnect to a cancel is proposed and not built (NATIVE.md section 4, "Not done") |
@@ -524,7 +524,7 @@ protocol 30 store or restore its pre-recreation backup before opening it with th
 this exact pair and the recreation and reopen paths. The final release's published floor remains a release qualification
 item.
 
-The existing `pg-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
+The existing `server-runtime-cluster 1024 wake` fixture also passed on the candidate product tree using its ordinary relational
 profile on PostgreSQL 17.12. Two local processes owned 512 partitions each, continued the actor through an orderly handoff,
 and released all 1,024 partitions. This is single-host topology evidence. Networked-machine takeover latency remains a
 separate gate.

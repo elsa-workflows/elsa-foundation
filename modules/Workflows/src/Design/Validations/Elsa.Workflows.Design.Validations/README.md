@@ -146,7 +146,7 @@ FR-008's seven definition entry points and the Elsa 3 collection import, admitte
 
 | Integration point | Entry points | On a refusal |
 |---|---|---|
-| Design API admission (`Elsa.Workflows.Design.Api`): Definitions/Add, Drafts/Replace, Definitions/Update, Versions/Add, Definitions/Submit, Drafts/Promote | draft save, add-version, submit, promote | `CredentialLiteralRefusedException` before the command runs, so nothing is stored (400, errors keyed by path) |
+| Design API admission (`Elsa.Workflows.Design.Api`): Definitions/Add, Drafts/Replace, Versions/Add, Definitions/Submit, Drafts/Promote | draft save, add-version, submit, promote | `CredentialLiteralRefusedException` before the command runs, so nothing is stored (400, errors keyed by path) |
 | `WorkflowsVersionReconciler` (`Elsa.Workflows.Design.Reconciliation`), per item, as part of the whole draft validation gate | file-based reconciliation, git import | that item only: nothing is written for it, its claim is dropped, a value-free warning is logged, and the pass goes on |
 | `GitWorkflowExporter` (`Elsa.Workflows.Design.Reconciliation.Git`), per version | git export | that version only: no file, commit or tag, a value-free warning, and the pass goes on |
 | `RuntimeInputBindingCompiler.CompileAll` (`Elsa.Workflows.Publishing`), per node | publish, publish-on-reconcile, draft test runs | `CredentialLiteralRefusedException`, ahead of `VF-ACT-011`, reported as a compile error (400) |

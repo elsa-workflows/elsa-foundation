@@ -1,10 +1,10 @@
 using System.Data;
 using System.Data.Common;
 using System.Text;
-using Elsa.Persistence.Core;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -24,9 +24,7 @@ internal sealed partial class EfRuntimeExecutablePinStore(RuntimeDbContext conte
         IAtomicPublishedExecutablePins
 {
     private static readonly UTF8Encoding PinEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-    private static readonly EfWriteRetry Writes = new(EfWriteRetry.DefaultMaxAttempts, error =>
-        EfRelationalExceptionClassifier.IsTransientWriteConflict(error) ||
-        EfRelationalExceptionClassifier.IsSaveConflict(error, EfWriteConflict.Concurrency | EfWriteConflict.UniqueKey));
+    private static readonly EfWriteRetry Writes = EfRuntimeOperationalStoreSupport.SerializableTransactions;
 
     public ValueTask<bool> TryPinAsync(IReadOnlyCollection<RuntimeExecutablePin> pins, CancellationToken cancellationToken = default) =>
         TryPinAsync(pins, null, null, cancellationToken);

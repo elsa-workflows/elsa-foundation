@@ -1,9 +1,7 @@
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -16,7 +14,7 @@ internal static partial class SqliteHostLifetimeChecks
     private const string JobResultFault = "deliberate result application failure";
     private const string ParkState = "\"last committed state\"";
 
-    internal static async Task<int> RunParkOpeningAsync(bool fenceInBatch)
+    internal static async Task<int> RunParkOpeningAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -26,10 +24,10 @@ internal static partial class SqliteHostLifetimeChecks
             var file = Path.Combine(directory.FullName, "park.db");
             await InstallAsync(file, ParkKind, token);
             var scope = EmbeddedTenant.Bind(ParkKind);
-            var store = new EfStore(() => OpenDb(file), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(file));
             var requests = SqliteEmbeddedHosting.CreateRequests(file, "park-first", ParkKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
-                (_, _, kind) => kind == Contract.Kinds.Terminate, requests: requests, cancellationToken: token);
+                (_, _, kind) => kind == ActorCore.Kinds.Terminate, requests: requests, cancellationToken: token);
             await using var initialDb = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(initialDb, token));
             var creator = await StartAsync("throw-at-start");
@@ -59,14 +57,14 @@ internal static partial class SqliteHostLifetimeChecks
                     "a healthy creator commits the prior state and an ordinary timed job");
                 await firstActor.JobEntered.Task.WaitAsync(token);
                 var due = await requests.ReadClockAsync(token) + 15_000;
-                var target = new Contract.Target.Ref(continuation);
+                var target = new ActorCore.Target.Ref(continuation);
                 var pendingFault = ingress.RequestAsync(scope, target, "fault", "fail", "\"original\"", null, new(null, due), token).AsTask();
                 await firstActor.FaultEntered.Task.WaitAsync(token);
                 continuationInput = await initialDb.Messages.AsNoTracking().SingleAsync(row => row.Target == running.Actor.Id &&
                     row.InboxScope == InboxKey.FoundationOccurrenceScope && row.ReplyTo != null && !row.Done, token);
                 var selection = RootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
-                var command = Json.Write(new Contract.OperatorCommand(selection, ExpectedTarget: continuation));
-                var pendingOperator = ingress.RequestAsync(scope, target, "terminate", Contract.Kinds.Terminate, command,
+                var command = Json.Write(new ActorCore.OperatorCommand(selection, ExpectedTarget: continuation));
+                var pendingOperator = ingress.RequestAsync(scope, target, "terminate", ActorCore.Kinds.Terminate, command,
                     null, new(null, due), token).AsTask();
                 while (!await initialDb.Messages.AnyAsync(row => row.Target == running.Actor.Id && !row.Done &&
                     row.Kind == Kinds.Terminate, token))
@@ -76,15 +74,15 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(await pendingOperator is { Error: "parked" },
                     "a held operator admitted during the callback receives the committed Park refusal");
                 beforeTurn = await ImageAsync(continuation, 3, owner);
-                Require(reply is { Status: Contract.ActorStatus.Faulted, Error: null } &&
+                Require(reply is { Status: ActorCore.ActorStatus.Faulted, Error: null } &&
                     beforeTurn is { Status: InstanceStatus.Faulted, Fault: ContinuationFault, ParkAt: > 0, State: ParkState,
                         TerminalRevision: null, TerminalAt: null } && beforeTurn.Jobs == running.Jobs &&
                     beforeTurn.NextJobGeneration == running.NextJobGeneration,
                     "a throwing continuation replies after the Park keeps its prior state and job generation");
                 var operatorRoot = await ImageAsync(faultingOperator, 1, owner);
-                var terminate = Json.Write(new Contract.OperatorCommand(
+                var terminate = Json.Write(new ActorCore.OperatorCommand(
                     RootSelection.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
-                Require(await ingress.RequestAsync(scope, new Contract.Target.Ref(faultingOperator), "faulting-terminate", Contract.Kinds.Terminate,
+                Require(await ingress.RequestAsync(scope, new ActorCore.Target.Ref(faultingOperator), "faulting-terminate", ActorCore.Kinds.Terminate,
                     terminate, null, new(null, await requests.ReadClockAsync(token) + 15_000), token) is { Error: "parked", Status: null },
                     "the throwing held Terminate receives its own committed refusal after the Park opens");
                 var terminated = await ImageAsync(faultingOperator, 3, owner);
@@ -135,17 +133,17 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService Host(string node, ParkOpeningActor actor, SqliteEmbeddedHosting.SqliteDirectRequests? replies) =>
                 SqliteNode.Over(file, node, actor,
-                    reason => throw new InvalidOperationException(reason), Loops, fenceInBatch, requests: replies).WithJobs(scope.Tenant, actor);
+                    reason => throw new InvalidOperationException(reason), Loops, requests: replies).WithJobs(scope.Tenant, actor);
 
-            async Task<Contract.ActorRef> StartAsync(string definition)
+            async Task<ActorCore.ActorRef> StartAsync(string definition)
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(ParkKind, definition)),
-                    definition, Contract.Kinds.Start, cancellationToken: token);
-                Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the Park fixture admits a root");
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ParkKind, definition)),
+                    definition, ActorCore.Kinds.Start, cancellationToken: token);
+                Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the Park fixture admits a root");
                 return result.Actor!.Value;
             }
 
-            async Task<EfStore.RootImage> ImageAsync(Contract.ActorRef actor, long revision, SqliteEmbeddedHostedService owner)
+            async Task<EfStore.RootImage> ImageAsync(ActorCore.ActorRef actor, long revision, SqliteEmbeddedHostedService owner)
             {
                 while (true)
                 {
@@ -156,7 +154,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
 
-            async Task CheckParkAsync(Contract.ActorRef reference, EfStore.RootImage prior, MessageEntity original, long openedAtRevision)
+            async Task CheckParkAsync(ActorCore.ActorRef reference, EfStore.RootImage prior, MessageEntity original, long openedAtRevision)
             {
                 await using var db = OpenDb(file);
                 var actor = prior.Actor.Id;
@@ -185,7 +183,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private sealed class ParkOpeningActor(bool protectDeletion = false, Func<Contract.ActorHeader, bool>? protection = null) : Contract.IActorType
+    private sealed class ParkOpeningActor(bool protectDeletion = false, Func<ActorCore.ActorHeader, bool>? protection = null) : ActorCore.IActorType
     {
         public string Type => ParkKind;
         public TaskCompletionSource JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,12 +192,12 @@ internal static partial class SqliteHostLifetimeChecks
         public int CreatorFaults { get; private set; }
         public int ContinuationFaults { get; private set; }
         public int JobResultFaults { get; private set; }
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) =>
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) =>
             protection?.Invoke(header) ?? (protectDeletion && header.TypeData == "protected");
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             if (job.Key == "faulting-result") return "published";
             JobEntered.TrySetResult();
@@ -207,7 +205,7 @@ internal static partial class SqliteHostLifetimeChecks
             return null;
         }
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             turn.State = "\"uncommitted\"";
             if (turn.Header.TypeData == "throw-at-start")
@@ -222,17 +220,17 @@ internal static partial class SqliteHostLifetimeChecks
                 await ReleaseFault.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
                 throw new InvalidOperationException(ContinuationFault);
             }
-            if (turn.Inbox.Any(input => input.Kind == Contract.Kinds.JobFinished))
+            if (turn.Inbox.Any(input => input.Kind == ActorCore.Kinds.JobFinished))
             {
                 JobResultFaults++;
                 throw new InvalidOperationException(JobResultFault);
             }
-            if (turn.Header.TypeData == "throw-at-terminate" && turn.Inbox.Any(input => input.Kind == Contract.Kinds.Terminate))
+            if (turn.Header.TypeData == "throw-at-terminate" && turn.Inbox.Any(input => input.Kind == ActorCore.Kinds.Terminate))
                 throw new InvalidOperationException(TerminateFault);
             turn.State = ParkState;
-            if (turn.Header.TypeData == "running" && turn.Inbox[0].Kind == Contract.Kinds.Start)
+            if (turn.Header.TypeData == "running" && turn.Inbox[0].Kind == ActorCore.Kinds.Start)
                 turn.StartJob("job-at-park", timeout: TimeSpan.FromSeconds(30));
-            if (turn.Header.TypeData == "throw-on-job-result" && turn.Inbox[0].Kind == Contract.Kinds.Start)
+            if (turn.Header.TypeData == "throw-on-job-result" && turn.Inbox[0].Kind == ActorCore.Kinds.Start)
                 turn.StartJob("faulting-result", timeout: TimeSpan.FromSeconds(30));
         }
     }

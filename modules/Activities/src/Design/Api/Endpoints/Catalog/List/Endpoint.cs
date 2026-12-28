@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Api.Requests;
@@ -11,7 +12,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Catalog.List;
 [Get("/design/activities/catalog")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [LegacyProblems]
-public sealed class Endpoint(IActivityAuthoringCatalogReader service) : ApiEndpoint<ListActivityAuthoringCatalog, ActivityAuthoringCatalogView>
+internal sealed class Endpoint(IActivityAuthoringCatalogReader service) : ApiEndpoint<ListActivityAuthoringCatalog, ActivityAuthoringCatalogView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -8,7 +8,8 @@ const labels: ReadonlyMap<string, string> = new Map([
   ["ActivityStarted", "Activity started"],
   ["ActivityCompleted", "Activity completed"],
   ["ActivityFaulted", "Activity faulted"],
-  ["ActivityCancelled", "Activity cancelled"]
+  ["ActivityCancelled", "Activity cancelled"],
+  ["RunCancelled", "Run cancelled"]
 ]);
 export function historyEventLabel(name: string) { return labels.get(name) ?? humanizeTypeName(name); }
 
@@ -17,9 +18,12 @@ export function historyClock(value: string | null) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : formatStudioDateParts(date).time;
 }
-function historyDate(value: string) {
+/** An event's time in the list. The heading above it carries the date and the offset, so the time stays short. */
+function historyRowTime(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : formatStudioDateParts(date).date;
+  if (Number.isNaN(date.getTime())) return { heading: value, clock: value };
+  const parts = formatStudioDateParts(date);
+  return { heading: `${parts.date} · ${parts.offset}`, clock: parts.clock };
 }
 export function historyInstant(value?: string | null) {
   if (!value) return "Not recorded";
@@ -33,16 +37,21 @@ export function historyCompactInstant(value?: string | null) {
 }
 export function historyZone() { return resolveStudioTimeZone(); }
 
-export function historyCoverageLabel(coverage: RuntimeHistoryCoverage, scopeComplete = true) {
-  const base = coverage.state === "unsupported" ? "This host does not support durable history." : "Partial recorded history.";
-  return scopeComplete ? base : `${base} This execution scope is incomplete.`;
+function historyCoverageLabel(coverage: RuntimeHistoryCoverage, scopeComplete: boolean) {
+  return [
+    coverage.state === "unsupported" ? "This host does not support durable history."
+      : coverage.state === "partial" ? "Partial recorded history." : null,
+    scopeComplete ? null : "This execution scope is incomplete."
+  ].filter(Boolean).join(" ");
 }
 
+/** Says what is missing from the recorded history, and renders nothing when nothing is. */
 export function HistoryCoverage({ coverage, scopeComplete = true, scopeLimitation, readAt, variant = "banner" }: {
   coverage: RuntimeHistoryCoverage; scopeComplete?: boolean; scopeLimitation?: string | null; readAt: string;
   variant?: "banner" | "disclosure";
 }) {
   useStudioTimeZone();
+  if (coverage.state === "complete" && scopeComplete) return null;
   const label = historyCoverageLabel(coverage, scopeComplete);
   const limitations = [...new Set([coverage.limitation, scopeLimitation])].filter(Boolean);
   const facts = <dl className="wf-history-facts">
@@ -93,7 +102,8 @@ export function HistoryEventIcon({ name, size }: { name: string; size: number })
     case "ActivityFaulted": return <CircleAlert {...props} />;
     case "ActivityCompleted": return <CircleCheck {...props} />;
     case "ActivityStarted": return <CirclePlay {...props} />;
-    case "ActivityCancelled": return <CircleSlash {...props} />;
+    case "ActivityCancelled":
+    case "RunCancelled": return <CircleSlash {...props} />;
     default: return <Activity {...props} />;
   }
 }
@@ -107,20 +117,20 @@ export function HistoryEventList({ items, selectedEventId, expandedEventId, onSe
   const expandable = Boolean(renderExpanded);
   return <ol className={`wf-history-events${compact ? " wf-history-events-compact" : ""}${expandable ? " is-expandable" : ""}`} aria-label={compact ? "Activity journal events" : "Run history events"}>
     {items.map((event, index) => {
-      const date = historyDate(event.occurredAt);
+      const { heading, clock } = historyRowTime(event.occurredAt);
       const previous = items[index - 1];
       const gap = unloadedAfterSequence !== undefined && event.sequence > unloadedAfterSequence && (!previous || previous.sequence <= unloadedAfterSequence);
-      const actor = labelForEvent?.(event) || (event.activityExecutionId !== hideActivityExecutionId ? `Execution ${event.activityExecutionId}` : null);
+      const actor = labelForEvent?.(event) || (event.activityExecutionId && event.activityExecutionId !== hideActivityExecutionId ? `Execution ${event.activityExecutionId}` : null);
       const expanded = expandable && expandedEventId === event.historyEventId;
       return <li key={event.historyEventId} className={expanded ? "wf-history-event-item is-expanded" : "wf-history-event-item"}>
         {gap ? <p className="wf-history-range-gap" role="note">Earlier snapshot history is not fully loaded. The following events arrived after position #{unloadedAfterSequence}.</p> : null}
-        {!previous || historyDate(previous.occurredAt) !== date ? <p className="wf-history-date">{date}</p> : null}
+        {!previous || historyRowTime(previous.occurredAt).heading !== heading ? <p className="wf-history-date">{heading}</p> : null}
         <button type="button" className="wf-history-event"
           aria-pressed={expandable ? undefined : selectedEventId === event.historyEventId}
           aria-expanded={expandable ? expanded : undefined}
           data-history-event-id={event.historyEventId} data-history-sequence={event.sequence}
           onClick={() => onSelect(event)}>
-          <time dateTime={event.occurredAt} title={historyInstant(event.occurredAt)}>{historyClock(event.occurredAt)}</time>
+          <time dateTime={event.occurredAt} title={historyInstant(event.occurredAt)}>{clock}</time>
           <span className="wf-history-event-icon" data-tone={historyEventTone(event.name)}><HistoryEventIcon name={event.name} size={14} /></span>
           <span className="wf-history-event-body"><strong>{historyEventLabel(event.name)}</strong>
             {actor ? <small className="wf-history-event-meta">{actor}</small> : null}

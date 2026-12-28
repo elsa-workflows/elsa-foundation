@@ -6,28 +6,28 @@ namespace Elsa.Diagnostics.OpenTelemetry.Persistence.EntityFrameworkCore;
 public sealed class OpenTelemetrySqliteDbContext(DbContextOptions<OpenTelemetrySqliteDbContext> options)
     : EfOpenTelemetryDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) => EfOpenTelemetryProviderModel.Configure(modelBuilder, "TEXT", "TEXT");
 }
 
 public sealed class OpenTelemetrySqlServerDbContext(DbContextOptions<OpenTelemetrySqlServerDbContext> options)
     : EfOpenTelemetryDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) => EfOpenTelemetryProviderModel.Configure(modelBuilder, "nvarchar(max)", "nvarchar(max)");
 }
 
 public sealed class OpenTelemetryPostgreSqlDbContext(DbContextOptions<OpenTelemetryPostgreSqlDbContext> options)
     : EfOpenTelemetryDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) => EfOpenTelemetryProviderModel.Configure(modelBuilder, "text", "text");
 }
 
 public sealed class OpenTelemetryMySqlDbContext(DbContextOptions<OpenTelemetryMySqlDbContext> options)
     : EfOpenTelemetryDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
     protected override void ConfigureProvider(ModelBuilder modelBuilder) => EfOpenTelemetryProviderModel.Configure(modelBuilder, "longtext", "text");
 }
 

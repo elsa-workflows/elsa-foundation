@@ -45,10 +45,10 @@ for (const host of ["activity", "workflow"]) for (const composition of ["sequenc
     await expect(mode).toHaveValue("MatchFirst");
     await mode.selectOption("MatchAny");
     await expect(cases(page)).toContainText("completes after all selected activities finish");
-    await page.getByRole("button", { name: /^Undo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     if (host === "workflow") await owner(page).click();
     await expect(mode).toHaveValue("MatchFirst");
-    await page.getByRole("button", { name: /^Redo(?: Activity Graph edit)?$/ }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     if (host === "workflow") await owner(page).click();
     await expect(mode).toHaveValue("MatchAny");
     if (host === "workflow") {

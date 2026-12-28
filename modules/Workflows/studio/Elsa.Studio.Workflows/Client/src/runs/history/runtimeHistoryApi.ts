@@ -113,7 +113,7 @@ function validateHistoryPage(page: RuntimeHistoryPage, workflowExecutionId: stri
   for (const event of page.items) {
     validateHistoryEvent(event, workflowExecutionId);
     if (event.sequence <= previous || event.sequence > page.upperSequence) throw new RuntimeHistoryIdentityError("History page order was inconsistent.");
-    if (request.activityExecutionId && !request.includeDescendants && event.activityExecutionId !== request.activityExecutionId)
+    if (request.activityExecutionId && !request.includeDescendants && event.activityExecutionId && event.activityExecutionId !== request.activityExecutionId)
       throw new RuntimeHistoryIdentityError("History event did not belong to the requested exact scope.");
     previous = event.sequence;
   }

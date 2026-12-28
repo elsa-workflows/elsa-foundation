@@ -13,7 +13,7 @@ import {
 } from "@elsa-workflows/studio-workflows/authoring";
 import { StudioButton, StudioPage, StudioPageHeader, StudioResultState, StudioTimestamp } from "@elsa-workflows/studio-ui";
 import { agentProviderKey, listActiveAgentDraftChoices, type ActiveAgentDraftChoice, type AgentVersionChoice } from "./agentsApi";
-import { agentWorkspaceDraftPath } from "./agentWorkspaceRoutes";
+import { agentWorkspaceDraftPath, agentWorkspacePublishedPath } from "./agentWorkspaceRoutes";
 import "./styles.css";
 
 const workspaceContribution: ActivityDefinitionWorkspaceContribution = { homeLabel: "Agents", homePath: "/agents" };
@@ -137,26 +137,24 @@ export function AgentWorkspace({ context, navigate, activityEditors, identity, r
   const allowStartEditing = resolution.kind === "version" && !resolution.readOnly;
   if (showVersions) return <AgentVersions context={context} definitionId={definitionId} navigate={navigate} onBack={() => setShowVersions(false)} />;
 
-  return <div className="agent-workspace">
-    <ActivityDefinitionDraftEditor
-      context={context}
-      definitionId={definitionId}
-      draftId={draftId}
-      versionId={versionId}
-      readOnly={readOnly}
-      allowStartEditing={allowStartEditing}
-      activityEditors={activityEditors}
-      recoverySettings={recoverySettings}
-      identity={identity}
-      workspaceContribution={workspaceContribution}
-      onNavigationGuardChange={blocked => { navigationBlocked.current = blocked; }}
-      onBack={force => { if (navigationBlocked.current && !force) return; navigationBlocked.current = false; navigate("/agents"); }}
-      onOpenDraft={(nextDefinitionId, nextDraftId) => navigate(agentWorkspaceDraftPath(nextDefinitionId, nextDraftId))}
-      onOpenVersion={(nextDefinitionId, nextVersionId) => navigate(agentWorkspaceVersionPath(nextDefinitionId, nextVersionId))}
-      onOpenStudioPath={navigate}
-      onManage={section => { if (section === "versions") setShowVersions(true); }}
-    />
-  </div>;
+  return <ActivityDefinitionDraftEditor
+    context={context}
+    definitionId={definitionId}
+    draftId={draftId}
+    versionId={versionId}
+    readOnly={readOnly}
+    allowStartEditing={allowStartEditing}
+    activityEditors={activityEditors}
+    recoverySettings={recoverySettings}
+    identity={identity}
+    workspaceContribution={workspaceContribution}
+    onNavigationGuardChange={blocked => { navigationBlocked.current = blocked; }}
+    onBack={force => { if (navigationBlocked.current && !force) return; navigationBlocked.current = false; navigate("/agents"); }}
+    onOpenDraft={(nextDefinitionId, nextDraftId) => navigate(agentWorkspaceDraftPath(nextDefinitionId, nextDraftId))}
+    onOpenVersion={(nextDefinitionId, nextVersionId) => navigate(agentWorkspacePublishedPath(nextDefinitionId, nextVersionId))}
+    onOpenStudioPath={navigate}
+    onManage={section => { if (section === "versions") setShowVersions(true); }}
+  />;
 }
 
 function AgentVersions({ context, definitionId, navigate, onBack }: { context: StudioEndpointContext; definitionId: string; navigate(path: string): void; onBack(): void }) {

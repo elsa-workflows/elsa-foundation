@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using Elsa.Foundation.Identity.Core.Authentication;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Primitives.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation;
@@ -73,9 +74,10 @@ internal sealed class ValidateTokenSubject(ITokenSubjectResolver subjects, IOpen
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception))
         {
-            // Store and projection failures are authentication failures, never an unscoped principal.
+            // Store and projection failures are authentication failures, never an unscoped principal. An outage ends the request
+            // instead: told that its token is refused, a client would sign the user out.
             Reject(context);
         }
     }

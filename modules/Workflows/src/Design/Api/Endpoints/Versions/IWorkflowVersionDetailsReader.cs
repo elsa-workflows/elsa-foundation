@@ -10,15 +10,14 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions;
 /// </summary>
 /// <remarks>
 /// Shared by the version read path and the promote mutation, which returns the details of
-/// the version that holds the draft. It replaces the internal <c>GetVersion</c> mediator round-trip the promote
-/// handler used, so the read composition exists once without any dispatch indirection.
+/// the version that holds the draft.
 /// </remarks>
-public interface IWorkflowVersionDetailsReader
+internal interface IWorkflowVersionDetailsReader
 {
     Task<WorkflowDefinitionVersionDetailsView> ReadAsync(string versionId, CancellationToken cancellationToken);
 }
 
-public sealed class WorkflowVersionDetailsReader(
+internal sealed class WorkflowVersionDetailsReader(
     IWorkflowDefinitionVersionStore versionStore,
     IWorkflowDefinitionVersionLayoutStore layoutStore) : IWorkflowVersionDetailsReader
 {

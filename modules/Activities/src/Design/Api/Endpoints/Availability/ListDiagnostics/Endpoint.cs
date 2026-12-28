@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Availability.ListDiagnostics;
 [Get("/design/activities/availability/diagnostics")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [LegacyProblems]
-public sealed class Endpoint(IActivityAvailabilityOperations service) : ApiEndpointWithoutRequest<ActivityAvailabilityDiagnostics>
+internal sealed class Endpoint(IActivityAvailabilityOperations service) : ApiEndpointWithoutRequest<ActivityAvailabilityDiagnostics>
 {
     public override void Configure(ApiEndpointOptions options) =>
         options.Operation = "AvailabilityListDiagnostics";

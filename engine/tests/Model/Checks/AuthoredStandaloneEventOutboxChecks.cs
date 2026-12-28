@@ -1,13 +1,13 @@
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -21,39 +21,38 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private static readonly Contract.BoundScope Foreign = ContractScopes.Bind("foreign");
     private static readonly Contract.BoundScope Isolated = EmbeddedTenant.Isolate(Scope, "test-run");
 
-    internal static async Task<int> RunAsync(bool postgres, bool fenceInBatch, bool relayEnabled)
+    internal static async Task<int> RunAsync(bool server, bool relayEnabled)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var token = deadline.Token;
         var actor = new Publisher();
         var loop = new LoopOptions { PollInterval = TimeSpan.FromMilliseconds(20) };
         var publisher = relayEnabled ? Scope : null;
-        if (postgres)
+        if (server)
         {
-            var connection = Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Supply a dedicated PostgreSQL qualification database.");
+            var connection = ServerDatabase.Connection;
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
             EngineDb OpenFor(Contract.BoundScope? scope) =>
-                PostgresPreviewHosting.CreateShippedContext(options, actor.Type, scope);
+                ServerHosting.CreateContext(options, actor.Type, scope);
             EngineDb Open() => OpenFor(publisher);
             Task Install(Contract.BoundScope? scope) => ProductStore.PrepareAsync(() => OpenFor(scope), token);
             await using (var db = Open())
-                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated PostgreSQL database is empty");
+                Require(await ServerDatabase.IsEmptyAsync(db, token), "the dedicated database is empty");
             await Install(publisher);
 
-            var requests = PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
-            var foundation = await PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
-            var hosted = new PostgresPreviewHostedService(Open, Node, actor, Refused, loop, requests: requests)
+            var requests = ServerHosting.CreateRequests(Open, Node, actor.Type, protectRootStart: Allow);
+            var foundation = await ServerHosting.OpenFoundationAsync(Open, actor.Type, requests, cancellationToken: token);
+            var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
-                StartNode = (fault, ct) => PostgresPreviewHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
+                StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
+                    fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             };
-            IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => PostgresPreviewHosting.BindAuthoredStandaloneEvents(Open, scope);
+            IAuthoredStandaloneEventOutbox Bind(Contract.BoundScope scope) => ServerHosting.BindAuthoredStandaloneEvents(Open, scope);
             await using (hosted)
                 await CheckAsync(hosted, foundation, foundation, Bind, token, relayEnabled);
             var wrong = relayEnabled ? null : Scope;
-            await RequireRefusalAsync(() => PostgresPreviewHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
-                cancellationToken: token), "the PostgreSQL ingress refuses another relay mode");
+            await RequireRefusalAsync(() => ServerHosting.OpenFoundationAsync(() => OpenFor(wrong), actor.Type,
+                cancellationToken: token), "the ingress refuses another relay mode");
             await using var installed = Open();
             await CheckOptionalAuthorityAsync(installed, publisher, Install, Bind, token);
         }
@@ -67,7 +66,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                     SqliteEmbeddedFoundation.WithRootStartProtection(path, node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond, scope);
                 var foundation = OpenFor(Node, publisher);
                 await foundation.InstallAsync(token);
-                var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                var hosted = foundation.CreateHostedService(actor, Refused, loop,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
                 await using (hosted)
                     await CheckAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
@@ -96,10 +95,10 @@ internal static class AuthoredStandaloneEventOutboxChecks
             try
             {
                 var waiter = await StartAsync(Scope, "waiter");
-                await WaitForAsync(Scope, waiter, Contract.ActorStatus.Running);
+                await WaitForAsync(Scope, waiter, ActorCore.ActorStatus.Running);
                 var ordinary = await StartAsync(Scope, "single-author");
-                await WaitForAsync(Scope, ordinary, Contract.ActorStatus.Finished);
-                await WaitForAsync(Scope, waiter, Contract.ActorStatus.Finished);
+                await WaitForAsync(Scope, ordinary, ActorCore.ActorStatus.Finished);
+                await WaitForAsync(Scope, waiter, ActorCore.ActorStatus.Finished);
                 Require((await reads.GetAsync(Scope, waiter, token))!.Header.TypeData == First,
                     "the normal authored Event still reaches its live subscriber with the relay disabled");
             }
@@ -112,8 +111,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
         var isolated = await StartAsync(Isolated, "test-author", "author");
         var local = await StartAsync(Scope, "local");
         var rollback = await StartAsync(Scope, "rollback");
-        var outside = await ingress.SendAsync(Scope, new Contract.Target.Event(Key), "outside", "event", First, cancellationToken: token);
-        Require(outside.Outcome == Contract.AdmissionOutcome.Accepted, "outside publication is accepted through its own ingress route");
+        var outside = await ingress.SendAsync(Scope, new ActorCore.Target.Event(Key), "outside", "event", First, cancellationToken: token);
+        Require(outside.Outcome == ActorCore.AdmissionOutcome.Accepted, "outside publication is accepted through its own ingress route");
         Require((await outbox.ReadAsync(cancellationToken: token)).Count == 0,
             "admitted creators and outside Event ingress do not produce authored transfers");
 
@@ -121,11 +120,11 @@ internal static class AuthoredStandaloneEventOutboxChecks
         IReadOnlyList<AuthoredStandaloneEvent> captured;
         try
         {
-            await WaitForAsync(Scope, author, Contract.ActorStatus.Finished);
-            await WaitForAsync(Scope, local, Contract.ActorStatus.Finished);
-            await WaitForAsync(Scope, rollback, Contract.ActorStatus.Faulted);
-            await WaitForAsync(Foreign, foreign, Contract.ActorStatus.Finished);
-            await WaitForAsync(Isolated, isolated, Contract.ActorStatus.Finished);
+            await WaitForAsync(Scope, author, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Scope, local, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Scope, rollback, ActorCore.ActorStatus.Faulted);
+            await WaitForAsync(Foreign, foreign, ActorCore.ActorStatus.Finished);
+            await WaitForAsync(Isolated, isolated, ActorCore.ActorStatus.Finished);
             captured = await outbox.ReadAsync(cancellationToken: token);
             Require(captured.Count == 2 && captured.All(eventItem => eventItem.Publisher == author &&
                     eventItem.EventName == Key && eventItem.CommittedAt > 0) &&
@@ -162,15 +161,15 @@ internal static class AuthoredStandaloneEventOutboxChecks
             await owner.StopAsync(stop.Token);
         }
 
-        async Task<Contract.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
+        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
-                operation, Contract.Kinds.Start, cancellationToken: token);
-            return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } started }
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
+                operation, ActorCore.Kinds.Start, cancellationToken: token);
+            return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } started }
                 ? started : throw new InvalidOperationException($"The fixture start {operation} was refused as {result}.");
         }
 
-        async Task WaitForAsync(Contract.BoundScope scope, Contract.ActorRef reference, Contract.ActorStatus status)
+        async Task WaitForAsync(Contract.BoundScope scope, ActorCore.ActorRef reference, ActorCore.ActorStatus status)
         {
             while ((await reads.GetAsync(scope, reference, token))?.Header.Status != status)
                 await Task.Delay(20, token);
@@ -227,17 +226,17 @@ internal static class AuthoredStandaloneEventOutboxChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class Publisher : Contract.IActorType
+    private sealed class Publisher : ActorCore.IActorType
     {
         internal const string ActorType = "standalone-event-publisher";
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             turn.State = "{}";
             if (turn.Header.TypeData == "waiter")
@@ -247,7 +246,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 else
                 {
                     turn.SetHeader(turn.Inbox.Single().Payload!, turn.Header.Labels);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
                 return ValueTask.CompletedTask;
             }
@@ -259,7 +258,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
                 if (turn.Header.TypeData == "rollback") throw new InvalidOperationException("rollback authored Event");
                 if (turn.Header.TypeData != "single-author") turn.Publish(Key, Second, TimeSpan.Zero);
             }
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

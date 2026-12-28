@@ -1,6 +1,6 @@
 ﻿namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowDefinitionVersionDetailsView(
+internal sealed record WorkflowDefinitionVersionDetailsView(
     string Id,
     string Version,
     WorkflowDefinitionView Definition,

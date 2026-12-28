@@ -1,6 +1,7 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -8,7 +9,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// <summary>The legacy request modes through the public request API and its in-memory reply transport.</summary>
 internal static class ContractHttpWorkload
 {
-    private sealed record Answer(Contract.ActorRef Actor, string Mode, string? Ambient, string? JobResult);
+    private sealed record Answer(ActorCore.ActorRef Actor, string Mode, string? Ambient, string? JobResult);
 
     internal static async Task<int> Run(int from, int seeds, int partitions, Flaw flaws)
     {
@@ -67,7 +68,7 @@ internal static class ContractHttpWorkload
             var early = mode == Http.Early && (_seed & 1) != 0;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var before = _transport.Delivered.Count;
-            var pending = _ingress.RequestAsync(_scope, new Contract.Target.Start(Spec(mode)), mode, Contract.Kinds.Start,
+            var pending = _ingress.RequestAsync(_scope, new ActorCore.Target.Start(Spec(mode)), mode, ActorCore.Kinds.Start,
                 null, null, new("start ambient", _now + 5_000, ReleaseBeforeCommit: early), timeout.Token).AsTask();
             // The host locates the admitted creator; the schedule and result checks use the public surfaces.
             var partition = _store.Messages.Values.Single(item => item.Message.Id == mode).Message.Target.Partition;
@@ -86,17 +87,17 @@ internal static class ContractHttpWorkload
 
         private async Task ResumeRequest()
         {
-            var admission = await _ingress.SendAsync(_scope, new Contract.Target.Start(Spec(Http.Wait)), "waiting-start", Contract.Kinds.Start);
-            Require(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the waiting workflow did not start");
+            var admission = await _ingress.SendAsync(_scope, new ActorCore.Target.Start(Spec(Http.Wait)), "waiting-start", ActorCore.Kinds.Start);
+            Require(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the waiting workflow did not start");
             var actor = admission.Actor!.Value;
             var partition = new InstanceRef(_store.FoundationTarget(_scope.Tenant, actor.Id)!.Id).Partition;
             await using var first = await Activate("remote-owner", partition);
             await Pass(first);
-            Require(await _reads.GetAsync(_scope, actor) is { Header.Status: Contract.ActorStatus.Running }, "the workflow did not reach its resume wait");
+            Require(await _reads.GetAsync(_scope, actor) is { Header.Status: ActorCore.ActorStatus.Running }, "the workflow did not reach its resume wait");
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var before = _transport.Delivered.Count;
-            var pending = _ingress.RequestAsync(_scope, new Contract.Target.Ref(actor), "resume-request", "resume", null, null,
+            var pending = _ingress.RequestAsync(_scope, new ActorCore.Target.Ref(actor), "resume-request", "resume", null, null,
                 new("origin ambient", _now + 5_000), timeout.Token).AsTask();
             await first.PollAsync();
             await first.FlushAsync();
@@ -112,9 +113,9 @@ internal static class ContractHttpWorkload
             await CheckReply(pending, before, Http.Wait, early: false, ambient: null);
         }
 
-        private async Task CheckReply(Task<Contract.Reply> pending, int before, string mode, bool early, string? ambient)
+        private async Task CheckReply(Task<ActorCore.Reply> pending, int before, string mode, bool early, string? ambient)
         {
-            Contract.Reply? reply = null;
+            ActorCore.Reply? reply = null;
             try { reply = await pending; } catch (OperationCanceledException) { }
             var answer = reply?.Item as Answer;
             Require(reply is { Channel: "response", Error: null } && answer is not null &&
@@ -125,7 +126,7 @@ internal static class ContractHttpWorkload
             var deliveries = _transport.Delivered.Skip(before).Where(item => item.Value.Actor == answer!.Actor).ToArray();
             Require(deliveries.Length == 1 && deliveries[0].Committed != early,
                 $"{mode} released its response on the wrong side of the commit");
-            Require(await _reads.GetAsync(_scope, answer!.Actor) is { Header.Status: Contract.ActorStatus.Finished } &&
+            Require(await _reads.GetAsync(_scope, answer!.Actor) is { Header.Status: ActorCore.ActorStatus.Finished } &&
                 (await _reads.InboxAsync(_scope, answer.Actor)).Items.Count == 0,
                 $"{mode} did not finish once through its original public reference");
         }
@@ -147,7 +148,7 @@ internal static class ContractHttpWorkload
             }
         }
 
-        private static Contract.StartSpec Spec(string mode) => Workflow.Start(new("contract-http", "request", Json.Write(new HttpInput(mode))));
+        private static ActorCore.StartSpec Spec(string mode) => Workflow.Start(new("contract-http", "request", Json.Write(new HttpInput(mode))));
     }
 
     private sealed class ReplySink(Requests requests, Contract.IActorReads reads, Contract.BoundScope scope) : IReplyTransport
@@ -172,14 +173,14 @@ internal static class ContractHttpWorkload
         public int StateVersion => 1;
         public object CreateState(Models.WorkflowStart start) => new HttpState { Mode = Json.Read<HttpInput>(start.Input!).Mode };
         public object UpgradeState(string state, int fromVersion) => throw new InvalidOperationException("No older request state exists.");
-        internal List<(Contract.ActorRef Actor, string Key)> Jobs { get; } = [];
+        internal List<(ActorCore.ActorRef Actor, string Key)> Jobs { get; } = [];
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             Jobs.Add((job.Actor, job.Key));
             return new("job:" + job.Key);
         }
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
 
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
@@ -189,10 +190,10 @@ internal static class ContractHttpWorkload
             {
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start when !state.Started:
+                    case ActorCore.Kinds.Start when !state.Started:
                         state.Started = true;
                         if (state.Mode is Http.Respond or Http.Early) AnswerOnce();
-                        if (state.Mode == Http.Respond) turn.SetStatus(Contract.ActorStatus.Finished);
+                        if (state.Mode == Http.Respond) turn.SetStatus(ActorCore.ActorStatus.Finished);
                         if (state.Mode == Http.Early) turn.Send(turn.Instance.Ref, "continue");
                         if (state.Mode == Http.Timer) ScheduleTimer();
                         if (state.Mode == Http.Work) turn.StartJob("work");
@@ -200,15 +201,15 @@ internal static class ContractHttpWorkload
                     case "resume" when state.Mode == Http.Wait:
                         ScheduleTimer();
                         break;
-                    case Contract.Kinds.JobFinished when state.Mode == Http.Work:
-                        var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                    case ActorCore.Kinds.JobFinished when state.Mode == Http.Work:
+                        var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                         Require(result is { Key: "work", Result: not null, Error: null }, "work received the wrong job result");
                         AnswerOnce(Json.Read<string>(result.Result!));
-                        turn.SetStatus(Contract.ActorStatus.Finished);
+                        turn.SetStatus(ActorCore.ActorStatus.Finished);
                         break;
                     case "continue" or "timer":
                         if (state.Mode != Http.Early) AnswerOnce();
-                        turn.SetStatus(Contract.ActorStatus.Finished);
+                        turn.SetStatus(ActorCore.ActorStatus.Finished);
                         break;
                 }
             }

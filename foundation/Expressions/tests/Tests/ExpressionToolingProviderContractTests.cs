@@ -462,15 +462,27 @@ public sealed class ExpressionToolingProviderContractTests
     [Theory]
     [InlineData("")]
     [InlineData(" \n\t")]
+    public async Task JavaScript_validation_treats_empty_or_whitespace_source_as_unbound(string source)
+    {
+        var provider = new JavaScriptExpressionToolingProvider();
+        var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
+
+        Assert.Equal(ExpressionToolingOutcomeState.SupportedEmpty, result.State);
+        Assert.Empty(result.Payload!.Diagnostics);
+    }
+
+    [Theory]
     [InlineData("// A comment is not a value.")]
     [InlineData("/* A comment is not a value. */")]
-    public async Task JavaScript_validation_rejects_missing_bindings(string source)
+    public async Task JavaScript_validation_rejects_comment_only_bindings(string source)
     {
         var provider = new JavaScriptExpressionToolingProvider();
         var result = await provider.ValidateAsync(new(CreateScope("JavaScript", []), source), CancellationToken.None);
 
         Assert.Equal(ExpressionToolingOutcomeState.Success, result.State);
-        Assert.Equal("JavaScript/Syntax", Assert.Single(result.Payload!.Diagnostics).Code);
+        var diagnostic = Assert.Single(result.Payload!.Diagnostics);
+        Assert.Equal("JavaScript/Syntax", diagnostic.Code);
+        Assert.Equal("JavaScript expression must evaluate to a value.", diagnostic.Message);
     }
 
     [Fact]

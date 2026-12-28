@@ -154,10 +154,6 @@
   overflow-wrap: anywhere;
 }
 
-.wf-publication-technical {
-  background: var(--wf-panel-muted);
-}
-
 .wf-publication-version-options {
   display: grid;
   gap: 10px;
@@ -245,7 +241,6 @@
   padding: 12px 20px;
 }
 
-.wf-publication-footer.wf-dialog-actions button:not(.studio-button).wf-primary-action,
 .wf-publication-footer.wf-dialog-actions button:not(.studio-button)[type="submit"] {
   border-color: color-mix(in srgb, var(--wf-accent) 44%, var(--wf-border));
   background: var(--wf-accent-soft);

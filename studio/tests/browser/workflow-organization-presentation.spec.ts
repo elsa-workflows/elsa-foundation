@@ -8,7 +8,7 @@ for (const dark of [false, true]) for (const width of [1280, 320]) {
     await page.goto(`/?mode=workflow-library&${query}`);
     const entry = page.getByRole("region", { name: "Workflow organization", exact: true });
     await expect(entry.getByRole("button", { name: "Move to folder", exact: true })).toBeVisible();
-    const edit = entry.getByRole("button", { name: "Edit tags", exact: true });
+    const edit = entry.getByRole("button", { name: "Tags", exact: true });
     await edit.click();
     const dialog = page.getByRole("dialog", { name: "Tags for Welcome new customer", exact: true });
     await expect(dialog.getByRole("button", { name: "Move to folder", exact: true })).toHaveCount(0);

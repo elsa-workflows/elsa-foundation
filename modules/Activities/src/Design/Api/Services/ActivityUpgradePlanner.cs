@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// Builds immutable, exact-version upgrade plans. Discovery is inverted so this Design service can
 /// plan across activity and workflow owners without referencing workflow persistence.
 /// </summary>
-public sealed class ActivityUpgradePlanner(
+internal sealed class ActivityUpgradePlanner(
     IActivityUpgradeDiscoverySource discoverySource,
     IActivityUpgradePlanStore planStore,
     IActivityUpgradeApplyReceiptStore receiptStore,

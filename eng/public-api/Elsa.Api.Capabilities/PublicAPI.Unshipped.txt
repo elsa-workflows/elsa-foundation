@@ -1,0 +1,127 @@
+#nullable enable
+Elsa.Api.Capabilities.ApiCapabilitiesApi
+Elsa.Api.Capabilities.ApiCapabilitiesFeature
+Elsa.Api.Capabilities.ApiCapabilitiesFeature.ApiCapabilitiesFeature() -> void
+Elsa.Api.Capabilities.ApiCapabilitiesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Api.Capabilities.ApiCapabilitiesFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor
+Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.ApiCapabilitiesPermissionContributor() -> void
+Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.OwnerId.get -> string!
+Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions
+Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog
+Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
+Elsa.Api.Capabilities.Contracts.IApiCapabilitySource
+Elsa.Api.Capabilities.Contracts.IApiCapabilitySource.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>!>
+Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint
+Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.Endpoint(Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog! catalog) -> void
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.<Clone>$() -> Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting!
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.ApiCapabilitiesCollecting(System.Collections.Generic.ICollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>! Declarations) -> void
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Declarations.get -> System.Collections.Generic.ICollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>!
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Declarations.init -> void
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Deconstruct(out System.Collections.Generic.ICollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>! Declarations) -> void
+Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Equals(Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting? other) -> bool
+Elsa.Api.Capabilities.Exceptions.ApiCapabilityConflictException (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Exceptions.ApiCapabilityConflictException.ApiCapabilityConflictException(string! message) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Extensions.ServiceCollectionExtensions
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.<Clone>$() -> Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.ApiCapabilitiesDocument(System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityView!>! Capabilities) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.Capabilities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityView!>! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.Capabilities.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityView!>! Capabilities) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.Equals(Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument? other) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.<Clone>$() -> Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.ApiCapabilityDeclaration(string! capabilityId, int contractMajorVersion, System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityLink!>! links, string! sourceFeatureId) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.CapabilityId.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.CapabilityId.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.ContractMajorVersion.get -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.ContractMajorVersion.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.DormantReason.get -> string? (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.DormantReason.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.Equals(Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration? other) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.Links.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityLink!>! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.Links.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.SourceFeatureId.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.SourceFeatureId.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.<Clone>$() -> Elsa.Api.Capabilities.Models.ApiCapabilityLink! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.ApiCapabilityLink(string! rel, string! href, bool templated = false) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Equals(Elsa.Api.Capabilities.Models.ApiCapabilityLink? other) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Href.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Href.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Rel.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Rel.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Templated.get -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLink.Templated.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.<Clone>$() -> Elsa.Api.Capabilities.Models.ApiCapabilityLinkView! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.ApiCapabilityLinkView(string! Rel, string! Href, bool Templated = false) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Deconstruct(out string! Rel, out string! Href, out bool Templated) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Equals(Elsa.Api.Capabilities.Models.ApiCapabilityLinkView? other) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Href.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Href.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Rel.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Rel.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Templated.get -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Templated.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.<Clone>$() -> Elsa.Api.Capabilities.Models.ApiCapabilityView! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.ApiCapabilityView(string! Id, string! ContractVersion, System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityLinkView!>! Links) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.ContractVersion.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.ContractVersion.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Deconstruct(out string! Id, out string! ContractVersion, out System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityLinkView!>! Links) -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Equals(Elsa.Api.Capabilities.Models.ApiCapabilityView? other) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Id.get -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Id.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Links.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityLinkView!>! (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Links.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Reason.get -> string? (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Reason.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Status.get -> string? (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Models.ApiCapabilityView.Status.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
+Elsa.Api.Capabilities.Services.ApiCapabilityCatalog
+Elsa.Api.Capabilities.Services.ApiCapabilityCatalog.ApiCapabilityCatalog(System.Collections.Generic.IEnumerable<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>! staticDeclarations, System.Collections.Generic.IEnumerable<Elsa.Api.Capabilities.Contracts.IApiCapabilitySource!>! sources, Elsa.Events.Core.Contracts.IInlineEventPublisher? eventPublisher = null) -> void
+Elsa.Api.Capabilities.Services.ApiCapabilityCatalog.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
+MinimalEndpoints.Generated.ElsaApiCapabilitiesEndpoints
+const Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions.Read = "api-capabilities:read" -> string!
+const Elsa.Api.Capabilities.Models.ApiCapabilityView.DormantStatus = "dormant" -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
+override Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
+override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Equals(object? obj) -> bool
+override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.GetHashCode() -> int
+override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.ToString() -> string!
+override Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.Equals(object? obj) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.GetHashCode() -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.ToString() -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.Equals(object? obj) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.GetHashCode() -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.ToString() -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLink.Equals(object? obj) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLink.GetHashCode() -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLink.ToString() -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.Equals(object? obj) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.GetHashCode() -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.ToString() -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityView.Equals(object? obj) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityView.GetHashCode() -> int (forwarded, contained in Elsa.Api.Capabilities.Core)
+override Elsa.Api.Capabilities.Models.ApiCapabilityView.ToString() -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.ApiCapabilitiesApi.MapApiCapabilitiesApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.operator !=(Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting? left, Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting? right) -> bool
+static Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.operator ==(Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting? left, Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting? right) -> bool
+static Elsa.Api.Capabilities.Extensions.ServiceCollectionExtensions.AddApiCapabilities(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Api.Capabilities.Extensions.ServiceCollectionExtensions.AddApiCapability(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration! declaration) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Api.Capabilities.Extensions.ServiceCollectionExtensions.AddApiCapabilitySource<TSource>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.operator !=(Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument? left, Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument.operator ==(Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument? left, Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.operator !=(Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration? left, Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration.operator ==(Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration? left, Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityLink.operator !=(Elsa.Api.Capabilities.Models.ApiCapabilityLink? left, Elsa.Api.Capabilities.Models.ApiCapabilityLink? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityLink.operator ==(Elsa.Api.Capabilities.Models.ApiCapabilityLink? left, Elsa.Api.Capabilities.Models.ApiCapabilityLink? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.operator !=(Elsa.Api.Capabilities.Models.ApiCapabilityLinkView? left, Elsa.Api.Capabilities.Models.ApiCapabilityLinkView? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityLinkView.operator ==(Elsa.Api.Capabilities.Models.ApiCapabilityLinkView? left, Elsa.Api.Capabilities.Models.ApiCapabilityLinkView? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityView.operator !=(Elsa.Api.Capabilities.Models.ApiCapabilityView? left, Elsa.Api.Capabilities.Models.ApiCapabilityView? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static Elsa.Api.Capabilities.Models.ApiCapabilityView.operator ==(Elsa.Api.Capabilities.Models.ApiCapabilityView? left, Elsa.Api.Capabilities.Models.ApiCapabilityView? right) -> bool (forwarded, contained in Elsa.Api.Capabilities.Core)
+static MinimalEndpoints.Generated.ElsaApiCapabilitiesEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

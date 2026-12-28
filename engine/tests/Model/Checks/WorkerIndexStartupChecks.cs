@@ -1,10 +1,9 @@
 using System.Text.RegularExpressions;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -25,37 +24,37 @@ internal static class WorkerIndexStartupChecks
     private static readonly (string Index, string Damage)[] Cases =
     [
         ("OriginSlot", "missing"), ("PendingResult", "missing"), ("Queued", "missing"), ("ReceiptDue", "missing"),
-        ("OriginSlot", "nonunique"), ("ReceiptDue", "descending"), ("Queued", "collation"), ("PendingResult", "pattern")
+        ("OriginSlot", "nonunique"), ("ReceiptDue", "descending"), ("Queued", "collation"), ("PendingResult", "pattern"),
+        ("OriginSlot", "prefix")
     ];
 
-    internal static async Task<int> RunAsync(bool postgres)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var folder = Directory.CreateTempSubdirectory(Node);
         try
         {
-            await RunAsync(Path.Combine(folder.FullName, "indexes.db"), postgres, budget.Token);
+            await RunAsync(Path.Combine(folder.FullName, "indexes.db"), server, budget.Token);
             return 0;
         }
         finally { folder.Delete(recursive: true); }
     }
 
-    private static async Task RunAsync(string path, bool postgres, CancellationToken token)
+    private static async Task RunAsync(string path, bool server, CancellationToken token)
     {
         var actor = new WorkflowActorType([]);
         var host = new RootPublicEventHost(actor.Type);
         var options = new DbContextOptionsBuilder<EngineDb>();
-        if (postgres)
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
+        if (server)
+            options.UseServer(ServerDatabase.Connection);
         else
             options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
         await using var db = Open();
         var connection = db.Database.GetConnectionString()!;
-        if (postgres)
+        if (server)
         {
-            Check(await ServerDatabase.IsEmptyAsync(db, token), "the check uses a fresh PostgreSQL database");
+            Check(await ServerDatabase.IsEmptyAsync(db, token), "the check uses a fresh database");
             await ServerDatabase.MigrateAsync(connection, new() { Policy = EfMigratePolicy.AutoMigrate }, token);
         }
         else await ProductStore.MigrateSqliteAsync(connection, token);
@@ -69,28 +68,28 @@ internal static class WorkerIndexStartupChecks
         {
             await CheckAsync(index, damage, "a prepared store", PrepareAsync);
             await CheckAsync(index, damage, "a starting worker owner", StartOwnerAsync);
-            if (postgres) await CheckAsync(index, damage, "a host that only takes requests", () =>
-                PostgresPreviewHosting.OpenFoundationAsync(Open, actor.Type, PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), cancellationToken: token));
+            if (server) await CheckAsync(index, damage, "a host that only takes requests", () =>
+                ServerHosting.OpenFoundationAsync(Open, actor.Type, ServerHosting.CreateRequests(Open, Node, actor.Type), cancellationToken: token));
         }
-        if (postgres && ServerDatabase.IsPostgreSql)
+        if (server && ServerDatabase.IsPostgreSql)
         {
             await db.Database.ExecuteSqlRawAsync("""ALTER INDEX "IX_elsa_engine_worker_assignment_Queued" SET (fillfactor = 70)""", token);
             options.UseServer(connection + ";Options=-c quote_all_identifiers=on");
         }
+        if (server && ServerDatabase.IsMySql)
+            await db.Database.ExecuteSqlRawAsync("CREATE INDEX `Operator` ON `elsa_engine_worker_assignment` ((`Slot` + 1))", token);
         await PrepareAsync();
-        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor or quoted definitions, let the host open the store again with the same rows");
+        Check(await StartingRowsAsync() == prepared, "the restored indexes, also with another fill factor, quoted definitions or an index of the operator, let the host open the store again with the same rows");
 
-        EngineDb Open() => postgres
-            ? EngineDb.ForRoots(options.Options, host)
-            : EngineDb.ForRoots(options.Options, publicEventHost: host);
+        EngineDb Open() => new(options.Options, host);
 
         // The host validates the migration history first, so a refusal here is about the index alone.
         async Task PrepareAsync()
         {
-            if (postgres)
+            if (server)
             {
                 await ServerDatabase.MigrateAsync(connection, Validate, token);
-                await PostgresPreviewHosting.PrepareStoreAsync(options.Options, actor.Type, null, token, partitions: 1);
+                await ServerHosting.PrepareStoreAsync(options.Options, actor.Type, null, token, partitions: 1);
             }
             else
                 await SqliteEmbeddedHosting.PrepareStoreAsync(path, actor.Type, publisherScope: null,
@@ -100,9 +99,9 @@ internal static class WorkerIndexStartupChecks
         async Task StartOwnerAsync()
         {
             var workers = CheckJobWorkers.For(Tenant);
-            await using var owner = postgres
-                ? await PostgresPreviewHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
-                    PostgresPreviewHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
+            await using var owner = server
+                ? await ServerHosting.StartAsync(Open, Node, actor, Escalate, null, token, null,
+                    ServerHosting.CreateRequests(Open, Node, actor.Type), jobWorkers: workers)
                 : await SqliteEmbeddedHosting.StartFoundationAsync(path, Node, actor, Escalate, cancellationToken: token,
                     requests: SqliteEmbeddedHosting.CreateRequests(path, Node, actor.Type), jobWorkers: workers);
         }
@@ -120,10 +119,11 @@ internal static class WorkerIndexStartupChecks
                 "missing" => "",
                 "nonunique" => definition.Replace("CREATE UNIQUE INDEX", "CREATE INDEX", StringComparison.Ordinal),
                 "descending" => Regex.Replace(definition, @"(\WReceiptUntil\W)\)", "$1 DESC)"),
-                "collation" when !postgres => definition.Replace("\"Actor\"", "\"Actor\" COLLATE NOCASE", StringComparison.Ordinal),
+                "collation" when !server => definition.Replace("\"Actor\"", "\"Actor\" COLLATE NOCASE", StringComparison.Ordinal),
                 "collation" when ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" COLLATE \"default\"", StringComparison.Ordinal),
-                "pattern" when postgres && ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
-                "collation" or "pattern" => null, // Only a column has a collation there, and only PostgreSQL has operator classes.
+                "pattern" when server && ServerDatabase.IsPostgreSql => definition.Replace("\"Actor\"", "\"Actor\" text_pattern_ops", StringComparison.Ordinal),
+                "prefix" when server && ServerDatabase.IsMySql => definition.Replace("`Tenant`", "`Tenant`(1)", StringComparison.Ordinal),
+                "collation" or "pattern" or "prefix" => null, // Elsewhere only a column has a collation, and an index has no operator classes or prefixes.
                 _ => throw new ArgumentOutOfRangeException(nameof(damage))
             };
             if (changed is null) return;

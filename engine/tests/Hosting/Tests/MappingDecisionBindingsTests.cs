@@ -9,9 +9,9 @@ using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using Contract = Elsa.Actors.Core;
+using Models = Elsa.Workflows.Engine.Core;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 

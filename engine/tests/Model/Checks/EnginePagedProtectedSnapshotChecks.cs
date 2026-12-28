@@ -1,16 +1,16 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunProtectedSnapshotAsync(string provider, bool inBatch)
+    internal static async Task<int> RunProtectedSnapshotAsync(string provider)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
@@ -25,19 +25,19 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var path = Path.Combine(directory.FullName, "store.db");
-            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, inBatch, token, eventStarts: true);
+            var (open, ingress, reads, owner, port, restart) = await OpenAsync(model, provider, path, token, eventStarts: true);
             await using var initial = owner;
             var events = port ?? throw new InvalidOperationException("The protected Event start port is missing.");
             Check(await events.Apply(scope, slot, 1, [v1], token) == EventRegistrationResult.Applied,
                 "the first exact protected authority is installed before publishing");
             await initial.DisposeAsync();
 
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "publisher")),
-                "publisher", Contract.Kinds.Start, cancellationToken: token);
-            if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } publisher })
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "publisher")),
+                "publisher", ActorCore.Kinds.Start, cancellationToken: token);
+            if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } publisher })
                 throw new InvalidOperationException("The protected snapshot author was refused.");
 
-            var produced = await InterruptPagedEventOwnerAtAsync(provider, inBatch, path, afterProducer: true, async () =>
+            var produced = await InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: true, async () =>
             {
                 await using var db = open();
                 var message = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == RootPublicEventTicket.Scope &&
@@ -54,7 +54,7 @@ internal static partial class EngineAuthoredEventChecks
             }, token);
 
             var producer = await reads.GetAsync(scope, publisher, token);
-            Check(producer is { Header.Status: Contract.ActorStatus.Finished, Park: null } &&
+            Check(producer is { Header.Status: ActorCore.ActorStatus.Finished, Park: null } &&
                 producer.Header.TypeData == produced.EventId && (await events.List(scope, null, token)).Count == 0,
                 "the committed publisher identifies the ticket and no selected target is visible");
             Check(await events.Apply(scope, slot, 2, [v2], token) == EventRegistrationResult.Applied,
@@ -71,7 +71,7 @@ internal static partial class EngineAuthoredEventChecks
                         WHERE d."Occurrence" = {produced.Occurrence} AND p."Tenant" = {scope.Tenant}
                             AND p."EventId" = {DurableKeyJson.Write(produced.EventId)}
                             AND p."Incarnation" = {produced.Incarnation.ToString("N")}
-                            AND d."Ticket" = {produced.Id} AND d."Status" = {(int)Contract.PublicationStatus.Matched}) AS "Value"
+                            AND d."Ticket" = {produced.Id} AND d."Status" = {(int)ActorCore.PublicationStatus.Matched}) AS "Value"
                     """).SingleAsync(token);
             }, replacement);
             var targets = await events.List(scope, null, token);
@@ -91,10 +91,10 @@ internal static partial class EngineAuthoredEventChecks
                     pinCalls++;
                     return ValueTask.FromResult(true);
                 }, token);
-            if (result is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } consumer })
+            if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } consumer })
                 throw new InvalidOperationException($"The protected v1 target was refused ({result.Outcome}, {result.Reason}).");
             await UntilAsync(async () =>
-                (await reads.GetAsync(scope, consumer, token)) is { Header.Status: Contract.ActorStatus.Finished, Header.TypeData: "v1", Park: null },
+                (await reads.GetAsync(scope, consumer, token)) is { Header.Status: ActorCore.ActorStatus.Finished, Header.TypeData: "v1", Park: null },
                 replacement);
             Check(pinCalls == 1 && await events.Drained(scope, slot, 1, token) && (await events.List(scope, null, token)).Count == 0,
                 "the selected v1 actor consumed the original body and its settled target released the obsolete authority");
@@ -113,28 +113,28 @@ internal static partial class EngineAuthoredEventChecks
         }
     }
 
-    private sealed class ProtectedSnapshotActor : Contract.IActorType
+    private sealed class ProtectedSnapshotActor : ActorCore.IActorType
     {
         internal const string Key = "event:protected-order";
         internal const string Body = "published before replacing protected authority";
         public string Type => "paged-protected-snapshot";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var message = turn.Inbox.Single();
-            if (message.Kind != Contract.Kinds.Start) throw new InvalidOperationException("Expected a protected snapshot creator.");
+            if (message.Kind != ActorCore.Kinds.Start) throw new InvalidOperationException("Expected a protected snapshot creator.");
             if (turn.Header.TypeData == "publisher")
                 turn.SetHeader(turn.Publish(Key, Body, TimeSpan.FromMinutes(5)), turn.Header.Labels);
             else if (message.Payload != Body)
                 throw new InvalidOperationException("The protected start did not receive the selected body.");
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

@@ -90,7 +90,7 @@ import type { InstanceInspectorTab, WorkflowInstanceInspectionData } from "../ed
 import {
   activityNodeKey,
   dispatchAiAction,
-  findAiAction,
+  useAiAction,
   formatRunKind,
   formatWorkflowRunLoadError
 } from "../editor/editorHelpers";
@@ -341,7 +341,7 @@ export function WorkflowInstanceDetailsWorkbench({ context, ai, assistant, expre
     // Activity-only links open through the resolved selection instead of an unverified ID.
     if (parsedInitialHistory.selection || requestedInitialTab === "issues" || requestedInitialTab === "variables") openInspector();
   }, [browserContext, initialInspectorTab, initialHistoryNavigation, parsedInitialHistory.selection, openInspector]);
-  const instanceAction = findAiAction(ai, "assistant.workflows.explain-instance");
+  const instanceAction = useAiAction(ai, "assistant.workflows.explain-instance");
   // The exact Run the assistant may read while it is shown: its Workflow Instance identity and the activity execution selected on
   // it, published only once the run has loaded and withdrawn while loading, after a failed load and on unmount. The server
   // reads the Run itself, never "the latest run", and applies the run endpoints' own access and redaction.

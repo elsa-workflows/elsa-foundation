@@ -1,0 +1,563 @@
+#nullable enable
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger.ChildCanceled = 2 -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger.ChildCompleted = 1 -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger.ChildFaulted = 3 -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger.Resume = 4 -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger.Start = 0 -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartJoinPolicy
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartJoinPolicy.PropagatesDeadPaths.get -> bool
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartJoinPolicy.ShouldWait(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext! context) -> bool
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy.DisplayName.get -> string!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy.Execute(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext! context) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy.PolicyKind.get -> string!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext.CurrentNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext.State.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext.Trigger.get -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry.GetRequired(string! policyKind) -> Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry.Policies.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!>!
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry.Register(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy! policy) -> void
+Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry.TryGet(string! policyKind, out Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy! policy) -> bool
+Elsa.Workflows.Runtime.Graph.Exceptions.FlowchartExecutionException
+Elsa.Workflows.Runtime.Graph.Exceptions.FlowchartExecutionException.FlowchartExecutionException(string! message) -> void
+Elsa.Workflows.Runtime.Graph.Exceptions.FlowchartExecutionException.FlowchartExecutionException(string! message, System.Exception! innerException) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.<Clone>$() -> Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion!
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.CompletedChildActivityExecutionId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.CompletedChildActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.CompletedChildExecutableNodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.CompletedChildExecutableNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.Deconstruct(out string! CompletedChildExecutableNodeId, out string! CompletedChildActivityExecutionId, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out string? ExecutionPathId, out string? ExecutionScopeId, out bool SelectsNone) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.Equals(Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion? other) -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.ExecutionPathId.get -> string?
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.ExecutionScopeId.get -> string?
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.FlowchartChildCompletion(string! CompletedChildExecutableNodeId, string! CompletedChildActivityExecutionId, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, string? ExecutionPathId = null, string? ExecutionScopeId = null, bool SelectsNone = false) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.OutcomeNames.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.SelectsNone.get -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.SelectsNone.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartEngines
+Elsa.Workflows.Runtime.Graph.FlowchartFault
+Elsa.Workflows.Runtime.Graph.FlowchartFault.<Clone>$() -> Elsa.Workflows.Runtime.Graph.FlowchartFault!
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Code.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Code.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Deconstruct(out string! Code, out string! Message) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Equals(Elsa.Workflows.Runtime.Graph.FlowchartFault? other) -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartFault.FlowchartFault(string! Code, string! Message) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Message.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartFault.Message.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws.CancelLeavesPaths = 8 -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws.DeadPathRunsNode = 4 -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws.NoDeadPaths = 1 -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws.NoRoundReset = 2 -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartFlaws.None = 0 -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartNode
+Elsa.Workflows.Runtime.Graph.FlowchartNode.<Clone>$() -> Elsa.Workflows.Runtime.Graph.FlowchartNode!
+Elsa.Workflows.Runtime.Graph.FlowchartNode.Deconstruct(out string! NodeId, out bool IsTrigger) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartNode.Equals(Elsa.Workflows.Runtime.Graph.FlowchartNode? other) -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartNode.FlowchartNode(string! NodeId, bool IsTrigger = false) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartNode.IsTrigger.get -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartNode.IsTrigger.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartNode.NodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartNode.NodeId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartOptions
+Elsa.Workflows.Runtime.Graph.FlowchartOptions.Flaws.get -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.FlowchartOptions.Flaws.set -> void
+Elsa.Workflows.Runtime.Graph.FlowchartOptions.FlowchartOptions() -> void
+Elsa.Workflows.Runtime.Graph.FlowchartOptions.JoinPolicyKind.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartOptions.JoinPolicyKind.set -> void
+Elsa.Workflows.Runtime.Graph.FlowchartOutcomes
+Elsa.Workflows.Runtime.Graph.FlowchartRun
+Elsa.Workflows.Runtime.Graph.FlowchartRun.ContainerExecutionId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartRun.FlowchartRun(string! containerExecutionId, string? triggerNodeId = null) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartRun.Scheduled.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode!>!
+Elsa.Workflows.Runtime.Graph.FlowchartRun.TriggerNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.<Clone>$() -> Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.Deconstruct(out string! NodeId, out string! ExecutionPathId, out string! ExecutionScopeId, out string? IterationKey, out string! SchedulingActivityExecutionId, out string! SchedulingCause) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.Equals(Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode? other) -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.ExecutionPathId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.FlowchartScheduledNode(string! NodeId, string! ExecutionPathId, string! ExecutionScopeId, string? IterationKey, string! SchedulingActivityExecutionId, string! SchedulingCause) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.IterationKey.get -> string?
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.IterationKey.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.NodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.NodeId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.SchedulingActivityExecutionId.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.SchedulingActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.SchedulingCause.get -> string!
+Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.SchedulingCause.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep
+Elsa.Workflows.Runtime.Graph.FlowchartStep.<Clone>$() -> Elsa.Workflows.Runtime.Graph.FlowchartStep!
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Deconstruct(out Elsa.Workflows.Runtime.Graph.FlowchartStepKind Kind, out Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! State, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode!>! Scheduled, out string? Outcome, out Elsa.Workflows.Runtime.Graph.FlowchartFault? Fault) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Equals(Elsa.Workflows.Runtime.Graph.FlowchartStep? other) -> bool
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Fault.get -> Elsa.Workflows.Runtime.Graph.FlowchartFault?
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Fault.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.FlowchartStep(Elsa.Workflows.Runtime.Graph.FlowchartStepKind Kind, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! State, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode!>! Scheduled, string? Outcome = null, Elsa.Workflows.Runtime.Graph.FlowchartFault? Fault = null) -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Kind.get -> Elsa.Workflows.Runtime.Graph.FlowchartStepKind
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Kind.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Live.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Live.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Outcome.get -> string?
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Outcome.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Scheduled.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode!>!
+Elsa.Workflows.Runtime.Graph.FlowchartStep.Scheduled.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStep.State.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.FlowchartStep.State.init -> void
+Elsa.Workflows.Runtime.Graph.FlowchartStepKind
+Elsa.Workflows.Runtime.Graph.FlowchartStepKind.Complete = 1 -> Elsa.Workflows.Runtime.Graph.FlowchartStepKind
+Elsa.Workflows.Runtime.Graph.FlowchartStepKind.Defer = 0 -> Elsa.Workflows.Runtime.Graph.FlowchartStepKind
+Elsa.Workflows.Runtime.Graph.FlowchartStepKind.Fault = 2 -> Elsa.Workflows.Runtime.Graph.FlowchartStepKind
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine.FlowchartExecutionEngine(Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer! reachabilityAnalyzer, Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry! policyRegistry, Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator! joinCoordinator, Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyApplier! policyApplier, Elsa.Workflows.Runtime.Graph.Internal.FlowchartStatePersister! persister) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine.OnChildCompleted(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? state, Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion! completionContext) -> Elsa.Workflows.Runtime.Graph.FlowchartStep!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine.OnChildFaulted(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? state, string! faultedChildExecutableNodeId) -> Elsa.Workflows.Runtime.Graph.FlowchartStep!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine.Start(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? state = null) -> Elsa.Workflows.Runtime.Graph.FlowchartStep!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.CanBeReachedAround(string! nodeId, string! avoidedNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.CanReach(string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.CanReachForward(string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.Children.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartNode!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.FindConnection(string! sourceNodeId, string! targetNodeId, string? sourcePort = null) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.FindConnectionById(string! connectionId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetConnectionId(Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection! connection) -> string!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetConnectionMetadata(string! connectionId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetForwardInboundConnections(string! targetNodeId) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetInboundConnections(string! targetNodeId) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetNodeMetadata(string! nodeId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetOutboundConnections(string! sourceNodeId) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.GetRequiredNode(string! executableNodeId) -> Elsa.Workflows.Runtime.Graph.FlowchartNode!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.IsBackwardEdge(string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.SelectEntryNode(string? triggerNodeId) -> Elsa.Workflows.Runtime.Graph.FlowchartNode?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.SelectOutboundConnections(string! sourceNodeId, System.Collections.Generic.IReadOnlyCollection<string!>! outcomeNames) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.SelectStartNode() -> Elsa.Workflows.Runtime.Graph.FlowchartNode?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.SelectTriggerStartChild(string! triggerNodeId) -> Elsa.Workflows.Runtime.Graph.FlowchartNode?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.FireJoinOrContinuation(Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! targetNodeId, string! executionScopeId, string? iterationKey, string! schedulingActivityExecutionId, string? connectionId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.FlowchartJoinCoordinator(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyRegistry! policyRegistry, Elsa.Workflows.Runtime.Graph.FlowchartOptions! options) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.JoinPolicy.get -> Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartJoinPolicy!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.ReleaseReadyWaitingJoins(Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.RouteUntakenOutbound(Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! sourceNodeId, string! executionScopeId, string? iterationKey, System.Collections.Generic.IReadOnlySet<string!>! takenConnectionIds, string! producingActivityExecutionId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.ShouldWaitForTarget(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! targetNodeId, string! executionScopeId, string? iterationKey) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyApplier
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyApplier.ApplyDecision(Elsa.Workflows.Runtime.Graph.FlowchartRun! context, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision! decision, Elsa.Workflows.Runtime.Graph.Models.ExecutionPath! currentPath, string! schedulingActivityExecutionId, string! policyKind, string? defaultScheduleScopeId = null) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyApplier.FlowchartPolicyApplier(Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer! reachabilityAnalyzer, Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator! joinCoordinator) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.CurrentNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.FlowchartPolicyContext(Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger trigger, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>! connections, string? currentNodeId, System.Collections.Generic.IReadOnlyCollection<string!>! outcomeNames) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.State.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyContext.Trigger.get -> Elsa.Workflows.Runtime.Graph.Contracts.FlowchartPolicyTrigger
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry.FlowchartPolicyRegistry(System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!>! policies) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry.GetRequired(string! policyKind) -> Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry.Policies.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!>!
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry.Register(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy! policy) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartPolicyRegistry.TryGet(string! policyKind, out Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy! policy) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.CanReach(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.CanReachForward(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.Flaws.get -> Elsa.Workflows.Runtime.Graph.FlowchartFlaws
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.Flaws.init -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.FlowchartReachabilityAnalyzer() -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.IsBackwardEdge(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph, string! sourceNodeId, string! targetNodeId) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartReachabilityAnalyzer.ValidateLoopJoins(Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph! graph) -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartStatePersister
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartStatePersister.FlowchartStatePersister() -> void
+Elsa.Workflows.Runtime.Graph.Internal.FlowchartStatePersister.StageState(Elsa.Workflows.Runtime.Graph.FlowchartRun! run, Elsa.Workflows.Runtime.Graph.FlowchartStepKind kind, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, string? outcome = null, Elsa.Workflows.Runtime.Graph.FlowchartFault? fault = null) -> Elsa.Workflows.Runtime.Graph.FlowchartStep!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DeadPathJoinFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DeadPathJoinFlowchartPolicy.DeadPathJoinFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DeadPathJoinFlowchartPolicy.PropagatesDeadPaths.get -> bool
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DeadPathJoinFlowchartPolicy.ShouldWait(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext! context) -> bool
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DecisionFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DecisionFlowchartPolicy.DecisionFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DirectContinuationFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.DirectContinuationFlowchartPolicy.DirectContinuationFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.FirstWinsFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.FirstWinsFlowchartPolicy.FirstWinsFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ImplicitActivationJoinFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ImplicitActivationJoinFlowchartPolicy.ImplicitActivationJoinFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.InclusiveForkFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.InclusiveForkFlowchartPolicy.InclusiveForkFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.InclusiveJoinFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.InclusiveJoinFlowchartPolicy.InclusiveJoinFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MatchingOutboundFlowchartPolicyBase
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MatchingOutboundFlowchartPolicyBase.DisplayName.get -> string!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MatchingOutboundFlowchartPolicyBase.Execute(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext! context) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MatchingOutboundFlowchartPolicyBase.MatchingOutboundFlowchartPolicyBase(string! policyKind, string! displayName) -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MatchingOutboundFlowchartPolicyBase.PolicyKind.get -> string!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MergeFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.MergeFlowchartPolicy.MergeFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelForkFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelForkFlowchartPolicy.DisplayName.get -> string!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelForkFlowchartPolicy.Execute(Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicyContext! context) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelForkFlowchartPolicy.ParallelForkFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelForkFlowchartPolicy.PolicyKind.get -> string!
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelJoinFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ParallelJoinFlowchartPolicy.ParallelJoinFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ReachabilityJoinFlowchartPolicy
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ReachabilityJoinFlowchartPolicy.PropagatesDeadPaths.get -> bool
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ReachabilityJoinFlowchartPolicy.ReachabilityJoinFlowchartPolicy() -> void
+Elsa.Workflows.Runtime.Graph.Internal.Policies.ReachabilityJoinFlowchartPolicy.ShouldWait(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext! context) -> bool
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPath!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.CurrentNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.CurrentNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.Equals(Elsa.Workflows.Runtime.Graph.Models.ExecutionPath? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ExecutionPath(string! executionPathId, string! executionScopeId, string? parentExecutionPathId = null, string? currentNodeId = null, string? incomingConnectionId = null, string? schedulingActivityExecutionId = null, Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus status = Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Active, string? iterationKey = null, System.Collections.Generic.IReadOnlyCollection<string!>? lastOutcomeNames = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ExecutionPathId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.IncomingConnectionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.IncomingConnectionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.IterationKey.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.IterationKey.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.LastOutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.LastOutcomeNames.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ParentExecutionPathId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ParentExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.SchedulingActivityExecutionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.SchedulingActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.Status.get -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.Status.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Active = 0 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Canceled = 3 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Completed = 2 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Faulted = 4 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus.Waiting = 1 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionPathStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScope!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.CreatedByNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.CreatedByNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Equals(Elsa.Workflows.Runtime.Graph.Models.ExecutionScope? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ExecutionScope(string! executionScopeId, Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind kind, string? parentExecutionScopeId = null, string? createdByNodeId = null, string? startConnectionId = null, string? ownerNodeId = null, string? loopIterationKey = null, Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus status = Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Active, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Kind.get -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Kind.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.LoopIterationKey.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.LoopIterationKey.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Metadata.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.OwnerNodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.OwnerNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ParentExecutionScopeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ParentExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.StartConnectionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.StartConnectionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Status.get -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Status.init -> void
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind.Branch = 1 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind.Join = 2 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind.LoopIteration = 3 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind.Race = 4 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind.Root = 0 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeKind
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Active = 0 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Canceled = 3 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Completed = 2 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Faulted = 4 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus.Waiting = 1 -> Elsa.Workflows.Runtime.Graph.Models.ExecutionScopeStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ChildActivityExecutionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ChildActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ExecutionPathId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.FlowchartActiveChild(string! nodeId, string! executionPathId, string! executionScopeId, string! schedulingCause, string? childActivityExecutionId = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.NodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.NodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.SchedulingCause.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.SchedulingCause.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ArrivalId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ArrivalId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ConnectionId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ConnectionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ExecutionPathId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.FlowchartArrival(string! arrivalId, string! executionPathId, string! executionScopeId, string! sourceNodeId, string! targetNodeId, string! connectionId, string! sourcePort, string! producingActivityExecutionId, Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus status = Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus.Arrived, string? iterationKey = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.IterationKey.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.IterationKey.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ProducingActivityExecutionId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ProducingActivityExecutionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.SourceNodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.SourceNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.SourcePort.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.SourcePort.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.Status.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.Status.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.TargetNodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.TargetNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus.Arrived = 0 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus.Consumed = 1 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus.Dead = 2 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartArrivalStatus
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection.FlowchartConnection(Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint! source, Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint! target, string? id = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection.Id.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection.Source.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection.Target.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Configuration.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Configuration.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.FlowchartConnectionMetadata(string? policyKind = null, string? label = null, bool isDefault = false, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? configuration = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.IsDefault.get -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.IsDefault.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Label.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Label.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.PolicyKind.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.PolicyKind.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ConnectionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ConnectionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Details.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Details.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.DiagnosticId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.DiagnosticId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ExecutionPathId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ExecutionScopeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.FlowchartDiagnosticEvent(string! diagnosticId, Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind kind, string! message, string? nodeId = null, string? connectionId = null, string? executionPathId = null, string? executionScopeId = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? details = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Kind.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Kind.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Message.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Message.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.NodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.NodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Canceled = 5 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Completed = 7 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.DeadPath = 3 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Faulted = 8 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Joined = 2 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.LoopIteration = 4 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.PolicyFailure = 6 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Scheduled = 0 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind.Waiting = 1 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint
+Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint.FlowchartEndpoint(string! nodeId, string? port = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint.NodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint.Port.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.ActiveChildren.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.ActiveChildren.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Arrivals.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Arrivals.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Diagnostics.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Diagnostics.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.ExecutionPaths.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.ExecutionPath!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.ExecutionPaths.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.FlowchartExecutionState(string! rootExecutionScopeId, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.ExecutionScope!>? scopes = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.ExecutionPath!>? executionPaths = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>? arrivals = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild!>? activeChildren = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent!>? diagnostics = null, int sequence = 0, System.Collections.Generic.IReadOnlyDictionary<string!, int>? loopIterationCounters = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.LoopIterationCounters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, int>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.LoopIterationCounters.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.RootExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.RootExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Scopes.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.ExecutionScope!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Scopes.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Sequence.get -> int
+Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Sequence.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.Arrivals.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.CanReachForward.get -> System.Func<string!, string!, bool>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.CanReachForward.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.Deconstruct(out Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! State, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>! InboundConnections, out string! TargetNodeId, out string! ExecutionScopeId, out string? IterationKey, out System.Func<string!, string!, bool>! CanReachForward) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.ExecutionScopeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.FlowchartJoinContext(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! State, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>! InboundConnections, string! TargetNodeId, string! ExecutionScopeId, string? IterationKey, System.Func<string!, string!, bool>! CanReachForward) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.InboundConnections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.InboundConnections.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.IterationKey.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.IterationKey.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.LiveArrivals.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.State.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.State.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.TargetNodeId.get -> string!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.TargetNodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.Configuration.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.Configuration.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.FlowchartNodeMetadata(string? policyKind = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? configuration = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.PolicyKind.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.PolicyKind.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ConnectionId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ConnectionId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ExecutionPathId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ExecutionPathId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ExecutionScopeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.FlowchartPolicyCommand(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind kind, string? nodeId = null, string? connectionId = null, string? executionPathId = null, string? executionScopeId = null, string? targetExecutionScopeId = null, string? message = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? metadata = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Kind.get -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Kind.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Message.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Message.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Metadata.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.NodeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.NodeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.TargetExecutionScopeId.get -> string?
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.TargetExecutionScopeId.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CancelExecutionPath = 5 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CancelScope = 9 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CompleteExecutionPath = 4 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CompleteScope = 10 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.ConsumeArrival = 8 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CreateExecutionPath = 1 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.CreateScope = 0 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.MoveExecutionPath = 2 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.RecordArrival = 7 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.ScheduleNode = 6 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.WaitExecutionPath = 3 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind.WriteDiagnostic = 11 -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommandKind
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.<Clone>$() -> Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Commands.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Commands.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Diagnostics.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Diagnostics.init -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Equals(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision? other) -> bool
+Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.FlowchartPolicyDecision(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand!>? commands = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent!>? diagnostics = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure.ConnectionMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure.Connections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure.FlowchartStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Graph.Models.FlowchartConnection!>? connections = null, string? startNodeId = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!>? nodeMetadata = null, System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!>? connectionMetadata = null) -> void
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure.NodeMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata!>!
+Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure.StartNodeId.get -> string?
+const Elsa.Workflows.Runtime.Graph.FlowchartOutcomes.Break = "Break" -> string!
+const Elsa.Workflows.Runtime.Graph.FlowchartOutcomes.Done = "Done" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.DeadPathJoin = "deadPathJoin" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.Decision = "decision" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.DirectContinuation = "directContinuation" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.FirstWins = "firstWins" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.ImplicitActivationJoin = "implicitActivationJoin" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.InclusiveFork = "inclusiveFork" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.InclusiveJoin = "inclusiveJoin" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.Merge = "merge" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.ParallelFork = "parallelFork" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.ParallelJoin = "parallelJoin" -> string!
+const Elsa.Workflows.Runtime.Graph.Internal.Policies.FlowchartPolicyKinds.ReachabilityJoin = "reachabilityJoin" -> string!
+override Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.FlowchartFault.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.FlowchartFault.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.FlowchartFault.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.FlowchartNode.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.FlowchartNode.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.FlowchartNode.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.FlowchartStep.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.FlowchartStep.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.FlowchartStep.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.ToString() -> string!
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.Equals(object? obj) -> bool
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.GetHashCode() -> int
+override Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.ToString() -> string!
+static Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.operator !=(Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion? left, Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion.operator ==(Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion? left, Elsa.Workflows.Runtime.Graph.FlowchartChildCompletion? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartEngines.BuiltInPolicies() -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy!>!
+static Elsa.Workflows.Runtime.Graph.FlowchartEngines.Create(Elsa.Workflows.Runtime.Graph.FlowchartOptions? options = null, params Elsa.Workflows.Runtime.Graph.Contracts.IFlowchartPolicy![]! extraPolicies) -> Elsa.Workflows.Runtime.Graph.Internal.FlowchartExecutionEngine!
+static Elsa.Workflows.Runtime.Graph.FlowchartFault.operator !=(Elsa.Workflows.Runtime.Graph.FlowchartFault? left, Elsa.Workflows.Runtime.Graph.FlowchartFault? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartFault.operator ==(Elsa.Workflows.Runtime.Graph.FlowchartFault? left, Elsa.Workflows.Runtime.Graph.FlowchartFault? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartNode.operator !=(Elsa.Workflows.Runtime.Graph.FlowchartNode? left, Elsa.Workflows.Runtime.Graph.FlowchartNode? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartNode.operator ==(Elsa.Workflows.Runtime.Graph.FlowchartNode? left, Elsa.Workflows.Runtime.Graph.FlowchartNode? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.operator !=(Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode? left, Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode.operator ==(Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode? left, Elsa.Workflows.Runtime.Graph.FlowchartScheduledNode? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartStep.operator !=(Elsa.Workflows.Runtime.Graph.FlowchartStep? left, Elsa.Workflows.Runtime.Graph.FlowchartStep? right) -> bool
+static Elsa.Workflows.Runtime.Graph.FlowchartStep.operator ==(Elsa.Workflows.Runtime.Graph.FlowchartStep? left, Elsa.Workflows.Runtime.Graph.FlowchartStep? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph.From(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Graph.FlowchartNode!>! children, Elsa.Workflows.Runtime.Graph.Models.FlowchartStructure? structure) -> Elsa.Workflows.Runtime.Graph.Internal.FlowchartGraph!
+static Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.LiveArrivals(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, string! targetNodeId, string! executionScopeId, string? iterationKey) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>!
+static Elsa.Workflows.Runtime.Graph.Internal.FlowchartJoinCoordinator.PendingArrivals(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState! state, string! targetNodeId, string! executionScopeId, string? iterationKey) -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival!>!
+static Elsa.Workflows.Runtime.Graph.Internal.FlowchartStatePersister.CreateInitialState(string? startNodeId) -> Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState!
+static Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.operator !=(Elsa.Workflows.Runtime.Graph.Models.ExecutionPath? left, Elsa.Workflows.Runtime.Graph.Models.ExecutionPath? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.ExecutionPath.operator ==(Elsa.Workflows.Runtime.Graph.Models.ExecutionPath? left, Elsa.Workflows.Runtime.Graph.Models.ExecutionPath? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.operator !=(Elsa.Workflows.Runtime.Graph.Models.ExecutionScope? left, Elsa.Workflows.Runtime.Graph.Models.ExecutionScope? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.ExecutionScope.operator ==(Elsa.Workflows.Runtime.Graph.Models.ExecutionScope? left, Elsa.Workflows.Runtime.Graph.Models.ExecutionScope? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartActiveChild? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartArrival? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartDiagnosticEvent? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartEndpoint.NormalizePort(string? port) -> string!
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartExecutionState? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartJoinContext? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartNodeMetadata? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyCommand? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.operator !=(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision? right) -> bool
+static Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision.operator ==(Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision? left, Elsa.Workflows.Runtime.Graph.Models.FlowchartPolicyDecision? right) -> bool

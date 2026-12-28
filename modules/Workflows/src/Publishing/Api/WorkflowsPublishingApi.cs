@@ -1,6 +1,7 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Publishing.Api.Capabilities;
 using Elsa.Workflows.Publishing.Api.Constants;
@@ -167,7 +168,7 @@ public static class WorkflowsPublishingApi
             await WriteProblemAsync(context, StatusCodes.Status500InternalServerError, exception.Message);
             return;
         }
-        catch (WorkflowArtifactClosureException exception)
+        catch (WorkflowArtifactClosureException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             logger.LogError(exception, "Workflow artifact export failed for '{VersionId}'.", versionId);
             await WriteProblemAsync(context, StatusCodes.Status500InternalServerError, exception.Message);

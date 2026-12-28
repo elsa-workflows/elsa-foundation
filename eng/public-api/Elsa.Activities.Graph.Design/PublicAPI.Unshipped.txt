@@ -1,0 +1,127 @@
+#nullable enable
+Elsa.Activities.Graph.Design.GraphActivitiesDesignFeature
+Elsa.Activities.Graph.Design.GraphActivitiesDesignFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Activities.Graph.Design.GraphActivitiesDesignFeature.GraphActivitiesDesignFeature() -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.<Clone>$() -> Elsa.Activities.Graph.Design.Models.ActivityGraphManifest!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ActivityGraphManifest(System.Text.Json.JsonElement rootActivity, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!>! variables, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!>! outputMappings) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ActivityGraphManifest(string! ManifestSchemaVersion, System.Text.Json.JsonElement RootActivity, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!>! Variables, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!>! OutputMappings, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping!>! OutcomeMappings) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Deconstruct(out System.Text.Json.JsonElement rootActivity, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!>! variables, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!>! outputMappings) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Deconstruct(out string! ManifestSchemaVersion, out System.Text.Json.JsonElement RootActivity, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!>! Variables, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!>! OutputMappings, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping!>! OutcomeMappings) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Equals(Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? other) -> bool
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ManifestSchemaVersion.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ManifestSchemaVersion.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.OutcomeMappings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping!>!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.OutcomeMappings.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.OutputMappings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!>!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.OutputMappings.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.RootActivity.get -> System.Text.Json.JsonElement
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.RootActivity.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ToCanonicalJsonElement() -> System.Text.Json.JsonElement
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ToCanonicalUtf8Bytes() -> byte[]!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!>!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Variables.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.<Clone>$() -> Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.ActivityGraphManifestError(string! Code, string! JsonPointer, string! Message) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Code.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Code.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Deconstruct(out string! Code, out string! JsonPointer, out string! Message) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Equals(Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError? other) -> bool
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.JsonPointer.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.JsonPointer.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Message.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Message.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.<Clone>$() -> Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.ActivityGraphOutcomeMapping(string! SourceOutcomeReferenceKey, string! BoundaryOutcomeReferenceKey) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.BoundaryOutcomeReferenceKey.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.BoundaryOutcomeReferenceKey.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.Deconstruct(out string! SourceOutcomeReferenceKey, out string! BoundaryOutcomeReferenceKey) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.Equals(Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping? other) -> bool
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.SourceOutcomeReferenceKey.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.SourceOutcomeReferenceKey.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.<Clone>$() -> Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.ActivityGraphOutputMapping(string! OutputReferenceKey, Elsa.Activities.Design.Core.Models.ActivityInputDefault! Source) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.Deconstruct(out string! OutputReferenceKey, out Elsa.Activities.Design.Core.Models.ActivityInputDefault! Source) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.Equals(Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping? other) -> bool
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.OutputReferenceKey.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.OutputReferenceKey.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.Source.get -> Elsa.Activities.Design.Core.Models.ActivityInputDefault!
+Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.Source.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.<Clone>$() -> Elsa.Activities.Graph.Design.Models.ActivityGraphVariable!
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.ActivityGraphVariable(string! ReferenceKey, string! Name, Elsa.Primitives.Models.TypeReference! Type, string! StorageDriverKey, Elsa.Activities.Design.Core.Models.ActivityInputDefault? InitialValue) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Deconstruct(out string! ReferenceKey, out string! Name, out Elsa.Primitives.Models.TypeReference! Type, out string! StorageDriverKey, out Elsa.Activities.Design.Core.Models.ActivityInputDefault? InitialValue) -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Equals(Elsa.Activities.Graph.Design.Models.ActivityGraphVariable? other) -> bool
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.InitialValue.get -> Elsa.Activities.Design.Core.Models.ActivityInputDefault?
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.InitialValue.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Name.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Name.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.ReferenceKey.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.ReferenceKey.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.StorageDriverKey.get -> string!
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.StorageDriverKey.init -> void
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Type.get -> Elsa.Primitives.Models.TypeReference!
+Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Type.init -> void
+Elsa.Activities.Graph.Design.Services.CompleteOutsideGraphDraftValidator
+Elsa.Activities.Graph.Design.Services.CompleteOutsideGraphDraftValidator.CompleteOutsideGraphDraftValidator(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Contracts.IActivityDefinitionLookup! activityDefinitionLookup) -> void
+Elsa.Activities.Graph.Design.Services.CompleteOutsideGraphDraftValidator.Validate(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.AuthoringCapabilities.get -> Elsa.Activities.Design.Core.Models.ActivityProviderAuthoringCapabilities!
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.CompileAsync(Elsa.Workflows.Publishing.Core.Models.ActivityTemplateCompilationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityTemplateCompilation!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.CompilerFingerprint.get -> string!
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.DiscoverDependenciesAsync(Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyDiscoveryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Publishing.Core.Models.ActivityTemplateDependencyDiscovery!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.GraphActivityProvider(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractCapabilities) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.GraphActivityProvider(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractCapabilities, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory? scopeFactory = null) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.GraphActivityProvider(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractCapabilities, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory? scopeFactory = null, System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Contracts.IPortableExpressionSourceValidator!>? expressionValidators = null) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.GraphActivityProvider(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractCapabilities, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory? scopeFactory, Elsa.Workflows.Design.Validations.Core.Contracts.IUnorderedVariableWriteAnalyzer? writeOrderAnalyzer) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.GraphActivityProvider(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService, Elsa.Activities.Design.Core.Services.ActivityContractAuthoringValidator! contractCapabilities, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory? scopeFactory, Elsa.Workflows.Design.Validations.Core.Contracts.IUnorderedVariableWriteAnalyzer? writeOrderAnalyzer, System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Contracts.IPortableExpressionSourceValidator!>? expressionValidators) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.MigrateAsync(Elsa.Activities.Design.Core.Models.ActivityManifestMigrationRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityManifestMigration!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.ProposeContractAsync(Elsa.Activities.Design.Core.Models.ActivityProviderContractProposalRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityContractProposal!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.ProviderKey.get -> string!
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.SupportedManifestSchemas.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.TryProjectAsync(Elsa.Activities.Design.Core.Models.ActivityProviderManifest! manifest, Elsa.Activities.Design.Core.Models.ActivityContract! contract, string! resourceId, string! contractRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Validations.Core.Models.ActivityDataSelectionDocument?>
+Elsa.Activities.Graph.Design.Services.GraphActivityProvider.ValidateAsync(Elsa.Activities.Design.Core.Models.ActivityProviderManifest! manifest, Elsa.Activities.Design.Core.Models.ActivityContract! contract, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityDiagnostic!>!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProviderReferenceRewriter
+Elsa.Activities.Graph.Design.Services.GraphActivityProviderReferenceRewriter.GraphActivityProviderReferenceRewriter(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structureService) -> void
+Elsa.Activities.Graph.Design.Services.GraphActivityProviderReferenceRewriter.ProviderKey.get -> string!
+Elsa.Activities.Graph.Design.Services.GraphActivityProviderReferenceRewriter.RewriteReferencesAsync(Elsa.Activities.Design.Core.Models.ActivityProviderManifest! manifest, System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Core.Models.ActivityUpgradeOccurrenceReplacement!>! replacements, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Activities.Design.Core.Models.ActivityProviderManifest!>
+Elsa.Activities.Graph.Design.Services.GraphActivityProviderReferenceRewriter.SupportedManifestSchemas.get -> System.Collections.Generic.IReadOnlySet<string!>!
+const Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.MultipleOutcomesSchemaVersion = "2" -> string!
+const Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.SchemaVersion = "1" -> string!
+const Elsa.Activities.Graph.Design.Services.CompleteOutsideGraphDraftValidator.ErrorType = "Graph/CompleteOutsideGraph" -> string!
+const Elsa.Activities.Graph.Design.Services.GraphActivityProvider.CompleteActivityTypeKey = "Elsa.Complete" -> string!
+const Elsa.Activities.Graph.Design.Services.GraphActivityProvider.Fingerprint = "elsa.activity-graph/compiler/5.7.0" -> string!
+const Elsa.Activities.Graph.Design.Services.GraphActivityProvider.Key = "elsa.activity-graph" -> string!
+const Elsa.Activities.Graph.Design.Services.GraphActivityProvider.RuntimeConsumerKey = "elsa.graph-activity" -> string!
+const Elsa.Activities.Graph.Design.Services.GraphActivityProvider.RuntimeDescriptorSchemaVersion = "1" -> string!
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.Equals(object? obj) -> bool
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.GetHashCode() -> int
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.ToString() -> string!
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.Equals(object? obj) -> bool
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.GetHashCode() -> int
+override Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.ToString() -> string!
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.Equals(object? obj) -> bool
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.GetHashCode() -> int
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.ToString() -> string!
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.Equals(object? obj) -> bool
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.GetHashCode() -> int
+override Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.ToString() -> string!
+override Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.Equals(object? obj) -> bool
+override Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.GetHashCode() -> int
+override Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.ToString() -> string!
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.TryParse(System.Text.Json.JsonElement payload, out Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? manifest, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError!>! errors) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.TryParse(string! schemaVersion, System.Text.Json.JsonElement payload, out Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? manifest, out System.Collections.Generic.IReadOnlyList<Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError!>! errors) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.operator !=(Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? left, Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifest.operator ==(Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? left, Elsa.Activities.Graph.Design.Models.ActivityGraphManifest? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.operator !=(Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError? left, Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError.operator ==(Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError? left, Elsa.Activities.Graph.Design.Models.ActivityGraphManifestError? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.operator !=(Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping? left, Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping.operator ==(Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping? left, Elsa.Activities.Graph.Design.Models.ActivityGraphOutcomeMapping? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.operator !=(Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping? left, Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping.operator ==(Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping? left, Elsa.Activities.Graph.Design.Models.ActivityGraphOutputMapping? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.operator !=(Elsa.Activities.Graph.Design.Models.ActivityGraphVariable? left, Elsa.Activities.Graph.Design.Models.ActivityGraphVariable? right) -> bool
+static Elsa.Activities.Graph.Design.Models.ActivityGraphVariable.operator ==(Elsa.Activities.Graph.Design.Models.ActivityGraphVariable? left, Elsa.Activities.Graph.Design.Models.ActivityGraphVariable? right) -> bool
+static readonly Elsa.Activities.Graph.Design.Services.GraphActivityProvider.CompleteDefinitionId -> string!

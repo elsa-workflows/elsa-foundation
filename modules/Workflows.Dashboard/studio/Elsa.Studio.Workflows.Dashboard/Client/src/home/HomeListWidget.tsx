@@ -1,9 +1,9 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
 import React from "react";
-import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, Clock3, Inbox, Network, Play, Plus, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, Clock3, Database, Inbox, Network, Play, Workflow, type LucideIcon } from "lucide-react";
 import { qualifyStudioBackendPath, type StudioDashboardWidgetBodyProps, type StudioDashboardWidgetSize } from "@elsa-workflows/studio-sdk";
-import { StatusChip } from "@elsa-workflows/studio-ui";
+import { StatusChip, StudioActionCard, StudioActionCardGrid } from "@elsa-workflows/studio-ui";
 import type { HomeRunSummary, HomeWorkflowSummary } from "./homeData";
 import { navigateStudioPath, runStatusTone } from "./homeData";
 import { useMayCreateWorkflows } from "./useMayCreateWorkflows";
@@ -12,22 +12,36 @@ const previewRows: Record<StudioDashboardWidgetSize, number> = { small: 3, mediu
 
 // Compact, linked records give the author a route back to their work. Status has both an icon
 // and a caption; technical identities remain secondary and can wrap at any widget size.
-export function QuickActionsWidget({runtimeAvailable=true}:{runtimeAvailable?:boolean}) {
-  const mayCreate = useMayCreateWorkflows();
+export function QuickActionsWidget({ runtimeAvailable = true }: { runtimeAvailable?: boolean }) {
+  const openHref = qualifyStudioBackendPath("/workflows/definitions");
+  const activitiesHref = qualifyStudioBackendPath("/workflows/activity-definitions");
+  const navigateClick = (href: string) => (event: React.MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateStudioPath(href);
+  };
   return (
     <div className="home-actions">
-      <ul className="home-quick-actions">
-        {mayCreate ? <li><HomeLink href="/workflows/definitions" className="home-action home-action--primary">
-          <span className="home-action-icon"><Plus size={22} aria-hidden="true" /></span>
-          <span className="home-action-copy"><strong>Create a workflow</strong><span>Build your next automation.</span></span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </HomeLink></li> : null}
-        <li><HomeLink href="/workflows/definitions" className="home-action">
-          <span className="home-action-icon"><Workflow size={22} aria-hidden="true" /></span>
-          <span className="home-action-copy"><strong>Open the designer</strong><span>Pick up a workflow and keep building.</span></span>
-          <ArrowRight size={18} aria-hidden="true" />
-        </HomeLink></li>
-      </ul>
+      <StudioActionCardGrid columns={2} className="home-quick-actions">
+        <StudioActionCard
+          className="home-action"
+          title="Open the designer"
+          description="Pick up a workflow and keep building."
+          icon={<Workflow size={18} aria-hidden="true" />}
+          tone="accent"
+          href={openHref}
+          onClick={navigateClick(openHref)}
+        />
+        <StudioActionCard
+          className="home-action"
+          title="Browse activities"
+          description="Explore reusable and built-in activities."
+          icon={<Database size={18} aria-hidden="true" />}
+          tone="neutral"
+          href={activitiesHref}
+          onClick={navigateClick(activitiesHref)}
+        />
+      </StudioActionCardGrid>
       {runtimeAvailable ? <HomeLink href="/workflows/instances" className="home-action-shortcut"><Play size={15} aria-hidden="true" /><span>Inspect workflow runs</span><ArrowRight size={15} aria-hidden="true" /></HomeLink> : null}
     </div>
   );

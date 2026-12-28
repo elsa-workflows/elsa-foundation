@@ -1,8 +1,8 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using EventDispatchEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.EventDispatchEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -20,7 +20,7 @@ internal static partial class EngineAuthoredEventChecks
         try
         {
             var (open, _, _, owner, _, _) = await OpenAsync(model, provider,
-                Path.Combine(directory.FullName, "store.db"), inBatch: false, token);
+                Path.Combine(directory.FullName, "store.db"), token);
             await owner.DisposeAsync();
 
             var now = HostClock.Now;

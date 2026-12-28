@@ -1,8 +1,8 @@
 import type { RuntimeHistoryCoverage, RuntimeHistoryEvent, RuntimeHistoryPage } from "../runtimeHistoryTypes";
 
-export const historyCoverage: RuntimeHistoryCoverage = { state: "partial", limitation: "Workflow events are not recorded.",
+export const historyCoverage: RuntimeHistoryCoverage = { state: "complete", limitation: null,
   policyId: "engine-activity-journal-v1", policyVersion: 1,
-  supportedKinds: ["ActivityStarted", "ActivityCompleted", "ActivityFaulted", "ActivityCancelled"],
+  supportedKinds: ["ActivityStarted", "ActivityCompleted", "ActivityFaulted", "ActivityCancelled", "RunCancelled"],
   firstSequence: 1, lastSequence: 3, purgedThroughSequence: 0 };
 export function historyEvent(sequence = 1, overrides: Partial<RuntimeHistoryEvent> = {}): RuntimeHistoryEvent {
   return { historyEventId: `event-${sequence}`, workflowExecutionId: "run", sequence,

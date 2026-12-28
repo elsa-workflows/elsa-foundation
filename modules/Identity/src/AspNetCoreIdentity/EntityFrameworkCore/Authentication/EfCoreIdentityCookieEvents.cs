@@ -5,6 +5,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
@@ -70,7 +71,9 @@ public sealed class EfCoreIdentityCookieEvents(
                     session.CreatedAt > now || session.ExpiresAt <= now || !await canonical.ValidateSessionAsync(session, context.HttpContext.RequestAborted))
                     await RejectAsync(context);
             }
-            catch (Exception exception) when (!(exception is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested))
+            // A rejection deletes the cookie, so an outage ends the request instead of the session.
+            catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception) &&
+                !(exception is OperationCanceledException && context.HttpContext.RequestAborted.IsCancellationRequested))
             { await RejectAsync(context); }
         }
     }

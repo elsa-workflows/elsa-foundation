@@ -54,7 +54,6 @@
     <ProjectReference Include="..\..\..\..\modules\Attention\studio\Elsa.Studio.Attention\Elsa.Studio.Attention.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\ExpressionEditors.JavaScript\studio\Elsa.Studio.ExpressionEditors.JavaScript\Elsa.Studio.ExpressionEditors.JavaScript.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\ExpressionEditors.Liquid\studio\Elsa.Studio.ExpressionEditors.Liquid\Elsa.Studio.ExpressionEditors.Liquid.csproj"/>
-    <ProjectReference Include="..\..\..\..\modules\ExtensionBuilder\studio\Elsa.Studio.ExtensionBuilder\Elsa.Studio.ExtensionBuilder.csproj"/>
     <ProjectReference Include="..\..\..\..\modules\FeatureManagement\studio\Elsa.Studio.FeatureManagement\Elsa.Studio.FeatureManagement.csproj"/>
     <ProjectReference Include="../../../../modules/Identity/studio/Elsa.Studio.Identity.ExternalAuthentication/Elsa.Studio.Identity.ExternalAuthentication.csproj" />
     <ProjectReference Include="../../../../modules/Elsa3/studio/Elsa.Studio.Elsa3Import/Elsa.Studio.Elsa3Import.csproj" />

@@ -1,0 +1,7 @@
+#nullable enable
+Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator
+Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator.ActivityCallGenerator() -> void
+Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator.Initialize(Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext context) -> void
+const Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator.DuplicateFacadeDiagnosticId = "VFAUTHGEN001" -> string!
+const Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator.GeneratedHintName = "ElsaActivityCalls.g.cs" -> string!
+const Elsa.Workflows.Design.CodeGeneration.ActivityCallGenerator.UnsupportedShapeDiagnosticId = "VFAUTHGEN002" -> string!

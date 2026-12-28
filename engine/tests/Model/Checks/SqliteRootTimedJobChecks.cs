@@ -1,13 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Native = Elsa.Workflows.Engine.Model;
+using ActorCore = Elsa.Actors.Core;
 using NativeActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -16,24 +13,24 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string TimedJobKind = "sqlite-timed-jobs";
 
-    internal static async Task<int> RunTimedJobsAsync(bool fenceInBatch)
+    internal static async Task<int> RunTimedJobsAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var token = budget.Token;
         var directory = Directory.CreateTempSubdirectory(TimedJobKind);
         try
         {
-            await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), fenceInBatch, token);
+            await CheckNativeTimeLimitAsync(Path.Combine(directory.FullName, "native-time-limit.db"), token);
             var path = Path.Combine(directory.FullName, "timed.db");
             await InstallAsync(path, TimedJobKind, token);
             var scope = EmbeddedTenant.Bind(TimedJobKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, TimedJobKind, cancellationToken: token);
             var actor = new TimedJobActor();
-            var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+            var store = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await using var service = SqliteNode.Over(path, "sqlite-timed-node", actor,
-                reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+                reason => throw new InvalidOperationException(reason), Loops).WithJobs(scope.Tenant, actor);
             await service.StartAsync(token);
             var chained = await StartAsync("chained");
             var issued = await WaitForAsync(chained, 1);
@@ -75,8 +72,8 @@ internal static partial class SqliteHostLifetimeChecks
 
             var interrupted = await StartAsync("interrupted");
             await actor.InterruptedEntered.Task.WaitAsync(token);
-            var stop = await ingress.SendAsync(scope, new Contract.Target.Ref(interrupted), "finish", "finish", cancellationToken: token);
-            Require(stop.Outcome == Contract.AdmissionOutcome.Accepted, "an ordinary turn can finish with a job in flight");
+            var stop = await ingress.SendAsync(scope, new ActorCore.Target.Ref(interrupted), "finish", "finish", cancellationToken: token);
+            Require(stop.Outcome == ActorCore.AdmissionOutcome.Accepted, "an ordinary turn can finish with a job in flight");
             var finished = await WaitForAsync(interrupted, 2);
             await actor.InterruptedCancelled.Task.WaitAsync(token);
             Require(finished is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null, NextJobGeneration: 1 },
@@ -85,19 +82,19 @@ internal static partial class SqliteHostLifetimeChecks
 
             await service.StopAsync(token);
             Require(service.LastError is null, "the timed job host stops cleanly");
-            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, fenceInBatch, stopFirst: false, token);
-            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-stopped.db"), scope, fenceInBatch, stopFirst: true, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-clean.db"), scope, stopFirst: false, token);
+            await CheckGatedJobShutdownAsync(Path.Combine(directory.FullName, "gated-stopped.db"), scope, stopFirst: true, token);
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string definition)
+            async Task<ActorCore.ActorRef> StartAsync(string definition)
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, definition)),
-                    definition, Contract.Kinds.Start, cancellationToken: token);
-                Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed job root is admitted");
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(TimedJobKind, definition)),
+                    definition, ActorCore.Kinds.Start, cancellationToken: token);
+                Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the timed job root is admitted");
                 return result.Actor!.Value;
             }
 
-            async Task<EfStore.RootImage> WaitForAsync(Contract.ActorRef reference, long revision)
+            async Task<EfStore.RootImage> WaitForAsync(ActorCore.ActorRef reference, long revision)
             {
                 while (true)
                 {
@@ -116,7 +113,7 @@ internal static partial class SqliteHostLifetimeChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private static async Task CheckNativeTimeLimitAsync(string path, bool fenceInBatch, CancellationToken token)
+    private static async Task CheckNativeTimeLimitAsync(string path, CancellationToken token)
     {
         await InstallAsync(path, NativeActor.ActorType, token);
         var scope = EmbeddedTenant.Bind(TimedJobKind);
@@ -124,9 +121,9 @@ internal static partial class SqliteHostLifetimeChecks
         var registry = new Elsa.Workflows.Engine.Model.WorkflowRegistry()
             .Add(Workflow("time-limit", Elsa.Workflows.Engine.Model.TestWf.Job<WaitsForItsLimit>("job", 2_000, "TimedOut")));
         var actor = new NativeActor([new Elsa.Workflows.Engine.Model.NativeExecutionModel(registry, new Elsa.Workflows.Engine.Model.NativeOptions())]);
-        var store = new EfStore(() => OpenDb(path), postgres: false, fenceInBatch);
+        var store = new EfStore(() => OpenDb(path));
         await using var service = SqliteNode.Over(path, "native-time-limit", actor,
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch).WithJobs(scope.Tenant, actor);
+            reason => throw new InvalidOperationException(reason), Loops).WithJobs(scope.Tenant, actor);
         await service.StartAsync(token);
 
         var limited = await RunAsync("time-limit");
@@ -141,9 +138,9 @@ internal static partial class SqliteHostLifetimeChecks
         async Task<EfStore.RootImage> RunAsync(string definition)
         {
             var start = NativeActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(definition));
-            var committed = await ingress.SendAsync(scope, new Contract.Target.Start(start), definition,
-                Contract.Kinds.Start, cancellationToken: token);
-            Require(committed is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
+            var committed = await ingress.SendAsync(scope, new ActorCore.Target.Start(start), definition,
+                ActorCore.Kinds.Start, cancellationToken: token);
+            Require(committed is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
             while (true)
             {
                 if (service.LastError is { } error) throw new InvalidOperationException("The timed Native test owner failed.", error);
@@ -167,9 +164,9 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    private sealed class TimedJobActor : Contract.IActorType
+    private sealed class TimedJobActor : ActorCore.IActorType
     {
-        internal TaskCompletionSource<Contract.IJob> FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ActorCore.IJob> FirstEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleaseFirst { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource TimeoutCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource InterruptedEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -179,12 +176,12 @@ internal static partial class SqliteHostLifetimeChecks
         internal string? ReportedError { get; private set; }
 
         public string Type => TimedJobKind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.StartSettings is not null)
             {
@@ -195,12 +192,12 @@ internal static partial class SqliteHostLifetimeChecks
                 return ValueTask.CompletedTask;
             }
             if (turn.Inbox is [{ Kind: "finish" }] && turn.Header.TypeData == "interrupted")
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             else
             {
-                if (turn.Inbox is not [{ Kind: Contract.Kinds.JobFinished, Payload: { } payload }])
+                if (turn.Inbox is not [{ Kind: ActorCore.Kinds.JobFinished, Payload: { } payload }])
                     throw new InvalidOperationException("The actor expected one recorded job result.");
-                var result = Json.Read<Contract.JobFinished>(payload);
+                var result = Json.Read<ActorCore.JobFinished>(payload);
                 switch (result)
                 {
                     case { Key: "chained", Error: null, Result: "\"success\"" }:
@@ -210,18 +207,18 @@ internal static partial class SqliteHostLifetimeChecks
                         break;
                     case { Key: "failure", Error: "test failure" }:
                         ChainedApplied.Enqueue("failure");
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "timeout", Error: "timeout" }:
                         TimeoutApplied++;
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "reports-timeout", Error: { } reported }:
                         ReportedError = reported;
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                     case { Key: "fault-on-timeout", Error: "timeout" }:
-                        turn.End(Contract.ActorStatus.Faulted);
+                        turn.End(ActorCore.ActorStatus.Faulted);
                         break;
                     default:
                         throw new InvalidOperationException("The recorded result did not match the active job.");
@@ -230,7 +227,7 @@ internal static partial class SqliteHostLifetimeChecks
             return ValueTask.CompletedTask;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             switch (job.Key)
             {

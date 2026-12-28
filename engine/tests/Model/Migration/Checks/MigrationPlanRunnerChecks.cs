@@ -1,10 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -24,7 +25,7 @@ internal static class MigrationPlanRunnerChecks
         var key = RandomNumberGenerator.GetBytes(32);
         var authority = new MigrationPlanAuthority(key);
         var foundation = new InMemoryActorFixture(store, "plan-runner", 1,
-            (_, kind) => kind is Contract.Kinds.Migrate or Contract.Kinds.Terminate or Contract.Kinds.Delete);
+            (_, kind) => kind is ActorCore.Kinds.Migrate or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         var edge = foundation.Ingress;
         var observed = new SelectionReceipts(edge);
         var reads = foundation.Reads;
@@ -72,7 +73,7 @@ internal static class MigrationPlanRunnerChecks
         driver = service.Open(scope, plan);
         var recovered = await driver.AdvanceAsync();
         check(lost && recovered == MigrationPlanStep.SelectionAdmitted && observed.Selections is
-            [(var firstId, Contract.AdmissionOutcome.Accepted), (var reusedId, Contract.AdmissionOutcome.Duplicate)] &&
+            [(var firstId, ActorCore.AdmissionOutcome.Accepted), (var reusedId, ActorCore.AdmissionOutcome.Duplicate)] &&
             firstId == reusedId, "a cold runner retries the identical selection ID after an admission answer is lost");
         await Pump(successor);
 
@@ -81,9 +82,9 @@ internal static class MigrationPlanRunnerChecks
         {
             var advanced = await driver.AdvanceAsync();
             if (advanced == MigrationPlanStep.CompletionAdmitted)
-                completedBeforeCommit = (await reads.GetAsync(scope, plan))?.Header.Status == Contract.ActorStatus.Running;
+                completedBeforeCommit = (await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Running;
             await Pump(successor);
-            if ((await reads.GetAsync(scope, plan))?.Header.Status == Contract.ActorStatus.Finished) break;
+            if ((await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Finished) break;
         }
         var results = await driver.ReadOutcomesAsync();
         check(completedBeforeCommit && results is { Closed: true } && results.Results.Count == 2 &&
@@ -93,13 +94,13 @@ internal static class MigrationPlanRunnerChecks
             (await reads.GetAsync(scope, unrelated))?.Header.Labels.GetValueOrDefault("definition") == "selected-for-delete",
             "automatic selection excludes both the plan actor and the other execution model sharing the definition name");
         check(await driver.AdvanceAsync() == MigrationPlanStep.Idle, "a committed closed plan admits no more selections or work");
-        await edge.SendAsync(scope, new Contract.Target.Ref(collidingModel), "exact-model-recheck", Contract.Kinds.Migrate,
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(collidingModel), "exact-model-recheck", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest(source, target, plan, NativeExecutionModel.ModelKey)));
         await Pump(successor);
         check((await reads.GetAsync(scope, collidingModel))?.Header.Labels.GetValueOrDefault("definition") == source,
             "the actor rejects a bound migration for another model even when targeting its exact reference");
 
-        await edge.SendAsync(scope, new Contract.Target.Event("event:approval"), "approval", "publish", "go");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approval", "publish", "go");
         await Pump(successor);
         check(FinishedUnderTarget(first) && FinishedUnderTarget(second),
             "both original Native waits resume under the target definition after automatic migration");
@@ -112,7 +113,7 @@ internal static class MigrationPlanRunnerChecks
         var byDefinition = (await service.StartAsync(scope, "by-definition", new("orders@1", "orders@2", expires, NativeExecutionModel.ModelKey, "orders"))).Actor!.Value;
         var definitionDriver = service.Open(scope, byDefinition);
         await Pump(successor);
-        for (var step = 0; step < 24 && (await reads.GetAsync(scope, byDefinition))?.Header.Status == Contract.ActorStatus.Running; step++)
+        for (var step = 0; step < 24 && (await reads.GetAsync(scope, byDefinition))?.Header.Status == ActorCore.ActorStatus.Running; step++)
         {
             await definitionDriver.AdvanceAsync();
             await Pump(successor);
@@ -140,7 +141,7 @@ internal static class MigrationPlanRunnerChecks
         var customPlan = (await service.StartAsync(scope, "custom-model", new(source, target, expires, OtherExecutionModel.ModelKey))).Actor!.Value;
         var customDriver = service.Open(scope, customPlan);
         await Pump(successor);
-        for (var step = 0; step < 10 && (await reads.GetAsync(scope, customPlan))?.Header.Status == Contract.ActorStatus.Running; step++)
+        for (var step = 0; step < 10 && (await reads.GetAsync(scope, customPlan))?.Header.Status == ActorCore.ActorStatus.Running; step++)
         {
             await customDriver.AdvanceAsync();
             await Pump(successor);
@@ -182,12 +183,12 @@ internal static class MigrationPlanRunnerChecks
         // The earlier unrelated actor finished on the approval. Only the new life is selected.
         await waiting.AdvanceAsync();
         await Pump(successor);
-        var exact = new Contract.Target.Ref(missing);
-        await edge.SendAsync(scope, exact, "terminate", Contract.Kinds.Terminate);
+        var exact = new ActorCore.Target.Ref(missing);
+        await edge.SendAsync(scope, exact, "terminate", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var ended = (await reads.GetAsync(scope, missing))?.Selection
             ?? throw new InvalidOperationException("The witness needs the terminal selection.");
-        await edge.SendAsync(scope, exact, "delete", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(ended)));
+        await edge.SendAsync(scope, exact, "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(ended)));
         await Pump(successor);
         var dispatched = await waiting.AdvanceAsync();
         await Pump(successor);
@@ -202,7 +203,7 @@ internal static class MigrationPlanRunnerChecks
 
         var wideReads = foundation.OpenReads(256);
         var wideService = NewOperator(wideReads);
-        var positions = new List<Contract.ActorRef>();
+        var positions = new List<ActorCore.ActorRef>();
         for (var index = 0; index <= MigrationPlanModel.BatchLimit; index++)
             positions.Add(await StartActor(FormattableString.Invariant($"large-wait-{index}"), "large-source", Modes.Balanced));
         await Pump(successor);
@@ -214,7 +215,7 @@ internal static class MigrationPlanRunnerChecks
             await wide.AdvanceAsync();
             await Pump(successor);
             if (step == 1) wide = NewOperator(wideReads).Open(scope, widePlan);
-            if ((await reads.GetAsync(scope, widePlan))?.Header.Status == Contract.ActorStatus.Finished) break;
+            if ((await reads.GetAsync(scope, widePlan))?.Header.Status == ActorCore.ActorStatus.Finished) break;
         }
         var wideResult = await wide.ReadOutcomesAsync();
         var counts = new List<int>();
@@ -236,14 +237,14 @@ internal static class MigrationPlanRunnerChecks
         MigrationPlanOperator NewOperator(Contract.IActorReads? sourceReads = null) =>
             new(observed, sourceReads ?? reads, model, new MigrationPlanAuthority(key),
                 selected => allowed && selected.Tenant == scope.Tenant, () => creatorsReady);
-        async Task<Contract.ActorRef> StartPlan(MigrationPlanOperator operatorHost, string id, string from, string to = target) =>
+        async Task<ActorCore.ActorRef> StartPlan(MigrationPlanOperator operatorHost, string id, string from, string to = target) =>
             (await operatorHost.StartAsync(scope, id, new(from, to, expires, NativeExecutionModel.ModelKey))).Actor!.Value;
-        async Task<Contract.ActorRef> StartActor(string id, string definition, string mode) =>
+        async Task<ActorCore.ActorRef> StartActor(string id, string definition, string mode) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition, mode))).Actor!.Value;
         async Task<IScopeActivation> Open(string node) => (await new DurableHost(
             [new Worker(node, 0, store, foundation.Bind(actorType), new WorkerOptions { Monotonic = () => now - initial })])
             .ActivateAsync(0))!;
-        bool FinishedUnderTarget(Contract.ActorRef actor) =>
+        bool FinishedUnderTarget(ActorCore.ActorRef actor) =>
             foundation.ReadCheckpoint(scope.Tenant, actor.Id) is { Status: InstanceStatus.Finished } row &&
             Json.Read<NativeState>(row.State).Variables["output"]?.GetValue<string>() == "new";
     }
@@ -255,7 +256,7 @@ internal static class MigrationPlanRunnerChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("legacy-plan");
         var foundation = new InMemoryActorFixture(store, "legacy-plan", 8,
-            (_, kind) => kind == Contract.Kinds.Terminate);
+            (_, kind) => kind == ActorCore.Kinds.Terminate);
         var ingress = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(ingress, reads);
@@ -272,12 +273,12 @@ internal static class MigrationPlanRunnerChecks
         var reserved = latest.TerminalGrowth(header, before);
         now += 20_000;
         await using var successor = await Open("latest", latest);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "terminate", Contract.Kinds.Terminate);
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "terminate", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var after = foundation.ReadCheckpoint(scope.Tenant, actor.Id)!.State;
         var ended = (await reads.GetAsync(scope, actor))!.Header;
         check(StateVersion(header) == 1 && StateVersion(ended) == 2 &&
-            ended.Status == Contract.ActorStatus.Cancelled && Json.Read<V1PendingPlan>(before).Pending == 1 &&
+            ended.Status == ActorCore.ActorStatus.Cancelled && Json.Read<V1PendingPlan>(before).Pending == 1 &&
             !after.Contains("\"Model\"", StringComparison.Ordinal) &&
             Encoding.UTF8.GetByteCount(after) - Encoding.UTF8.GetByteCount(before) == reserved && reserved == 2,
             "terminating a persisted version-1 pending checkpoint stays within its two-byte reservation");
@@ -298,9 +299,9 @@ internal static class MigrationPlanRunnerChecks
         public int StateVersion => 1;
         public object CreateState(Models.WorkflowStart start) => new V1PendingPlan(Json.Read<V1Request>(start.Input!));
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 2;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {
@@ -323,9 +324,9 @@ internal static class MigrationPlanRunnerChecks
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
         public string? ValidateMigration(Models.InstanceInfo source, object state, string target) => null;
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => ValueTask.CompletedTask;
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private static async Task<bool> Denied(Func<Task> action)
@@ -348,13 +349,13 @@ internal static class MigrationPlanRunnerChecks
     {
         internal bool DropNext { get; set; }
         internal int Starts { get; private set; }
-        internal List<(string Id, Contract.AdmissionOutcome Outcome)> Selections { get; } = [];
+        internal List<(string Id, ActorCore.AdmissionOutcome Outcome)> Selections { get; } = [];
 
-        public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target,
-            string id, string kind, string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target,
+            string id, string kind, string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var receipt = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
-            if (kind == Contract.Kinds.Start) Starts++;
+            if (kind == ActorCore.Kinds.Start) Starts++;
             if (kind != MigrationPlanControl.Select) return receipt;
             Selections.Add((id, receipt.Outcome));
             if (!DropNext) return receipt;
@@ -362,12 +363,12 @@ internal static class MigrationPlanRunnerChecks
             throw new IOException("The selected batch admission answer was lost.");
         }
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }
 
     // The workflow actor keeps an instance's state version in its type data.
-    private static int? StateVersion(Contract.ActorHeader? header) =>
+    private static int? StateVersion(ActorCore.ActorHeader? header) =>
         header is null ? null : System.Text.Json.Nodes.JsonNode.Parse(header.TypeData)?["Version"]?.GetValue<int?>();
 }

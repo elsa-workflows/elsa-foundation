@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Drafts.ActivityDataContext;
 [Post("/design/activities/drafts/{draftId}/activity-data/context")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint : ApiEndpoint<ActivityDataSelectionContextRequest, ActivityDataSelectionContextResponse>
+internal sealed class Endpoint : ApiEndpoint<ActivityDataSelectionContextRequest, ActivityDataSelectionContextResponse>
 {
     public override void Configure(ApiEndpointOptions options)
     {

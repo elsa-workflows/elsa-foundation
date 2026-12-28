@@ -1,0 +1,88 @@
+# Actor extension points
+
+The public contracts live in `Elsa.Actors.Core`. See [ADR 0105](../../../../docs/adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md)
+for the deployment boundary and [the foundation contract](../../../../docs/architecture/foundation-contract.md)
+for delivery and recovery guarantees.
+
+## Overridable contracts
+
+This package registers no default services. The host supplies the turn and job context for each invocation.
+
+## Implementable contributor interfaces
+
+There is no fan-in handler. The host selects a single actor type by key. In the composed engine,
+[the host](../../../../engine/src/Hosting/EngineShellRuntime.cs) passes the primary actor in
+`EngineOwnerSettings.Actor` and an optional schedule actor in `EngineOwnerSettings.Schedule` to the
+experimental [`IEngineStore.CreateOwner(EngineOwnerSettings)`](../../../../engine/src/Elsa.Workflows.Engine/Actors/IEngineStore.cs).
+Both SQLite and server providers use this entry point.
+
+### Actor types and capabilities
+
+- [`IActorType`](Turns.cs) handles messages in `TurnAsync(IActorTurn, CancellationToken)`, runs background
+  attempts in `ExecuteJobAsync(IJob, CancellationToken)` and reconstructs waits in `RestoreWaits(ActorHeader, string)`.
+- [`IActorTerminalDeletionGuard`](ActorTerminalDeletionGuard.cs) adds an external check before retirement.
+  Set `HasExternalDeletionGuard` when `ProtectsTerminalDeletionAsync` must check outstanding obligations.
+- [`IActorContributions`](Turns.cs) declares the data types in `ContributionTypes` that an actor needs to stage.
+  Obtain `IActorContributionSink` from the supplied turn and call `Add<T>` only during that invocation.
+  Ordinary actors only use `IActorTurn`.
+
+**Known implementations** (cross-domain, `Elsa.Workflows.Engine.Model`)
+
+- [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs) implements all three interfaces.
+  The [workflow adapter](../../../../engine/src/Serving/EXTENSION_POINTS.md#recorded-values) documents the current bindings.
+- [`ScheduleActor`](../../../../engine/src/Model/WorkflowActors/ScheduleActor.cs) implements `IActorType` alone.
+
+### Retained first response
+
+[`IRetainedRootResponseTurn`](RetainedRootResponse.cs) is a separate capability of the supplied turn.
+A qualified, persisted root calls `void RetainFirstResponse(string key, string? payload)` to stage the
+first response under a host-owned key. A null payload records completion without a response.
+
+**Known implementation** (cross-domain, `Elsa.Workflows.Engine`)
+
+- [`ActorAdapter.ActorTurn`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ActorTurn.cs)
+  stages the response in the turn commit. [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs)
+  requests this capability when the host supplies a retained response key.
+
+### Provider mappings
+
+These are synchronous provider extensions *(Core — Elsa.Actors.Core)*. There is no fan-in event.
+The provider selects exactly one mapper by actor key and contribution type. The composed store also projects its journal.
+
+- [`IActorContributionMapper<T>`](Contributions.cs) maps one contribution through
+  `void Map(T data, ActorContributionContext context, IActorRowStager rows)`. The provider supplies the tenant,
+  exact reference, revision, store time and one-based ordinal for that contribution type.
+  [`EfStore.BindWorkerNode`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootWorker.cs)
+  selects each declared type through `WorkflowMappers` and `ContributionMapper.For<T, TRow>`. `ContributionBindings.Stage` dispatches the call.
+- [`IActorJournalProjector`](Contributions.cs) receives one `ActorJournalRow` at a time in append order through
+  `void Project(ActorJournalRow journal, IActorRowStager rows)`. The entry count includes gaps.
+  The provider binds the stager to the assigned journal address before each call. The projector sees the
+  original entry slots and cannot read or change the storage address.
+  [`EfStore.CommitOwnedAsync`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.Owned.cs)
+  passes `PlaybackBatch.Write` to `RowGroups`. The batch uses a fixed `WorkflowJournalProjector` and adds
+  its staged playback rows to the same set-based command as the journal insert.
+- [`IActorRowStager`](Contributions.cs) accepts a registered row through
+  `void Stage<TRow>(TRow row) where TRow : notnull`. Each mapper or projector call gets a fresh stager.
+  Only the calling thread can stage rows, and returning or throwing closes the stager.
+  For contribution mappers, `EfStore.StageContributions` adds the rows to the actor's current EF context. Only the provider can save or commit.
+
+**Known implementations**
+
+- [`EfStore.RecordedValueMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RecordedValues.cs)
+  *(cross-domain)* maps recorded values for worker turns and inline promotion.
+- [`EfStore.WorkflowOutputMapper`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.RootTerminalOutput.cs)
+  *(cross-domain)* stages filtered terminal output with its finished checkpoint.
+- [`InMemoryStore.WorkflowOutputMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
+  *(cross-domain)* stages an immutable copy of the named output.
+- [`InMemoryStore.RecordedValueMapper`](../../../../engine/src/Elsa.Workflows.Engine/Durable/InMemoryStore.RecordedValues.cs)
+  *(cross-domain)* stages immutable recorded values for the reference store. `ActorAdapter` registers it through
+  `InMemoryStore.BindContributions` for actors that declare recorded values.
+- [`WorkflowJournalProjector`](../../../../engine/src/Persistence/EntityFrameworkCore/WorkflowJournalProjector.cs)
+  *(cross-domain)* classifies workflow observations and gaps. [`PlaybackBatch`](../../../../engine/src/Persistence/EntityFrameworkCore/PlaybackBatch.cs)
+  stages them in the provider's existing command.
+- [`ActorRowStager`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ContributionBindings.cs)
+  *(cross-domain)* implements the restricted row stager.
+
+## Events
+
+This package publishes no framework events. The host delivers inbox messages to the selected actor.

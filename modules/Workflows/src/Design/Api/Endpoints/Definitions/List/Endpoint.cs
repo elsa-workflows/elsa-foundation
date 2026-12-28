@@ -1,6 +1,5 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Models;
 using Elsa.Workflows.Design.Api.Services;
@@ -14,7 +13,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.List;
 
 [Get("definitions")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionStore store,
     IWorkflowDefinitionListProjectionStore projectionStore,
     IWorkflowDefinitionPublicationStateLookup? publicationStateLookup = null) : ApiEndpoint<ListDefinitions, WorkflowDefinitionListView>

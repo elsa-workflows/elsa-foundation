@@ -1,8 +1,12 @@
+using System.Security.Claims;
+using Elsa.Foundation.Identity;
+using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Secrets.Auditing;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Auditing;
 using Elsa.Secrets.Core.Management;
 using Elsa.Secrets.Core.Resolution;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -21,6 +25,7 @@ public sealed class SecretAuditTests : IDisposable
     {
         var services = new ServiceCollection().AddSecrets();
         services.Configure<SecretsOptions>(options => options.EncryptionKey = "audit-test-encryption-key");
+        services.Configure<FoundationIdentityOptions>(options => options.NormalizedAuthenticationTypes = new HashSet<string> { "test" });
         services.RemoveAll<ISecretAuditSink>();
         services.AddSingleton<ISecretAuditSink>(_auditSink);
         _provider = services.BuildServiceProvider();
@@ -40,6 +45,28 @@ public sealed class SecretAuditTests : IDisposable
         Assert.Contains(_auditSink.Records, x => x.Operation == "resolve" && x.Outcome == "succeeded");
         Assert.All(_auditSink.Records, x => Assert.Equal(TenantId, x.TenantId));
         Assert.DoesNotContain(_auditSink.Records, x => (x.Reason ?? "").Contains("audit-secret-value", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(IdentityClaimTypes.UserId)]
+    [InlineData(ClaimTypes.NameIdentifier)]
+    [InlineData("sub")]
+    public async Task An_operation_names_the_signed_in_caller(string claimType)
+    {
+        var http = _provider.GetRequiredService<IHttpContextAccessor>();
+        http.HttpContext = new DefaultHttpContext { User = new([Caller("mallory", authenticationType: null), Caller("alice", "test")]) };
+
+        await _manager.CreateAsync(TenantId, new CreateSecretRequest { Name = "payments.api", Value = "audit-secret-value" });
+        await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"));
+        await _resolver.ResolveAsync(TenantId, new SecretReference("missing"));
+        http.HttpContext = null;
+        await _manager.DeleteAsync(TenantId, "payments.api");
+
+        Assert.Equal([("create", "alice"), ("resolve", "alice"), ("resolve", "alice"), ("delete", null)],
+            _auditSink.Records.Select(record => (record.Operation, record.ActorId)));
+
+        ClaimsIdentity Caller(string userId, string? authenticationType) =>
+            new([new Claim(IdentityClaimTypes.Normalized, "v1"), new Claim(claimType, userId)], authenticationType);
     }
 
     [Fact]

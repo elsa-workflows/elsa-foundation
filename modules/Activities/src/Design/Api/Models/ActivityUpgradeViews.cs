@@ -3,17 +3,17 @@ using Elsa.Activities.Design.Core.Services;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public sealed record ActivityUpgradeVersionIdentityView(
+internal sealed record ActivityUpgradeVersionIdentityView(
     string DefinitionId,
     string VersionId,
     string Version,
     string TemplateHash);
 
-public sealed record ActivityUpgradeReplacementView(
+internal sealed record ActivityUpgradeReplacementView(
     ActivityUpgradeVersionIdentityView From,
     ActivityUpgradeVersionIdentityView To);
 
-public sealed record ActivityUpgradePlanView(
+internal sealed record ActivityUpgradePlanView(
     string PlanId,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
@@ -27,7 +27,7 @@ public sealed record ActivityUpgradePlanView(
     string? PredecessorPlanId,
     string? SuccessorPlanId);
 
-public sealed record ActivityUpgradeApplyResultView(
+internal sealed record ActivityUpgradeApplyResultView(
     string PlanId,
     ActivityUpgradePlanStatus Status,
     DateTimeOffset AppliedAt,
@@ -37,7 +37,7 @@ public sealed record ActivityUpgradeApplyResultView(
     string? StageId,
     IReadOnlyList<ActivityUpgradePublicationHandoff> AwaitingPublications);
 
-public sealed record ActivityUpgradeApplyReceiptView(
+internal sealed record ActivityUpgradeApplyReceiptView(
     string ReceiptId,
     string PlanId,
     string StageId,

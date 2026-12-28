@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -24,7 +25,7 @@ public sealed partial class SqliteEmbeddedFoundation
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken) =>
             requests.ReadEventStartPageAsync(scope, after, through, limit, cancellationToken);
 
-        public Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, Contract.StartSpec> start,
+        public Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
             ProtectRootStartAsync protect, CancellationToken cancellationToken) =>
             requests.AdmitEventStartAsync(scope, target, start, protect, cancellationToken);
 

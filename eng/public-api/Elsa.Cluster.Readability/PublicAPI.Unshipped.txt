@@ -1,0 +1,43 @@
+#nullable enable
+Elsa.Cluster.Readability.ClusterSchemaFleet
+Elsa.Cluster.Readability.ClusterSchemaFleet.ClusterSchemaFleet(Elsa.Cluster.Core.Contracts.IClusterMembership! membership, Microsoft.Extensions.Options.IOptions<Elsa.Cluster.Core.Options.ClusterMembershipOptions!>? options = null) -> void
+Elsa.Cluster.Readability.ClusterSchemaFleet.CountAsync(string! family, string! version, string! databaseIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer!>
+Elsa.Cluster.Readability.ClusterSchemaFleet.CountObservingAsync(string! family, System.Collections.Generic.IReadOnlyList<string!>! versions, string! databaseIdentity, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetAnswer!>
+Elsa.Cluster.Readability.ClusterSchemaFleet.GetChangeToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Elsa.Cluster.Readability.ClusterSchemaFleet.GetLocalStanding() -> Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFleetStanding!
+Elsa.Cluster.Readability.ClusterSchemaFleet.PublishAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Cluster.Readability.ClusterSchemaFleet.SettleMargin.get -> System.TimeSpan
+Elsa.Cluster.Readability.EfObservedSchemaFinalization
+Elsa.Cluster.Readability.EfObservedSchemaFinalization.EfObservedSchemaFinalization(Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationGates? gates = null) -> void
+Elsa.Cluster.Readability.EfObservedSchemaFinalization.Find(string! family) -> Elsa.Cluster.Core.Models.SchemaFamilyObservation?
+Elsa.Cluster.Readability.EfObservedSchemaFinalization.Observe() -> System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!
+Elsa.Cluster.Readability.EfObservedSchemaFinalization.ReadStatusAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Cluster.Core.Models.SchemaFamilyObservation!>!>
+Elsa.Cluster.Readability.EfObservedSchemaFinalization.RefreshAsync(string! family, System.TimeSpan maxAge, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions
+Elsa.Cluster.Readability.EfSchemaReadabilitySource
+Elsa.Cluster.Readability.EfSchemaReadabilitySource.EfSchemaReadabilitySource(Microsoft.Extensions.Logging.ILogger<Elsa.Cluster.Readability.EfSchemaReadabilitySource!>? logger = null, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations? observations = null, Elsa.Persistence.Schema.ISupersededAssemblySource? superseded = null) -> void
+Elsa.Cluster.Readability.EfSchemaReadabilitySource.ReadAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.ReadabilitySection!>
+Elsa.Cluster.Readability.NuplanePackageGenerationBuildParticipant
+Elsa.Cluster.Readability.NuplanePackageGenerationBuildParticipant.BeginAsync(CShells.Lifecycle.ShellGenerationBuildContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<CShells.Lifecycle.IShellGenerationBuildLease!>
+Elsa.Cluster.Readability.NuplanePackageGenerationBuildParticipant.Dispose() -> void
+Elsa.Cluster.Readability.NuplanePackageGenerationBuildParticipant.NuplanePackageGenerationBuildParticipant(Elsa.Cluster.Readability.NuplanePackageGenerations! generations, System.IServiceProvider! rootProvider) -> void
+Elsa.Cluster.Readability.NuplanePackageGenerations
+Elsa.Cluster.Readability.NuplanePackageGenerations.BindTo(System.IServiceProvider! host) -> CShells.Lifecycle.IShellLifecycleSubscriber!
+Elsa.Cluster.Readability.NuplanePackageGenerations.GetReplacedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>!>
+Elsa.Cluster.Readability.NuplanePackageGenerations.GetRetiredAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlySet<System.Reflection.Assembly!>!>
+Elsa.Cluster.Readability.NuplanePackageGenerations.NuplanePackageGenerations() -> void
+Elsa.Cluster.Readability.NuplanePackageGenerations.OnStateChangedAsync(CShells.Lifecycle.IShell! shell, CShells.Lifecycle.ShellLifecycleState previous, CShells.Lifecycle.ShellLifecycleState current, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Cluster.Readability.RunnabilityReportServiceCollectionExtensions
+Elsa.Cluster.Readability.ShellServiceSharingExtensions
+Elsa.Cluster.Readability.ShellStartupValidation
+Elsa.Cluster.Readability.ShellStartupValidation.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Cluster.Readability.ShellStartupValidation.ShellStartupValidation(Microsoft.Extensions.Options.IStartupValidator? validator = null) -> void
+Elsa.Cluster.Readability.ShellStartupValidationExtensions
+const Elsa.Cluster.Readability.NuplanePackageGenerations.NuplaneLoadingAssembly = "Nuplane.Loading" -> string!
+static Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions.AddEfSchemaDormancy(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.EfSchemaReadabilityServiceCollectionExtensions.AddEfSchemaReadability(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.EfSchemaReadabilitySource.Read(System.Collections.Generic.IEnumerable<Elsa.Persistence.Schema.EfSchemaFamilyDescriptor!>! declarations, Microsoft.Extensions.Logging.ILogger? logger = null, Elsa.Persistence.Schema.SchemaFinalization.EfSchemaFinalizationObservations? observations = null) -> Elsa.Cluster.Core.Models.ReadabilitySection!
+static Elsa.Cluster.Readability.RunnabilityReportServiceCollectionExtensions.AddSharedRunnabilityReport(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.ShellServiceSharingExtensions.ShareWithShells<TService>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Cluster.Readability.ShellStartupValidationExtensions.AddShellStartupValidation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static readonly Elsa.Cluster.Readability.NuplanePackageGenerations.CatalogWatchInterval -> System.TimeSpan

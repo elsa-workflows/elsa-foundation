@@ -1,0 +1,31 @@
+#nullable enable
+Elsa.Connections.ConnectionsApi
+Elsa.Connections.ConnectionsApiFeature
+Elsa.Connections.ConnectionsApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Connections.ConnectionsApiFeature.ConnectionsApiFeature() -> void
+Elsa.Connections.ConnectionsApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
+Elsa.Connections.ConnectionsFeature
+Elsa.Connections.ConnectionsFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Connections.ConnectionsFeature.ConnectionsFeature() -> void
+Elsa.Connections.ConnectionsFeature.PublicBaseUrl.get -> string?
+Elsa.Connections.ConnectionsFeature.PublicBaseUrl.set -> void
+Elsa.Connections.ConnectionsOptions
+Elsa.Connections.ConnectionsOptions.ConnectionsOptions() -> void
+Elsa.Connections.ConnectionsOptions.PublicBaseUrl.get -> string?
+Elsa.Connections.ConnectionsOptions.PublicBaseUrl.set -> void
+Elsa.Connections.ConnectionsPermissionContributor
+Elsa.Connections.ConnectionsPermissionContributor.ConnectionsPermissionContributor() -> void
+Elsa.Connections.ConnectionsPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
+Elsa.Connections.ConnectionsPermissionContributor.ContributorType.get -> string!
+Elsa.Connections.ConnectionsPermissionContributor.OwnerId.get -> string!
+Elsa.Connections.ConnectionsServiceCollectionExtensions
+Elsa.Connections.Http.HttpConnectionCredentials
+MinimalEndpoints.Generated.ElsaConnectionsEndpoints
+const Elsa.Connections.ConnectionsApi.OAuthCallbackPath = "/_elsa/connections/oauth/callback" -> string!
+const Elsa.Connections.ConnectionsOptions.SectionName = "Elsa:Connections" -> string!
+const Elsa.Connections.ConnectionsPermissionContributor.Owner = "Elsa.Connections" -> string!
+static Elsa.Connections.ConnectionsApi.MapConnectionsApi(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> void
+static Elsa.Connections.ConnectionsServiceCollectionExtensions.AddConnections(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Connections.Http.HttpConnectionCredentials.EnsureHostAllowed(System.Net.Http.HttpRequestMessage! request, Elsa.Connections.Core.Resolution.IResolvedConnection! connection) -> void
+static Elsa.Connections.Http.HttpConnectionCredentials.SetAuthorization(System.Net.Http.HttpRequestMessage! request, Elsa.Connections.Core.Resolution.IResolvedConnection! connection, string! value) -> void
+static MinimalEndpoints.Generated.ElsaConnectionsEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!

@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -43,7 +43,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
     /// Admits the command. Null when its caller stopped waiting first; nothing is written then. <paramref name="reserved"/> is an
     /// attempt that the caller of this method already began.
     /// </summary>
-    internal async Task<Contract.Admission?> AdmitAsync(OperatorCommandRequest command, CancellationToken token,
+    internal async Task<ActorCore.Admission?> AdmitAsync(OperatorCommandRequest command, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null)
     {
         if (!IsWellFormed(command)) return Refuse();
@@ -56,17 +56,17 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
             // A busy attempt can only find an earlier command, so it does not wait for the right to write.
             var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, command, windows, attempt, ct),
                 readOnly: attempt?.IsBusy == true, token);
-            if (admission.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
+            if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
             return admission;
         }
         catch (CallerIsLate) { return null; }
     }
 
-    private static async Task<Contract.Admission> AdmitAsync(IOperatorTransaction transaction, OperatorCommandRequest command,
+    private static async Task<ActorCore.Admission> AdmitAsync(IOperatorTransaction transaction, OperatorCommandRequest command,
         (long ReceiptMs, long ParkMs) windows, RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         attempt?.RolledBack(); // The store may run this again.
-        var stale = Refuse(command.Selection is null ? null : Contract.RefusalReason.StaleSelection);
+        var stale = Refuse(command.Selection is null ? null : ActorCore.RefusalReason.StaleSelection);
 
         FoundationTerminalStamp? ended = null;
         FoundationParkMark? parked = null;
@@ -99,7 +99,7 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         if (command.Reply is { } reply)
         {
             if (await transaction.ReadClockAsync(token) >= reply.Deadline) throw new CallerIsLate();
-            if (await transaction.HasHeldCallersAsync(root, HeldCallerLimit, token)) return Refuse(Contract.RefusalReason.NodeBusy);
+            if (await transaction.HasHeldCallersAsync(root, HeldCallerLimit, token)) return Refuse(ActorCore.RefusalReason.NodeBusy);
         }
 
         var partition = new InstanceRef(root.Id).Partition;
@@ -116,11 +116,11 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
         var (id, header) = OperatorEnvelope.Encode(command, digest, root.Creation, ended, parked,
             parked is null ? null : windows.ParkMs, failedDelivery);
         await transaction.EnqueueAsync(new(id, partition, root.Id, command.Kind, header, Payload: null, command.Due ?? 0, until, command.Reply?.Address), token);
-        return new(Contract.AdmissionOutcome.Accepted, new Contract.ActorRef(command.Reference));
+        return new(ActorCore.AdmissionOutcome.Accepted, new ActorCore.ActorRef(command.Reference));
 
-        Contract.Admission Repeat(string reference) =>
+        ActorCore.Admission Repeat(string reference) =>
             reference != command.Reference && (command.ExactTarget || command.Selection is not null) ? stale
-                : new(Contract.AdmissionOutcome.Duplicate, new Contract.ActorRef(reference));
+                : new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
 
         async Task<bool> FitsAsync()
         {
@@ -176,5 +176,5 @@ internal sealed class OperatorAdmission(IOperatorStore store, TimeSpan deduplica
             (target.Park is null || target.Terminal is { Revision: > 0, At: > 0 });
     }
 
-    private static Contract.Admission Refuse(Contract.RefusalReason? reason = null) => new(Contract.AdmissionOutcome.Refused, Reason: reason);
+    private static ActorCore.Admission Refuse(ActorCore.RefusalReason? reason = null) => new(ActorCore.AdmissionOutcome.Refused, Reason: reason);
 }

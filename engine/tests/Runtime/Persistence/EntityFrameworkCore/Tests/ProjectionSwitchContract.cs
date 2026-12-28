@@ -1,11 +1,11 @@
 using System.Data.Common;
 using System.Globalization;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.ProviderFailures;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.ProviderFailures;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 

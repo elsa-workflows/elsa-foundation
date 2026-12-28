@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 /// These are the races the EF switch closes with its concurrency tokens rather than with the order of the coordinator's
 /// steps, which the other scenarios fix. SQLite begins every transaction with <c>BEGIN IMMEDIATE</c>, so a held
 /// transaction holds the write lock and the other writer cannot commit until it ends; the race cannot happen there, and
-/// these run on PostgreSQL, where a read committed transaction holds no lock until it writes.
+/// these run on PostgreSQL, where a serializable transaction holds no lock that stops another writer until it writes.
 /// </remarks>
 internal static partial class WorkflowActivationCrashRepairContract
 {
@@ -25,7 +26,8 @@ internal static partial class WorkflowActivationCrashRepairContract
         ["a-discard-that-read-a-prepared-activation-before-a-switch-made-it-serve-is-refused"] = ADiscardThatReadAPreparedActivationBeforeASwitchIsRefusedAsync,
         ["a-switch-that-read-a-prepared-activation-before-a-discard-deleted-it-moves-nothing"] = ASwitchThatReadAPreparedActivationBeforeADiscardMovesNothingAsync,
         ["a-repair-that-read-a-slot-before-a-deactivation-emptied-it-repairs-nothing"] = ARepairThatReadASlotBeforeADeactivationRepairsNothingAsync,
-        ["a-deactivation-that-read-a-slot-before-a-repair-turns-off-what-was-repaired"] = ADeactivationThatReadASlotBeforeARepairTurnsOffWhatWasRepairedAsync
+        ["a-deactivation-that-read-a-slot-before-a-repair-turns-off-what-was-repaired"] = ADeactivationThatReadASlotBeforeARepairTurnsOffWhatWasRepairedAsync,
+        ["switches-of-two-slots-at-once-both-commit"] = SwitchesOfTwoSlotsAtOnceBothCommitAsync
     };
 
     public static TheoryData<string> ConcurrentSwitchScenarios => ToTheoryData(ConcurrentSwitches.Keys);
@@ -138,6 +140,23 @@ internal static partial class WorkflowActivationCrashRepairContract
         await other.AssertNothingServesAsync("activation-1", "activation-2");
     }
 
+    /// <summary>
+    /// Two publishers switch different slots at once, and each read what the other writes. PostgreSQL lets the first commit
+    /// and refuses the second only at its commit, after every write has succeeded. That switch runs again, so both serve.
+    /// </summary>
+    private static async Task SwitchesOfTwoSlotsAtOnceBothCommitAsync(Func<IInterceptor[], ActivationStores> open)
+    {
+        await using var held = await HoldAsync(open, latch => new HoldBeforeCommit(latch), node => node.ActivateAsync("activation-1", "artifact-1"));
+        await using var other = Start(open([]));
+
+        Assert.Equal(WorkflowActivationOutcome.Activated, (await other.ActivateAsync("activation-2", "artifact-2", slotName: "canary")).Outcome);
+        var result = await held.ReleaseAsync();
+
+        Assert.Equal(WorkflowActivationOutcome.Activated, result.Outcome);
+        await other.AssertLiveAsync("activation-1");
+        await other.AssertLiveAsync("activation-2");
+    }
+
     /// <summary>Activates a first artifact, then leaves the slot naming a second, prepared one, as a version before #2230 could.</summary>
     private static async Task LeaveHalfDoneAsync(Func<IInterceptor[], ActivationStores> open)
     {
@@ -147,13 +166,19 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>Starts <paramref name="call"/> in a process held once, just before it saves changes that <paramref name="when"/> picks out.</summary>
-    private static async Task<Race<WorkflowActivationResult>> HoldAtWriteAsync(
+    private static Task<Race<WorkflowActivationResult>> HoldAtWriteAsync(
         Func<IInterceptor[], ActivationStores> open,
         Func<ChangeTracker, bool> when,
+        Func<ActivationNode, Task<WorkflowActivationResult>> call) =>
+        HoldAsync(open, latch => new HoldBeforeSave(latch, when), call);
+
+    private static async Task<Race<WorkflowActivationResult>> HoldAsync(
+        Func<IInterceptor[], ActivationStores> open,
+        Func<Latch, IInterceptor> hold,
         Func<ActivationNode, Task<WorkflowActivationResult>> call)
     {
         var latch = new Latch();
-        var node = Start(open([new HoldBeforeSave(latch, when)]));
+        var node = Start(open([hold(latch)]));
         var pending = call(node);
         Assert.Same(latch.Reached, await Task.WhenAny(pending, latch.Reached));
         return new(node, pending, latch);
@@ -171,6 +196,20 @@ internal static partial class WorkflowActivationCrashRepairContract
             CancellationToken cancellationToken = default)
         {
             if (when(eventData.Context!.ChangeTracker))
+                await latch.PassAsync();
+            return result;
+        }
+    }
+    /// <summary>Holds a process once, at <c>latch</c>, as its switch is about to commit: everything is written.</summary>
+    private sealed class HoldBeforeCommit(Latch latch) : DbTransactionInterceptor
+    {
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            if (transaction.IsolationLevel == System.Data.IsolationLevel.Serializable)
                 await latch.PassAsync();
             return result;
         }

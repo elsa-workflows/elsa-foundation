@@ -1,0 +1,1466 @@
+#nullable enable
+Elsa.Workflows.ActivityArgument
+Elsa.Workflows.ActivityArgument<T>
+Elsa.Workflows.ActivityArgument<T>.ActivityArgument() -> void
+Elsa.Workflows.ActivityCall<TResult>
+Elsa.Workflows.ActivityCall<TResult>.Output<T>(string! projectionKey) -> Elsa.Workflows.ActivityResultSource<T>!
+Elsa.Workflows.ActivityCall<TResult>.Result.get -> Elsa.Workflows.ActivityResultSource<TResult>!
+Elsa.Workflows.ActivityResultSource<T>
+Elsa.Workflows.ActivityResultSource<T>.ProducerNodeId.get -> string!
+Elsa.Workflows.ActivityResultSource<T>.ProducerScopeId.get -> string!
+Elsa.Workflows.ActivityResultSource<T>.ProjectionKey.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.<Clone>$() -> Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization!
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.Deconstruct(out bool IsAuthorized, out string? SubjectId, out string? PermissionRevision, out string? PolicyFingerprint) -> void
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.Equals(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? other) -> bool
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.ExpressionAuthoringAuthorization(bool IsAuthorized, string? SubjectId = null, string? PermissionRevision = null, string? PolicyFingerprint = null) -> void
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.IsAuthorized.get -> bool
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.IsAuthorized.init -> void
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.PermissionRevision.get -> string?
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.PermissionRevision.init -> void
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.PolicyFingerprint.get -> string?
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.PolicyFingerprint.init -> void
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.SubjectId.get -> string?
+Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.SubjectId.init -> void
+Elsa.Workflows.Design.Core.Contracts.IActivityInputOptionsProvider
+Elsa.Workflows.Design.Core.Contracts.IActivityInputOptionsProvider.GetOptionsAsync(Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ActivityInputOption!>!>
+Elsa.Workflows.Design.Core.Contracts.IActivityInputOptionsProvider.Key.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IActivityPresentationRecord
+Elsa.Workflows.Design.Core.Contracts.IActivityPresentationRecord.Description.get -> string?
+Elsa.Workflows.Design.Core.Contracts.IActivityPresentationRecord.DisplayName.get -> string?
+Elsa.Workflows.Design.Core.Contracts.IActivityPresentationRecord.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.AssessChildResult(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! producerChildNodeId, string! consumerChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.AuthoredPayloadType.get -> System.Type?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ChildrenCompletedBefore(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! childNodeId) -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.CompileExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.CompletesAfterItsChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.Kind.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectChildContractMemberUsage(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectInputs(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectIterationVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectOwnership(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ProjectScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.RelateChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! firstChildNodeId, string! secondChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.RemapExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! authoredToExecutableNodeIds) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.ReplaceChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>! childProjections) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.SchemaVersion.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler.SupportsScopedVariables.get -> bool
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.AssessChildResult(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! producerChildNodeId, string! consumerChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ChildrenCompletedBefore(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! childNodeId) -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.CompileExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.CompletesAfterItsChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool?
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.HasHandler(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure) -> bool
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectChildContractMemberUsage(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectInputs(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectIterationVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectOwnership(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ProjectScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.RelateChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! firstChildNodeId, string! secondChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.RemapExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! authoredToExecutableNodeIds) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.ReplaceChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>! childProjections) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Contracts.IActivityStructureService.SupportsScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.AdditionalProperties.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.Height.get -> double?
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.Width.get -> double?
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.X.get -> double
+Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord.Y.get -> double
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringAuthorizationPolicy
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringAuthorizationPolicy.AuthorizeAsync(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! caller, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization!>
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextFilter
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextFilter.FilterAsync(Elsa.Expressions.Core.Models.ExpressionAuthoringContext! context, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionAuthoringContext?>
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextService
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextService.ResolveAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextService.ResolveForProviderAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextSource
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextSource.TryResolveAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionAuthoringContext?>
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringSymbolFilter
+Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringSymbolFilter.FilterAsync(Elsa.Expressions.Core.Models.ExpressionSymbol! symbol, Elsa.Expressions.Core.Models.ExpressionAuthoringContext! context, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionSymbol?>
+Elsa.Workflows.Design.Core.Contracts.IScriptBodyWriteAnalyzer
+Elsa.Workflows.Design.Core.Contracts.IScriptBodyWriteAnalyzer.AnalyzeAsync(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! nodeId, System.Func<Elsa.Workflows.Design.Core.Models.ActivityNode!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>! scriptInputKeyOf, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet?>
+Elsa.Workflows.Design.Core.Contracts.IScriptVariableRenamePlanner
+Elsa.Workflows.Design.Core.Contracts.IScriptVariableRenamePlanner.PlanAsync(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! scopeId, string! referenceKey, string! newName, System.Func<Elsa.Workflows.Design.Core.Models.ActivityNode!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<string?>>? scriptInputKeyOf = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.DeletedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.Description.get -> string?
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.Id.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.Name.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition.ShallowClone() -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionAuthorizer
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionAuthorizer.CanManageAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionAuthorizer.CanReadAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft.Id.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraftFactory
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraftFactory.Create(string! workflowDefinitionId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string? id = null) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionFactory
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionFactory.Create(string! name, string? description = null, string? id = null, bool deleted = false) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLayout
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLayout.ActivityPresentation.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IActivityPresentationRecord!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLayout.Id.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLayout.Records.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IDesignMetadataRecord!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup.FindLatestVersion(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion?>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup.GetDefinition(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup.GetVersion(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup.ListDefinitions(string? searchTerm = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!>!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionLookup.ListVersions(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary!>!>!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.Definition.get -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.Id.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.SourceCreatedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.SourceDraftId.get -> string?
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion.Version.get -> string!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersionFactory
+Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersionFactory.Create(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition! definition, string! version, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.DateTimeOffset? sourceCreatedAt = null, string? id = null) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.CreateTagAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate! input, string? operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.EditTagsAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit! edit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome!>!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.FindTagByOperationKeyAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.FindViewByOperationKeyAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.GetOrganizationAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.GetPermissionsAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.ListTagsAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, string? search, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot!>!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.ListViewsAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot!>!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.MoveDefinitionsAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, System.Collections.Generic.IReadOnlyList<string!>! definitionIds, string? folderId, string? operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome!>!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.SaveViewAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, string? viewId, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave! input, string? operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowLibraryCommands.SetFavoritesAsync(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor! actor, System.Collections.Generic.IReadOnlyList<string!>! definitionIds, bool favorite, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome!>!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowVersionReader
+Elsa.Workflows.Design.Core.Contracts.IWorkflowVersionReader.FindDefinitionIdAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowVersionReader.ListAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary!>!>
+Elsa.Workflows.Design.Core.Contracts.IWorkflowVersionReader.ReadAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails?>
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.<Clone>$() -> Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ContextRevision.get -> string?
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ContextRevision.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ContractVersion.get -> Elsa.Expressions.Core.Models.ExpressionToolingContractVersion
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ContractVersion.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Deconstruct(out Elsa.Expressions.Core.Models.ExpressionToolingContractVersion ContractVersion, out string! WorkflowDraftId, out string! NodeId, out string! PropertyKey, out string! ExpressionType, out string! DocumentRevision, out string? ContextRevision, out string? Search, out int Skip, out int Take) -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.DocumentRevision.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.DocumentRevision.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Equals(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? other) -> bool
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ExpressionType.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ExpressionType.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.NodeId.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.PropertyKey.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.PropertyKey.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ResolveExpressionAuthoringContextRequest(Elsa.Expressions.Core.Models.ExpressionToolingContractVersion ContractVersion, string! WorkflowDraftId, string! NodeId, string! PropertyKey, string! ExpressionType, string! DocumentRevision, string? ContextRevision = null, string? Search = null, int Skip = 0, int Take = 100) -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Search.get -> string?
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Search.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Skip.get -> int
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Skip.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Take.get -> int
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Take.init -> void
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.WorkflowDraftId.get -> string!
+Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.WorkflowDraftId.init -> void
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.ActivityAddedToDraft(string! draftId, Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> void
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.ActivityVersionId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.ActivityInputAddedToDraft(string! draftId, string! nodeId, Elsa.Workflows.Design.Core.Models.ArgumentState! input) -> void
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.Input.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.InputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.ActivityInputRemovedFromDraft(string! draftId, string! nodeId, string! inputReferenceKey) -> void
+Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.InputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.ActivityInputUpdatedInDraft(string! draftId, string! nodeId, string! inputReferenceKey, Elsa.Workflows.Design.Core.Models.ArgumentState! oldValue, Elsa.Workflows.Design.Core.Models.ArgumentState! newValue) -> void
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.InputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.NewValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.OldValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.ActivityMovedInDraft(string! draftId, string! nodeId, double newX, double newY, double? newWidth = null, double? newHeight = null) -> void
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewHeight.get -> double?
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewWidth.get -> double?
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewX.get -> double
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewY.get -> double
+Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.ActivityOutputAddedToDraft(string! draftId, string! nodeId, Elsa.Workflows.Design.Core.Models.ArgumentState! output) -> void
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.Output.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.OutputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.ActivityOutputRemovedFromDraft(string! draftId, string! nodeId, string! outputReferenceKey) -> void
+Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.OutputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.ActivityOutputUpdatedInDraft(string! draftId, string! nodeId, string! outputReferenceKey, Elsa.Workflows.Design.Core.Models.ArgumentState! oldValue, Elsa.Workflows.Design.Core.Models.ArgumentState! newValue) -> void
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.NewValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.OldValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.OutputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.ActivityRemovedFromDraft(string! draftId, string! nodeId) -> void
+Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Events.DraftCreated
+Elsa.Workflows.Design.Core.Events.DraftCreated.DraftCreated(string! draftId, string! workflowDefinitionId, string? sourceVersionId = null) -> void
+Elsa.Workflows.Design.Core.Events.DraftCreated.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.DraftCreated.SourceVersionId.get -> string?
+Elsa.Workflows.Design.Core.Events.DraftCreated.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Events.DraftDiscarded
+Elsa.Workflows.Design.Core.Events.DraftDiscarded.DraftDiscarded(string! draftId, string! workflowDefinitionId) -> void
+Elsa.Workflows.Design.Core.Events.DraftDiscarded.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.DraftDiscarded.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft
+Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.Variable.get -> Elsa.Expressions.Core.Models.VariableDefinition!
+Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.VariableDeclaredInDraft(string! draftId, Elsa.Expressions.Core.Models.VariableDefinition! variable) -> void
+Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.VariableReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.VariableRemovedFromDraft(string! draftId, string! variableReferenceKey) -> void
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.NewValue.get -> Elsa.Expressions.Core.Models.VariableDefinition!
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.OldValue.get -> Elsa.Expressions.Core.Models.VariableDefinition!
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.VariableReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.VariableUpdatedInDraft(string! draftId, string! variableReferenceKey, Elsa.Expressions.Core.Models.VariableDefinition! oldValue, Elsa.Expressions.Core.Models.VariableDefinition! newValue) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft
+Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.Input.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.WorkflowInputAddedToDraft(string! draftId, Elsa.Activities.Design.Core.Models.InputDefinition! input) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.InputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.WorkflowInputRemovedFromDraft(string! draftId, string! inputReferenceKey) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.InputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.NewValue.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.OldValue.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.WorkflowInputUpdatedInDraft(string! draftId, string! inputReferenceKey, Elsa.Activities.Design.Core.Models.InputDefinition! oldValue, Elsa.Activities.Design.Core.Models.InputDefinition! newValue) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft
+Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.Output.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.WorkflowOutputAddedToDraft(string! draftId, Elsa.Activities.Design.Core.Models.OutputDefinition! output) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft
+Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.OutputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.WorkflowOutputRemovedFromDraft(string! draftId, string! outputReferenceKey) -> void
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.DraftId.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.NewValue.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.OldValue.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.OutputReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.WorkflowOutputUpdatedInDraft(string! draftId, string! outputReferenceKey, Elsa.Activities.Design.Core.Models.OutputDefinition! oldValue, Elsa.Activities.Design.Core.Models.OutputDefinition! newValue) -> void
+Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException
+Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.Operation.get -> string!
+Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.WorkflowDefinitionAuthorizationException(string! definitionId, string! operation, System.Exception! innerException) -> void
+Elsa.Workflows.Design.Core.Extensions.ServiceCollectionExtensions
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage!
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.ActivityChildContractMemberUsage(string! NodeId, System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityContractMemberUsage!>! MemberUsage) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.Deconstruct(out string! NodeId, out System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityContractMemberUsage!>! MemberUsage) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.Equals(Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.MemberUsage.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Design.Core.Models.ActivityContractMemberUsage!>!
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.MemberUsage.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.NodeId.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection!
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.ActivityChildOutcomeProjection(string! NodeId, string! ActivityTypeKey, System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, string? LiteralOutcomeInputKey = null) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.ActivityTypeKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.ActivityTypeKey.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.Deconstruct(out string! NodeId, out string! ActivityTypeKey, out System.Collections.Generic.IReadOnlyCollection<string!>! OutcomeNames, out string? LiteralOutcomeInputKey) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.Equals(Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.LiteralOutcomeInputKey.get -> string?
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.LiteralOutcomeInputKey.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.NodeId.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.OutcomeNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.OutcomeNames.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityChildProjection!
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Activities.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Activities.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.ActivityChildProjection(string! Name, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityNode!>! Activities) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Deconstruct(out string! Name, out System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityNode!>! Activities) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Equals(Elsa.Workflows.Design.Core.Models.ActivityChildProjection? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Name.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.OutcomeProjections.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection!>!
+Elsa.Workflows.Design.Core.Models.ActivityChildProjection.OutcomeProjections.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability.Conditional = 2 -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability.Definite = 1 -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability.Unavailable = 3 -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability.Unknown = 0 -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts!
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.ActivityChildResultFacts(Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability Availability, bool? IsCyclicBackEdge = null, bool? MayRunConcurrently = null, bool? AreMutuallyExclusive = null) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.AreMutuallyExclusive.get -> bool?
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.AreMutuallyExclusive.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.Availability.get -> Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.Availability.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.Deconstruct(out Elsa.Workflows.Design.Core.Models.ActivityChildResultAvailability Availability, out bool? IsCyclicBackEdge, out bool? MayRunConcurrently, out bool? AreMutuallyExclusive) -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.EarlierProducerRunCanReachConsumer.get -> bool?
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.EarlierProducerRunCanReachConsumer.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.Equals(Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.IsCyclicBackEdge.get -> bool?
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.IsCyclicBackEdge.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.MayRunConcurrently.get -> bool?
+Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.MayRunConcurrently.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation.FirstBeforeSecond = 1 -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation.MutuallyExclusive = 4 -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation.SecondBeforeFirst = 2 -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation.Unordered = 3 -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation.Unspecified = 0 -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Models.ActivityInputOption
+Elsa.Workflows.Design.Core.Models.ActivityInputOption.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityInputOption!
+Elsa.Workflows.Design.Core.Models.ActivityInputOption.ActivityInputOption(string! label, object! value) -> void
+Elsa.Workflows.Design.Core.Models.ActivityInputOption.Equals(Elsa.Workflows.Design.Core.Models.ActivityInputOption? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityInputOption.Label.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityInputOption.Value.get -> System.Text.Json.JsonElement
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext!
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Activity.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.ActivityInputOptionsContext(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! WorkflowState, Elsa.Workflows.Design.Core.Models.ActivityNode! Activity, Elsa.Activities.Design.Core.Models.InputDefinition! Input) -> void
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Deconstruct(out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! WorkflowState, out Elsa.Workflows.Design.Core.Models.ActivityNode! Activity, out Elsa.Activities.Design.Core.Models.InputDefinition! Input) -> void
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Equals(Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Input.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Input.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.WorkflowState.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.WorkflowState.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode
+Elsa.Workflows.Design.Core.Models.ActivityNode.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Models.ActivityNode.ActivityNode(string! NodeId, string! ActivityVersionId, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! Inputs, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! Outputs, Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? Structure = null) -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.ActivityVersionId.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityNode.ActivityVersionId.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Deconstruct(out string! NodeId, out string! ActivityVersionId, out System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! Inputs, out System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! Outputs, out Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? Structure) -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Equals(Elsa.Workflows.Design.Core.Models.ActivityNode? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityNode.ExecutionPlacement.get -> Elsa.Primitives.Models.ActivityExecutionPlacement
+Elsa.Workflows.Design.Core.Models.ActivityNode.ExecutionPlacement.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Inputs.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>!
+Elsa.Workflows.Design.Core.Models.ActivityNode.Inputs.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Intrinsic.get -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic?
+Elsa.Workflows.Design.Core.Models.ActivityNode.Intrinsic.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.LostUpdateMode.get -> Elsa.Primitives.Models.LostUpdateMode
+Elsa.Workflows.Design.Core.Models.ActivityNode.LostUpdateMode.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityNode.NodeId.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Outputs.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>!
+Elsa.Workflows.Design.Core.Models.ActivityNode.Outputs.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNode.Structure.get -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure?
+Elsa.Workflows.Design.Core.Models.ActivityNode.Structure.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.ActivityNodeStructure(string! kind, string! schemaVersion, System.Text.Json.JsonElement payload) -> void
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.Equals(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.Kind.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.Payload.get -> System.Text.Json.JsonElement
+Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.SchemaVersion.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection!
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.Activities.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.ActivityOwnershipProjection(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>! Activities, System.Collections.Generic.IReadOnlyCollection<string!>! AdditionalNodeIds) -> void
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.AdditionalNodeIds.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.AdditionalNodeIds.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>! Activities, out System.Collections.Generic.IReadOnlyCollection<string!>! AdditionalNodeIds) -> void
+Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.Equals(Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.ActivityPresentationRecord(string! nodeId, string? displayName = null, string? description = null) -> void
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.Description.get -> string?
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.DisplayName.get -> string?
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.Equals(Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.IsEmpty.get -> bool
+Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityStructureInput!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.ActivityStructureInput(string! ReferenceKey, Elsa.Activities.Design.Core.Models.InputDefinition? Definition, Elsa.Workflows.Design.Core.Models.ArgumentState? State) -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.Deconstruct(out string! ReferenceKey, out Elsa.Activities.Design.Core.Models.InputDefinition? Definition, out Elsa.Workflows.Design.Core.Models.ArgumentState? State) -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.Definition.get -> Elsa.Activities.Design.Core.Models.InputDefinition?
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.Definition.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.Equals(Elsa.Workflows.Design.Core.Models.ActivityStructureInput? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.ReferenceKey.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.State.get -> Elsa.Workflows.Design.Core.Models.ArgumentState?
+Elsa.Workflows.Design.Core.Models.ActivityStructureInput.State.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.ActivityStructureInputProjection(System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityStructureInput!>! Inputs, System.Collections.Generic.IReadOnlyCollection<string!>! ConsumedInputKeys) -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.ApplyToInputs(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ArgumentState!>! ordinaryInputs) -> Elsa.Workflows.Design.Core.Models.ArgumentState![]!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.ConsumedInputKeys.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.ConsumedInputKeys.init -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Deconstruct(out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityStructureInput!>! Inputs, out System.Collections.Generic.IReadOnlyCollection<string!>! ConsumedInputKeys) -> void
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Equals(Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection? other) -> bool
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Inputs.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityStructureInput!>!
+Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Inputs.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState
+Elsa.Workflows.Design.Core.Models.ArgumentState.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+Elsa.Workflows.Design.Core.Models.ArgumentState.ArgumentState(string! ReferenceKey, Elsa.Expressions.Core.Models.ArgumentValue! Value, bool? AutoEvaluate, string? EvaluatorType, string? StorageDriverType, bool? IsSensitive, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? Conversion = null) -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.AutoEvaluate.get -> bool?
+Elsa.Workflows.Design.Core.Models.ArgumentState.AutoEvaluate.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.Conversion.get -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest?
+Elsa.Workflows.Design.Core.Models.ArgumentState.Conversion.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.Deconstruct(out string! ReferenceKey, out Elsa.Expressions.Core.Models.ArgumentValue! Value, out bool? AutoEvaluate, out string? EvaluatorType, out string? StorageDriverType, out bool? IsSensitive, out Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? Conversion) -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.Equals(Elsa.Workflows.Design.Core.Models.ArgumentState? other) -> bool
+Elsa.Workflows.Design.Core.Models.ArgumentState.EvaluatorType.get -> string?
+Elsa.Workflows.Design.Core.Models.ArgumentState.EvaluatorType.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.IsBound() -> bool
+Elsa.Workflows.Design.Core.Models.ArgumentState.IsSensitive.get -> bool?
+Elsa.Workflows.Design.Core.Models.ArgumentState.IsSensitive.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ArgumentState.ReferenceKey.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.StorageDriverType.get -> string?
+Elsa.Workflows.Design.Core.Models.ArgumentState.StorageDriverType.init -> void
+Elsa.Workflows.Design.Core.Models.ArgumentState.Value.get -> Elsa.Expressions.Core.Models.ArgumentValue!
+Elsa.Workflows.Design.Core.Models.ArgumentState.Value.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.<Clone>$() -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits!
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.AuthoredValueConversionLimits(int? MaxDepth = null, int? MaxCollectionItems = null, long? MaxPayloadBytes = null) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.Deconstruct(out int? MaxDepth, out int? MaxCollectionItems, out long? MaxPayloadBytes) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.Equals(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? other) -> bool
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxCollectionItems.get -> int?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxCollectionItems.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxDepth.get -> int?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxDepth.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxPayloadBytes.get -> long?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.MaxPayloadBytes.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.Auto = 0 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.Json = 2 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.JsonString = 5 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.None = 1 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.Profile = 4 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.Xml = 3 -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.<Clone>$() -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile!
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.AuthoredValueConversionProfile(string! Id, string! Version) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Deconstruct(out string! Id, out string! Version) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Equals(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? other) -> bool
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Id.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Version.get -> string!
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Version.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.<Clone>$() -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest!
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.AuthoredValueConversionRequest(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode Mode = Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode.Auto, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? Profile = null, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? Limits = null, System.Text.Json.JsonElement? Options = null) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Deconstruct(out Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode Mode, out Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? Profile, out Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? Limits, out System.Text.Json.JsonElement? Options) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Equals(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? other) -> bool
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Limits.get -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Limits.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Mode.get -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionMode
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Mode.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Options.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Options.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Profile.get -> Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile?
+Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Profile.init -> void
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.<Clone>$() -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic!
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.AuthoredWorkflowIntrinsic(Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind kind, Elsa.Primitives.Models.TypeReference? valueType = null, Elsa.Expressions.Core.Models.VariableReference? variable = null) -> void
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.Equals(Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic? other) -> bool
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.Kind.get -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.ValueType.get -> Elsa.Primitives.Models.TypeReference?
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.Variable.get -> Elsa.Expressions.Core.Models.VariableReference?
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Control = 4 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Finish = 8 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Merge = 1 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Reduce = 2 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Return = 3 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.Set = 0 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.SetCorrelationId = 5 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.SetInstanceName = 6 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind.SetOutput = 7 -> Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsicKind
+Elsa.Workflows.Design.Core.Models.ConnectionInputBinding
+Elsa.Workflows.Design.Core.Models.ConnectionReferenceMembers
+Elsa.Workflows.Design.Core.Models.ConnectionReferenceMembers.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.ConnectionReferenceMembers.Type.get -> string?
+Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload
+Elsa.Workflows.Design.Core.Models.ConnectionReferencePayloadReading
+Elsa.Workflows.Design.Core.Models.ConnectionReferencePayloadReading.Defect.get -> string?
+Elsa.Workflows.Design.Core.Models.ConnectionReferencePayloadReading.IsWellFormed.get -> bool
+Elsa.Workflows.Design.Core.Models.ConnectionReferencePayloadReading.Reference.get -> Elsa.Workflows.Design.Core.Models.ConnectionReferenceMembers?
+Elsa.Workflows.Design.Core.Models.CredentialInputBinding
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Deconstruct(out string! Name, out string! ScopeId, out Elsa.Expressions.Core.Models.VariableDefinition! Variable, out bool IsIterationValue) -> void
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Equals(Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead? other) -> bool
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.IsIterationValue.get -> bool
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.IsIterationValue.init -> void
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Name.init -> void
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.ResolvedScriptVariableRead(string! Name, string! ScopeId, Elsa.Expressions.Core.Models.VariableDefinition! Variable, bool IsIterationValue) -> void
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Variable.get -> Elsa.Expressions.Core.Models.VariableDefinition!
+Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Variable.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget!>! Variables, out bool MayWriteEveryVisibleVariable) -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.Equals(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.MayWriteEveryVisibleVariable.get -> bool
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.MayWriteEveryVisibleVariable.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.ScriptBodyWriteSet(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget!>! Variables, bool MayWriteEveryVisibleVariable) -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget!>!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.Variables.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.WorkflowState.get -> Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.WorkflowState.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.Deconstruct(out string! Name, out string! ScopeId, out string! ReferenceKey) -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.Equals(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.Name.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ReferenceKey.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ScriptBodyWriteTarget(string! Name, string! ScopeId, string! ReferenceKey) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Candidates.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>?
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Candidates.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>! Pinned, out System.Collections.Generic.IReadOnlyList<string!>! Unresolved, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>? Candidates) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Equals(Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Escapes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Escapes.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Fallback() -> Elsa.Expressions.Core.Models.VariableReadFallback?
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.HasComputedWrite.get -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.HasComputedWrite.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.MayWrite() -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.NeedsFallback.get -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Pinned.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Pinned.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.PinnedParameters() -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Expressions.Core.Models.VariableExpressionParameterBinding!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.RefusedLiteralWrites() -> System.Collections.Generic.IEnumerable<(Elsa.Expressions.Core.Contracts.ScriptVariableWrite! Write, string! Code)>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.ScriptVariableReadPlan(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>! Pinned, System.Collections.Generic.IReadOnlyList<string!>! Unresolved, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead!>? Candidates) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Unresolved.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Unresolved.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.WorkflowState.get -> Elsa.Expressions.Core.Models.ScriptWorkflowStateEffects!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.WorkflowState.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Writes.get -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Contracts.ScriptVariableWrite!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Writes.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.Deconstruct(out string! NodeId, out string! InputKey, out string! OldSource, out string! NewSource) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.Equals(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.InputKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.InputKey.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.NewSource.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.NewSource.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.NodeId.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.OldSource.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.OldSource.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.ScriptVariableRenameEdit(string! NodeId, string! InputKey, string! OldSource, string! NewSource) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Deconstruct(out string! NodeId, out string! InputKey, out Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason Reason, out string! Message) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Equals(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.InputKey.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.InputKey.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Message.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Message.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.NodeId.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.NodeId.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Reason.get -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Reason.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.ScriptVariableRenameFlag(string! NodeId, string! InputKey, Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason Reason, string! Message) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.Captured = 3 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.ComputedRead = 2 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.NameNotAnIdentifier = 1 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.NoSourcePositions = 0 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.Retargeted = 4 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason.StructureInput = 5 -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlagReason
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.<Clone>$() -> Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Deconstruct(out string! OldName, out string! NewName, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit!>! Edits, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag!>! Flags) -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Edits.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Edits.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Equals(Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan? other) -> bool
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Flags.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag!>!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Flags.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.NewName.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.NewName.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.OldName.get -> string!
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.OldName.init -> void
+Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.ScriptVariableRenamePlan(string! OldName, string! NewName, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit!>! Edits, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag!>! Flags) -> void
+Elsa.Workflows.Design.Core.Models.SecretReferenceMembers
+Elsa.Workflows.Design.Core.Models.SecretReferenceMembers.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.SecretReferenceMembers.Scope.get -> string?
+Elsa.Workflows.Design.Core.Models.SecretReferenceMembers.TypeName.get -> string?
+Elsa.Workflows.Design.Core.Models.SecretReferencePayload
+Elsa.Workflows.Design.Core.Models.SecretReferencePayloadReading
+Elsa.Workflows.Design.Core.Models.SecretReferencePayloadReading.Defect.get -> string?
+Elsa.Workflows.Design.Core.Models.SecretReferencePayloadReading.IsWellFormed.get -> bool
+Elsa.Workflows.Design.Core.Models.SecretReferencePayloadReading.Reference.get -> Elsa.Workflows.Design.Core.Models.SecretReferenceMembers?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.CreatedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.Deconstruct(out string! Id, out string! WorkflowDefinitionId, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset LastModifiedAt) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.Equals(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.LastModifiedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.State.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.WorkflowDefinitionDraftModel(string! Id, string! WorkflowDefinitionId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.DateTimeOffset CreatedAt = default(System.DateTimeOffset), System.DateTimeOffset LastModifiedAt = default(System.DateTimeOffset)) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.WorkflowDefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.CreatedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Deconstruct(out string! Id, out string! Name, out string? Description, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset LastModifiedAt, out System.DateTimeOffset? DeletedAt) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.DeletedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.DeletedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Description.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Description.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Equals(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.LastModifiedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.ShallowClone() -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.WorkflowDefinitionModel(string! Id, string! Name, string? Description, System.DateTimeOffset CreatedAt = default(System.DateTimeOffset), System.DateTimeOffset LastModifiedAt = default(System.DateTimeOffset), System.DateTimeOffset? DeletedAt = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Deconstruct(out System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! Variables, out Elsa.Workflows.Design.Core.Models.ActivityNode? RootActivity, out System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>! Inputs, out System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.OutputDefinition!>! Outputs, out Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions? StrategyOptions) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Equals(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Inputs.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Inputs.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Outputs.get -> System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.OutputDefinition!>!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Outputs.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.RootActivity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.RootActivity.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.StrategyOptions.get -> Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.StrategyOptions.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Variables.get -> System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Variables.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.WorkflowDefinitionState(System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! Variables, Elsa.Workflows.Design.Core.Models.ActivityNode? RootActivity, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.InputDefinition!>! Inputs, System.Collections.Generic.IEnumerable<Elsa.Activities.Design.Core.Models.OutputDefinition!>! Outputs, Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions? StrategyOptions) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.CreatedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Deconstruct(out string! Id, out string! Version, out string! DefinitionId, out Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition! Definition, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.DateTimeOffset? SourceCreatedAt, out System.DateTimeOffset CreatedAt, out string? SourceDraftId) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Definition.get -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Definition.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Equals(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.SourceCreatedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.SourceCreatedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.SourceDraftId.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.SourceDraftId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.State.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Version.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Version.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.WorkflowDefinitionVersionModel(string! Id, string! Version, string! DefinitionId, Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition! Definition, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.DateTimeOffset? SourceCreatedAt = null, System.DateTimeOffset CreatedAt = default(System.DateTimeOffset), string? SourceDraftId = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.CreatedAt.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Deconstruct(out string! Id, out string! Version, out System.DateTimeOffset CreatedAt, out string? RestoredFromVersion) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Equals(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.RestoredFromVersion.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.RestoredFromVersion.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Version.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Version.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.WorkflowDefinitionVersionSummary(string! Id, string! Version, System.DateTimeOffset CreatedAt, string? RestoredFromVersion) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.ActorId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.ActorId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.Deconstruct(out string! ActorId, out string! TenantId) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.TenantId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.TenantId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.WorkflowLibraryActor(string! ActorId, string! TenantId) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Deconstruct(out string! Status, out string? Message, out T? Value) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Message.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Message.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Status.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Status.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Succeeded.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Value.get -> T?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Value.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.WorkflowLibraryCommandResult(string! Status, string? Message = null, T? Value = default(T?)) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Deconstruct(out string! DefinitionId, out string? FolderId, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Tags, out string! Revision) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.FolderId.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.FolderId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Revision.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Tags.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Tags.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.WorkflowLibraryOrganizationSnapshot(string! DefinitionId, string? FolderId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Tags, string! Revision) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanAssignTags.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanAssignTags.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanManageFolders.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanManageFolders.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanManageTags.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanManageTags.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanShareViews.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.CanShareViews.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.Deconstruct(out bool CanAssignTags, out bool CanManageFolders, out bool CanManageTags, out bool CanShareViews) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.WorkflowLibraryPermissionFlags(bool CanAssignTags, bool CanManageFolders, bool CanManageTags, bool CanShareViews) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.Deconstruct(out string! DefinitionId, out string! Revision) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.Revision.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.WorkflowLibraryRevisionTarget(string! DefinitionId, string! Revision) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Cardinality.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Cardinality.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Deconstruct(out string! Name, out string? Description, out string! Mode, out string! Cardinality, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate!>? Values, out bool Deprecated) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Deprecated.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Deprecated.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Description.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Description.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Mode.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Mode.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate!>?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Values.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.WorkflowLibraryTagCreate(string! Name, string? Description = null, string! Mode = "marker", string! Cardinality = "single", System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate!>? Values = null, bool Deprecated = false) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Add.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Add.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget!>! Targets, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Add, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Remove, out string! OperationKey) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.OperationKey.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.OperationKey.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Remove.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Remove.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Targets.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Targets.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.WorkflowLibraryTagEdit(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget!>! Targets, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Add, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!>! Remove, string! OperationKey) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.Deconstruct(out string! TagId, out string! Operator, out System.Collections.Generic.IReadOnlyList<string!>? ValueIds) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.Operator.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.Operator.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.TagId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.TagId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.ValueIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.ValueIds.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.WorkflowLibraryTagFilterSnapshot(string! TagId, string! Operator = "exists", System.Collections.Generic.IReadOnlyList<string!>? ValueIds = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.Deconstruct(out string! TagId, out string? ValueId) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.TagId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.TagId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.ValueId.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.ValueId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.WorkflowLibraryTagReference(string! TagId, string? ValueId = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Cardinality.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Cardinality.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Deconstruct(out string! Id, out string! Name, out string? Description, out string! Mode, out string! Cardinality, out bool Deprecated, out string! Revision, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot!>! Values) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Deprecated.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Deprecated.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Description.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Description.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Mode.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Mode.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Revision.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Values.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.WorkflowLibraryTagSnapshot(string! Id, string! Name, string? Description, string! Mode, string! Cardinality, bool Deprecated, string! Revision, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot!>! Values) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Deconstruct(out string! Name, out bool Deprecated, out string? Id) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Deprecated.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Deprecated.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Id.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.WorkflowLibraryTagValueCreate(string! Name, bool Deprecated = false, string? Id = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Deconstruct(out string! Id, out string! Name, out bool Deprecated) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Deprecated.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Deprecated.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.WorkflowLibraryTagValueSnapshot(string! Id, string! Name, bool Deprecated) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Deconstruct(out string! DefinitionId, out string! Status, out string? Revision, out string? Message) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Message.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Message.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Revision.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Status.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Status.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.WorkflowLibraryTargetOutcome(string! DefinitionId, string! Status, string? Revision = null, string? Message = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Deconstruct(out string? SearchTerm, out string! State, out string? FolderId, out bool Unfiled, out bool IncludeDescendants, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot!>? TagFilters, out bool FavoritesOnly, out string! Sort, out int PageSize, out string? PublicationState) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.FavoritesOnly.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.FavoritesOnly.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.FolderId.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.FolderId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.IncludeDescendants.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.IncludeDescendants.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.PageSize.get -> int
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.PageSize.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.PublicationState.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.PublicationState.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.SearchTerm.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.SearchTerm.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Sort.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Sort.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.State.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.State.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.TagFilters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot!>?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.TagFilters.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Unfiled.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Unfiled.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.WorkflowLibraryViewQuery(string? SearchTerm = null, string! State = "active", string? FolderId = null, bool Unfiled = false, bool IncludeDescendants = false, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot!>? TagFilters = null, bool FavoritesOnly = false, string! Sort = "name", int PageSize = 50, string? PublicationState = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Columns.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Deconstruct(out string! Name, out Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery! Query, out bool Shared, out System.Collections.Generic.IReadOnlyList<string!>? Columns, out string? Revision) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Query.get -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Query.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Revision.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Shared.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Shared.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.WorkflowLibraryViewSave(string! Name, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery! Query, bool Shared = false, System.Collections.Generic.IReadOnlyList<string!>? Columns = null, string? Revision = null) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.CanEdit.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.CanEdit.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Columns.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Deconstruct(out string! Id, out string! Name, out bool Shared, out string! OwnerId, out Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery! Query, out System.Collections.Generic.IReadOnlyList<string!>! Columns, out string! Revision, out bool CanEdit) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Equals(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Id.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Id.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Name.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Name.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.OwnerId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.OwnerId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Query.get -> Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Query.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Revision.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Revision.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.SchemaVersion.get -> int
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.SchemaVersion.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Shared.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Shared.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.WorkflowLibraryViewSnapshot(string! Id, string! Name, bool Shared, string! OwnerId, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery! Query, System.Collections.Generic.IReadOnlyList<string!>! Columns, string! Revision, bool CanEdit) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling.DefaultOnNull.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling.DefaultOnNull.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling.UndefinedAsNull.get -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling.UndefinedAsNull.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowNullHandling.WorkflowNullHandling() -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.ActivationStrategyType.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.ActivationStrategyType.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.IncidentStrategy.get -> Elsa.Primitives.Models.IncidentStrategyReference?
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.IncidentStrategy.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.NullHandling.get -> Elsa.Workflows.Design.Core.Models.WorkflowNullHandling?
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.NullHandling.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.PersistenceMode.get -> string?
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.PersistenceMode.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.ValueRecording.get -> Elsa.Workflows.Design.Core.Models.WorkflowValueRecording?
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.ValueRecording.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowStrategyOptions.WorkflowStrategyOptions() -> void
+Elsa.Workflows.Design.Core.Models.WorkflowValueRecording
+Elsa.Workflows.Design.Core.Models.WorkflowValueRecording.RetentionDays.get -> int?
+Elsa.Workflows.Design.Core.Models.WorkflowValueRecording.RetentionDays.set -> void
+Elsa.Workflows.Design.Core.Models.WorkflowValueRecording.WorkflowValueRecording() -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.<Clone>$() -> Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Deconstruct(out string! VersionId, out string! DefinitionId, out string! Version, out string! DefinitionName, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State) -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.DefinitionName.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.DefinitionName.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Equals(Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails? other) -> bool
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.State.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Version.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Version.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.VersionId.get -> string!
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.VersionId.init -> void
+Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.WorkflowVersionDetails(string! VersionId, string! DefinitionId, string! Version, string! DefinitionName, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State) -> void
+Elsa.Workflows.Design.Core.Reconciliation.IWorkflowVersionReconciler
+Elsa.Workflows.Design.Core.Reconciliation.IWorkflowVersionReconciler.Reconcile(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.<Clone>$() -> Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Deconstruct(out string! DefinitionId, out string! Version, out string! SemVerSortKey, out string! SourceId, out string! SourceKind, out bool PublishRequested, out bool Deleted) -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.DefinitionId.get -> string!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.DefinitionId.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Deleted.get -> bool
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Deleted.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Equals(Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim? other) -> bool
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.PublishRequested.get -> bool
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.PublishRequested.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SemVerSortKey.get -> string!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SemVerSortKey.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SourceId.get -> string!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SourceId.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SourceKind.get -> string!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.SourceKind.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Version.get -> string!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Version.init -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.WorkflowVersionSourceClaim(string! DefinitionId, string! Version, string! SemVerSortKey, string! SourceId, string! SourceKind, bool PublishRequested, bool Deleted) -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciled
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciled.Claims.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim!>!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciled.WorkflowVersionsReconciled(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim!>! claims) -> void
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciling
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciling.Claims.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim!>!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciling.Versions.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!
+Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionsReconciling.WorkflowVersionsReconciling() -> void
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.AssessChildResult(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! producerChildNodeId, string! consumerChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ChildrenCompletedBefore(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! childNodeId) -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.CompileExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure?
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.CompletesAfterItsChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool?
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.DefaultActivityStructureService(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IActivityStructureHandler!>! handlers) -> void
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.HasHandler(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure) -> bool
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectChildContractMemberUsage(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage!>!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectInputs(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectIterationVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectOwnership(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ProjectScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.RelateChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, string! firstChildNodeId, string! secondChildNodeId) -> Elsa.Workflows.Design.Core.Models.ActivityChildTimeRelation
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.RemapExecutableStructure(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure! structure, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! authoredToExecutableNodeIds) -> Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.ReplaceChildren(Elsa.Workflows.Design.Core.Models.ActivityNode! activity, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityChildProjection!>! childProjections) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Services.DefaultActivityStructureService.SupportsScopedVariables(Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> bool
+Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService
+Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ExpressionAuthoringContextService(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IExpressionAuthoringContextSource!>! sources) -> void
+Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ResolveAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
+Elsa.Workflows.Design.Core.Services.ExpressionAuthoringContextService.ResolveForProviderAsync(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest! request, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization! authorization, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<Elsa.Expressions.Core.Models.ExpressionToolingOutcome<Elsa.Expressions.Core.Models.ExpressionAuthoringContext!>!>
+Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract
+Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.GetShadowingWarnings(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.GetVisibleVariables(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string? nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariableView!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariableAuthoringContract.ScopedVariableAuthoringContract(Elsa.Workflows.Design.Core.Services.ScopedVariableResolver! scopedVariableResolver, Elsa.Workflows.Design.Core.Services.ScopedVariablePicker! scopedVariablePicker) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariablePicker
+Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.GetVisibleVariables(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string! nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariable!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.GetVisibleVariables(System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! variables, Elsa.Workflows.Design.Core.Models.ActivityNode? root, string! nodeId, int maxDepth = 100) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariable!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.ScopedVariablePicker(Elsa.Workflows.Design.Core.Services.ScopedVariableResolver! scopedVariableResolver) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableReferenceRemapper
+Elsa.Workflows.Design.Core.Services.ScopedVariableReferenceRemapper.Remap(Elsa.Workflows.Design.Core.Models.ActivityNode! node, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! nodeIdRemap) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.Design.Core.Services.ScopedVariableReferenceRemapper.ScopedVariableReferenceRemapper(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structureService) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableResolver
+Elsa.Workflows.Design.Core.Services.ScopedVariableResolver.Resolve(System.Collections.Generic.IEnumerable<Elsa.Expressions.Core.Models.VariableDefinition!>! workflowVariables, Elsa.Workflows.Design.Core.Models.ActivityNode? root, int maxDepth, bool includeIterationScopes = false) -> Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility!
+Elsa.Workflows.Design.Core.Services.ScopedVariableResolver.ScopedVariableResolver(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! structureService) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.<Clone>$() -> Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning!
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.Deconstruct(out string! ScopeId, out string! ShadowedScopeId, out string! Name, out string! ReferenceKey) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.Equals(Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning? other) -> bool
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.Name.get -> string!
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.Name.init -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ReferenceKey.init -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ScopedVariableShadowingWarning(string! ScopeId, string! ShadowedScopeId, string! Name, string! ReferenceKey) -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ShadowedScopeId.get -> string!
+Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ShadowedScopeId.init -> void
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility.GetShadowingWarnings() -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility.GetVisibleScopes(string! nodeId) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariableScope!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility.GetVisibleVariables(string! nodeId) -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariable!>!
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility.IsReferenceVisible(string! nodeId, Elsa.Expressions.Core.Models.VariableReference! reference) -> bool
+Elsa.Workflows.Design.Core.Services.ScopedVariableVisibility.ScopedVariableVisibility(System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Core.Services.VisibleVariableScope!>!>! visibleScopesByNode, System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>!>! declaredByNode) -> void
+Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics
+Elsa.Workflows.Design.Core.Services.VisibleVariable
+Elsa.Workflows.Design.Core.Services.VisibleVariable.<Clone>$() -> Elsa.Workflows.Design.Core.Services.VisibleVariable!
+Elsa.Workflows.Design.Core.Services.VisibleVariable.Deconstruct(out string! ScopeId, out bool IsWorkflowScope, out Elsa.Expressions.Core.Models.VariableDefinition! Variable) -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariable.Equals(Elsa.Workflows.Design.Core.Services.VisibleVariable? other) -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariable.IsWorkflowScope.get -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariable.IsWorkflowScope.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariable.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Services.VisibleVariable.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariable.Variable.get -> Elsa.Expressions.Core.Models.VariableDefinition!
+Elsa.Workflows.Design.Core.Services.VisibleVariable.Variable.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariable.VisibleVariable(string! ScopeId, bool IsWorkflowScope, Elsa.Expressions.Core.Models.VariableDefinition! Variable) -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.<Clone>$() -> Elsa.Workflows.Design.Core.Services.VisibleVariableScope!
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Deconstruct(out string! ScopeId, out System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>! Variables) -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Equals(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? other) -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.IsIterationScope.get -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.IsIterationScope.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Variables.get -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>!
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Variables.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableScope.VisibleVariableScope(string! ScopeId, System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.VariableDefinition!>! Variables) -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.<Clone>$() -> Elsa.Workflows.Design.Core.Services.VisibleVariableView!
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Deconstruct(out string! ReferenceKey, out string! Name, out string! ScopeId, out bool IsWorkflowScope) -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Equals(Elsa.Workflows.Design.Core.Services.VisibleVariableView? other) -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.IsWorkflowScope.get -> bool
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.IsWorkflowScope.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Name.get -> string!
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Name.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.ReferenceKey.get -> string!
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.ReferenceKey.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.ScopeId.get -> string!
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.ScopeId.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Type.get -> Elsa.Primitives.Models.TypeReference?
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.Type.init -> void
+Elsa.Workflows.Design.Core.Services.VisibleVariableView.VisibleVariableView(string! ReferenceKey, string! Name, string! ScopeId, bool IsWorkflowScope) -> void
+Elsa.Workflows.ExpressionSource<T>
+Elsa.Workflows.ExpressionSource<T>.Language.get -> string!
+Elsa.Workflows.ExpressionSource<T>.Source.get -> string!
+Elsa.Workflows.IActivityInputBuilder<TActivity>
+Elsa.Workflows.IActivityInputBuilder<TActivity>.From<T>(string! inputKey, Elsa.Workflows.IWorkflowValue<T>! source) -> Elsa.Workflows.IActivityInputBuilder<TActivity>!
+Elsa.Workflows.IActivityInputBuilder<TActivity>.Set<T>(string! inputKey, Elsa.Workflows.ActivityArgument<T> argument) -> Elsa.Workflows.IActivityInputBuilder<TActivity>!
+Elsa.Workflows.IActivityInputBuilder<TActivity>.Value<T>(string! inputKey, T? literal) -> Elsa.Workflows.IActivityInputBuilder<TActivity>!
+Elsa.Workflows.IActivityStructureBuilder
+Elsa.Workflows.IActivityStructureBuilder.NodeId.get -> string!
+Elsa.Workflows.IActivityStructureBuilder.ScopeId.get -> string!
+Elsa.Workflows.IActivityStructureBuilder.Sequence(string! regionKey, System.Action<Elsa.Workflows.ISequenceBuilder!>! build, string? nodeId = null) -> Elsa.Workflows.Design.Core.Models.ActivityNode!
+Elsa.Workflows.IActivityStructureBuilder.Variable<T>(string! name, Elsa.Workflows.ISequenceBuilder! slot) -> Elsa.Workflows.WorkflowValue<T>!
+Elsa.Workflows.ICodeFirstWorkflow
+Elsa.Workflows.ICodeFirstWorkflow.Compile(string! sequenceVersionId) -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.ICodeFirstWorkflow.RequestType.get -> System.Type!
+Elsa.Workflows.ISequenceBuilder
+Elsa.Workflows.ISequenceBuilder.Add<TActivity, TResult>(string! activityVersionId, System.Action<Elsa.Workflows.IActivityInputBuilder<TActivity>!>? inputs = null, string? nodeId = null) -> Elsa.Workflows.ActivityCall<TResult>!
+Elsa.Workflows.ISequenceBuilder.AddStructured<TActivity, TResult>(System.Func<Elsa.Workflows.IActivityStructureBuilder!, Elsa.Workflows.Design.Core.Models.ActivityNodeStructure!>! structure, System.Action<Elsa.Workflows.IActivityInputBuilder<TActivity>!>? inputs = null, string? nodeId = null) -> Elsa.Workflows.ActivityCall<TResult>!
+Elsa.Workflows.ISequenceBuilder.Finish(string! outcomeKey = "Done") -> void
+Elsa.Workflows.ISequenceBuilder.Return<T>(Elsa.Workflows.WorkflowValue<T>! result) -> void
+Elsa.Workflows.ISequenceBuilder.ScopeId.get -> string!
+Elsa.Workflows.ISequenceBuilder.Set<T>(Elsa.Workflows.Variable<T>! variable, Elsa.Workflows.WorkflowValue<T>! value) -> void
+Elsa.Workflows.ISequenceBuilder.SetCorrelationId(Elsa.Workflows.WorkflowValue<string!>! correlationId) -> void
+Elsa.Workflows.ISequenceBuilder.SetInstanceName(Elsa.Workflows.WorkflowValue<string!>! instanceName) -> void
+Elsa.Workflows.ISequenceBuilder.SetOutput<T>(string! outputKey, Elsa.Workflows.WorkflowValue<T>! value) -> void
+Elsa.Workflows.ISequenceBuilder.Variable<T>(string! name, T? initialValue = default(T?)) -> Elsa.Workflows.Variable<T>!
+Elsa.Workflows.IWorkflowBuilder<TRequest, TResult>
+Elsa.Workflows.IWorkflowBuilder<TRequest, TResult>.Return(Elsa.Workflows.WorkflowValue<TResult>! result) -> void
+Elsa.Workflows.IWorkflowBuilder<TRequest>
+Elsa.Workflows.IWorkflowBuilder<TRequest>.ActivationStrategy.get -> string?
+Elsa.Workflows.IWorkflowBuilder<TRequest>.ActivationStrategy.set -> void
+Elsa.Workflows.IWorkflowBuilder<TRequest>.Expression<T>(string! language, string! source, params (string! Name, Elsa.Workflows.IWorkflowValue! Value)[]! arguments) -> Elsa.Workflows.ExpressionSource<T>!
+Elsa.Workflows.IWorkflowBuilder<TRequest>.From<T>(System.Linq.Expressions.Expression<System.Func<TRequest, T>!>! member) -> Elsa.Workflows.WorkflowRequestRead<T>!
+Elsa.Workflows.IWorkflowBuilder<TRequest>.Value<T>(T? literal) -> Elsa.Workflows.WorkflowValue<T>!
+Elsa.Workflows.IWorkflowValue
+Elsa.Workflows.IWorkflowValue<T>
+Elsa.Workflows.Variable<T>
+Elsa.Workflows.Variable<T>.Name.get -> string!
+Elsa.Workflows.Variable<T>.ReferenceKey.get -> string!
+Elsa.Workflows.Variable<T>.Value.get -> Elsa.Workflows.VariableRead<T>!
+Elsa.Workflows.VariableRead<T>
+Elsa.Workflows.VariableRead<T>.DeclaringScopeId.get -> string!
+Elsa.Workflows.VariableRead<T>.ReferenceKey.get -> string!
+Elsa.Workflows.WorkflowDefinition<TRequest, TResult>
+Elsa.Workflows.WorkflowDefinition<TRequest, TResult>.WorkflowDefinition() -> void
+Elsa.Workflows.WorkflowDefinition<TRequest>
+Elsa.Workflows.WorkflowDefinition<TRequest>.WorkflowDefinition() -> void
+Elsa.Workflows.WorkflowRequestInputs
+Elsa.Workflows.WorkflowRequestRead<T>
+Elsa.Workflows.WorkflowRequestRead<T>.MemberKey.get -> string!
+Elsa.Workflows.WorkflowValue<T>
+Elsa.Workflows.WorkflowValue<T>.WorkflowValue() -> void
+abstract Elsa.Workflows.WorkflowDefinition<TRequest, TResult>.Build(Elsa.Workflows.IWorkflowBuilder<TRequest, TResult>! workflow) -> void
+abstract Elsa.Workflows.WorkflowDefinition<TRequest>.Build(Elsa.Workflows.IWorkflowBuilder<TRequest>! workflow) -> void
+const Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.UnavailableCode = "workflow.authorization.unavailable" -> string!
+const Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.MaxDescriptionLength = 2000 -> int
+const Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.MaxDisplayNameLength = 200 -> int
+const Elsa.Workflows.Design.Core.Models.ConnectionInputBinding.ConnectionExpressionType = "Connection" -> string!
+const Elsa.Workflows.Design.Core.Models.ConnectionInputBinding.RuleId = "Inputs/ConnectionReference" -> string!
+const Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload.ConnectionMember = "connection" -> string!
+const Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload.TypeMember = "type" -> string!
+const Elsa.Workflows.Design.Core.Models.CredentialInputBinding.RuleId = "Inputs/CredentialLiteral" -> string!
+const Elsa.Workflows.Design.Core.Models.CredentialInputBinding.SecretExpressionType = "Secret" -> string!
+const Elsa.Workflows.Design.Core.Models.SecretReferencePayload.NameMember = "name" -> string!
+const Elsa.Workflows.Design.Core.Models.SecretReferencePayload.ScopeMember = "scope" -> string!
+const Elsa.Workflows.Design.Core.Models.SecretReferencePayload.TypeNameMember = "typeName" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Applied = "applied" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Conflict = "conflict" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Denied = "denied" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Invalid = "invalid" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.NotFound = "not-found" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Unavailable = "unavailable" -> string!
+const Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandStatus.Unsupported = "unsupported" -> string!
+const Elsa.Workflows.Design.Core.Services.ScopedVariablePicker.DefaultMaxDepth = 100 -> int
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ComputedReadReported = "VF-READ-004" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ComputedWriteReported = "VF-WRITE-005" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.InputExpressionWrite = "VF-BIND-001" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ReadOnlyLiteralWrite = "VF-WRITE-004" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.ShadowChange = "VF-READ-005" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UndeclaredLiteralWrite = "VF-WRITE-002" -> string!
+const Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.UnresolvedLiteralRead = "VF-READ-002" -> string!
+const Elsa.Workflows.ICodeFirstWorkflow.ResultOutputName = "result" -> string!
+override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.ToString() -> string!
+override Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityChildProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityChildProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityChildProjection.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityInputOption.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityInputOption.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityInputOption.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityNode.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityNode.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityNode.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInput.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInput.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInput.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ArgumentState.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ArgumentState.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ArgumentState.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.ToString() -> string!
+override Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.ToString() -> string!
+override Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.ToString() -> string!
+override Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.ToString() -> string!
+override Elsa.Workflows.Design.Core.Services.VisibleVariable.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Services.VisibleVariable.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Services.VisibleVariable.ToString() -> string!
+override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Services.VisibleVariableScope.ToString() -> string!
+override Elsa.Workflows.Design.Core.Services.VisibleVariableView.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Core.Services.VisibleVariableView.GetHashCode() -> int
+override Elsa.Workflows.Design.Core.Services.VisibleVariableView.ToString() -> string!
+static Elsa.Workflows.ActivityArgument.Default<T>() -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument.From<T>(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument.Null<T>() -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument.Value<T>(T? value) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.Default() -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.From(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.Null() -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.Value(T? value) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(Elsa.Workflows.WorkflowValue<T>! source) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.ActivityArgument<T>.implicit operator Elsa.Workflows.ActivityArgument<T>(T? value) -> Elsa.Workflows.ActivityArgument<T>
+static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.operator !=(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? left, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? right) -> bool
+static Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization.operator ==(Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? left, Elsa.Workflows.Design.Core.Contracts.ExpressionAuthoringAuthorization? right) -> bool
+static Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.operator !=(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? left, Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? right) -> bool
+static Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.operator ==(Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? left, Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest? right) -> bool
+static Elsa.Workflows.Design.Core.Extensions.ServiceCollectionExtensions.AddScopedVariableAuthoring(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? left, Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage.operator ==(Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? left, Elsa.Workflows.Design.Core.Models.ActivityChildContractMemberUsage? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? left, Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection.operator ==(Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? left, Elsa.Workflows.Design.Core.Models.ActivityChildOutcomeProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildProjection.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildProjection? left, Elsa.Workflows.Design.Core.Models.ActivityChildProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildProjection.operator ==(Elsa.Workflows.Design.Core.Models.ActivityChildProjection? left, Elsa.Workflows.Design.Core.Models.ActivityChildProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.operator !=(Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts? left, Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts.operator ==(Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts? left, Elsa.Workflows.Design.Core.Models.ActivityChildResultFacts? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityInputOption.operator !=(Elsa.Workflows.Design.Core.Models.ActivityInputOption? left, Elsa.Workflows.Design.Core.Models.ActivityInputOption? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityInputOption.operator ==(Elsa.Workflows.Design.Core.Models.ActivityInputOption? left, Elsa.Workflows.Design.Core.Models.ActivityInputOption? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.operator !=(Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext? left, Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext.operator ==(Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext? left, Elsa.Workflows.Design.Core.Models.ActivityInputOptionsContext? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityNode.operator !=(Elsa.Workflows.Design.Core.Models.ActivityNode? left, Elsa.Workflows.Design.Core.Models.ActivityNode? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityNode.operator ==(Elsa.Workflows.Design.Core.Models.ActivityNode? left, Elsa.Workflows.Design.Core.Models.ActivityNode? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.operator !=(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? left, Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityNodeStructure.operator ==(Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? left, Elsa.Workflows.Design.Core.Models.ActivityNodeStructure? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.operator !=(Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection? left, Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection.operator ==(Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection? left, Elsa.Workflows.Design.Core.Models.ActivityOwnershipProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.NormalizeCollection(System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? records) -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+static Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.operator !=(Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord? left, Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord.operator ==(Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord? left, Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityStructureInput.operator !=(Elsa.Workflows.Design.Core.Models.ActivityStructureInput? left, Elsa.Workflows.Design.Core.Models.ActivityStructureInput? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityStructureInput.operator ==(Elsa.Workflows.Design.Core.Models.ActivityStructureInput? left, Elsa.Workflows.Design.Core.Models.ActivityStructureInput? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.Empty.get -> Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection!
+static Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.operator !=(Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection? left, Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection.operator ==(Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection? left, Elsa.Workflows.Design.Core.Models.ActivityStructureInputProjection? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ArgumentState.Null(string! refKey) -> Elsa.Workflows.Design.Core.Models.ArgumentState!
+static Elsa.Workflows.Design.Core.Models.ArgumentState.operator !=(Elsa.Workflows.Design.Core.Models.ArgumentState? left, Elsa.Workflows.Design.Core.Models.ArgumentState? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ArgumentState.operator ==(Elsa.Workflows.Design.Core.Models.ArgumentState? left, Elsa.Workflows.Design.Core.Models.ArgumentState? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.operator !=(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits.operator ==(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionLimits? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.operator !=(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile.operator ==(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionProfile? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.operator !=(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest.operator ==(Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? left, Elsa.Workflows.Design.Core.Models.AuthoredValueConversionRequest? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.operator !=(Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic? left, Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic? right) -> bool
+static Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic.operator ==(Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic? left, Elsa.Workflows.Design.Core.Models.AuthoredWorkflowIntrinsic? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ConnectionInputBinding.IsAccepted(Elsa.Workflows.Design.Core.Models.ArgumentState? state) -> bool
+static Elsa.Workflows.Design.Core.Models.ConnectionInputBinding.IsConnectionBinding(Elsa.Expressions.Core.Models.ArgumentValue? value) -> bool
+static Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload.IsWellFormed(object? value) -> bool
+static Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload.MemberNames.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Workflows.Design.Core.Models.ConnectionReferencePayload.Read(object? value) -> Elsa.Workflows.Design.Core.Models.ConnectionReferencePayloadReading!
+static Elsa.Workflows.Design.Core.Models.CredentialInputBinding.IsAccepted(bool isCredential, Elsa.Workflows.Design.Core.Models.ArgumentState? state) -> bool
+static Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.operator !=(Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead? left, Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead.operator ==(Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead? left, Elsa.Workflows.Design.Core.Models.ResolvedScriptVariableRead? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.operator !=(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet? left, Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet.operator ==(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet? left, Elsa.Workflows.Design.Core.Models.ScriptBodyWriteSet? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.operator !=(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget? left, Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget.operator ==(Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget? left, Elsa.Workflows.Design.Core.Models.ScriptBodyWriteTarget? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.Empty.get -> Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan!
+static Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.operator !=(Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan? left, Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan.operator ==(Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan? left, Elsa.Workflows.Design.Core.Models.ScriptVariableReadPlan? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.operator !=(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit.operator ==(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenameEdit? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.operator !=(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag.operator ==(Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenameFlag? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.operator !=(Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan? right) -> bool
+static Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan.operator ==(Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan? left, Elsa.Workflows.Design.Core.Models.ScriptVariableRenamePlan? right) -> bool
+static Elsa.Workflows.Design.Core.Models.SecretReferencePayload.IsWellFormed(object? value) -> bool
+static Elsa.Workflows.Design.Core.Models.SecretReferencePayload.MemberNames.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static Elsa.Workflows.Design.Core.Models.SecretReferencePayload.Read(object? value) -> Elsa.Workflows.Design.Core.Models.SecretReferencePayloadReading!
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionDraftModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.Empty.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionModel? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary? left, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryActor? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryCommandResult<T>? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryOrganizationSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryPermissionFlags? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryRevisionTarget? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagCreate? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagEdit? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagFilterSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagReference? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueCreate? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTagValueSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryTargetOutcome? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewQuery? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSave? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot? left, Elsa.Workflows.Design.Core.Models.WorkflowLibraryViewSnapshot? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.operator !=(Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails? left, Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails? right) -> bool
+static Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails.operator ==(Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails? left, Elsa.Workflows.Design.Core.Models.WorkflowVersionDetails? right) -> bool
+static Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.operator !=(Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim? left, Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim? right) -> bool
+static Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim.operator ==(Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim? left, Elsa.Workflows.Design.Core.Reconciliation.WorkflowVersionSourceClaim? right) -> bool
+static Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.operator !=(Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning? left, Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning? right) -> bool
+static Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning.operator ==(Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning? left, Elsa.Workflows.Design.Core.Services.ScopedVariableShadowingWarning? right) -> bool
+static Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.DescribeComputedWrite(string! inputKey, string! nodeId) -> string!
+static Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.DescribeInputExpressionWrite(string! variable, string! path) -> string!
+static Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.DescribeLiteralWriteRefusal(string! code, string! inputKey, string! nodeId, string! source, Elsa.Expressions.Core.Contracts.ScriptVariableWrite! write) -> string!
+static Elsa.Workflows.Design.Core.Services.ScriptVariableReadDiagnostics.Position(string! source, int offset) -> string!
+static Elsa.Workflows.Design.Core.Services.VisibleVariable.operator !=(Elsa.Workflows.Design.Core.Services.VisibleVariable? left, Elsa.Workflows.Design.Core.Services.VisibleVariable? right) -> bool
+static Elsa.Workflows.Design.Core.Services.VisibleVariable.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariable? left, Elsa.Workflows.Design.Core.Services.VisibleVariable? right) -> bool
+static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator !=(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? left, Elsa.Workflows.Design.Core.Services.VisibleVariableScope? right) -> bool
+static Elsa.Workflows.Design.Core.Services.VisibleVariableScope.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariableScope? left, Elsa.Workflows.Design.Core.Services.VisibleVariableScope? right) -> bool
+static Elsa.Workflows.Design.Core.Services.VisibleVariableView.operator !=(Elsa.Workflows.Design.Core.Services.VisibleVariableView? left, Elsa.Workflows.Design.Core.Services.VisibleVariableView? right) -> bool
+static Elsa.Workflows.Design.Core.Services.VisibleVariableView.operator ==(Elsa.Workflows.Design.Core.Services.VisibleVariableView? left, Elsa.Workflows.Design.Core.Services.VisibleVariableView? right) -> bool
+static Elsa.Workflows.WorkflowRequestInputs.Read<TRequest>(TRequest request) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+static Elsa.Workflows.WorkflowRequestInputs.ValueTypes(System.Type! requestType) -> System.Collections.Generic.IEnumerable<System.Type!>!

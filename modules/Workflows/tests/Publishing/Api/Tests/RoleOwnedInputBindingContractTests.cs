@@ -480,6 +480,34 @@ public sealed class RoleOwnedInputBindingContractTests
     }
 
     [Theory]
+    [InlineData("Int32", "1", "1")]
+    [InlineData("Int64", "9007199254740993", "9007199254740993")]
+    [InlineData("Decimal", "1234567890.123456789012345", "1234567890.123456789012345")]
+    [InlineData("Boolean", "true", "true")]
+    [InlineData("String", "1", "\"1\"")]
+    public void VariableDefault_ReadsNumberAndBooleanTextAsTheDeclaredType(string alias, string text, string expected)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new VariableDefinition("count", "Count", new TypeReference(alias), null, ArgumentValue.FromClr(text, "Literal"));
+
+        var declaration = compiler.CompileVariableDeclaration("scope", variable);
+
+        Assert.Equal(expected, declaration.InitialBinding!.Literal!.InlineValue!.Value.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("Int32", "abc")]
+    [InlineData("Int32", "1.5")]
+    [InlineData("Boolean", "1")]
+    public void VariableDefault_RefusesTextOfAnotherType(string alias, string text)
+    {
+        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
+        var variable = new VariableDefinition("count", "Count", new TypeReference(alias), null, ArgumentValue.FromClr(text, "Literal"));
+
+        Assert.Throws<ValueConversionPublicationException>(() => compiler.CompileVariableDeclaration("scope", variable));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("1, 2")]
     [InlineData("null")]

@@ -11,14 +11,14 @@ namespace Elsa.Activities.Design.Api.Services;
 /// then applies Design's provider-neutral compatibility floor. Workflow steps are intentionally not
 /// activity-definition diffs and therefore return <see langword="null"/>.
 /// </summary>
-public interface IActivityUpgradeDiffBuilder
+internal interface IActivityUpgradeDiffBuilder
 {
     ValueTask<ActivityVersionDiff?> BuildAsync(
         ActivityUpgradeOwnerSnapshot owner,
         CancellationToken cancellationToken = default);
 }
 
-public sealed class ActivityUpgradeDiffBuilder(
+internal sealed class ActivityUpgradeDiffBuilder(
     IActivityDraftDiffCandidateCompiler candidateCompiler,
     IActivityVersionDiffer differ,
     IActivityDefinitionVersionPublicationStore publications,

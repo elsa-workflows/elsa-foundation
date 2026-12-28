@@ -2,20 +2,20 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Activities.Design.Api.Services;
 
-public sealed record ActivityManagementCursorState(string Scope, int Offset, long SnapshotSequence);
+internal sealed record ActivityManagementCursorState(string Scope, int Offset, long SnapshotSequence);
 
-public interface IActivityManagementCursorCodec
+internal interface IActivityManagementCursorCodec
 {
     string Encode(ActivityManagementCursorState state);
     ActivityManagementCursorState Decode(string cursor);
 }
 
-public sealed class ActivityManagementCursorInvalidException : Exception
+internal sealed class ActivityManagementCursorInvalidException : Exception
 {
     public ActivityManagementCursorInvalidException() : base("The activity management cursor is invalid.") { }
 }
 
-public sealed class HmacActivityManagementCursorCodec(IOptions<ActivityTokenSigningOptions> options) : IActivityManagementCursorCodec
+internal sealed class HmacActivityManagementCursorCodec(IOptions<ActivityTokenSigningOptions> options) : IActivityManagementCursorCodec
 {
     private readonly HmacTokenCodec<ActivityManagementCursorState> _codec = new(options.Value.SigningKey, "Activity management cursor");
 

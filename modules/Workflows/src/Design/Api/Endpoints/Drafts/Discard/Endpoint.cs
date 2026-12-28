@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Discard;
 
 [Delete("drafts/{draftId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(IDiscardDraftCommand discardCommand) : ApiEndpoint<DiscardDraft>
+internal sealed class Endpoint(IDiscardDraftCommand discardCommand) : ApiEndpoint<DiscardDraft>
 {
     public override void Configure(ApiEndpointOptions options)
     {

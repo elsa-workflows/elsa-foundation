@@ -1,6 +1,6 @@
 using Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration;
 using Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Foundation.DataProtection.EntityFrameworkCore;

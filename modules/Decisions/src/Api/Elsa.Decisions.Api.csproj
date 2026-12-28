@@ -1,4 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><ElsaTrackPublicApi>true</ElsaTrackPublicApi></PropertyGroup>  <ItemGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Design/Elsa.Decisions.Design.csproj" />
     <ProjectReference Include="../../../../foundation/Api/src/AspNetCore/Elsa.Api.AspNetCore.csproj" />

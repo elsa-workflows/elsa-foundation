@@ -1,6 +1,6 @@
 using System.Reflection;
 using Elsa.Cluster.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Schema;
 using Elsa.Persistence.Schema.SchemaFinalization;
 using Elsa.Testing;
@@ -202,7 +202,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
     }
 
     /// <summary>The finalization tables' family is declared in
-    /// Elsa.Persistence.EntityFramework itself, shared by no single EF module, so a host that has loaded only that
+    /// Elsa.Persistence.EntityFrameworkCore itself, shared by no single EF module, so a host that has loaded only that
     /// assembly - none of the EF modules that call <see cref="EfSchemaFinalization.MapSchemaFinalization"/> - still
     /// reports it, naming no module.</summary>
     [Fact]

@@ -1,5 +1,5 @@
 using Elsa.Cluster.Fixtures.MigratingModule;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 [assembly: EfModule(
     MigratingModule.Name,

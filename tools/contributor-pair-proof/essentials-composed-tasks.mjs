@@ -93,7 +93,7 @@ function inspectHistory(history, executionId, activities, readStatus) {
     executionId,
     expected: { policyId: "engine-activity-journal-v1", scopeComplete: true, eventName: "ActivityCompleted" },
     policyId: safeValue(history?.coverage?.policyId, ["engine-activity-journal-v1"]),
-    coverage: safeValue(history?.coverage?.state, ["partial", "unsupported", "invalid"]),
+    coverage: safeValue(history?.coverage?.state, ["complete", "partial", "unsupported", "invalid"]),
     scopeComplete: safeValue(history?.scopeComplete, [true, false]),
     nextContinuation: history?.nextContinuationToken === null ? "none" : history?.nextContinuationToken === undefined ? "missing" : "present",
     eventCount: items?.length ?? "missing",

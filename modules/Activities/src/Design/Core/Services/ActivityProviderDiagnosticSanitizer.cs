@@ -64,6 +64,12 @@ public static partial class ActivityProviderDiagnosticSanitizer
             return descriptor?.JsonPointer;
         var segments = pointer.Split('/');
         var declared = pattern.Split('/');
+        if (declared[^1] == "{path}" && segments.Length >= declared.Length &&
+            segments.Skip(declared.Length - 1).All(segment => IndexPattern().IsMatch(segment) || PointerSegmentPattern().IsMatch(segment)))
+        {
+            declared = declared[..^1];
+            segments = segments[..declared.Length];
+        }
         if (segments.Length != declared.Length) return descriptor.JsonPointer;
         for (var index = 0; index < segments.Length; index++)
         {
@@ -78,8 +84,8 @@ public static partial class ActivityProviderDiagnosticSanitizer
 
     private static bool IsValidPointerPattern(string? pattern) => pattern is null ||
         pattern.Length <= 256 && pattern.StartsWith('/') &&
-        pattern.Split('/').Count(segment => segment == "{index}") == 1 &&
-        pattern.Split('/').Skip(1).All(segment => segment == "{index}" || PointerSegmentPattern().IsMatch(segment));
+        pattern.Split('/').Count(segment => segment is "{index}" or "{path}") == 1 && !pattern.Contains("{path}/") &&
+        pattern.Split('/').Skip(1).All(segment => segment is "{index}" or "{path}" || PointerSegmentPattern().IsMatch(segment));
 
     [GeneratedRegex("^(0|[1-9][0-9]{0,3})$", RegexOptions.CultureInvariant)]
     private static partial Regex IndexPattern();

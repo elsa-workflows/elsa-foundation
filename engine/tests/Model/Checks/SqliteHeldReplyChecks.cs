@@ -1,13 +1,12 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Workflows.Engine.Durable;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -15,7 +14,7 @@ internal static partial class SqliteHostLifetimeChecks
 {
     private const string HeldReplyKind = "sqlite-held-replies";
 
-    internal static async Task<int> RunHeldRepliesAsync(bool fenceInBatch)
+    internal static async Task<int> RunHeldRepliesAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -28,9 +27,9 @@ internal static partial class SqliteHostLifetimeChecks
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
-            var start = new Contract.Target.Start(new(HeldReplyKind, "held"));
+            var start = new ActorCore.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
-            var reader = new EfStore(() => OpenDb(path), postgres: false);
+            var reader = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
 
             await ExpectFailureAsync<ArgumentException>(() => SqliteEmbeddedHosting.StartFoundationAsync(path, "other",
@@ -47,16 +46,16 @@ internal static partial class SqliteHostLifetimeChecks
             await ExpectFailureAsync<ArgumentException>(() =>
                 SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, duplicateEdge, token),
                 "the live owner refuses a different reply registry with the same configuration");
-            var pendingStart = RequestAsync(scope, start, "start", Contract.Kinds.Start, 20_000);
+            var pendingStart = RequestAsync(scope, start, "start", ActorCore.Kinds.Start, 20_000);
             var root = await actor.StartEntered.Task.WaitAsync(token);
-            var exact = new Contract.Target.Ref(root);
+            var exact = new ActorCore.Target.Ref(root);
             var creator = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == 0, token);
             Require(!pendingStart.IsCompleted && creator is { ReplyTo: not null, Done: false } &&
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
                 "a held start waits on its durable creator before the first checkpoint");
             var missingWhenPending = await RequestAsync(scope, exact, "before-bind", "complete", 5_000);
             Require(missingWhenPending is { Error: "missing" }, "a held direct call needs the exact root to have a checkpoint");
-            var duplicateStart = await RequestAsync(scope, start, "start", Contract.Kinds.Start, 700);
+            var duplicateStart = await RequestAsync(scope, start, "start", ActorCore.Kinds.Start, 700);
             Require(duplicateStart is { Error: "timeout", Status: null } && !pendingStart.IsCompleted &&
                 await db.Messages.CountAsync(token) == 1, "a repeated start waits independently and admits no extra creator");
 
@@ -83,7 +82,7 @@ internal static partial class SqliteHostLifetimeChecks
             {
                 var contended = RequestAsync(scope, exact, contendedOperation, "complete", 200);
                 Require(await contended.WaitAsync(TimeSpan.FromSeconds(1.4), token) is
-                    { Error: "timeout", Status: Contract.ActorStatus.Running },
+                    { Error: "timeout", Status: ActorCore.ActorStatus.Running },
                     "a short caller deadline expires while another transaction still holds the writer");
                 Require(!await db.Messages.AnyAsync(token), "the contended request has no durable input");
                 stopping = service.StopAsync(token);
@@ -94,7 +93,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(service.LastError is null, "the SQLite reply owner stops cleanly");
             Require(HostLockReleased(path), "a stopped owner waits for its abandoned reply write and closes the file");
             var earlier = await ingress.SendAsync(scope, exact, "earlier", "earlier", cancellationToken: token);
-            Require(earlier.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary input is admitted before its held successor");
+            Require(earlier.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary input is admitted before its held successor");
             var pendingEnd = RequestAsync(scope, exact, "complete", "complete", 20_000);
             List<MessageEntity> pendingRows;
             do
@@ -114,7 +113,7 @@ internal static partial class SqliteHostLifetimeChecks
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { Revision: 2, Status: InstanceStatus.Running },
                 "the worker commits the earlier input before entering the held turn alone");
             var duplicateEnd = await RequestAsync(scope, exact, "complete", "complete", 700);
-            Require(duplicateEnd is { Error: "timeout", Status: Contract.ActorStatus.Running } &&
+            Require(duplicateEnd is { Error: "timeout", Status: ActorCore.ActorStatus.Running } &&
                 await db.Messages.CountAsync(row => row.ReplyTo != null && !row.Done, token) == 1, "a duplicate direct request times out with the committed live status");
 
             actor.ReleaseEnd.TrySetResult();
@@ -130,7 +129,7 @@ internal static partial class SqliteHostLifetimeChecks
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_direct_receipt" WHERE "Operation" = {abandonedDigest}) AS "Value"
                 """).SingleAsync(token), "the cancelled writer leaves no receipt after the next admission has committed");
             var expired = await RequestAsync(scope, exact, "late", "complete", -1);
-            Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Finished } &&
+            Require(expired is { Error: "timeout", Status: ActorCore.ActorStatus.Finished } &&
                 await db.Messages.CountAsync(token) == 2, "an expired call reports the committed terminal status without admission");
 
             using var duplicateLifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -139,7 +138,7 @@ internal static partial class SqliteHostLifetimeChecks
             await resumed.StopAsync(token);
             Require(resumed.LastError is null, "the resumed SQLite reply owner stops cleanly");
 
-            var abandoned = await RequestAsync(scope, start, "abandoned", Contract.Kinds.Start, 700);
+            var abandoned = await RequestAsync(scope, start, "abandoned", ActorCore.Kinds.Start, 700);
             Require(abandoned is { Error: "timeout", Status: null } &&
                 await db.Messages.AnyAsync(row => row.InboxScope == 0 && row.ReplyTo != null && !row.Done, token),
                 "a caller can time out while its durable held creator remains pending");
@@ -163,7 +162,7 @@ internal static partial class SqliteHostLifetimeChecks
             var beforePeer = ingress.RequestAsync(scope, exact, "complete", "complete", null, null, new(null, peerDeadline), token).AsTask();
             await Task.Delay(100, token);
             Require(!beforePeer.IsCompleted, "the prior process still has a duplicate caller waiting");
-            await CheckHeldReplyPeerAsync(path, fenceInBatch, token, async () =>
+            await CheckHeldReplyPeerAsync(path, token, async () =>
             {
                 Require(await beforePeer.WaitAsync(TimeSpan.FromSeconds(5), token) is { Error: "lost" },
                     "an outstanding caller receives a loss reply when a peer process takes the file");
@@ -175,9 +174,9 @@ internal static partial class SqliteHostLifetimeChecks
 
             SqliteEmbeddedHostedService OpenHost(string node, HeldReplyActor executor, SqliteEmbeddedHosting.SqliteDirectRequests? edge) =>
                 SqliteNode.Over(path, node, executor, reason => throw new InvalidOperationException(reason),
-                    Loops, fenceInBatch, requests: edge);
+                    Loops, requests: edge);
 
-            async Task<Contract.Reply> RequestAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind, long remaining,
+            async Task<ActorCore.Reply> RequestAsync(Contract.BoundScope tenant, ActorCore.Target target, string id, string kind, long remaining,
                 CancellationToken? caller = null)
             {
                 var deadline = await replies.ReadClockAsync(token) + remaining;
@@ -197,13 +196,12 @@ internal static partial class SqliteHostLifetimeChecks
         catch (IOException) { return false; }
     }
 
-    private static async Task CheckHeldReplyPeerAsync(string path, bool fenceInBatch, CancellationToken token, Func<Task> whileOwned)
+    private static async Task CheckHeldReplyPeerAsync(string path, CancellationToken token, Func<Task> whileOwned)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
         start.ArgumentList.Add(typeof(SqliteHostLifetimeChecks).Assembly.Location);
         start.ArgumentList.Add("sqlite-held-reply-peer");
         start.ArgumentList.Add(path);
-        start.ArgumentList.Add(fenceInBatch ? "in-batch" : "checked");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Cannot start the SQLite reply peer.");
         try
         {
@@ -219,12 +217,12 @@ internal static partial class SqliteHostLifetimeChecks
         }
     }
 
-    internal static async Task<int> RunHeldReplyPeerAsync(string path, bool fenceInBatch)
+    internal static async Task<int> RunHeldReplyPeerAsync(string path)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var token = budget.Token;
         await using var service = SqliteNode.Over(path, "reply-peer", new HeldReplyActor(),
-            reason => throw new InvalidOperationException(reason), Loops, fenceInBatch);
+            reason => throw new InvalidOperationException(reason), Loops);
         await service.StartAsync(token);
         Console.WriteLine("ready");
         if (await Console.In.ReadLineAsync(token) != "stop") return 1;
@@ -232,21 +230,21 @@ internal static partial class SqliteHostLifetimeChecks
         return service.LastError is null ? 0 : 1;
     }
 
-    private sealed class HeldReplyActor : Contract.IActorType
+    private sealed class HeldReplyActor : ActorCore.IActorType
     {
-        internal TaskCompletionSource<Contract.ActorRef> StartEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<ActorCore.ActorRef> StartEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleaseStart { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource StartReturned { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource EndEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleaseEnd { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => HeldReplyKind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.StartSettings is not null)
             {
@@ -267,7 +265,7 @@ internal static partial class SqliteHostLifetimeChecks
             EndEntered.TrySetResult();
             await ReleaseEnd.Task.WaitAsync(token);
             turn.Emit(Request.Response, "direct");
-            turn.End(Contract.ActorStatus.Finished, "end");
+            turn.End(ActorCore.ActorStatus.Finished, "end");
         }
     }
 }

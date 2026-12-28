@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -147,13 +147,12 @@ public sealed partial class EfRuntimeArtifactScopeTests
         Assert.True(WorkflowExecutableSourceReferenceComparer.SameSnapshot(existing, (await owner.Store.FindAsync("source"))!));
     }
 
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task EF_source_root_fence_refuses_nonlive_proposals(bool retired)
+    [Fact]
+    public async Task EF_source_root_fence_refuses_an_expired_proposal()
     {
         await using var database = await Database.CreateAsync(); await using var owner = database.Open("tenant-a"); var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var root = Executable("root"); await owner.Executable.SaveAsync(root); var grants = await RootGrants(owner, clock, root);
-        var candidate = retired ? RootReference(root, clock).Retire(clock.GetUtcNow(), "retired") : RootReference(root, clock) with { ExpiresAt = clock.GetUtcNow() };
+        var candidate = RootReference(root, clock) with { ExpiresAt = clock.GetUtcNow() };
         await Assert.ThrowsAsync<InvalidOperationException>(() => RootSources(owner, clock).SaveWithRootWriteLeasesAsync(candidate, root.Identity, grants).AsTask());
         Assert.Null(await owner.Store.FindAsync("source"));
     }

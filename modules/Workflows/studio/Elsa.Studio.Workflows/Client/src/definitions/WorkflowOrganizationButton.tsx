@@ -40,7 +40,7 @@ export function WorkflowOrganizationButton({ context, definitionId, name, onSave
       <div><h3>Organization</h3><p>Keep this workflow in a folder and classify it with tags.</p></div>
       <div className="wf-organization-entry-actions">
         {canMove ? <StudioButton onClick={() => openDialog("move")}><FolderTree size={16} aria-hidden="true" />Move to folder</StudioButton> : null}
-        <StudioButton onClick={() => openDialog("tags")}><Tags size={16} aria-hidden="true" />Edit tags</StudioButton>
+        <StudioButton onClick={() => openDialog("tags")}><Tags size={16} aria-hidden="true" />Tags</StudioButton>
       </div>
     </section>
     {open ? <Suspense fallback={<p role="status">Loading workflow organization…</p>}>

@@ -405,7 +405,7 @@ return Sweep(int.Parse(Arg("--from") ?? "1"), int.Parse(Arg("--seeds") ?? "10000
 // Every third seed is a rolling upgrade: counters start at state version 1 and each node moves to 2 when it restarts.
 // The store has `count` virtual partitions, and the world places four of them on its two or three nodes. Each
 // node runs one worker for its owned set, through DurableHost.ForNode; every seventh seed runs a worker per partition
-// instead, the host of a store without owned sets (commit=ef), so both shapes stay under the mutations.
+// instead, the host of a store without owned sets, so both shapes stay under the mutations.
 Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? new(1, Placed, flaws) : seed % 5 == 0 ? new(2 + seed % 2, Placed, flaws, Attempts: 5, Group: 4) : new Config(2 + seed % 2, Placed, flaws))
     with { Upgrade = seed % 3 == 0, Native = NativeSwitch.On, NativeFlaws = NativeSwitch.Flaws, Count = count, Set = seed % 7 != 0 };
 

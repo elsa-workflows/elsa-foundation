@@ -63,6 +63,7 @@ export function IntrinsicInspector({ intrinsic, ...panelProps }: IntrinsicInspec
           status={scopeStatus}
           retry={scopeRetry}
           selected={selectedTarget}
+          disabled={readOnly}
           onSelect={selection =>
             onChange(writeIntrinsicVariable(activity, selection ? makeVariableReference(selection.referenceKey, selection.scopeId) : null))
           }
@@ -81,6 +82,7 @@ function IntrinsicVariablePicker({
   status,
   retry,
   selected,
+  disabled,
   onSelect
 }: {
   input: StudioActivityInputDescriptor | null;
@@ -88,6 +90,7 @@ function IntrinsicVariablePicker({
   status: ScopedVariableAnalysisStatus;
   retry?: () => void;
   selected: string;
+  disabled?: boolean;
   onSelect(selection: { referenceKey: string; scopeId: string } | null): void;
 }) {
   const labelId = useId();
@@ -106,6 +109,7 @@ function IntrinsicVariablePicker({
         status={status}
         retry={retry}
         selected={selected}
+        disabled={disabled}
         onSelect={onSelect}
       />
     </div>

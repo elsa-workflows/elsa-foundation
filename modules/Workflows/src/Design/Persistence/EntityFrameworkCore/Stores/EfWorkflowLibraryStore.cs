@@ -95,7 +95,7 @@ internal sealed partial class EfWorkflowLibraryStore(WorkflowsDesignDbContext db
         var scope = context.Current.RequireScope();
         // The transaction's revision fence below rejects competing hierarchy observations.
         // A host-provided lease additionally coordinates contention; it is not required to
-        // publish or organize workflows in an otherwise valid minimal EF composition.
+        // organize workflows in an otherwise valid minimal EF composition.
         return provider is null ? null : await provider.AcquireLockAsync(
             "workflow-library:" + EfDesignSupport.ScopeKey(scope.Value), null, token);
     }

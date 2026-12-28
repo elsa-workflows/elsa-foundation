@@ -1,0 +1,692 @@
+#nullable enable
+Elsa.Modularity.Planning.Bridge.CandidateHandoff
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CandidateHandoff!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.AcceptedFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.AcceptedFeatureIds.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Activation.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Activation.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.CandidateHandoff(string! SchemaVersion, string! CandidateId, string! Host, string! Shell, string! Environment, Elsa.Modularity.Planning.Models.CatalogPin! Catalog, System.Collections.Immutable.ImmutableArray<string!> AcceptedFeatureIds, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionHandoffFile!> IncludedFiles, System.Collections.Immutable.ImmutableArray<string!> Unresolved, string! DeploymentIntegrity, string! Activation, System.DateTimeOffset CreatedAt) -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.CandidateId.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.CandidateId.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Catalog.get -> Elsa.Modularity.Planning.Models.CatalogPin!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Catalog.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.CreatedAt.get -> System.DateTimeOffset
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.CreatedAt.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Deconstruct(out string! SchemaVersion, out string! CandidateId, out string! Host, out string! Shell, out string! Environment, out Elsa.Modularity.Planning.Models.CatalogPin! Catalog, out System.Collections.Immutable.ImmutableArray<string!> AcceptedFeatureIds, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionHandoffFile!> IncludedFiles, out System.Collections.Immutable.ImmutableArray<string!> Unresolved, out string! DeploymentIntegrity, out string! Activation, out System.DateTimeOffset CreatedAt) -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.DeploymentIntegrity.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.DeploymentIntegrity.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Environment.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Environment.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Equals(Elsa.Modularity.Planning.Bridge.CandidateHandoff? other) -> bool
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Host.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Host.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.IncludedFiles.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionHandoffFile!>
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.IncludedFiles.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.SchemaVersion.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.SchemaVersion.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Shell.get -> string!
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Shell.init -> void
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Unresolved.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CandidateHandoff.Unresolved.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidate
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionCandidate!
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Changes.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionCandidateChange!>
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Changes.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.CompositionCandidate(System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! Files, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionCandidateChange!> Changes, Elsa.Modularity.Planning.Models.SelectionPlan! Plan) -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! Files, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionCandidateChange!> Changes, out Elsa.Modularity.Planning.Models.SelectionPlan! Plan) -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Equals(Elsa.Modularity.Planning.Bridge.CompositionCandidate? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Files.get -> System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>!
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Files.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Plan.get -> Elsa.Modularity.Planning.Models.SelectionPlan!
+Elsa.Modularity.Planning.Bridge.CompositionCandidate.Plan.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateBuilder
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionCandidateChange!
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Changed.get -> bool
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Changed.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.CompositionCandidateChange(string! FeatureId, string! Pointer, string! ValueType, string! SourceLayer, bool Changed) -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Deconstruct(out string! FeatureId, out string! Pointer, out string! ValueType, out string! SourceLayer, out bool Changed) -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Equals(Elsa.Modularity.Planning.Bridge.CompositionCandidateChange? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.FeatureId.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.FeatureId.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Pointer.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Pointer.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.SourceLayer.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.SourceLayer.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.ValueType.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.ValueType.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionHandoff
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionHandoffFile!
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.CompositionHandoffFile(string! Role, int Ordinal) -> void
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Deconstruct(out string! Role, out int Ordinal) -> void
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Equals(Elsa.Modularity.Planning.Bridge.CompositionHandoffFile? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Ordinal.get -> int
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Ordinal.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Role.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Role.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportException
+Elsa.Modularity.Planning.Bridge.CompositionImportException.Code.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportException.CompositionImportException(string! code, string! message) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionImportPreview!
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Bindings.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Bindings.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.CompositionImportPreview(string! ShellId, string! Environment, System.Collections.Immutable.ImmutableArray<string!> EnabledFeatureIds, System.Collections.Immutable.ImmutableArray<string!> DisabledFeatureIds, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportSetting!> Settings, string? DefaultResource, string? DefaultResourceSource, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding!> Bindings, System.Collections.Immutable.ImmutableArray<string!> UncheckedEvidence, System.Collections.Immutable.ImmutableArray<string!> ResourceUnresolvedCodes) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Deconstruct(out string! ShellId, out string! Environment, out System.Collections.Immutable.ImmutableArray<string!> EnabledFeatureIds, out System.Collections.Immutable.ImmutableArray<string!> DisabledFeatureIds, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportSetting!> Settings, out string? DefaultResource, out string? DefaultResourceSource, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding!> Bindings, out System.Collections.Immutable.ImmutableArray<string!> UncheckedEvidence, out System.Collections.Immutable.ImmutableArray<string!> ResourceUnresolvedCodes) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DefaultResource.get -> string?
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DefaultResource.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DefaultResourceSource.get -> string?
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DefaultResourceSource.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DisabledFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.DisabledFeatureIds.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.EnabledFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.EnabledFeatureIds.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Environment.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Environment.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Equals(Elsa.Modularity.Planning.Bridge.CompositionImportPreview? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.ResourceUnresolvedCodes.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.ResourceUnresolvedCodes.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Settings.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CompositionImportSetting!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Settings.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.ShellId.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.ShellId.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.UncheckedEvidence.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CompositionImportPreview.UncheckedEvidence.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding!
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.CompositionImportResourceBinding(string! FeatureId, string! ResourceName, string! Source) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.Deconstruct(out string! FeatureId, out string! ResourceName, out string! Source) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.Equals(Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.FeatureId.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.FeatureId.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.ResourceName.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.ResourceName.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.Source.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.Source.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResult
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionImportResult!
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Authored.get -> Elsa.Modularity.Planning.Models.AuthoredComposition!
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Authored.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.CompositionImportResult(Elsa.Modularity.Planning.Bridge.CompositionImportPreview! Preview, Elsa.Modularity.Planning.Models.AuthoredComposition! Authored, Elsa.Modularity.Planning.Models.SelectionPlan! Plan) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Deconstruct(out Elsa.Modularity.Planning.Bridge.CompositionImportPreview! Preview, out Elsa.Modularity.Planning.Models.AuthoredComposition! Authored, out Elsa.Modularity.Planning.Models.SelectionPlan! Plan) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Equals(Elsa.Modularity.Planning.Bridge.CompositionImportResult? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Plan.get -> Elsa.Modularity.Planning.Models.SelectionPlan!
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Plan.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Preview.get -> Elsa.Modularity.Planning.Bridge.CompositionImportPreview!
+Elsa.Modularity.Planning.Bridge.CompositionImportResult.Preview.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CompositionImportSetting!
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.CompositionImportSetting(string! FeatureId, string! Pointer, string! ValueKind, bool Present, bool Reviewed, bool Portable, bool Masked, string! SourceLayer, System.Text.Json.JsonElement? PortableValue) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Deconstruct(out string! FeatureId, out string! Pointer, out string! ValueKind, out bool Present, out bool Reviewed, out bool Portable, out bool Masked, out string! SourceLayer, out System.Text.Json.JsonElement? PortableValue) -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Equals(Elsa.Modularity.Planning.Bridge.CompositionImportSetting? other) -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.FeatureId.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.FeatureId.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Masked.get -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Masked.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Pointer.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Pointer.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Portable.get -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Portable.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.PortableValue.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.PortableValue.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Present.get -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Present.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Reviewed.get -> bool
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Reviewed.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.SourceLayer.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.SourceLayer.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.ValueKind.get -> string!
+Elsa.Modularity.Planning.Bridge.CompositionImportSetting.ValueKind.init -> void
+Elsa.Modularity.Planning.Bridge.CompositionImporter
+Elsa.Modularity.Planning.Bridge.CshellsFeatureShape
+Elsa.Modularity.Planning.Bridge.CshellsFeatureShape.Array = 1 -> Elsa.Modularity.Planning.Bridge.CshellsFeatureShape
+Elsa.Modularity.Planning.Bridge.CshellsFeatureShape.ObjectMap = 0 -> Elsa.Modularity.Planning.Bridge.CshellsFeatureShape
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf!
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.CshellsSettingLeaf(string! FeatureId, string! Pointer, System.Text.Json.JsonElement Value, Elsa.Modularity.Planning.Bridge.CshellsSourceLayer SourceLayer) -> void
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Deconstruct(out string! FeatureId, out string! Pointer, out System.Text.Json.JsonElement Value, out Elsa.Modularity.Planning.Bridge.CshellsSourceLayer SourceLayer) -> void
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Equals(Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf? other) -> bool
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.FeatureId.get -> string!
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.FeatureId.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Pointer.get -> string!
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Pointer.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.SourceLayer.get -> Elsa.Modularity.Planning.Bridge.CshellsSourceLayer
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.SourceLayer.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Value.get -> System.Text.Json.JsonElement
+Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Value.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource
+Elsa.Modularity.Planning.Bridge.CshellsSource.<Clone>$() -> Elsa.Modularity.Planning.Bridge.CshellsSource!
+Elsa.Modularity.Planning.Bridge.CshellsSource.BaseConfiguration.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Planning.Bridge.CshellsSource.BaseConfiguration.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.CshellsSource(Elsa.Modularity.Planning.Bridge.CshellsFeatureShape FeatureShape, System.Collections.Immutable.ImmutableArray<string!> EnabledFeatureIds, System.Collections.Immutable.ImmutableArray<string!> DisabledFeatureIds, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf!> SettingLeaves, System.Text.Json.JsonElement? BaseConfiguration, System.Text.Json.JsonElement? OverlayConfiguration) -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.Deconstruct(out Elsa.Modularity.Planning.Bridge.CshellsFeatureShape FeatureShape, out System.Collections.Immutable.ImmutableArray<string!> EnabledFeatureIds, out System.Collections.Immutable.ImmutableArray<string!> DisabledFeatureIds, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf!> SettingLeaves, out System.Text.Json.JsonElement? BaseConfiguration, out System.Text.Json.JsonElement? OverlayConfiguration) -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.DisabledFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CshellsSource.DisabledFeatureIds.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.EnabledFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.CshellsSource.EnabledFeatureIds.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.Equals(Elsa.Modularity.Planning.Bridge.CshellsSource? other) -> bool
+Elsa.Modularity.Planning.Bridge.CshellsSource.FeatureShape.get -> Elsa.Modularity.Planning.Bridge.CshellsFeatureShape
+Elsa.Modularity.Planning.Bridge.CshellsSource.FeatureShape.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.OverlayConfiguration.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Planning.Bridge.CshellsSource.OverlayConfiguration.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSource.SettingLeaves.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf!>
+Elsa.Modularity.Planning.Bridge.CshellsSource.SettingLeaves.init -> void
+Elsa.Modularity.Planning.Bridge.CshellsSourceException
+Elsa.Modularity.Planning.Bridge.CshellsSourceException.Code.get -> string!
+Elsa.Modularity.Planning.Bridge.CshellsSourceException.CshellsSourceException(string! code) -> void
+Elsa.Modularity.Planning.Bridge.CshellsSourceLayer
+Elsa.Modularity.Planning.Bridge.CshellsSourceLayer.Base = 0 -> Elsa.Modularity.Planning.Bridge.CshellsSourceLayer
+Elsa.Modularity.Planning.Bridge.CshellsSourceLayer.Overlay = 1 -> Elsa.Modularity.Planning.Bridge.CshellsSourceLayer
+Elsa.Modularity.Planning.Bridge.CshellsSourceReader
+Elsa.Modularity.Planning.Bridge.SettingReviewDocument
+Elsa.Modularity.Planning.Bridge.SettingReviewDocument.Fields.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Bridge.SettingReviewField!>
+Elsa.Modularity.Planning.Bridge.SettingReviewDocument.RequirePortableValue(string! featureId, string! pointer, System.Text.Json.JsonValueKind actualValueKind) -> Elsa.Modularity.Planning.Bridge.SettingReviewField!
+Elsa.Modularity.Planning.Bridge.SettingReviewDocument.TryGetExact(string! featureId, string! pointer, out Elsa.Modularity.Planning.Bridge.SettingReviewField! field) -> bool
+Elsa.Modularity.Planning.Bridge.SettingReviewException
+Elsa.Modularity.Planning.Bridge.SettingReviewException.Code.get -> string!
+Elsa.Modularity.Planning.Bridge.SettingReviewException.SettingReviewException(string! code, string! message) -> void
+Elsa.Modularity.Planning.Bridge.SettingReviewField
+Elsa.Modularity.Planning.Bridge.SettingReviewField.<Clone>$() -> Elsa.Modularity.Planning.Bridge.SettingReviewField!
+Elsa.Modularity.Planning.Bridge.SettingReviewField.Equals(Elsa.Modularity.Planning.Bridge.SettingReviewField? other) -> bool
+Elsa.Modularity.Planning.Bridge.SettingReviewField.ExpectedType.get -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewField.FeatureId.get -> string!
+Elsa.Modularity.Planning.Bridge.SettingReviewField.MatchesValueKind(System.Text.Json.JsonValueKind valueKind) -> bool
+Elsa.Modularity.Planning.Bridge.SettingReviewField.Pointer.get -> string!
+Elsa.Modularity.Planning.Bridge.SettingReviewField.PointerSegments.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.SettingReviewField.Portable.get -> bool
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.Array = 5 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.Boolean = 0 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.Null = 3 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.Number = 1 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.Object = 4 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewJsonType.String = 2 -> Elsa.Modularity.Planning.Bridge.SettingReviewJsonType
+Elsa.Modularity.Planning.Bridge.SettingReviewReader
+Elsa.Modularity.Planning.Bridge.SourceSelection
+Elsa.Modularity.Planning.Bridge.SourceSelection.<Clone>$() -> Elsa.Modularity.Planning.Bridge.SourceSelection!
+Elsa.Modularity.Planning.Bridge.SourceSelection.AppsettingsOverlayFileName.get -> string?
+Elsa.Modularity.Planning.Bridge.SourceSelection.AppsettingsOverlayFileName.init -> void
+Elsa.Modularity.Planning.Bridge.SourceSelection.Deconstruct(out string! ShellId, out string! Environment, out string! ShellOverlayFileName, out string? AppsettingsOverlayFileName) -> void
+Elsa.Modularity.Planning.Bridge.SourceSelection.Environment.get -> string!
+Elsa.Modularity.Planning.Bridge.SourceSelection.Environment.init -> void
+Elsa.Modularity.Planning.Bridge.SourceSelection.Equals(Elsa.Modularity.Planning.Bridge.SourceSelection? other) -> bool
+Elsa.Modularity.Planning.Bridge.SourceSelection.ShellId.get -> string!
+Elsa.Modularity.Planning.Bridge.SourceSelection.ShellId.init -> void
+Elsa.Modularity.Planning.Bridge.SourceSelection.ShellOverlayFileName.get -> string!
+Elsa.Modularity.Planning.Bridge.SourceSelection.ShellOverlayFileName.init -> void
+Elsa.Modularity.Planning.Bridge.SourceSelection.SourceSelection(string! ShellId, string! Environment, string! ShellOverlayFileName, string? AppsettingsOverlayFileName) -> void
+Elsa.Modularity.Planning.Bridge.SourceSnapshot
+Elsa.Modularity.Planning.Bridge.SourceSnapshot.ContentMatches(string! fileName, System.ReadOnlySpan<byte> current) -> bool
+Elsa.Modularity.Planning.Bridge.SourceSnapshot.CopyBytes(string! fileName) -> byte[]!
+Elsa.Modularity.Planning.Bridge.SourceSnapshot.FileNames.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Bridge.SourceSnapshot.ReadText(string! fileName) -> string!
+Elsa.Modularity.Planning.Bridge.SourceSnapshot.Selection.get -> Elsa.Modularity.Planning.Bridge.SourceSelection!
+Elsa.Modularity.Planning.Catalog.FoundationSelectionCatalog
+Elsa.Modularity.Planning.Json.SelectionDigest
+Elsa.Modularity.Planning.Json.SelectionDocumentException
+Elsa.Modularity.Planning.Json.SelectionDocumentException.Code.get -> string!
+Elsa.Modularity.Planning.Json.SelectionDocumentException.SelectionDocumentException(string! code, string! message) -> void
+Elsa.Modularity.Planning.Json.SelectionEvidenceJsonReader
+Elsa.Modularity.Planning.Json.SelectionJsonReader
+Elsa.Modularity.Planning.Json.SelectionValueRules
+Elsa.Modularity.Planning.Models.AcceptedSelection
+Elsa.Modularity.Planning.Models.AcceptedSelection.<Clone>$() -> Elsa.Modularity.Planning.Models.AcceptedSelection!
+Elsa.Modularity.Planning.Models.AcceptedSelection.AcceptedSelection(string! CatalogDigest, System.Collections.Immutable.ImmutableArray<string!> FeatureIds, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!> Locks) -> void
+Elsa.Modularity.Planning.Models.AcceptedSelection.CatalogDigest.get -> string!
+Elsa.Modularity.Planning.Models.AcceptedSelection.CatalogDigest.init -> void
+Elsa.Modularity.Planning.Models.AcceptedSelection.Deconstruct(out string! CatalogDigest, out System.Collections.Immutable.ImmutableArray<string!> FeatureIds, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!> Locks) -> void
+Elsa.Modularity.Planning.Models.AcceptedSelection.Equals(Elsa.Modularity.Planning.Models.AcceptedSelection? other) -> bool
+Elsa.Modularity.Planning.Models.AcceptedSelection.FeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.AcceptedSelection.FeatureIds.init -> void
+Elsa.Modularity.Planning.Models.AcceptedSelection.Locks.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!>
+Elsa.Modularity.Planning.Models.AcceptedSelection.Locks.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition
+Elsa.Modularity.Planning.Models.AuthoredComposition.<Clone>$() -> Elsa.Modularity.Planning.Models.AuthoredComposition!
+Elsa.Modularity.Planning.Models.AuthoredComposition.Accepted.get -> Elsa.Modularity.Planning.Models.AcceptedSelection!
+Elsa.Modularity.Planning.Models.AuthoredComposition.Accepted.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Add.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.AuthoredComposition.Add.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.AuthoredComposition(string! SchemaVersion, Elsa.Modularity.Planning.Models.CatalogPin! Catalog, Elsa.Modularity.Planning.Models.DefinitionReference? Profile, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DefinitionReference!> Groups, System.Collections.Immutable.ImmutableArray<string!> Add, System.Collections.Immutable.ImmutableArray<string!> Remove, Elsa.Modularity.Planning.Models.AcceptedSelection! Accepted, System.Text.Json.JsonElement? Settings, System.Text.Json.JsonElement? Resources) -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Catalog.get -> Elsa.Modularity.Planning.Models.CatalogPin!
+Elsa.Modularity.Planning.Models.AuthoredComposition.Catalog.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Deconstruct(out string! SchemaVersion, out Elsa.Modularity.Planning.Models.CatalogPin! Catalog, out Elsa.Modularity.Planning.Models.DefinitionReference? Profile, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DefinitionReference!> Groups, out System.Collections.Immutable.ImmutableArray<string!> Add, out System.Collections.Immutable.ImmutableArray<string!> Remove, out Elsa.Modularity.Planning.Models.AcceptedSelection! Accepted, out System.Text.Json.JsonElement? Settings, out System.Text.Json.JsonElement? Resources) -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Equals(Elsa.Modularity.Planning.Models.AuthoredComposition? other) -> bool
+Elsa.Modularity.Planning.Models.AuthoredComposition.Groups.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DefinitionReference!>
+Elsa.Modularity.Planning.Models.AuthoredComposition.Groups.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Profile.get -> Elsa.Modularity.Planning.Models.DefinitionReference?
+Elsa.Modularity.Planning.Models.AuthoredComposition.Profile.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Remove.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.AuthoredComposition.Remove.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Resources.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Planning.Models.AuthoredComposition.Resources.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.SchemaVersion.get -> string!
+Elsa.Modularity.Planning.Models.AuthoredComposition.SchemaVersion.init -> void
+Elsa.Modularity.Planning.Models.AuthoredComposition.Settings.get -> System.Text.Json.JsonElement?
+Elsa.Modularity.Planning.Models.AuthoredComposition.Settings.init -> void
+Elsa.Modularity.Planning.Models.CatalogPin
+Elsa.Modularity.Planning.Models.CatalogPin.<Clone>$() -> Elsa.Modularity.Planning.Models.CatalogPin!
+Elsa.Modularity.Planning.Models.CatalogPin.CatalogPin(string! Id, string! Version, string! Digest) -> void
+Elsa.Modularity.Planning.Models.CatalogPin.Deconstruct(out string! Id, out string! Version, out string! Digest) -> void
+Elsa.Modularity.Planning.Models.CatalogPin.Digest.get -> string!
+Elsa.Modularity.Planning.Models.CatalogPin.Digest.init -> void
+Elsa.Modularity.Planning.Models.CatalogPin.Equals(Elsa.Modularity.Planning.Models.CatalogPin? other) -> bool
+Elsa.Modularity.Planning.Models.CatalogPin.Id.get -> string!
+Elsa.Modularity.Planning.Models.CatalogPin.Id.init -> void
+Elsa.Modularity.Planning.Models.CatalogPin.Version.get -> string!
+Elsa.Modularity.Planning.Models.CatalogPin.Version.init -> void
+Elsa.Modularity.Planning.Models.DefinitionReference
+Elsa.Modularity.Planning.Models.DefinitionReference.<Clone>$() -> Elsa.Modularity.Planning.Models.DefinitionReference!
+Elsa.Modularity.Planning.Models.DefinitionReference.Deconstruct(out string! Origin, out string! Kind, out string! Id, out string! Version, out string! Digest) -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.DefinitionReference(string! Origin, string! Kind, string! Id, string! Version, string! Digest) -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.Digest.get -> string!
+Elsa.Modularity.Planning.Models.DefinitionReference.Digest.init -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.Equals(Elsa.Modularity.Planning.Models.DefinitionReference? other) -> bool
+Elsa.Modularity.Planning.Models.DefinitionReference.Id.get -> string!
+Elsa.Modularity.Planning.Models.DefinitionReference.Id.init -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.Kind.get -> string!
+Elsa.Modularity.Planning.Models.DefinitionReference.Kind.init -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.Origin.get -> string!
+Elsa.Modularity.Planning.Models.DefinitionReference.Origin.init -> void
+Elsa.Modularity.Planning.Models.DefinitionReference.Version.get -> string!
+Elsa.Modularity.Planning.Models.DefinitionReference.Version.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence
+Elsa.Modularity.Planning.Models.DependencyEvidence.<Clone>$() -> Elsa.Modularity.Planning.Models.DependencyEvidence!
+Elsa.Modularity.Planning.Models.DependencyEvidence.Deconstruct(out string! FeatureId, out string! DependencyId, out string! Mode, out string! EvidenceKind, out bool TargetSelected) -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.DependencyEvidence(string! FeatureId, string! DependencyId, string! Mode, string! EvidenceKind, bool TargetSelected) -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.DependencyId.get -> string!
+Elsa.Modularity.Planning.Models.DependencyEvidence.DependencyId.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.Equals(Elsa.Modularity.Planning.Models.DependencyEvidence? other) -> bool
+Elsa.Modularity.Planning.Models.DependencyEvidence.EvidenceKind.get -> string!
+Elsa.Modularity.Planning.Models.DependencyEvidence.EvidenceKind.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.EvidenceSource.get -> string!
+Elsa.Modularity.Planning.Models.DependencyEvidence.EvidenceSource.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.FeatureId.get -> string!
+Elsa.Modularity.Planning.Models.DependencyEvidence.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.Mode.get -> string!
+Elsa.Modularity.Planning.Models.DependencyEvidence.Mode.init -> void
+Elsa.Modularity.Planning.Models.DependencyEvidence.TargetSelected.get -> bool
+Elsa.Modularity.Planning.Models.DependencyEvidence.TargetSelected.init -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation
+Elsa.Modularity.Planning.Models.DependencyExplanation.<Clone>$() -> Elsa.Modularity.Planning.Models.DependencyExplanation!
+Elsa.Modularity.Planning.Models.DependencyExplanation.Deconstruct(out string! FeatureId, out string! DependencyId, out string! Mode, out string! Reason) -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation.DependencyExplanation(string! FeatureId, string! DependencyId, string! Mode, string! Reason) -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation.DependencyId.get -> string!
+Elsa.Modularity.Planning.Models.DependencyExplanation.DependencyId.init -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation.Equals(Elsa.Modularity.Planning.Models.DependencyExplanation? other) -> bool
+Elsa.Modularity.Planning.Models.DependencyExplanation.FeatureId.get -> string!
+Elsa.Modularity.Planning.Models.DependencyExplanation.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation.Mode.get -> string!
+Elsa.Modularity.Planning.Models.DependencyExplanation.Mode.init -> void
+Elsa.Modularity.Planning.Models.DependencyExplanation.Reason.get -> string!
+Elsa.Modularity.Planning.Models.DependencyExplanation.Reason.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock
+Elsa.Modularity.Planning.Models.FeatureLock.<Clone>$() -> Elsa.Modularity.Planning.Models.FeatureLock!
+Elsa.Modularity.Planning.Models.FeatureLock.Deconstruct(out string! FeatureId, out string! Kind, out string? PackageId, out string? PackageVersion, out string? ManifestDigest, out string! EvidenceSource) -> void
+Elsa.Modularity.Planning.Models.FeatureLock.Equals(Elsa.Modularity.Planning.Models.FeatureLock? other) -> bool
+Elsa.Modularity.Planning.Models.FeatureLock.EvidenceSource.get -> string!
+Elsa.Modularity.Planning.Models.FeatureLock.EvidenceSource.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock.FeatureId.get -> string!
+Elsa.Modularity.Planning.Models.FeatureLock.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock.FeatureLock(string! FeatureId, string! Kind, string? PackageId, string? PackageVersion, string? ManifestDigest, string! EvidenceSource) -> void
+Elsa.Modularity.Planning.Models.FeatureLock.Kind.get -> string!
+Elsa.Modularity.Planning.Models.FeatureLock.Kind.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock.ManifestDigest.get -> string?
+Elsa.Modularity.Planning.Models.FeatureLock.ManifestDigest.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock.PackageId.get -> string?
+Elsa.Modularity.Planning.Models.FeatureLock.PackageId.init -> void
+Elsa.Modularity.Planning.Models.FeatureLock.PackageVersion.get -> string?
+Elsa.Modularity.Planning.Models.FeatureLock.PackageVersion.init -> void
+Elsa.Modularity.Planning.Models.HostInventory
+Elsa.Modularity.Planning.Models.HostInventory.<Clone>$() -> Elsa.Modularity.Planning.Models.HostInventory!
+Elsa.Modularity.Planning.Models.HostInventory.Deconstruct(out string! InventoryId, out string! TargetId, out System.DateTimeOffset ObservedAt, out string! Source, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryFeature!> Features) -> void
+Elsa.Modularity.Planning.Models.HostInventory.Equals(Elsa.Modularity.Planning.Models.HostInventory? other) -> bool
+Elsa.Modularity.Planning.Models.HostInventory.Features.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryFeature!>
+Elsa.Modularity.Planning.Models.HostInventory.Features.init -> void
+Elsa.Modularity.Planning.Models.HostInventory.HostInventory(string! InventoryId, string! TargetId, System.DateTimeOffset ObservedAt, string! Source, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryFeature!> Features) -> void
+Elsa.Modularity.Planning.Models.HostInventory.InventoryId.get -> string!
+Elsa.Modularity.Planning.Models.HostInventory.InventoryId.init -> void
+Elsa.Modularity.Planning.Models.HostInventory.ObservedAt.get -> System.DateTimeOffset
+Elsa.Modularity.Planning.Models.HostInventory.ObservedAt.init -> void
+Elsa.Modularity.Planning.Models.HostInventory.Source.get -> string!
+Elsa.Modularity.Planning.Models.HostInventory.Source.init -> void
+Elsa.Modularity.Planning.Models.HostInventory.TargetId.get -> string!
+Elsa.Modularity.Planning.Models.HostInventory.TargetId.init -> void
+Elsa.Modularity.Planning.Models.InventoryDependency
+Elsa.Modularity.Planning.Models.InventoryDependency.<Clone>$() -> Elsa.Modularity.Planning.Models.InventoryDependency!
+Elsa.Modularity.Planning.Models.InventoryDependency.Deconstruct(out string! Id, out bool Optional) -> void
+Elsa.Modularity.Planning.Models.InventoryDependency.Equals(Elsa.Modularity.Planning.Models.InventoryDependency? other) -> bool
+Elsa.Modularity.Planning.Models.InventoryDependency.Id.get -> string!
+Elsa.Modularity.Planning.Models.InventoryDependency.Id.init -> void
+Elsa.Modularity.Planning.Models.InventoryDependency.InventoryDependency(string! Id, bool Optional) -> void
+Elsa.Modularity.Planning.Models.InventoryDependency.Optional.get -> bool
+Elsa.Modularity.Planning.Models.InventoryDependency.Optional.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature
+Elsa.Modularity.Planning.Models.InventoryFeature.<Clone>$() -> Elsa.Modularity.Planning.Models.InventoryFeature!
+Elsa.Modularity.Planning.Models.InventoryFeature.Availability.get -> string!
+Elsa.Modularity.Planning.Models.InventoryFeature.Availability.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.Compatibility.get -> string!
+Elsa.Modularity.Planning.Models.InventoryFeature.Compatibility.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.Deconstruct(out string! FeatureId, out string! Availability, out System.Collections.Immutable.ImmutableArray<string!>? RuntimeDependencies, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryDependency!>? ManifestDependencies, out string! ManifestReadStatus, out Elsa.Modularity.Planning.Models.InventoryPackage? Package, out bool HostBundled, out string! Compatibility, out string! EvidenceSource) -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.Equals(Elsa.Modularity.Planning.Models.InventoryFeature? other) -> bool
+Elsa.Modularity.Planning.Models.InventoryFeature.EvidenceSource.get -> string!
+Elsa.Modularity.Planning.Models.InventoryFeature.EvidenceSource.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.FeatureId.get -> string!
+Elsa.Modularity.Planning.Models.InventoryFeature.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.HostBundled.get -> bool
+Elsa.Modularity.Planning.Models.InventoryFeature.HostBundled.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.InventoryFeature(string! FeatureId, string! Availability, System.Collections.Immutable.ImmutableArray<string!>? RuntimeDependencies, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryDependency!>? ManifestDependencies, string! ManifestReadStatus, Elsa.Modularity.Planning.Models.InventoryPackage? Package, bool HostBundled, string! Compatibility, string! EvidenceSource) -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.ManifestDependencies.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.InventoryDependency!>?
+Elsa.Modularity.Planning.Models.InventoryFeature.ManifestDependencies.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.ManifestReadStatus.get -> string!
+Elsa.Modularity.Planning.Models.InventoryFeature.ManifestReadStatus.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.Package.get -> Elsa.Modularity.Planning.Models.InventoryPackage?
+Elsa.Modularity.Planning.Models.InventoryFeature.Package.init -> void
+Elsa.Modularity.Planning.Models.InventoryFeature.RuntimeDependencies.get -> System.Collections.Immutable.ImmutableArray<string!>?
+Elsa.Modularity.Planning.Models.InventoryFeature.RuntimeDependencies.init -> void
+Elsa.Modularity.Planning.Models.InventoryPackage
+Elsa.Modularity.Planning.Models.InventoryPackage.<Clone>$() -> Elsa.Modularity.Planning.Models.InventoryPackage!
+Elsa.Modularity.Planning.Models.InventoryPackage.Deconstruct(out string! PackageId, out string! PackageVersion, out string! ManifestDigest) -> void
+Elsa.Modularity.Planning.Models.InventoryPackage.Equals(Elsa.Modularity.Planning.Models.InventoryPackage? other) -> bool
+Elsa.Modularity.Planning.Models.InventoryPackage.InventoryPackage(string! PackageId, string! PackageVersion, string! ManifestDigest) -> void
+Elsa.Modularity.Planning.Models.InventoryPackage.ManifestDigest.get -> string!
+Elsa.Modularity.Planning.Models.InventoryPackage.ManifestDigest.init -> void
+Elsa.Modularity.Planning.Models.InventoryPackage.PackageId.get -> string!
+Elsa.Modularity.Planning.Models.InventoryPackage.PackageId.init -> void
+Elsa.Modularity.Planning.Models.InventoryPackage.PackageVersion.get -> string!
+Elsa.Modularity.Planning.Models.InventoryPackage.PackageVersion.init -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence
+Elsa.Modularity.Planning.Models.PersistenceEvidence.<Clone>$() -> Elsa.Modularity.Planning.Models.PersistenceEvidence!
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Deconstruct(out string! Status, out string! Provenance, out System.Collections.Immutable.ImmutableArray<string!> ResourceReferences, out System.Collections.Immutable.ImmutableArray<string!> UnresolvedReasons) -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Equals(Elsa.Modularity.Planning.Models.PersistenceEvidence? other) -> bool
+Elsa.Modularity.Planning.Models.PersistenceEvidence.PersistenceEvidence(string! Status, string! Provenance, System.Collections.Immutable.ImmutableArray<string!> ResourceReferences, System.Collections.Immutable.ImmutableArray<string!> UnresolvedReasons) -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Provenance.get -> string!
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Provenance.init -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence.ResourceReferences.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.PersistenceEvidence.ResourceReferences.init -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Status.get -> string!
+Elsa.Modularity.Planning.Models.PersistenceEvidence.Status.init -> void
+Elsa.Modularity.Planning.Models.PersistenceEvidence.UnresolvedReasons.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.PersistenceEvidence.UnresolvedReasons.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog
+Elsa.Modularity.Planning.Models.SelectionCatalog.<Clone>$() -> Elsa.Modularity.Planning.Models.SelectionCatalog!
+Elsa.Modularity.Planning.Models.SelectionCatalog.Deconstruct(out string! SchemaVersion, out string! Id, out string! Version, out string! Publisher, out string! Digest, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!> Profiles, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!> Groups) -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Digest.get -> string!
+Elsa.Modularity.Planning.Models.SelectionCatalog.Digest.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Equals(Elsa.Modularity.Planning.Models.SelectionCatalog? other) -> bool
+Elsa.Modularity.Planning.Models.SelectionCatalog.Groups.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!>
+Elsa.Modularity.Planning.Models.SelectionCatalog.Groups.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Id.get -> string!
+Elsa.Modularity.Planning.Models.SelectionCatalog.Id.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Profiles.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!>
+Elsa.Modularity.Planning.Models.SelectionCatalog.Profiles.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Publisher.get -> string!
+Elsa.Modularity.Planning.Models.SelectionCatalog.Publisher.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.SchemaVersion.get -> string!
+Elsa.Modularity.Planning.Models.SelectionCatalog.SchemaVersion.init -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.SelectionCatalog(string! SchemaVersion, string! Id, string! Version, string! Publisher, string! Digest, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!> Profiles, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionDefinition!> Groups) -> void
+Elsa.Modularity.Planning.Models.SelectionCatalog.Version.get -> string!
+Elsa.Modularity.Planning.Models.SelectionCatalog.Version.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition
+Elsa.Modularity.Planning.Models.SelectionDefinition.<Clone>$() -> Elsa.Modularity.Planning.Models.SelectionDefinition!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Deconstruct(out string! Kind, out string! Id, out string! Version, out string! Digest, out System.Collections.Immutable.ImmutableArray<string!> Members, out string! Rationale, out string! Title, out string! Description, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DependencyExplanation!> DependencyExplanations) -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.DependencyExplanations.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DependencyExplanation!>
+Elsa.Modularity.Planning.Models.SelectionDefinition.DependencyExplanations.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Description.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Description.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Digest.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Digest.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Equals(Elsa.Modularity.Planning.Models.SelectionDefinition? other) -> bool
+Elsa.Modularity.Planning.Models.SelectionDefinition.Id.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Id.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Kind.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Kind.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Members.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.SelectionDefinition.Members.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Rationale.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Rationale.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.SelectionDefinition(string! Kind, string! Id, string! Version, string! Digest, System.Collections.Immutable.ImmutableArray<string!> Members, string! Rationale, string! Title, string! Description, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DependencyExplanation!> DependencyExplanations) -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Title.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Title.init -> void
+Elsa.Modularity.Planning.Models.SelectionDefinition.Version.get -> string!
+Elsa.Modularity.Planning.Models.SelectionDefinition.Version.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding
+Elsa.Modularity.Planning.Models.SelectionFinding.<Clone>$() -> Elsa.Modularity.Planning.Models.SelectionFinding!
+Elsa.Modularity.Planning.Models.SelectionFinding.Code.get -> string!
+Elsa.Modularity.Planning.Models.SelectionFinding.Code.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.Deconstruct(out string! Code, out string! Severity, out string? FeatureId, out string? DependencyId, out string! EvidenceSource, out string! Explanation) -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.DependencyId.get -> string?
+Elsa.Modularity.Planning.Models.SelectionFinding.DependencyId.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.Equals(Elsa.Modularity.Planning.Models.SelectionFinding? other) -> bool
+Elsa.Modularity.Planning.Models.SelectionFinding.EvidenceSource.get -> string!
+Elsa.Modularity.Planning.Models.SelectionFinding.EvidenceSource.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.Explanation.get -> string!
+Elsa.Modularity.Planning.Models.SelectionFinding.Explanation.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.FeatureId.get -> string?
+Elsa.Modularity.Planning.Models.SelectionFinding.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.SelectionFinding(string! Code, string! Severity, string? FeatureId, string? DependencyId, string! EvidenceSource, string! Explanation) -> void
+Elsa.Modularity.Planning.Models.SelectionFinding.Severity.get -> string!
+Elsa.Modularity.Planning.Models.SelectionFinding.Severity.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan
+Elsa.Modularity.Planning.Models.SelectionPlan.<Clone>$() -> Elsa.Modularity.Planning.Models.SelectionPlan!
+Elsa.Modularity.Planning.Models.SelectionPlan.Accepted.get -> Elsa.Modularity.Planning.Models.AcceptedSelection!
+Elsa.Modularity.Planning.Models.SelectionPlan.Accepted.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.Catalog.get -> Elsa.Modularity.Planning.Models.CatalogPin!
+Elsa.Modularity.Planning.Models.SelectionPlan.Catalog.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.Deconstruct(out Elsa.Modularity.Planning.Models.CatalogPin! Catalog, out string? InventoryId, out string? TargetId, out System.DateTimeOffset? InventoryObservedAt, out System.Collections.Immutable.ImmutableArray<string!> SelectedFeatureIds, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionReason!> Reasons, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionFinding!> Findings, out System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!> ObservedLocks, out Elsa.Modularity.Planning.Models.AcceptedSelection! Accepted, out Elsa.Modularity.Planning.Models.PersistenceEvidence! Persistence) -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.DependencyEvidence.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.DependencyEvidence!>
+Elsa.Modularity.Planning.Models.SelectionPlan.DependencyEvidence.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.Equals(Elsa.Modularity.Planning.Models.SelectionPlan? other) -> bool
+Elsa.Modularity.Planning.Models.SelectionPlan.Findings.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionFinding!>
+Elsa.Modularity.Planning.Models.SelectionPlan.Findings.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.InventoryId.get -> string?
+Elsa.Modularity.Planning.Models.SelectionPlan.InventoryId.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.InventoryObservedAt.get -> System.DateTimeOffset?
+Elsa.Modularity.Planning.Models.SelectionPlan.InventoryObservedAt.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.ObservedLocks.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!>
+Elsa.Modularity.Planning.Models.SelectionPlan.ObservedLocks.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.Persistence.get -> Elsa.Modularity.Planning.Models.PersistenceEvidence!
+Elsa.Modularity.Planning.Models.SelectionPlan.Persistence.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.Reasons.get -> System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionReason!>
+Elsa.Modularity.Planning.Models.SelectionPlan.Reasons.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.SelectedFeatureIds.get -> System.Collections.Immutable.ImmutableArray<string!>
+Elsa.Modularity.Planning.Models.SelectionPlan.SelectedFeatureIds.init -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.SelectionPlan(Elsa.Modularity.Planning.Models.CatalogPin! Catalog, string? InventoryId, string? TargetId, System.DateTimeOffset? InventoryObservedAt, System.Collections.Immutable.ImmutableArray<string!> SelectedFeatureIds, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionReason!> Reasons, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.SelectionFinding!> Findings, System.Collections.Immutable.ImmutableArray<Elsa.Modularity.Planning.Models.FeatureLock!> ObservedLocks, Elsa.Modularity.Planning.Models.AcceptedSelection! Accepted, Elsa.Modularity.Planning.Models.PersistenceEvidence! Persistence) -> void
+Elsa.Modularity.Planning.Models.SelectionPlan.TargetId.get -> string?
+Elsa.Modularity.Planning.Models.SelectionPlan.TargetId.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason
+Elsa.Modularity.Planning.Models.SelectionReason.<Clone>$() -> Elsa.Modularity.Planning.Models.SelectionReason!
+Elsa.Modularity.Planning.Models.SelectionReason.Action.get -> string!
+Elsa.Modularity.Planning.Models.SelectionReason.Action.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason.Deconstruct(out string! FeatureId, out string! Action, out string! SourceKind, out string! SourceId, out string? SourceVersion, out string! Rationale) -> void
+Elsa.Modularity.Planning.Models.SelectionReason.Equals(Elsa.Modularity.Planning.Models.SelectionReason? other) -> bool
+Elsa.Modularity.Planning.Models.SelectionReason.FeatureId.get -> string!
+Elsa.Modularity.Planning.Models.SelectionReason.FeatureId.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason.Rationale.get -> string!
+Elsa.Modularity.Planning.Models.SelectionReason.Rationale.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason.SelectionReason(string! FeatureId, string! Action, string! SourceKind, string! SourceId, string? SourceVersion, string! Rationale) -> void
+Elsa.Modularity.Planning.Models.SelectionReason.SourceId.get -> string!
+Elsa.Modularity.Planning.Models.SelectionReason.SourceId.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason.SourceKind.get -> string!
+Elsa.Modularity.Planning.Models.SelectionReason.SourceKind.init -> void
+Elsa.Modularity.Planning.Models.SelectionReason.SourceVersion.get -> string?
+Elsa.Modularity.Planning.Models.SelectionReason.SourceVersion.init -> void
+Elsa.Modularity.Planning.Models.WorkspaceProfile
+Elsa.Modularity.Planning.Models.WorkspaceProfile.<Clone>$() -> Elsa.Modularity.Planning.Models.WorkspaceProfile!
+Elsa.Modularity.Planning.Models.WorkspaceProfile.Deconstruct(out string! SchemaVersion, out Elsa.Modularity.Planning.Models.SelectionDefinition! Definition) -> void
+Elsa.Modularity.Planning.Models.WorkspaceProfile.Definition.get -> Elsa.Modularity.Planning.Models.SelectionDefinition!
+Elsa.Modularity.Planning.Models.WorkspaceProfile.Definition.init -> void
+Elsa.Modularity.Planning.Models.WorkspaceProfile.Equals(Elsa.Modularity.Planning.Models.WorkspaceProfile? other) -> bool
+Elsa.Modularity.Planning.Models.WorkspaceProfile.SchemaVersion.get -> string!
+Elsa.Modularity.Planning.Models.WorkspaceProfile.SchemaVersion.init -> void
+Elsa.Modularity.Planning.Models.WorkspaceProfile.WorkspaceProfile(string! SchemaVersion, Elsa.Modularity.Planning.Models.SelectionDefinition! Definition) -> void
+Elsa.Modularity.Planning.Services.SelectionPlanner
+override Elsa.Modularity.Planning.Bridge.CandidateHandoff.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CandidateHandoff.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CandidateHandoff.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionCandidate.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionCandidate.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionCandidate.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionImportPreview.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionImportPreview.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionImportPreview.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionImportResult.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionImportResult.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionImportResult.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CompositionImportSetting.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CompositionImportSetting.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CompositionImportSetting.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.CshellsSource.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.CshellsSource.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.CshellsSource.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.SettingReviewField.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.SettingReviewField.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.SettingReviewField.ToString() -> string!
+override Elsa.Modularity.Planning.Bridge.SourceSelection.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Bridge.SourceSelection.GetHashCode() -> int
+override Elsa.Modularity.Planning.Bridge.SourceSelection.ToString() -> string!
+override Elsa.Modularity.Planning.Models.AcceptedSelection.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.AcceptedSelection.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.AcceptedSelection.ToString() -> string!
+override Elsa.Modularity.Planning.Models.AuthoredComposition.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.AuthoredComposition.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.AuthoredComposition.ToString() -> string!
+override Elsa.Modularity.Planning.Models.CatalogPin.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.CatalogPin.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.CatalogPin.ToString() -> string!
+override Elsa.Modularity.Planning.Models.DefinitionReference.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.DefinitionReference.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.DefinitionReference.ToString() -> string!
+override Elsa.Modularity.Planning.Models.DependencyEvidence.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.DependencyEvidence.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.DependencyEvidence.ToString() -> string!
+override Elsa.Modularity.Planning.Models.DependencyExplanation.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.DependencyExplanation.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.DependencyExplanation.ToString() -> string!
+override Elsa.Modularity.Planning.Models.FeatureLock.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.FeatureLock.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.FeatureLock.ToString() -> string!
+override Elsa.Modularity.Planning.Models.HostInventory.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.HostInventory.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.HostInventory.ToString() -> string!
+override Elsa.Modularity.Planning.Models.InventoryDependency.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.InventoryDependency.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.InventoryDependency.ToString() -> string!
+override Elsa.Modularity.Planning.Models.InventoryFeature.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.InventoryFeature.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.InventoryFeature.ToString() -> string!
+override Elsa.Modularity.Planning.Models.InventoryPackage.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.InventoryPackage.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.InventoryPackage.ToString() -> string!
+override Elsa.Modularity.Planning.Models.PersistenceEvidence.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.PersistenceEvidence.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.PersistenceEvidence.ToString() -> string!
+override Elsa.Modularity.Planning.Models.SelectionCatalog.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.SelectionCatalog.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.SelectionCatalog.ToString() -> string!
+override Elsa.Modularity.Planning.Models.SelectionDefinition.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.SelectionDefinition.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.SelectionDefinition.ToString() -> string!
+override Elsa.Modularity.Planning.Models.SelectionFinding.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.SelectionFinding.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.SelectionFinding.ToString() -> string!
+override Elsa.Modularity.Planning.Models.SelectionPlan.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.SelectionPlan.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.SelectionPlan.ToString() -> string!
+override Elsa.Modularity.Planning.Models.SelectionReason.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.SelectionReason.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.SelectionReason.ToString() -> string!
+override Elsa.Modularity.Planning.Models.WorkspaceProfile.Equals(object? obj) -> bool
+override Elsa.Modularity.Planning.Models.WorkspaceProfile.GetHashCode() -> int
+override Elsa.Modularity.Planning.Models.WorkspaceProfile.ToString() -> string!
+static Elsa.Modularity.Planning.Bridge.CandidateHandoff.operator !=(Elsa.Modularity.Planning.Bridge.CandidateHandoff? left, Elsa.Modularity.Planning.Bridge.CandidateHandoff? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CandidateHandoff.operator ==(Elsa.Modularity.Planning.Bridge.CandidateHandoff? left, Elsa.Modularity.Planning.Bridge.CandidateHandoff? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionCandidate.operator !=(Elsa.Modularity.Planning.Bridge.CompositionCandidate? left, Elsa.Modularity.Planning.Bridge.CompositionCandidate? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionCandidate.operator ==(Elsa.Modularity.Planning.Bridge.CompositionCandidate? left, Elsa.Modularity.Planning.Bridge.CompositionCandidate? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionCandidateBuilder.Build(Elsa.Modularity.Planning.Bridge.SourceSnapshot! snapshot, Elsa.Modularity.Planning.Models.SelectionCatalog! catalog, Elsa.Modularity.Planning.Models.AuthoredComposition! authored, Elsa.Modularity.Planning.Bridge.SettingReviewDocument? review) -> Elsa.Modularity.Planning.Bridge.CompositionCandidate!
+static Elsa.Modularity.Planning.Bridge.CompositionCandidateBuilder.Build(Elsa.Modularity.Planning.Bridge.SourceSnapshot! snapshot, Elsa.Modularity.Planning.Models.SelectionCatalog! catalog, Elsa.Modularity.Planning.Models.AuthoredComposition! authored, Elsa.Modularity.Planning.Bridge.SettingReviewDocument? review, System.Collections.Generic.IReadOnlyCollection<Elsa.Modularity.Planning.Models.WorkspaceProfile!>! workspaceProfiles) -> Elsa.Modularity.Planning.Bridge.CompositionCandidate!
+static Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.operator !=(Elsa.Modularity.Planning.Bridge.CompositionCandidateChange? left, Elsa.Modularity.Planning.Bridge.CompositionCandidateChange? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionCandidateChange.operator ==(Elsa.Modularity.Planning.Bridge.CompositionCandidateChange? left, Elsa.Modularity.Planning.Bridge.CompositionCandidateChange? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionHandoff.Create(string! hostAlias, Elsa.Modularity.Planning.Bridge.SourceSnapshot! source, Elsa.Modularity.Planning.Models.CatalogPin! catalog, System.Collections.Generic.IEnumerable<string!>! acceptedFeatureIds, System.Collections.Generic.IReadOnlyDictionary<string!, byte[]!>! candidateFiles, System.Collections.Generic.IEnumerable<string!>! findingCodes) -> Elsa.Modularity.Planning.Bridge.CandidateHandoff!
+static Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.operator !=(Elsa.Modularity.Planning.Bridge.CompositionHandoffFile? left, Elsa.Modularity.Planning.Bridge.CompositionHandoffFile? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionHandoffFile.operator ==(Elsa.Modularity.Planning.Bridge.CompositionHandoffFile? left, Elsa.Modularity.Planning.Bridge.CompositionHandoffFile? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportPreview.operator !=(Elsa.Modularity.Planning.Bridge.CompositionImportPreview? left, Elsa.Modularity.Planning.Bridge.CompositionImportPreview? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportPreview.operator ==(Elsa.Modularity.Planning.Bridge.CompositionImportPreview? left, Elsa.Modularity.Planning.Bridge.CompositionImportPreview? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.operator !=(Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding? left, Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding.operator ==(Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding? left, Elsa.Modularity.Planning.Bridge.CompositionImportResourceBinding? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportResult.operator !=(Elsa.Modularity.Planning.Bridge.CompositionImportResult? left, Elsa.Modularity.Planning.Bridge.CompositionImportResult? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportResult.operator ==(Elsa.Modularity.Planning.Bridge.CompositionImportResult? left, Elsa.Modularity.Planning.Bridge.CompositionImportResult? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportSetting.operator !=(Elsa.Modularity.Planning.Bridge.CompositionImportSetting? left, Elsa.Modularity.Planning.Bridge.CompositionImportSetting? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImportSetting.operator ==(Elsa.Modularity.Planning.Bridge.CompositionImportSetting? left, Elsa.Modularity.Planning.Bridge.CompositionImportSetting? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CompositionImporter.Import(string! baseShellsJson, string? overlayShellsJson, string! baseAppsettingsJson, string? overlayAppsettingsJson, string! shellId, string! environment, Elsa.Modularity.Planning.Models.SelectionCatalog! catalog, Elsa.Modularity.Planning.Bridge.SettingReviewDocument? settingReview = null) -> Elsa.Modularity.Planning.Bridge.CompositionImportResult!
+static Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.operator !=(Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf? left, Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf.operator ==(Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf? left, Elsa.Modularity.Planning.Bridge.CshellsSettingLeaf? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CshellsSource.operator !=(Elsa.Modularity.Planning.Bridge.CshellsSource? left, Elsa.Modularity.Planning.Bridge.CshellsSource? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CshellsSource.operator ==(Elsa.Modularity.Planning.Bridge.CshellsSource? left, Elsa.Modularity.Planning.Bridge.CshellsSource? right) -> bool
+static Elsa.Modularity.Planning.Bridge.CshellsSourceReader.Read(string! baseJson, string? overlayJson, string! shellId) -> Elsa.Modularity.Planning.Bridge.CshellsSource!
+static Elsa.Modularity.Planning.Bridge.SettingReviewField.operator !=(Elsa.Modularity.Planning.Bridge.SettingReviewField? left, Elsa.Modularity.Planning.Bridge.SettingReviewField? right) -> bool
+static Elsa.Modularity.Planning.Bridge.SettingReviewField.operator ==(Elsa.Modularity.Planning.Bridge.SettingReviewField? left, Elsa.Modularity.Planning.Bridge.SettingReviewField? right) -> bool
+static Elsa.Modularity.Planning.Bridge.SettingReviewReader.Parse(string! json) -> Elsa.Modularity.Planning.Bridge.SettingReviewDocument!
+static Elsa.Modularity.Planning.Bridge.SourceSelection.operator !=(Elsa.Modularity.Planning.Bridge.SourceSelection? left, Elsa.Modularity.Planning.Bridge.SourceSelection? right) -> bool
+static Elsa.Modularity.Planning.Bridge.SourceSelection.operator ==(Elsa.Modularity.Planning.Bridge.SourceSelection? left, Elsa.Modularity.Planning.Bridge.SourceSelection? right) -> bool
+static Elsa.Modularity.Planning.Bridge.SourceSnapshot.Freeze(Elsa.Modularity.Planning.Bridge.SourceSelection! selection, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, byte[]!>>! files) -> Elsa.Modularity.Planning.Bridge.SourceSnapshot!
+static Elsa.Modularity.Planning.Catalog.FoundationSelectionCatalog.Load() -> Elsa.Modularity.Planning.Models.SelectionCatalog!
+static Elsa.Modularity.Planning.Json.SelectionDigest.CanonicalDefinition(Elsa.Modularity.Planning.Models.SelectionDefinition! definition) -> string!
+static Elsa.Modularity.Planning.Json.SelectionDigest.ComputeCatalogDigest(Elsa.Modularity.Planning.Models.SelectionCatalog! catalog) -> string!
+static Elsa.Modularity.Planning.Json.SelectionDigest.ComputeDefinitionDigest(Elsa.Modularity.Planning.Models.SelectionDefinition! definition) -> string!
+static Elsa.Modularity.Planning.Json.SelectionEvidenceJsonReader.ParseInventory(string! json) -> Elsa.Modularity.Planning.Models.HostInventory!
+static Elsa.Modularity.Planning.Json.SelectionEvidenceJsonReader.ParseResourceHints(string! json) -> Elsa.Modularity.Planning.Models.PersistenceEvidence!
+static Elsa.Modularity.Planning.Json.SelectionJsonReader.ParseCatalog(string! json) -> Elsa.Modularity.Planning.Models.SelectionCatalog!
+static Elsa.Modularity.Planning.Json.SelectionJsonReader.ParseComposition(string! json) -> Elsa.Modularity.Planning.Models.AuthoredComposition!
+static Elsa.Modularity.Planning.Json.SelectionJsonReader.ParseWorkspaceProfile(string! json) -> Elsa.Modularity.Planning.Models.WorkspaceProfile!
+static Elsa.Modularity.Planning.Json.SelectionValueRules.IsDigest(string? value) -> bool
+static Elsa.Modularity.Planning.Json.SelectionValueRules.IsSafeReference(string? value) -> bool
+static Elsa.Modularity.Planning.Models.AcceptedSelection.operator !=(Elsa.Modularity.Planning.Models.AcceptedSelection? left, Elsa.Modularity.Planning.Models.AcceptedSelection? right) -> bool
+static Elsa.Modularity.Planning.Models.AcceptedSelection.operator ==(Elsa.Modularity.Planning.Models.AcceptedSelection? left, Elsa.Modularity.Planning.Models.AcceptedSelection? right) -> bool
+static Elsa.Modularity.Planning.Models.AuthoredComposition.operator !=(Elsa.Modularity.Planning.Models.AuthoredComposition? left, Elsa.Modularity.Planning.Models.AuthoredComposition? right) -> bool
+static Elsa.Modularity.Planning.Models.AuthoredComposition.operator ==(Elsa.Modularity.Planning.Models.AuthoredComposition? left, Elsa.Modularity.Planning.Models.AuthoredComposition? right) -> bool
+static Elsa.Modularity.Planning.Models.CatalogPin.operator !=(Elsa.Modularity.Planning.Models.CatalogPin? left, Elsa.Modularity.Planning.Models.CatalogPin? right) -> bool
+static Elsa.Modularity.Planning.Models.CatalogPin.operator ==(Elsa.Modularity.Planning.Models.CatalogPin? left, Elsa.Modularity.Planning.Models.CatalogPin? right) -> bool
+static Elsa.Modularity.Planning.Models.DefinitionReference.operator !=(Elsa.Modularity.Planning.Models.DefinitionReference? left, Elsa.Modularity.Planning.Models.DefinitionReference? right) -> bool
+static Elsa.Modularity.Planning.Models.DefinitionReference.operator ==(Elsa.Modularity.Planning.Models.DefinitionReference? left, Elsa.Modularity.Planning.Models.DefinitionReference? right) -> bool
+static Elsa.Modularity.Planning.Models.DependencyEvidence.operator !=(Elsa.Modularity.Planning.Models.DependencyEvidence? left, Elsa.Modularity.Planning.Models.DependencyEvidence? right) -> bool
+static Elsa.Modularity.Planning.Models.DependencyEvidence.operator ==(Elsa.Modularity.Planning.Models.DependencyEvidence? left, Elsa.Modularity.Planning.Models.DependencyEvidence? right) -> bool
+static Elsa.Modularity.Planning.Models.DependencyExplanation.operator !=(Elsa.Modularity.Planning.Models.DependencyExplanation? left, Elsa.Modularity.Planning.Models.DependencyExplanation? right) -> bool
+static Elsa.Modularity.Planning.Models.DependencyExplanation.operator ==(Elsa.Modularity.Planning.Models.DependencyExplanation? left, Elsa.Modularity.Planning.Models.DependencyExplanation? right) -> bool
+static Elsa.Modularity.Planning.Models.FeatureLock.operator !=(Elsa.Modularity.Planning.Models.FeatureLock? left, Elsa.Modularity.Planning.Models.FeatureLock? right) -> bool
+static Elsa.Modularity.Planning.Models.FeatureLock.operator ==(Elsa.Modularity.Planning.Models.FeatureLock? left, Elsa.Modularity.Planning.Models.FeatureLock? right) -> bool
+static Elsa.Modularity.Planning.Models.HostInventory.operator !=(Elsa.Modularity.Planning.Models.HostInventory? left, Elsa.Modularity.Planning.Models.HostInventory? right) -> bool
+static Elsa.Modularity.Planning.Models.HostInventory.operator ==(Elsa.Modularity.Planning.Models.HostInventory? left, Elsa.Modularity.Planning.Models.HostInventory? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryDependency.operator !=(Elsa.Modularity.Planning.Models.InventoryDependency? left, Elsa.Modularity.Planning.Models.InventoryDependency? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryDependency.operator ==(Elsa.Modularity.Planning.Models.InventoryDependency? left, Elsa.Modularity.Planning.Models.InventoryDependency? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryFeature.operator !=(Elsa.Modularity.Planning.Models.InventoryFeature? left, Elsa.Modularity.Planning.Models.InventoryFeature? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryFeature.operator ==(Elsa.Modularity.Planning.Models.InventoryFeature? left, Elsa.Modularity.Planning.Models.InventoryFeature? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryPackage.operator !=(Elsa.Modularity.Planning.Models.InventoryPackage? left, Elsa.Modularity.Planning.Models.InventoryPackage? right) -> bool
+static Elsa.Modularity.Planning.Models.InventoryPackage.operator ==(Elsa.Modularity.Planning.Models.InventoryPackage? left, Elsa.Modularity.Planning.Models.InventoryPackage? right) -> bool
+static Elsa.Modularity.Planning.Models.PersistenceEvidence.operator !=(Elsa.Modularity.Planning.Models.PersistenceEvidence? left, Elsa.Modularity.Planning.Models.PersistenceEvidence? right) -> bool
+static Elsa.Modularity.Planning.Models.PersistenceEvidence.operator ==(Elsa.Modularity.Planning.Models.PersistenceEvidence? left, Elsa.Modularity.Planning.Models.PersistenceEvidence? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionCatalog.operator !=(Elsa.Modularity.Planning.Models.SelectionCatalog? left, Elsa.Modularity.Planning.Models.SelectionCatalog? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionCatalog.operator ==(Elsa.Modularity.Planning.Models.SelectionCatalog? left, Elsa.Modularity.Planning.Models.SelectionCatalog? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionDefinition.operator !=(Elsa.Modularity.Planning.Models.SelectionDefinition? left, Elsa.Modularity.Planning.Models.SelectionDefinition? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionDefinition.operator ==(Elsa.Modularity.Planning.Models.SelectionDefinition? left, Elsa.Modularity.Planning.Models.SelectionDefinition? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionFinding.operator !=(Elsa.Modularity.Planning.Models.SelectionFinding? left, Elsa.Modularity.Planning.Models.SelectionFinding? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionFinding.operator ==(Elsa.Modularity.Planning.Models.SelectionFinding? left, Elsa.Modularity.Planning.Models.SelectionFinding? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionPlan.operator !=(Elsa.Modularity.Planning.Models.SelectionPlan? left, Elsa.Modularity.Planning.Models.SelectionPlan? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionPlan.operator ==(Elsa.Modularity.Planning.Models.SelectionPlan? left, Elsa.Modularity.Planning.Models.SelectionPlan? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionReason.operator !=(Elsa.Modularity.Planning.Models.SelectionReason? left, Elsa.Modularity.Planning.Models.SelectionReason? right) -> bool
+static Elsa.Modularity.Planning.Models.SelectionReason.operator ==(Elsa.Modularity.Planning.Models.SelectionReason? left, Elsa.Modularity.Planning.Models.SelectionReason? right) -> bool
+static Elsa.Modularity.Planning.Models.WorkspaceProfile.operator !=(Elsa.Modularity.Planning.Models.WorkspaceProfile? left, Elsa.Modularity.Planning.Models.WorkspaceProfile? right) -> bool
+static Elsa.Modularity.Planning.Models.WorkspaceProfile.operator ==(Elsa.Modularity.Planning.Models.WorkspaceProfile? left, Elsa.Modularity.Planning.Models.WorkspaceProfile? right) -> bool
+static Elsa.Modularity.Planning.Services.SelectionPlanner.Plan(Elsa.Modularity.Planning.Models.SelectionCatalog! catalog, Elsa.Modularity.Planning.Models.AuthoredComposition! authored, Elsa.Modularity.Planning.Models.HostInventory? inventory = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Modularity.Planning.Models.WorkspaceProfile!>? workspaceProfiles = null, Elsa.Modularity.Planning.Models.PersistenceEvidence? persistence = null) -> Elsa.Modularity.Planning.Models.SelectionPlan!

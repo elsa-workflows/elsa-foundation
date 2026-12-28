@@ -72,7 +72,7 @@ export function ActivityAuthoringFixture() {
     http: {
       getJson: async (url: string) => {
         if (url === "/design/activities/authoring-capabilities") return {
-          contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }]
+          contractSchemaVersions: ["1"], providers: [{ providerKey: "elsa.agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: [] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }]
         };
         if (url.startsWith("/design/activities/definitions?")) return {
           items: [{ definition: { definitionId: "quote-activity", activityTypeKey: "Agents.Proofreader", category: "Agents", displayName: "Proofreader", description: "Proofread supplied text.", contentAuthority: { kind: "Design", authorityKey: "elsa.activity-design" } },
@@ -106,7 +106,7 @@ export function ActivityAuthoringFixture() {
           throw new Error("Authoring capabilities unavailable in this fixture scenario");
         }
         if (url === "/fixture/authoring-capabilities") return {
-          contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
+          contractSchemaVersions: ["1"], providers: agent ? [{ providerKey: "elsa.agent", displayName: "Agent", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: [] }], requiredOutcomes: [{ referenceKey: "done", name: "Done", isEmitted: true }] }] : [{ providerKey: "elsa.activity-graph", displayName: "Designer", manifestSchemas: [{ schemaVersion: "2", isAuthorable: true, migratableFromSchemaVersions: ["1"] }], requiredOutcomes: [] }],
           types: [
             { alias: "Decimal", displayName: "Number", category: "Numbers", defaultEditor: "number", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
             { alias: "String", displayName: "Text", category: "Text", defaultEditor: "text", supportsDurability: true, supportedCollectionKinds: ["Single", "List"], compatibleStorageDriverKeys: ["elsa.json"] },
@@ -164,7 +164,7 @@ export function ActivityAuthoringFixture() {
   const isWorkspacePath = agentShell && workspacePath.startsWith("/agents/workspace/");
   const shellPath = agentShell ? workspacePath || "/agents/workspace/quote-activity" : "/workflows/activity-definitions";
   return <AnonymousAuthProvider><ShellFrame navigation={navigation} panels={[]} path={shellPath} title={agentShell ? "Agents" : "Activity definitions"} enabledFeatures={["Elsa.Studio.Workflows"]} onNavigate={navigate}>
-    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenVersion={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
+    <QueryClientProvider client={client}>{isWorkspacePath ? <AgentWorkspace context={context} navigate={navigate} activityEditors={agentEditorContributions} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} /> : agentCollection ? <AgentsPage context={context} navigate={navigate} /> : <ActivityDefinitionDraftEditor context={context} definitionId="quote-activity" draftId="quote-draft" activityEditors={agent ? agentEditorContributions : [activityGraphSchema2ImplementationEditorContribution]} expressionEditors={[inputReferenceContribution]} identity={{ tenantId: "browser-fixture", subject: "browser-author" }} onNavigationGuardChange={() => undefined} onBack={() => undefined} onOpenDraft={() => undefined} onOpenStudioPath={() => undefined} />}</QueryClientProvider>
   </ShellFrame></AnonymousAuthProvider>;
 }
 

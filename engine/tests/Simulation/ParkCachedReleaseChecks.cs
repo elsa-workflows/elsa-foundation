@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -48,7 +48,7 @@ internal static class ParkCachedReleaseChecks
         });
         var scope = ContractScopes.Bind("cached-release");
         var ingress = new InMemoryIngress(store, new Requests("cached-release"), "cached-release",
-            (_, kind) => kind == Contract.Kinds.Recover);
+            (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 8);
         Worker NewOwner(string name) => new(name, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions
@@ -59,7 +59,7 @@ internal static class ParkCachedReleaseChecks
         var worker = NewOwner("cached-release");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var epoch = worker.Fences.Single().Epoch;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "actor")), "birth", Contract.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "actor")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
         var id = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         for (var pass = 0; pass < 8 && !store.Instances.ContainsKey(id); pass++) await Pump();
@@ -68,7 +68,7 @@ internal static class ParkCachedReleaseChecks
             check(false, "the start must commit before the first fault");
             return;
         }
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await ingress.SendAsync(scope, target, "initial", "fault");
         for (var pass = 0; pass < 6 && Row().Status != InstanceStatus.Faulted; pass++)
             await Pump();
@@ -81,9 +81,9 @@ internal static class ParkCachedReleaseChecks
         // owner open the next drain before it handles the pending row left by the interruption.
         var secondDue = now + 1_000;
         var park = (await reads.GetAsync(scope, actor))!.Selection;
-        var queued = await ingress.SendAsync(scope, target, "second-recovery", Contract.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(park, Contract.RecoverMode.Resume)), new Contract.AddOptions(DueAt: secondDue));
-        if (queued.Outcome != Contract.AdmissionOutcome.Accepted)
+        var queued = await ingress.SendAsync(scope, target, "second-recovery", ActorCore.Kinds.Recover,
+            Json.Write(new ActorCore.OperatorCommand(park, ActorCore.RecoverMode.Resume)), new ActorCore.AddOptions(DueAt: secondDue));
+        if (queued.Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException("The deferred recovery was refused.");
         await ingress.SendAsync(scope, target, "trip", "trip");
         await ingress.SendAsync(scope, target, "cached", "apply", new string('x', ParkRecoveryCredit.LimitBytes - 2 * metadataBytes - 16));
@@ -235,9 +235,9 @@ internal static class ParkCachedReleaseChecks
         async Task Open(string operation)
         {
             var selected = (await reads.GetAsync(scope, actor))!.Selection;
-            var accepted = await ingress.SendAsync(scope, target, operation, Contract.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(selected, Contract.RecoverMode.Resume)));
-            if (accepted.Outcome != Contract.AdmissionOutcome.Accepted)
+            var accepted = await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Recover,
+                Json.Write(new ActorCore.OperatorCommand(selected, ActorCore.RecoverMode.Resume)));
+            if (accepted.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The test could not admit {operation}.");
         }
 
@@ -263,13 +263,13 @@ internal static class ParkCachedReleaseChecks
         }
     }
 
-    private sealed class Probe(bool held, bool eventInterruption) : Contract.IActorType
+    private sealed class Probe(bool held, bool eventInterruption) : ActorCore.IActorType
     {
         public string Type => "cached-release";
         internal int SoloOffers { get; private set; }
         internal List<string> Order { get; } = [];
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var applied = turn.State is { Length: > 0 } state ? Json.Read<List<string>>(state) : [];
             foreach (var input in turn.Inbox)
@@ -286,16 +286,16 @@ internal static class ParkCachedReleaseChecks
                     Order.Add(input.Id);
                     applied.Add(input.Id);
                 }
-                if (input.Kind == "finish") turn.End(Contract.ActorStatus.Finished);
+                if (input.Kind == "finish") turn.End(ActorCore.ActorStatus.Finished);
             }
             turn.State = Json.Write(applied);
             return ValueTask.CompletedTask;
         }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], eventInterruption ? [new("refresh", "wait", true)] : []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], eventInterruption ? [new("refresh", "wait", true)] : []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

@@ -520,6 +520,8 @@ export async function redactActivityDefinitionManagementCache(queryClient: Query
   // The upgrade page keeps a plain list under this key, the other pages a page of results.
   queryClient.setQueriesData({ queryKey: activityDesignKeys.definitionCollections }, (cached: unknown) => Array.isArray(cached) ? [] : emptyManagementPage());
   queryClient.setQueriesData({ queryKey: activityDesignKeys.definitionResources }, () => null);
+  // Emptied isn't read: without this, the next page would take the empty answer for a fresh one.
+  await queryClient.invalidateQueries({ queryKey: activityDesignKeys.definitionResources, refetchType: "none" });
 }
 
 export async function redactActivityDefinitionChildCache(queryClient: QueryClient, definitionId: string, kind: "draft" | "version") {

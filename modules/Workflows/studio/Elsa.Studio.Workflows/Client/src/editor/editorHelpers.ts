@@ -13,7 +13,7 @@ import { resolveActivityLabel } from "../activities/activityPresentation";
 export { formatExecutableRunError, getExecutableReferenceStatus, readExecutableRunWorkflowExecutionId } from "../run-workflow/executableRunHelpers";
 export type { ExecutableReferenceStatus } from "../run-workflow/executableRunHelpers";
 
-export { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
+export { dispatchAiAction, useAiAction } from "../shared/editorListHelpers";
 
 function readStringField(source: Record<string, unknown>, key: string): string | undefined {
   const value = source[key];

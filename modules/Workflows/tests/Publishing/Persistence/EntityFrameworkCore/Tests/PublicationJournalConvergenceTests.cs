@@ -121,6 +121,7 @@ internal static class PublicationJournalConvergence
         ["a-publish-whose-switch-commits-and-then-throws-beside-a-leaked-leftover-retires-the-replaced-record"] = APublishWhoseSwitchCommitsAndThenThrowsBesideALeakedLeftoverAsync,
         ["a-same-version-publish-that-read-the-slot-before-it-moved-is-answered-with-the-slots-publication"] = SameVersionPublishThatReadTheSlotBeforeItMovedAsync,
         ["two-same-version-publishes-racing-leave-one-active-record"] = TwoSameVersionPublishesRacingAsync,
+        ["an-unpublish-that-stopped-halfway-is-finished-by-the-next-one"] = UnpublishAfterAnInterruptedUnpublishAsync,
         ["restore-after-an-unpublish-that-stopped-halfway-brings-the-unpublished-version-back"] = RestoreAfterAnInterruptedUnpublishAsync,
         ["restore-after-a-publish-and-its-unpublish-that-both-stopped-halfway-brings-that-version-back"] = RestoreAfterAnInterruptedPublishAndUnpublishAsync,
         ["restore-brings-back-the-last-unpublished-version-when-an-earlier-unpublish-stopped-halfway"] = RestoreAfterAnEarlierInterruptedUnpublishAsync,
@@ -454,6 +455,18 @@ internal static class PublicationJournalConvergence
         }
     }
 
+    private static async Task UnpublishAfterAnInterruptedUnpublishAsync(JournalDatabases databases)
+    {
+        var unpublished = await PublishAsync(databases, "version-1");
+        await using var node = new PublishingNode(databases);
+        await node.StopAfterUnpublishSwitchAsync("version-1");
+        await node.AssertStatusAsync(unpublished, PublicationStatus.Active);
+
+        await node.UnpublishAsync();
+
+        await node.AssertStatusAsync(unpublished, PublicationStatus.Retired);
+    }
+
     /// <summary>
     /// The unpublish emptied the slot and stopped before it wrote the journal. Only that version's executable is sure to be
     /// kept; the one it replaced may be deleted already.
@@ -643,8 +656,9 @@ internal static class PublicationJournalConvergence
                 records,
                 new PublicationPreflightService(),
                 Activator,
+                new ImmediateLockProvider(),
                 time,
-                workflowVersionStore: new FixedVersionStore(),
+                workflowVersionStore: new EveryVersionStore(DefinitionId),
                 expressionValidator: new ValidExpressions());
             _publishingShellStart = new(new OccupiedActivationSlots(References, Authority, time), Activator, NullLogger<CompleteInterruptedPublicationsStartupTask>.Instance);
         }
@@ -671,11 +685,11 @@ internal static class PublicationJournalConvergence
         }
 
         public Task UnpublishAsync() =>
-            new UnpublishPublicationSlotRequestHandler(Authority, Coordinator, Records, Executables, References, TimeProvider.System)
+            new UnpublishPublicationSlotRequestHandler(Authority, Coordinator, Records, Executables, References, new ImmediateLockProvider(), TimeProvider.System)
                 .UnpublishAsync(DefinitionId, SlotName, CancellationToken.None);
 
         public Task<WorkflowActivationSlot> RestoreAsync() =>
-            new RestorePublicationSlotRequestHandler(Authority, Records, Activator, Executables, References, TimeProvider.System)
+            new RestorePublicationSlotRequestHandler(Authority, Records, Activator, Executables, References, new EveryVersionStore(DefinitionId), new ImmediateLockProvider(), TimeProvider.System)
                 .RestoreAsync(DefinitionId, SlotName, CancellationToken.None);
 
         public async Task<PublicationCompletionResult> CompleteAsync() => await Activator.CompleteAsync(DefinitionId, SlotName);
@@ -832,19 +846,6 @@ internal static class PublicationJournalConvergence
                     executable.CreatedAt)
             ];
         }
-    }
-
-    /// <summary>Every version exists; publishing reads it only to hand its state to expression validation.</summary>
-    private sealed class FixedVersionStore : IWorkflowDefinitionVersionStore
-    {
-        public Task<WorkflowDefinitionVersion> GetWithDefinitionAsync(string versionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new WorkflowDefinitionVersion(DefinitionId, "1.0.0") { Id = versionId });
-
-        public Task<WorkflowDefinitionVersion> GetAsync(string versionId, CancellationToken cancellationToken = default) => GetWithDefinitionAsync(versionId, cancellationToken);
-        public Task<WorkflowDefinitionVersion?> FindByIdAsync(string versionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<WorkflowDefinitionVersion?> FindLatestVersionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyList<WorkflowDefinitionVersion>> ListByDefinitionAsync(string definitionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> ExistsAsync(string definitionId, string semVerSortKey, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class ValidExpressions : IExpressionDraftSemanticValidator

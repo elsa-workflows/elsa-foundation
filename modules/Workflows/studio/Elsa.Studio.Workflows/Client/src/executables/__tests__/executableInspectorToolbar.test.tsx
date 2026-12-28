@@ -1,7 +1,25 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { definition, renderRegisteredRoute, response } from "../../__tests__/routeRenderingHelpers";
 
+const auth = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock("@elsa-workflows/studio-sdk", async () => {
+  const sdk = await vi.importActual<typeof import("@elsa-workflows/studio-sdk")>("@elsa-workflows/studio-sdk");
+  return { ...sdk, useMay: () => (permission: string) => sdk.sessionMay(auth.permissions && { ...sdk.anonymousAuthSession, status: "authenticated", permissions: auth.permissions }, permission) };
+});
+
 describe("Executable Inspector toolbar", () => {
+  it("offers a reader of executables neither a run nor the definition", async () => {
+    auth.permissions = ["workflows/runtime:read"];
+    onTestFinished(() => { auth.permissions = undefined; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/executables/artifact-1")
+      ? response(executableDetail()) : String(input).includes("/activities") ? response({ activities: [] }) : response(null, 404)));
+    const { container, unmount } = await renderRegisteredRoute("/workflows/executables/artifact-1");
+    await vi.waitFor(() => expect(container.textContent).toContain("sha256:abc"), { timeout: 5_000 });
+    expect(toolbarButton(container, "Run")).toBeNull();
+    expect(toolbarButton(container, "Open source definition")).toBeNull();
+    await unmount();
+  });
+
   it.each([200, 500])("keeps the refreshed executable when an older response returns %s", async status => {
     let finishFirst!: (response: Response) => void;
     const first = new Promise<Response>(resolve => { finishFirst = resolve; });

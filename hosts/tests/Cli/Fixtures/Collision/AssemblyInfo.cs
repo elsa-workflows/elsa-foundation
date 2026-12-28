@@ -1,5 +1,5 @@
 using Acme.Widgets.Collision;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 // Same name as Acme.Widgets in a different casing. Module names are matched case-insensitively, so two
 // assemblies declaring this pair have no answer to "which one did you mean" — discovery refuses both

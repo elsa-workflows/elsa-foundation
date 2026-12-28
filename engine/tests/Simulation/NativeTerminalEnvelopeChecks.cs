@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -36,7 +36,7 @@ internal static class NativeTerminalEnvelopeChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("native-terminal-envelope");
         var requests = new Requests(name);
-        var ingress = new InMemoryIngress(store, requests, name + "successor", (_, kind) => kind is Contract.Kinds.Terminate or Contract.Kinds.Delete);
+        var ingress = new InMemoryIngress(store, requests, name + "successor", (_, kind) => kind is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 16);
         var runtime = new PublicRuntime(ingress, reads);
         var registry = new WorkflowRegistry()
@@ -63,7 +63,7 @@ internal static class NativeTerminalEnvelopeChecks
                 if (turn.Instance == parentId)
                     parentTerminates.AddRange(turn.Sent.Where(message => message.Kind == Kinds.Terminate && message.Target.Id == candidateId));
                 if (turn.Instance != candidateId) continue;
-                if (turn.Sent.Any(message => message.Kind is Kinds.Terminate or Contract.Kinds.ChildFinished))
+                if (turn.Sent.Any(message => message.Kind is Kinds.Terminate or ActorCore.Kinds.ChildFinished))
                     candidateTurns.Add(turn);
                 var creators = turn.Sent.Where(message => message.InboxScope == InboxKey.ChildCreatorScope &&
                     message.Start is { Parent: null }).Select(message => message.Id).ToArray();
@@ -83,7 +83,7 @@ internal static class NativeTerminalEnvelopeChecks
         }
         var beforeRestore = Row(candidateId) ?? throw new InvalidOperationException("The authored candidate did not start.");
         var grandchild = ChildRegistry.Read(beforeRestore.Children).Single().Id;
-        var reference = new Contract.ActorRef(store.FoundationReferenceOf(scope.Tenant, candidateId, beforeRestore.Creation)!);
+        var reference = new ActorCore.ActorRef(store.FoundationReferenceOf(scope.Tenant, candidateId, beforeRestore.Creation)!);
         var initialState = State(beforeRestore);
         var detachedHandles = creatorBatches.SelectMany(batch => batch).ToArray();
         Report(creatorBatches.Select(batch => batch.Length).SequenceEqual([CreatorBatch, CreatorBatch, CreatorBatch]) &&
@@ -111,11 +111,11 @@ internal static class NativeTerminalEnvelopeChecks
             Boundary.ExcessByte => 1,
             _ => 0
         });
-        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
+        var growing = await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
         await DriveUntil(successor, () => Row(candidateId)!.Revision > beforeGrowth.Revision);
         var afterGrowth = Row(candidateId)!;
         var growthView = await reads.GetAsync(scope, reference);
-        Report(growing.Outcome == Contract.AdmissionOutcome.Accepted &&
+        Report(growing.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             (oversize ? afterGrowth.State == beforeGrowth.State && growthView?.Park is not null &&
                     afterGrowth.Fault?.Contains("too large to store", StringComparison.Ordinal) == true
                 : afterGrowth.Status == InstanceStatus.Running && afterGrowth.CustomHandles == oldHandles &&
@@ -127,12 +127,12 @@ internal static class NativeTerminalEnvelopeChecks
 
         var target = thenDelete ? reference : parent;
         var view = await reads.GetAsync(scope, target) ?? throw new InvalidOperationException("The terminate target is missing.");
-        var command = new Contract.OperatorCommand(view.Selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? target : null);
-        var deliveryTarget = new Contract.Target.Ref(target);
+        var command = new ActorCore.OperatorCommand(view.Selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? target : null);
+        var deliveryTarget = new ActorCore.Target.Ref(target);
         var payload = JsonSerializer.Serialize(command);
-        var reply = thenDelete ? ingress.RequestAsync(scope, deliveryTarget, "terminate", Contract.Kinds.Terminate, payload,
-            null, new Contract.RequestOptions(null, now + 1_000)).AsTask() : null;
-        var end = reply is null ? await ingress.SendAsync(scope, deliveryTarget, "terminate", Contract.Kinds.Terminate, payload) : null;
+        var reply = thenDelete ? ingress.RequestAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload,
+            null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask() : null;
+        var end = reply is null ? await ingress.SendAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload) : null;
         await DriveUntil(successor, () => Row(grandchild)?.Status == InstanceStatus.Cancelled);
         var kept = reply is not null &&
             (await reply.WaitAsync(TimeSpan.FromSeconds(5))) is { Error: null, Item: "terminated and kept" };
@@ -142,13 +142,13 @@ internal static class NativeTerminalEnvelopeChecks
         var finished = Row(candidateId);
         var childRow = Row(grandchild);
         var cascading = candidateTurns.Where(turn => turn.Sent.Any(message => message.Kind == Kinds.Terminate)).ToArray();
-        var noticeTurns = candidateTurns.SelectMany(turn => turn.Sent.Where(message => message.Kind == Contract.Kinds.ChildFinished)
+        var noticeTurns = candidateTurns.SelectMany(turn => turn.Sent.Where(message => message.Kind == ActorCore.Kinds.ChildFinished)
             .Select(message => (Turn: turn, Message: message))).ToArray();
         var expectedStatus = oversize ? InstanceStatus.Faulted : InstanceStatus.Cancelled;
         var parentCreation = Row(parentId)!.Creation;
         Console.WriteLine($"{name} A {finished?.Status}/{finished?.Revision}, G {childRow?.Status}, " +
             $"cascade commits {cascading.Length}, parent notices {noticeTurns.Length}");
-        Report((thenDelete ? kept : end?.Outcome == Contract.AdmissionOutcome.Accepted) &&
+        Report((thenDelete ? kept : end?.Outcome == ActorCore.AdmissionOutcome.Accepted) &&
             finished is { Retired: false } && finished.Status == expectedStatus &&
             cascading is [var cascade] && cascade.Row is { } cascadeRow &&
             cascade.Expected == afterGrowth.Revision && cascadeRow.Status == expectedStatus &&
@@ -194,8 +194,8 @@ internal static class NativeTerminalEnvelopeChecks
         }
         async Task Publish(string id)
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Event("event:" + id), id, "published");
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Event("event:" + id), id, "published");
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The Native gate '{id}' was not accepted.");
         }
     }

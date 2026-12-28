@@ -11,9 +11,8 @@ namespace Elsa.Architecture.Tests;
 /// list). Nothing in MSBuild stops a project file, or a nested <c>Directory.Build.props</c>/<c>.targets</c>,
 /// from setting either property itself. If one did, MSBuild's notion of the project's line would silently
 /// disagree with the reviewed list and with the dependency-map dataset (scanned from the same list by
-/// <c>tools/maps/Elsa.Maps.Projects</c>), and both #2078 (PublicApiAnalyzers gated on
-/// <c>$(ElsaVersionLine) == 'A'</c>) and #2080 (version computation reading the same property) would act on
-/// the wrong line for that project without either failing loudly.
+/// <c>tools/maps/Elsa.Maps.Projects</c>), and the package version, which reads the same property, would be on
+/// the wrong line for that project without failing loudly.
 /// </summary>
 /// <remarks>
 /// This guard scans every <c>.csproj</c>, <c>.props</c>, and <c>.targets</c> file under Essentials' backend roots

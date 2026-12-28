@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -16,7 +17,7 @@ internal sealed record RootScheduleOccurrence(ScheduleRootKey Schedule, string S
             occurrence.TimerDeliveryId, occurrence.DueAtUnixMilliseconds);
     }
 
-    internal static StartSpec WorkflowStart(Contract.StartSpec workflow, string workflowType)
+    internal static StartSpec WorkflowStart(ActorCore.StartSpec workflow, string workflowType)
     {
         ArgumentNullException.ThrowIfNull(workflow);
         if (workflow.Type != workflowType || workflow.Ephemeral || !Enum.IsDefined(workflow.History))

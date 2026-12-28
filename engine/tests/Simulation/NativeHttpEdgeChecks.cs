@@ -3,16 +3,17 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using PublicModel = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -126,13 +127,13 @@ internal static partial class NativeHttpEdgeChecks
             await enteringCommit.Task.WaitAsync(token);
             var startRequest = requests.All.SingleOrDefault();
             Require(!begin.IsCompleted && transport.Responses == 0 && startRequest is not null && requests.IsOpen(startRequest) &&
-                    (await reads.ListAsync(scope, new(Status: Contract.ActorStatus.Running), cancellationToken: token)).Items.Count == 0,
+                    (await reads.ListAsync(scope, new(Status: ActorCore.ActorStatus.Running), cancellationToken: token)).Items.Count == 0,
                 "The HTTP response stays held while the first checkpoint commit is blocked.");
             releaseCommit.SetResult();
             using (var started = await begin)
                 Require(started.StatusCode == HttpStatusCode.Created && await started.Content.ReadAsStringAsync(token) == "created",
                     "The Native start returns its authored HTTP 201.");
-            var approval = (await reads.ListAsync(scope, new(Status: Contract.ActorStatus.Running), cancellationToken: token)).Items.Single();
+            var approval = (await reads.ListAsync(scope, new(Status: ActorCore.ActorStatus.Running), cancellationToken: token)).Items.Single();
             var birthJournal = await reads.TailAsync(scope, approval.Header.Ref, cancellationToken: token);
             Require(startRequest is { Responses: 1 } && birthJournal.Next is not null && birthJournal.Items.Count > 0 &&
                     birthJournal.Items.All(entry => entry.Revision == 1),
@@ -149,7 +150,7 @@ internal static partial class NativeHttpEdgeChecks
                 publication.KeepUntil == Now() + (long)retention.TotalMilliseconds,
                 "Both HTTP attempts reach event admission with the same ID and KeepFor. Only the retry leaves a retained publication.");
             var resumedJournal = await reads.TailAsync(scope, approval.Header.Ref, birthJournal.Next, token);
-            Require(await reads.GetAsync(scope, approval.Header.Ref, token) is { Header.Status: Contract.ActorStatus.Finished } &&
+            Require(await reads.GetAsync(scope, approval.Header.Ref, token) is { Header.Status: ActorCore.ActorStatus.Finished } &&
                     resumedJournal.Items.Count > 0 && resumedJournal.Items.All(entry => entry.Revision == 2),
                 "The resumed workflow finished at the original public reference with its second committed journal revision.");
             using (var noLongerWaiting = await PostAsync("approve"))
@@ -157,7 +158,7 @@ internal static partial class NativeHttpEdgeChecks
                     "The completed wait cannot consume a second HTTP request.");
 
             var slow = PostAsync("slow");
-            var waiting = await WaitForAsync(Contract.ActorStatus.Running);
+            var waiting = await WaitForAsync(ActorCore.ActorStatus.Running);
             var expiring = requests.All.Single();
             Require(Now() < expiring.Deadline && requests.IsOpen(expiring) && !slow.IsCompleted,
                 "The admitted HTTP request stays open before its recorded deadline.");
@@ -166,24 +167,24 @@ internal static partial class NativeHttpEdgeChecks
                 Require(expired.StatusCode == HttpStatusCode.GatewayTimeout && expiring.Error == "timeout",
                     "Crossing the recorded deadline closes the live request with 504 while the workflow waits.");
             Interlocked.Add(ref timestamp, 10_000);
-            var finished = await WaitForAsync(Contract.ActorStatus.Finished, waiting.Header.Ref);
+            var finished = await WaitForAsync(ActorCore.ActorStatus.Finished, waiting.Header.Ref);
             Require(finished.Header.Ref == waiting.Header.Ref, "The timed-out workflow continues to its original terminal reference.");
 
             using (var another = await PostAsync("begin"))
                 Require(another.StatusCode == HttpStatusCode.Created, "A second approval workflow reaches its wait.");
-            var local = await WaitForAsync(Contract.ActorStatus.Running);
+            var local = await WaitForAsync(ActorCore.ActorStatus.Running);
             var originalEpoch = worker.Epoch;
             Interlocked.Exchange(ref refuseNextFinish, 1);
             using (var lost = await PostAsync("approve"))
                 Require(lost.StatusCode == HttpStatusCode.ServiceUnavailable && Volatile.Read(ref refuseNextFinish) == 0,
                     "The receiving owner's reset returns 503 for the pending HTTP response.");
-            var afterReset = await WaitForAsync(Contract.ActorStatus.Finished, local.Header.Ref);
+            var afterReset = await WaitForAsync(ActorCore.ActorStatus.Finished, local.Header.Ref);
             Require(afterReset.Header.Ref == local.Header.Ref && worker.Epoch > originalEpoch,
                 "A fresh take finishes the approval after the receiving owner's reset.");
 
             using var disconnected = CancellationTokenSource.CreateLinkedTokenSource(token);
             var interrupted = client.PostAsync("slow", null, disconnected.Token);
-            var stillRunning = await WaitForAsync(Contract.ActorStatus.Running);
+            var stillRunning = await WaitForAsync(ActorCore.ActorStatus.Running);
             var abandoned = requests.All.Single();
             disconnected.Cancel();
             var disconnectedCall = false;
@@ -194,7 +195,7 @@ internal static partial class NativeHttpEdgeChecks
             Require(Now() < abandoned.Deadline && abandoned.Error == "disconnected",
                 "The server closes the disconnected caller's live registration before its deadline.");
             Interlocked.Add(ref timestamp, 10_001);
-            var afterDisconnect = await WaitForAsync(Contract.ActorStatus.Finished, stillRunning.Header.Ref);
+            var afterDisconnect = await WaitForAsync(ActorCore.ActorStatus.Finished, stillRunning.Header.Ref);
             Require(afterDisconnect.Header.Ref == stillRunning.Header.Ref,
                 "A disconnected caller leaves its accepted workflow running to completion.");
 
@@ -202,7 +203,7 @@ internal static partial class NativeHttpEdgeChecks
                 Require(fault.StatusCode == HttpStatusCode.InternalServerError &&
                     await fault.Content.ReadAsStringAsync(token) == "the workflow faulted",
                     "A parked response turn returns 500 in place of its held 201.");
-            Require((await WaitForAsync(Contract.ActorStatus.Faulted)).Park is not null,
+            Require((await WaitForAsync(ActorCore.ActorStatus.Faulted)).Park is not null,
                 "The faulted workflow has a durable Park.");
             Require(startRequest is { Responses: 1 } && expiring is { Responses: 0, Ends: 1, Error: "timeout" } &&
                     abandoned is { Responses: 0, Ends: 1, Error: "disconnected" },
@@ -366,7 +367,7 @@ internal static partial class NativeHttpEdgeChecks
             return await client.SendAsync(request, token);
         }
 
-        async Task<Contract.ActorView> WaitForAsync(Contract.ActorStatus status, Contract.ActorRef? actor = null)
+        async Task<Contract.ActorView> WaitForAsync(ActorCore.ActorStatus status, ActorCore.ActorRef? actor = null)
         {
             while (true)
             {
@@ -380,7 +381,7 @@ internal static partial class NativeHttpEdgeChecks
 
     private static async Task<IResult> DispatchAsync(HttpContext context, Contract.BoundScope scope, HttpRoutes routes,
         Contract.IIngress ingress, long deadline, CancellationToken stopping,
-        string? eventId = null, Contract.AddOptions? eventOptions = null)
+        string? eventId = null, ActorCore.AddOptions? eventOptions = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
         var token = stop.Token;
@@ -403,21 +404,21 @@ internal static partial class NativeHttpEdgeChecks
         catch (HttpFieldsException refused) { return Results.Text(refused.Message, statusCode: StatusCodes.Status414UriTooLong); }
         // The edge picks each request's event id; route values never go into it.
         var id = Guid.NewGuid().ToString("N");
-        Contract.Reply reply;
+        ActorCore.Reply reply;
         if (match.Route is { Start: true } route)
-            reply = await ingress.RequestAsync(scope, new Contract.Target.Start(PublicWorkflow.Start(
+            reply = await ingress.RequestAsync(scope, new ActorCore.Target.Start(PublicWorkflow.Start(
                     NativeExecutionModel.Start(route.Workflow, triggerNode: route.Node, trigger: Values.From(message)))),
-                id, Contract.Kinds.Start, null, null, new Contract.RequestOptions(null, deadline, route.RespondBeforeCommit), token);
+                id, ActorCore.Kinds.Start, null, null, new ActorCore.RequestOptions(null, deadline, route.RespondBeforeCommit), token);
         else
         {
-            reply = await ingress.RequestAsync(scope, new Contract.Target.Event(match.Key), eventId ?? id, Contract.Kinds.Event, JsonSerializer.Serialize(message),
-                eventOptions, new Contract.RequestOptions(null, deadline, match.Route?.RespondBeforeCommit ?? false), token);
+            reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(match.Key), eventId ?? id, ActorCore.Kinds.Event, JsonSerializer.Serialize(message),
+                eventOptions, new ActorCore.RequestOptions(null, deadline, match.Route?.RespondBeforeCommit ?? false), token);
             // A computed wait may share a wait template's shape: with no waiter on the template's key, the request goes to
             // its literal key, without route values (design card 1; a "no waiter" publishes nothing, FC-C2).
             var literal = HttpRouteMatcher.Literal(request.Method, sent);
             if (match.Route is not null && reply.Error == "no waiter" && literal.Key != match.Key)
-                reply = await ingress.RequestAsync(scope, new Contract.Target.Event(literal.Key), eventId ?? id, Contract.Kinds.Event,
-                    JsonSerializer.Serialize(message with { RouteValues = literal.Values }), eventOptions, new Contract.RequestOptions(null, deadline, false), token);
+                reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(literal.Key), eventId ?? id, ActorCore.Kinds.Event,
+                    JsonSerializer.Serialize(message with { RouteValues = literal.Values }), eventOptions, new ActorCore.RequestOptions(null, deadline, false), token);
         }
 
         return reply switch
@@ -425,7 +426,7 @@ internal static partial class NativeHttpEdgeChecks
             { Error: "no waiter" or "missing" } => Results.Text("no workflow waits on this route", statusCode: 404),
             { Error: "timeout" } => Results.Text("the workflow did not answer in time", statusCode: 504),
             { Error: "lost" } => Results.Text("the workflow's owner was lost", statusCode: 503),
-            { Status: Contract.ActorStatus.Faulted } => Results.Text("the workflow faulted", statusCode: 500),
+            { Status: ActorCore.ActorStatus.Faulted } => Results.Text("the workflow faulted", statusCode: 500),
             { Error: null, Channel: "response", Item: JsonNode response } when Values.To<Elsa.Workflows.Engine.Model.HttpResponse>(response) is { } answer =>
                 Answer(context.Response, answer),
             { Error: null, Item: null } => Results.NoContent(),
@@ -491,16 +492,16 @@ internal static partial class NativeHttpEdgeChecks
     {
         internal ConcurrentQueue<EventAttempt> Attempts { get; } = new();
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
-            if (target is Contract.Target.Event @event && @event.CorrelationKey == correlationKey)
+            if (target is ActorCore.Target.Event @event && @event.CorrelationKey == correlationKey)
                 Attempts.Enqueue(new(id, add?.KeepFor));
             return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
         }
 
-        public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
             inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }
 

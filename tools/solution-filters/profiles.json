@@ -46,9 +46,9 @@
         "Elsa.Modularity.Api",
         "Elsa.Modularity.Core",
         "Elsa.Modularity.Nuplane",
-        "Elsa.Persistence.EntityFramework",
-        "Elsa.Persistence.EntityFramework.BindingDriftTests",
-        "Elsa.Persistence.EntityFramework.Tests",
+        "Elsa.Persistence.EntityFrameworkCore",
+        "Elsa.Persistence.EntityFrameworkCore.BindingDriftTests",
+        "Elsa.Persistence.EntityFrameworkCore.Tests",
         "Elsa.Persistence.EntityFrameworkCore.TransactionTopology.Tests",
         "Elsa.Pipelines.Core",
         "Elsa.Primitives",
@@ -83,7 +83,7 @@
       "requiredRootPaths": [
         "modules/Workflows/src/Publishing/Elsa.Workflows.Publishing/Elsa.Workflows.Publishing.csproj",
         "modules/Workflows/src/Design/Core/Elsa.Workflows.Design.Core.csproj",
-        "foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj",
+        "foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj",
         "tests/Architecture/Boundaries/Tests/Elsa.Architecture.Boundaries.Tests.csproj",
         "engine/tests/Runtime/Tests/Elsa.Workflows.Runtime.Tests.csproj"
       ],

@@ -33,7 +33,8 @@ using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
 using Elsa.Workflows.Runtime.Services.Recovery;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -43,7 +44,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -142,7 +143,7 @@ public sealed class EngineRunListTests
     }
 
     private static ActorView Run(string id, ActorStatus status, string workflow, string definition, long? startedAt, long? endedAt = null,
-        bool suspended = false, string? subStatus = null, Elsa.Workflows.Engine.Contracts.History history = Elsa.Workflows.Engine.Contracts.History.Full,
+        bool suspended = false, string? subStatus = null, Elsa.Actors.Core.History history = Elsa.Actors.Core.History.Full,
         Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowPublishedStart? published = null)
     {
         var typeData = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -684,7 +685,7 @@ public sealed class EngineRunListTests
         var loop = Node("loop", Types.For, [Literal("Start", 0, "Int32"), Literal("End", 2, "Int32")], Structure("elsa.for.structure", new { body = "workflow-write" }),
             [Slot("For.Body", SetOutput("workflow-write", "workflow", Literal("value", 42, "Int32")))]);
         var typed = await NativeTurn.StartAsync(MapShipped(Executable(Sequence("root", graph, loop))), new FixtureNativeOptions { UseStructuralJournal = true });
-        Assert.Equal(Elsa.Workflows.Engine.Contracts.ActorStatus.Finished, typed.Status);
+        Assert.Equal(Elsa.Actors.Core.ActorStatus.Finished, typed.Status);
         Assert.Equal(21, (int?)typed.Native.Results["graph"]?["local"]);
         Assert.Equal(42, (int?)typed.Output?["workflow"]);
 
@@ -807,6 +808,110 @@ public sealed class EngineRunListTests
         using var scope = shell.CreateScope();
         var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
         AssertInvalidHistoryPage(Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1"))));
+    }
+
+    [Theory]
+    [InlineData(1, "complete")]
+    [InlineData(3, "partial")]
+    public async Task Standard_history_is_partial_only_when_its_start_was_removed(long retainedFrom, string state)
+    {
+        var reads = new SequencedReads(Views)
+        {
+            Sequence = [],
+            SequencePage = page => page with
+            {
+                Items = [new(retainedFrom, 1, 0, HistoryStart, 1_200)], RetainedFromSequence = retainedFrom,
+                UpperSequence = retainedFrom, ScannedThroughSequence = retainedFrom
+            }
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
+
+        Assert.Single(page.Items);
+        Assert.Equal(state, page.Coverage.State);
+        Assert.Equal(state == "complete", page.Coverage.Limitation is null);
+        Assert.Equal(retainedFrom - 1, page.Coverage.PurgedThroughSequence);
+    }
+
+    [Theory]
+    [InlineData("\"end\"")]
+    [InlineData("""{"Outcome":"terminated","Operation":"cancel","Cleared":0}""")]
+    [InlineData("""{"Outcome":"protected","Disposition":"terminated","Operation":"cancel","Cleared":0}""")]
+    public async Task Standard_history_ends_a_cancelled_run_with_its_cancellation(string ending)
+    {
+        const string completedStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
+        const string completed = """{"NativeStructure":1,"Kind":3,"At":1100,"Frame":"f2","Node":"leaf","Parent":"f1"}""";
+        const string lostStart = """{"NativeStructure":1,"Kind":2,"At":1000,"Frame":"f3","Node":"lost","Parent":"f1"}""";
+        const string lost = """{"NativeStructure":1,"Kind":5,"At":1100,"Frame":"f3","Node":"lost","Parent":"f1"}""";
+        string[] entries = [HistoryStart, completedStart, completed, lostStart, lost];
+        var journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = [.. entries.Select(entry => new JournalEntry(1, entry))] };
+        var view = Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000);
+        var reads = new SequencedReads(view)
+        {
+            PointResult = _ => view, Journal = journal,
+            Sequence = [.. entries.Select((entry, index) => new SequencedJournalEntry(index + 1, 1, index, entry, 1_200))]
+        };
+        // The run is cancelled after the reader looked it up and before it reads the journal.
+        reads.SequencePage = page =>
+        {
+            if (view.Header.Status == ActorStatus.Cancelled) return page;
+            view = view with { Header = view.Header with { Status = ActorStatus.Cancelled, EndedAt = 1_300 } };
+            reads.Cancellation = new JournalCancellation(2, 1_300);
+            journal["run-1"] = [.. journal["run-1"], new(2, ending)];
+            var end = new SequencedJournalEntry(6, 2, 0, ending, 1_310);
+            reads.Sequence.Add(end);
+            return page with { Items = [.. page.Items, end], UpperSequence = 6, ScannedThroughSequence = 6 };
+        };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+
+        var page = Assert.IsType<RuntimeHistoryPageView>(await history.ReadAsync(new("run-1")));
+        var cancelled = page.Items[^1];
+        Assert.Equal(["ActivityStarted", "ActivityStarted", "ActivityCompleted", "ActivityStarted", "ActivityCancelled", "RunCancelled"], page.Items.Select(item => item.Name));
+        Assert.Equal((6L, null, null), (cancelled.Sequence, cancelled.ActivityExecutionId, cancelled.ExecutableNodeId));
+        Assert.Equal(1_300L, cancelled.OccurredAt.ToUnixTimeMilliseconds());
+        Assert.Contains("RunCancelled", page.Coverage.SupportedKinds);
+        Assert.Equivalent(cancelled, (await history.ReadEventAsync("run-1", cancelled.HistoryEventId))!.Event, strict: true);
+
+        // Only an activity that the cancellation stopped has it in its own journal.
+        var stopped = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f1")))!;
+        Assert.Equal(["ActivityStarted", "RunCancelled"], stopped.Items.Select(item => item.Name));
+        var finished = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f2")))!;
+        Assert.Equal(["ActivityStarted", "ActivityCompleted"], finished.Items.Select(item => item.Name));
+        var cancelledEarlier = (await history.ReadAsync(new("run-1", ActivityExecutionId: "f3")))!;
+        Assert.Equal(["ActivityStarted", "ActivityCancelled"], cancelledEarlier.Items.Select(item => item.Name));
+    }
+
+    [Fact]
+    public async Task A_reader_that_follows_a_run_gets_its_cancellation()
+    {
+        var view = Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000);
+        var reads = new SequencedReads(view) { PointResult = _ => view, Sequence = [new(1, 1, 0, HistoryStart, 1_200)] };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+        var before = (await history.ReadAsync(new("run-1")))!;
+        Assert.Equal("ActivityStarted", Assert.Single(before.Items).Name);
+
+        view = view with { Header = view.Header with { Status = ActorStatus.Cancelled, EndedAt = 1_300 } };
+        reads.Sequence.Add(new(2, 2, 0, "\"end\"", 1_310));
+
+        var after = (await history.ReadAsync(new("run-1", Cursor: before.CatchUpToken)))!;
+        Assert.Equal(("RunCancelled", 2L), (Assert.Single(after.Items).Name, after.Items[0].Sequence));
+    }
+
+    [Fact]
+    public async Task Standard_history_shows_no_cancellation_for_a_run_that_finished()
+    {
+        var reads = new SequencedReads(Views) { Sequence = [new(1, 1, 0, HistoryStart, 1_200), new(2, 2, 0, "\"end\"", 1_500)] };
+        using var shell = Shell(reads, HostTenant);
+        using var scope = shell.CreateScope();
+        var history = scope.ServiceProvider.GetRequiredService<IRuntimeHistoryReader>();
+
+        Assert.Equal("ActivityStarted", Assert.Single((await history.ReadAsync(new("run-1")))!.Items).Name);
     }
 
     [Fact]
@@ -1062,7 +1167,7 @@ public sealed class EngineRunListTests
         var journal = new Dictionary<string, JournalEntry[]> { ["run-1"] = entries, ["minimal"] = entries };
         var reads = new Reads(Run("run-1", ActorStatus.Running, "orders@1", "orders", 1_000),
             Run("minimal", ActorStatus.Finished, "orders@1", "orders", 1_000, 1_500,
-            history: Elsa.Workflows.Engine.Contracts.History.Minimal))
+            history: Elsa.Actors.Core.History.Minimal))
         {
             Journal = journal
         };

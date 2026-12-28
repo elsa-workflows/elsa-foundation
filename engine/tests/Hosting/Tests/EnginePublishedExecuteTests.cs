@@ -49,8 +49,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using Xunit.Abstractions;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -138,7 +139,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         return RunAsync(true, inline: true);
     }
 
-    private static async Task RunAsync(bool postgres, bool directTests = false, bool inline = false, bool ephemeralTests = false,
+    private static async Task RunAsync(bool server, bool directTests = false, bool inline = false, bool ephemeralTests = false,
         bool attachedTests = false, bool heldEphemeralTests = false, bool reducedHistoryOnly = false,
         ExecuteTiming? timing = null, StandardExecuteCoverage coverage = StandardExecuteCoverage.Combined)
     {
@@ -147,7 +148,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
         timing?.Start(budget);
         try
         {
-            await using var stores = await EngineTestStores.CreateAsync(postgres, deadline.Token);
+            await using var stores = await EngineTestStores.CreateAsync(server, deadline.Token);
             await RunAsync(stores.Provider, Path.GetDirectoryName(stores.FoundationPath), stores.Foundation, stores.Runtime, directTests, inline,
                 ephemeralTests, attachedTests, heldEphemeralTests, reducedHistoryOnly, deadline.Token, timing, coverage);
         }
@@ -288,7 +289,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     services.GetRequiredService<EngineServing>(), Scope, runtimeShell.StartPublishedAsync,
                     (_, _, _, _) => ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable)
                     {
-                        RefusalReason = Contract.RefusalReason.RateLimited, RetryAfter = TimeSpan.FromMilliseconds(1250)
+                        RefusalReason = ActorCore.RefusalReason.RateLimited, RetryAfter = TimeSpan.FromMilliseconds(1250)
                     }));
                 return new WorkflowExecutionStartService(dispatch, services.GetRequiredService<IWorkflowExecutableStore>(), context,
                     services.GetRequiredService<NormalizedPrincipalValidator>());
@@ -357,7 +358,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var isolatedActors = new List<Contract.ActorRef>();
+            var isolatedActors = new List<ActorCore.ActorRef>();
             if (heldEphemeralTests)
             {
                 await VerifyHeldEphemeralTestsAsync();
@@ -500,7 +501,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             var reauthorized = await StartWaitingAsync();
             using var deniedPurge = await DeleteAsync(reauthorized, manage: true, subject: "deny-terminal-purge");
             Assert.Equal(HttpStatusCode.NotFound, deniedPurge.StatusCode);
-            Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(reauthorized), token))?.Header.Status);
+            Assert.Equal(ActorCore.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(reauthorized), token))?.Header.Status);
             await VerifyDeletedAsync(reauthorized);
             timing?.Mark("cancellation");
             await VerifyCancellationAsync(completedFlow);
@@ -533,27 +534,27 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var slot = WorkflowActivationSlotIdentity.Create(recoverable.Identity.DefinitionId, "default");
                 var workflow = (serving.Find(slot) ?? throw new InvalidOperationException("The recovery workflow is not served.")).Workflow;
                 var ingress = await shell.IngressAsync(token);
-                foreach (var history in new[] { Contract.History.State, Contract.History.Minimal })
+                foreach (var history in new[] { ActorCore.History.State, ActorCore.History.Minimal })
                 {
                     expressions.IsAvailable = false;
                     var start = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(workflow) with { History = history });
-                    var admission = await ingress.SendAsync(bound, new Contract.Target.Start(start), Guid.NewGuid().ToString("N"),
-                        Contract.Kinds.Start, cancellationToken: token);
-                    Assert.Equal(Contract.AdmissionOutcome.Accepted, admission.Outcome);
-                    var actor = Assert.IsType<Contract.ActorRef>(admission.Actor);
+                    var admission = await ingress.SendAsync(bound, new ActorCore.Target.Start(start), Guid.NewGuid().ToString("N"),
+                        ActorCore.Kinds.Start, cancellationToken: token);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admission.Outcome);
+                    var actor = Assert.IsType<ActorCore.ActorRef>(admission.Actor);
                     var projected = new ProjectedRun(reads, bound, actor, recoverable.Identity.DefinitionId, history);
-                    await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
+                    await projected.ReadAsync(ActorCore.ActorStatus.Running, parked: false, token);
 
                     using var fault = await http.PostAsync("/fixture/workflows/" + nativeRoute, null, token);
-                    var park = await projected.ReadAsync(Contract.ActorStatus.Faulted, parked: true, token);
+                    var park = await projected.ReadAsync(ActorCore.ActorStatus.Faulted, parked: true, token);
                     expressions.IsAvailable = true;
                     using var recovery = await RequestRecoveryAsync(actor, HttpMethod.Post, selection: park.Selection);
                     Assert.Equal(HttpStatusCode.Accepted, recovery.StatusCode);
-                    await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
+                    await projected.ReadAsync(ActorCore.ActorStatus.Running, parked: false, token);
 
                     using var completed = await http.PostAsync("/fixture/workflows/" + nativeRoute, null, token);
                     Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
-                    await projected.ReadAsync(Contract.ActorStatus.Finished, parked: false, token);
+                    await projected.ReadAsync(ActorCore.ActorStatus.Finished, parked: false, token);
                 }
             }
 
@@ -661,7 +662,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
                 var promoted = await InlineAsync(slow, HttpStatusCode.OK, "Committed");
                 Assert.Equal("Running", promoted.ActorStatus);
-                var actor = new Contract.ActorRef(Assert.IsType<string>(promoted.WorkflowExecutionId));
+                var actor = new ActorCore.ActorRef(Assert.IsType<string>(promoted.WorkflowExecutionId));
                 var row = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, actor, token));
                 Assert.Equal(promoted.SourceReferenceId, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(row.Header)?.PublishedStart?.SourceReferenceId);
                 using (var response = await ReadRunAsync(actor.Id))
@@ -674,9 +675,9 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 // The activation's open protection row covers the promoted start (#6350): no pin, and the material stays rooted.
                 Assert.False(await runtimeTables.IsPinnedAsync(slow.Identity.ArtifactId, token));
                 Assert.True(await runtimeTables.IsHeldAsync(slow.Identity.ArtifactId, token));
-                while ((row = (await read.GetAsync(scope, actor, token))!).Header.Status == Contract.ActorStatus.Running)
+                while ((row = (await read.GetAsync(scope, actor, token))!).Header.Status == ActorCore.ActorStatus.Running)
                     await Task.Delay(25, token);
-                Assert.Equal(Contract.ActorStatus.Finished, row.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Finished, row.Header.Status);
                 var data = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(read).ReadTerminalOutputAsync(scope, actor,
                     row.Header.EndedAt!.Value, includeValues: true, cancellationToken: token);
                 using var output = JsonDocument.Parse(Assert.IsType<byte[]>(data?.Values));
@@ -685,8 +686,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var parked = await InlineAsync(initialFault, HttpStatusCode.OK, "Committed");
                 Assert.Equal("Faulted", parked.ActorStatus);
                 Assert.Equal(nameof(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted), parked.CommandDispatchStatus);
-                var parkedActor = new Contract.ActorRef(Assert.IsType<string>(parked.WorkflowExecutionId));
-                Assert.True(await read.GetAsync(scope, parkedActor, token) is { Header: { Status: Contract.ActorStatus.Faulted, EndedAt: null } });
+                var parkedActor = new ActorCore.ActorRef(Assert.IsType<string>(parked.WorkflowExecutionId));
+                Assert.True(await read.GetAsync(scope, parkedActor, token) is { Header: { Status: ActorCore.ActorStatus.Faulted, EndedAt: null } });
                 Assert.False(await runtimeTables.IsPinnedAsync(initialFault.Identity.ArtifactId, token));
                 Assert.True(await runtimeTables.IsHeldAsync(initialFault.Identity.ArtifactId, token));
 
@@ -748,7 +749,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 }
             }
 
-            async Task SeedRecordedValueAsync(Contract.ActorRef actor, Contract.BoundScope owner)
+            async Task SeedRecordedValueAsync(ActorCore.ActorRef actor, Contract.BoundScope owner)
             {
                 await using System.Data.Common.DbConnection db = directory is null
                     ? ServerTestDatabase.Connect(foundation)
@@ -814,15 +815,15 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 using var start = await ExecuteAsync(executable.Identity.ArtifactId, new { });
                 Assert.Equal(HttpStatusCode.OK, start.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-                var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
-                var projected = new ProjectedRun(reads, bound, actor, executable.Identity.DefinitionId, Contract.History.Full);
+                var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                var projected = new ProjectedRun(reads, bound, actor, executable.Identity.DefinitionId, ActorCore.History.Full);
                 timing?.Mark($"{phase}/initial-projection");
-                await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
+                await projected.ReadAsync(ActorCore.ActorStatus.Running, parked: false, token);
                 var waitRoute = "/fixture/workflows/" + path;
                 timing?.Mark($"{phase}/faulting-post");
                 using var first = await http.PostAsync(waitRoute, null, token);
                 timing?.Mark($"{phase}/parked-projection");
-                var park = await projected.ReadAsync(Contract.ActorStatus.Faulted, parked: true, token);
+                var park = await projected.ReadAsync(ActorCore.ActorStatus.Faulted, parked: true, token);
                 timing?.Mark($"{phase}/recovery-status");
                 using var forbidden = await RecoveryAsync(HttpMethod.Get, manage: false);
                 Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
@@ -878,23 +879,23 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     timing?.Mark($"{phase}/recover-competing-writer");
                     var pathToFoundation = Path.Combine(directory, "foundation.db");
                     var ingress = await app.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
-                        (scope, target, kind) => scope.Tenant == bound.Tenant && target == actor && kind == Contract.Kinds.Recover,
+                        (scope, target, kind) => scope.Tenant == bound.Tenant && target == actor && kind == ActorCore.Kinds.Recover,
                         token);
                     await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
                         { DataSource = pathToFoundation, Pooling = false }.ToString());
                     await connection.OpenAsync(token);
                     await using var competingWriter = connection.BeginTransaction(deferred: false);
-                    var refused = await ingress.SendAsync(bound, new Contract.Target.Ref(actor), "fixture-writer-held", Contract.Kinds.Recover,
-                        JsonSerializer.Serialize(new Contract.OperatorCommand(selected, ExpectedTarget: actor)), cancellationToken: token);
-                    Assert.Equal(Contract.AdmissionOutcome.Refused, refused.Outcome);
-                    Assert.Equal(Contract.RefusalReason.NodeBusy, refused.Reason);
+                    var refused = await ingress.SendAsync(bound, new ActorCore.Target.Ref(actor), "fixture-writer-held", ActorCore.Kinds.Recover,
+                        JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected, ExpectedTarget: actor)), cancellationToken: token);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Refused, refused.Outcome);
+                    Assert.Equal(ActorCore.RefusalReason.NodeBusy, refused.Reason);
                     Assert.Equal(TimeSpan.FromSeconds(1), refused.RetryAfter);
                 }
 
                 timing?.Mark($"{phase}/first-recover");
                 using var accepted = await RecoveryAsync(HttpMethod.Post, selection: selected);
                 Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
-                await projected.ReadAsync(Contract.ActorStatus.Running, parked: false, token);
+                await projected.ReadAsync(ActorCore.ActorStatus.Running, parked: false, token);
                 using var noPark = await RecoveryAsync(HttpMethod.Get);
                 Assert.Equal("NotParked", (await noPark.Content.ReadFromJsonAsync<JsonElement>(token)).GetProperty("status").GetString());
                 using var noEvidence = await InspectParkAsync();
@@ -923,7 +924,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal(HttpStatusCode.OK, second.StatusCode);
                 Assert.Equal("recovered", await second.Content.ReadAsStringAsync(token));
                 timing?.Mark($"{phase}/terminal-projection");
-                var ended = await projected.ReadAsync(Contract.ActorStatus.Finished, parked: false, token);
+                var ended = await projected.ReadAsync(ActorCore.ActorStatus.Finished, parked: false, token);
                 var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)
                     .ReadTerminalOutputAsync(bound, actor, Assert.IsType<long>(ended.Header.EndedAt), includeValues: true, cancellationToken: token);
                 using var values = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
@@ -948,7 +949,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     string subject = "accepted") => RequestRecoveryAsync(actor, method, manage, tenant, selection, subject);
             }
 
-            async Task<HttpResponseMessage> RequestRecoveryAsync(Contract.ActorRef actor, HttpMethod method, bool manage = true,
+            async Task<HttpResponseMessage> RequestRecoveryAsync(ActorCore.ActorRef actor, HttpMethod method, bool manage = true,
                 string? tenant = null, string? selection = null, string subject = "accepted")
             {
                 using var request = new HttpRequestMessage(method, $"/runtime/workflows/instances/{actor.Id}/recovery");
@@ -970,7 +971,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     await Task.Delay(50, token);
                     actor = await reads.GetAsync(bound, new(Assert.IsType<string>(receipt.WorkflowExecutionId)), token);
                 } while (actor is null);
-                Assert.Equal(Contract.ActorStatus.Running, actor.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Running, actor.Header.Status);
                 return receipt.WorkflowExecutionId!;
             }
 
@@ -1000,7 +1001,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 // The run's resource policy denies this caller, so the run is not disclosed.
                 using var denied = await CancelAsync(running, manage: true, subject: "deny-cancel");
                 Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-                Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
                 await VerifyUnconfirmedCancellationAsync(running);
 
                 // This subject may manage a live run but not a Cancelled one: the policy is asked before the Terminate only.
@@ -1009,7 +1010,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal("no-store", cancelled.Headers.CacheControl?.ToString());
                 Assert.Equal(new EngineRunCancellation.CancellationView(running, "Cancelled"),
                     await cancelled.Content.ReadFromJsonAsync<EngineRunCancellation.CancellationView>(token));
-                Assert.Equal(Contract.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Cancelled, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
                 using var repeated = await CancelAsync(running, manage: true);
                 Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
                 using var deniedEnded = await CancelAsync(running, manage: true, subject: "deny-terminal-purge");
@@ -1018,7 +1019,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 using var completedRun = await CancelAsync(ended, manage: true);
                 Assert.Equal(HttpStatusCode.Conflict, completedRun.StatusCode);
                 Assert.Contains("already ended", await completedRun.Content.ReadAsStringAsync(token), StringComparison.Ordinal);
-                Assert.Equal(Contract.ActorStatus.Finished, (await reads.GetAsync(bound, new(ended), token))?.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Finished, (await reads.GetAsync(bound, new(ended), token))?.Header.Status);
 
                 Assert.Equal(new[] { running }, await ListRunIdsAsync("Cancelled"));
                 Assert.DoesNotContain(running, await ListRunIdsAsync("Running"));
@@ -1066,18 +1067,18 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             // #6752: a Terminate whose outcome is unknown answers 503; a Terminate the foundation refused answers 409.
             async Task VerifyUnconfirmedCancellationAsync(string running)
             {
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "timeout")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, EngineRunCancellation.UnsettledDetail, requests: 1);
                 // A deletion terminates the run first.
                 using (var deletion = await DeleteAsync(running, manage: true))
                     Assert.Equal(HttpStatusCode.ServiceUnavailable, deletion.StatusCode);
 
                 // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "stale selection")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, EngineRunCancellation.ChangedDetail, requests: 3);
 
                 // The foundation refuses a request it cannot hold a reply for, before admitting it: a definite refusal.
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "operator reply capacity")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "operator reply capacity")));
                 await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
 
                 // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
@@ -1094,7 +1095,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     Assert.True(response.StatusCode == status, body);
                     Assert.Contains(detail, body, StringComparison.Ordinal);
                     Assert.Equal(requests, terminates.Requests - before);
-                    Assert.Equal(Contract.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await reads.GetAsync(bound, new(running), token))?.Header.Status);
                 }
             }
 
@@ -1140,14 +1141,14 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal(source.Identity.ArtifactVersion, receipt.ArtifactVersion);
                 Assert.Equal("publish-" + source.Identity.DefinitionId, receipt.PublicationId);
                 Assert.Equal(WorkflowActivationSlotIdentity.Create(source.Identity.DefinitionId, slot), receipt.SlotId);
-                var actor = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
                 Contract.ActorView? view;
                 do
                 {
                     await Task.Delay(50, token);
                     view = await reads.GetAsync(bound, actor, token);
-                } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
-                Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+                } while (view is null || view.Header.Status == ActorCore.ActorStatus.Running);
+                Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
                 var selection = Assert.IsType<EngineExecutableSelection>(EngineExecutableSelection.Read(view.Header.Type, view.Header.TypeData));
                 Assert.Equal(source.Identity.DefinitionId, selection.Definition);
                 Assert.Equal(material, selection.Executable);
@@ -1333,9 +1334,9 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Task<(WorkflowTestScope Test, WorkflowExecutableSourceReference Source, WorkflowExecutionStartDispatchRequest Request)>
                     PrepareAsync(WorkflowExecutable executable) => PrepareEphemeralTestAsync(services, executable, httpStimulus: JsonSerializer.SerializeToElement(new
                     {
-                        Path = "/held/entry", Method = "POST", Body = (string?)null,
-                        Headers = new Dictionary<string, string[]>(), Query = new Dictionary<string, string[]>(), RouteData = new Dictionary<string, string>()
-                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The wire form the HTTP Test Run middleware writes (spec 1207).
+                        Path = "/held/entry", Method = "POST",
+                        Headers = new Dictionary<string, string>(), Query = new Dictionary<string, string>(), RouteValues = new Dictionary<string, string>()
+                    }, Elsa.Serialization.Core.JsonBaseline.Options)); // The message of an HTTP request, as the module writes it.
 
                 async Task RequireEndedAsync(WorkflowTestScope test, WorkflowExecutableSourceReference source)
                 {
@@ -1399,12 +1400,12 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
 
                 var (stopped, stoppedActor) = await StartAsync(terminating);
                 var runningChild = await FindChildAsync(stopped, stoppedActor, longChild);
-                Assert.Equal(Contract.ActorStatus.Running, (await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Running, (await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status);
                 await scopeStore.CloseAsync(new(stopped.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, DateTimeOffset.UtcNow), token);
                 await services.GetRequiredService<IWorkflowDirectTestRunDispatcher>().RequestStopAsync(stopped, stoppedActor.Id, token);
-                while ((await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status == Contract.ActorStatus.Running)
+                while ((await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status == ActorCore.ActorStatus.Running)
                     await Task.Delay(35, token);
-                Assert.Equal(Contract.ActorStatus.Cancelled, (await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status);
+                Assert.Equal(ActorCore.ActorStatus.Cancelled, (await isolated.GetAsync(runningChild, token)).Run?.View.Header.Status);
                 Assert.Equal(stoppedActor.Id, (await scopeStore.FindAsync(stopped.ScopeId, token))?.IsolatedActor?.ActorReference);
 
                 await ExpectNoChildAsync(detached, "dispatch.test.detached");
@@ -1422,7 +1423,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 while (await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(longChild.Identity.ArtifactId, token))
                     await Task.Delay(80, token);
 
-                async Task<string> WaitForGateAsync(WorkflowTestScope test, Contract.ActorRef root)
+                async Task<string> WaitForGateAsync(WorkflowTestScope test, ActorCore.ActorRef root)
                 {
                     var control = services.GetRequiredService<IWorkflowTestRunWaitControl>();
                     WorkflowTestRunActiveWait? wait;
@@ -1431,7 +1432,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     return wait.WaitId;
                 }
 
-                async Task OpenGateAsync(WorkflowTestScope test, Contract.ActorRef root, string wait)
+                async Task OpenGateAsync(WorkflowTestScope test, ActorCore.ActorRef root, string wait)
                 {
                     var digest = TestRunDeliveryReceipt.Digest(null);
                     var delivery = new TestRunDeliveryReceipt(test.ScopeId, Guid.NewGuid().ToString("D"), wait, digest, digest);
@@ -1444,33 +1445,33 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     var births = await DurableRowCountAsync(birthsOnly: true);
                     var (_, _, receipt) = await SubmitEphemeralTestAsync(services, executable, inputs);
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.AcceptedButFaulted, receipt.CommandDispatch.Status);
-                    var root = new Contract.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
+                    var root = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
                     Assert.Equal(code, (await isolated.GetAsync(root, token)).Run?.Run.SubStatus);
                     Assert.Equal(births + 1, await DurableRowCountAsync(birthsOnly: true));
                 }
 
-                async Task<(WorkflowTestScope Scope, Contract.ActorRef Root)> StartAsync(WorkflowExecutable executable,
+                async Task<(WorkflowTestScope Scope, ActorCore.ActorRef Root)> StartAsync(WorkflowExecutable executable,
                     IReadOnlyDictionary<string, object?>? inputs = null)
                 {
                     var (test, _, started) = await SubmitReadyEphemeralTestAsync(services, executable, inputs);
                     Assert.True(started.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, started.CommandDispatch.Reason);
-                    var actor = new Contract.ActorRef(Assert.IsType<string>(started.WorkflowExecutionId));
+                    var actor = new ActorCore.ActorRef(Assert.IsType<string>(started.WorkflowExecutionId));
                     Assert.Equal(actor.Id, (await scopeStore.FindAsync(test.ScopeId, token))?.IsolatedActor?.ActorReference);
                     Assert.True((await production.GetAsync(actor, token)).Missing);
                     return (test, actor);
                 }
 
-                async Task<Contract.ActorRef> FindChildAsync(WorkflowTestScope test, Contract.ActorRef parent, WorkflowExecutable selected,
+                async Task<ActorCore.ActorRef> FindChildAsync(WorkflowTestScope test, ActorCore.ActorRef parent, WorkflowExecutable selected,
                     string? logicalDefinition = null)
                 {
                     while (true)
                     {
                         var through = Assert.IsType<string>(await pins.ReadOpenTailAsync(Scope, token));
                         var page = await pins.ListOpenAsync(Scope, null, through, 32, token);
-                        var found = new List<Contract.ActorRef>();
+                        var found = new List<ActorCore.ActorRef>();
                         foreach (var pin in page.Items.Where(pin => pin.IsolatedTenant == isolated.Tenant.Tenant && pin.Executable == selected.Identity))
                         {
-                            var actor = new Contract.ActorRef(pin.ActorReference);
+                            var actor = new ActorCore.ActorRef(pin.ActorReference);
                             if ((await isolated.GetAsync(actor, token)).Run is not { } run || run.View.Header.Parent != parent) continue;
                             Assert.Equal(test.ScopeId, run.Run.TestStart?.ScopeId);
                             Assert.Equal(parent.Id, run.Run.TestStart?.RootActor);
@@ -1483,11 +1484,11 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     }
                 }
 
-                async Task ExpectCompletionAsync(Contract.ActorRef parent, Contract.ActorRef child, string selection)
+                async Task ExpectCompletionAsync(ActorCore.ActorRef parent, ActorCore.ActorRef child, string selection)
                 {
-                    while ((await isolated.GetAsync(parent, token)).Run?.View.Header.Status == Contract.ActorStatus.Running)
+                    while ((await isolated.GetAsync(parent, token)).Run?.View.Header.Status == ActorCore.ActorStatus.Running)
                         await Task.Delay(35, token);
-                    Assert.Equal(Contract.ActorStatus.Finished, (await isolated.GetAsync(parent, token)).Run?.View.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Finished, (await isolated.GetAsync(parent, token)).Run?.View.Header.Status);
                     var ended = Assert.IsType<long>((await isolated.GetAsync(child, token)).Run?.View.Header.EndedAt);
                     var output = await isolated.ReadTerminalOutputAsync(child, ended, includeValues: true, token);
                     using var values = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
@@ -1498,7 +1499,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     Assert.Equal(HttpStatusCode.NotFound, otherTenant.StatusCode);
                 }
 
-                async Task<HttpResponseMessage> ReadChildAsync(Contract.ActorRef child, string tenant)
+                async Task<HttpResponseMessage> ReadChildAsync(ActorCore.ActorRef child, string tenant)
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/{child.Id}");
                     request.Headers.Add("X-Fixture-Subject", "accepted");
@@ -1553,7 +1554,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.True(receipt.CommandDispatch.Status == WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Reason);
                 Assert.Equal(source.SourceReferenceId, receipt.PinnedSource?.SourceReferenceId);
                 var durable = Assert.IsType<WorkflowTestScopeRecord>(await scopeStore.FindAsync(test.ScopeId, token));
-                var actor = new Contract.ActorRef(receipt.WorkflowExecutionId);
+                var actor = new ActorCore.ActorRef(receipt.WorkflowExecutionId);
                 Assert.Equal(actor.Id, durable.IsolatedActor?.ActorReference);
                 Assert.True((await production.GetAsync(actor, token)).Missing);
                 var read = (await isolated.GetAsync(actor, token)).Run;
@@ -1802,7 +1803,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     pinBoundary.AfterTestAdmission = async (pin, cancellation) =>
                     {
                         interrupted.SetResult(pin);
-                        var oldActor = new Contract.ActorRef(pin.ActorReference);
+                        var oldActor = new ActorCore.ActorRef(pin.ActorReference);
                         Assert.Equal(RootStartProof.Unresolved, await shell.ConfirmPreparedTestAsync(oldActor, pin.Issuance, cancellation));
                         await using var competing = await scopes.CreateAsyncScopeAsync(Scope);
                         var duplicate = await competing.ServiceProvider.GetRequiredService<IWorkflowDirectTestRunDispatcher>()
@@ -1819,7 +1820,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     pinBoundary.AfterTestAdmission = null;
                     Assert.Equal(WorkflowExecutionCommandDispatchStatus.Rejected, result.CommandDispatch.Status);
                     var abandoned = await interrupted.Task.WaitAsync(token);
-                    var oldActor = new Contract.ActorRef(abandoned.ActorReference);
+                    var oldActor = new ActorCore.ActorRef(abandoned.ActorReference);
                     Assert.Equal(RootStartProof.PreparationDisarmed, await shell.ConfirmPreparedTestAsync(oldActor, abandoned.Issuance, token));
                     Assert.Equal(new WorkflowTestRunActorBinding(abandoned.ActorReference, abandoned.Issuance),
                         (await scopeStore.FindAsync(test.ScopeId, token))!.IsolatedActor);
@@ -1839,23 +1840,23 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 }
                 Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, result.CommandDispatch.Status);
                 Assert.Equal(source.SourceReferenceId, result.PinnedSource?.SourceReferenceId);
-                var actor = new Contract.ActorRef(result.WorkflowExecutionId);
+                var actor = new ActorCore.ActorRef(result.WorkflowExecutionId);
                 isolatedActors.Add(actor);
                 if (stop || expire)
                 {
                     while ((await privateRuns.TailAsync(actor, cancellationToken: token)).JournalHeadRevision is not > 0)
                         await Task.Delay(40, token);
-                    Assert.Equal(Contract.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     if (expire) return;
                     // An isolated Test Run stops through its own scope; the production Cancel route does not reach it.
                     using var productionCancel = await CancelAsync(actor.Id, manage: true);
                     Assert.Equal(HttpStatusCode.NotFound, productionCancel.StatusCode);
-                    Assert.Equal(Contract.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Running, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     await Assert.ThrowsAsync<Elsa.Workflows.Runtime.Core.Exceptions.TestScopeAdmissionException>(() =>
                         dispatcher.RequestStopAsync(test, actor.Id, token).AsTask());
                     await scopeStore.CloseAsync(new(test.ScopeId, WorkflowTestScopeCloseReason.ExplicitTeardown, DateTimeOffset.UtcNow), token);
                     await dispatcher.RequestStopAsync(test, actor.Id, token);
-                    Assert.Equal(Contract.ActorStatus.Cancelled, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
+                    Assert.Equal(ActorCore.ActorStatus.Cancelled, (await privateRuns.GetAsync(actor, token)).Run?.View.Header.Status);
                     Assert.True((await real.GetAsync(actor, token)).Missing);
                     return;
                 }
@@ -1864,8 +1865,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 {
                     await Task.Delay(50, token);
                     view = (await privateRuns.GetAsync(actor, token)).Run?.View;
-                } while (view is null || view.Header.Status == Contract.ActorStatus.Running);
-                Assert.Equal(Contract.ActorStatus.Finished, view.Header.Status);
+                } while (view is null || view.Header.Status == ActorCore.ActorStatus.Running);
+                Assert.Equal(ActorCore.ActorStatus.Finished, view.Header.Status);
                 Assert.True((await real.GetAsync(actor, token)).Missing);
                 using var inspect = new HttpRequestMessage(HttpMethod.Get, $"/runtime/workflows/instances/{actor.Id}");
                 inspect.Headers.Add("X-Fixture-Subject", "accepted");
@@ -2066,25 +2067,25 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
     /// <summary>Answers Terminate requests with a scripted reply while one is set; every other request reaches the foundation.</summary>
     private sealed class ScriptedTerminates
     {
-        private Func<CancellationToken, ValueTask<Contract.Reply>>? _reply;
+        private Func<CancellationToken, ValueTask<ActorCore.Reply>>? _reply;
         private int _requests;
 
         public int Requests => Volatile.Read(ref _requests);
 
-        public void Answer(Func<CancellationToken, ValueTask<Contract.Reply>>? reply) => Volatile.Write(ref _reply, reply);
+        public void Answer(Func<CancellationToken, ValueTask<ActorCore.Reply>>? reply) => Volatile.Write(ref _reply, reply);
 
         public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
 
         private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
         {
-            public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-                string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+            public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+                string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
                 inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
 
-            public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-                string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+            public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+                string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
             {
-                if (kind != Contract.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)
+                if (kind != ActorCore.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)
                     return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
                 Interlocked.Increment(ref script._requests);
                 return reply(cancellationToken);

@@ -5,6 +5,7 @@ using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Responding;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Http.Core.Routing;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -31,8 +32,6 @@ internal sealed class HttpTestRunIngressMiddleware(
     private const string Namespace = "/workflows/test-runs";
     private const string DriverId = "Elsa.HttpEndpoint";
     private const string RequestModeId = "http-request";
-    // The test-run API authorization token authenticates the management request and is never copied into workflow input.
-    private static readonly string[] ManagementCredentialHeaders = ["Authorization", "Cookie", "Proxy-Authorization"];
     private const string WorkflowTestRunManagementPermission = "workflows/publishing:manage";
 
     private readonly HttpEndpointOptions _endpointOptions = endpointOptions.Value;
@@ -91,7 +90,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         {
             throw;
         }
-        catch
+        catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             // Missing or unavailable authorization fails closed before resolving the target id.
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -199,28 +198,14 @@ internal sealed class HttpTestRunIngressMiddleware(
             return;
         }
 
-        var maximumBodyBytes = authoredOptions.RequestSizeLimit is { } authoredLimit
-            ? Math.Min(_endpointOptions.MaxRequestBodyBytes, authoredLimit)
-            : _endpointOptions.MaxRequestBodyBytes;
-        var read = await HttpEndpointRequestModelReader.ReadAsync(
-            context,
-            endpointPath,
-            routeValues,
-            maximumBodyBytes,
-            ManagementCredentialHeaders);
-        if (read.Model is not { } requestModel)
+        var read = await HttpWorkflowRequestReader.ReadAsync(context.Request, authoredOptions, routeValues, endpointPath,
+            _endpointOptions.MaxRequestBodyBytes, context.RequestAborted);
+        if (read.Refusal is { } refusal)
         {
-            context.Response.StatusCode = read.RejectedStatus;
+            await refusal.WriteAsync(context.Response, context.RequestAborted);
             return;
         }
 
-        if (authoredOptions.UploadLimits.Check(requestModel.Files ?? []) is { } rejection)
-        {
-            await HttpEndpointUploadRefusalWriter.WriteAsync(context, rejection);
-            return;
-        }
-
-        var stimulusInput = Elsa.Serialization.Core.JsonConversionContract.SerializeToElement(requestModel);
         if (authoredOptions.ResponseMode != ResponseMode.Sync)
             timeoutSource?.CancelAfter(authoredOptions.RequestTimeout!.Value);
         var cancellationToken = timeoutSource?.Token ?? context.RequestAborted;
@@ -230,7 +215,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         {
             dispatchResult = await dispatcher.DispatchAsync(
                 testRunId,
-                stimulusInput,
+                read.Payload,
                 new WorkflowExecutionCommandDispatchOptions(context.RequestServices) { TestRunReplyBudget = heldBudget },
                 cancellationToken);
         }
@@ -244,7 +229,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             context.Response.StatusCode = StatusCodes.Status410Gone;
             return;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             context.Response.StatusCode = StatusCodes.Status409Conflict;
             return;
@@ -309,7 +294,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             context.User = result.Principal;
             return context.User.Identities.Any(identity => identity.IsAuthenticated);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             return false;
         }

@@ -1,4 +1,5 @@
 using Elsa.Api.AspNetCore;
+using Elsa.Primitives.Exceptions;
 using Elsa3.Activities.Design.Import.Models;
 using Microsoft.AspNetCore.Http;
 using MinimalEndpoints;
@@ -31,12 +32,14 @@ public sealed class ReusableActivityImportProblemWriter : IEndpointProblemWriter
 
 /// <summary>
 /// Renders every dispatch failure through the owner's problem ladder, exactly as the hand-written
-/// handlers' shared catch-all did. Cancellation never reaches this renderer — the pipeline rethrows it.
+/// handlers' shared catch-all did, except a database outage, which has a shared answer. Cancellation never reaches this renderer — the pipeline rethrows it.
 /// </summary>
 public sealed class ReusableActivityImportFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
+        if (DatabaseFailures.IsTemporary(exception))
+            return false;
         await ReusableActivityImportHttp.WriteProblemAsync(context, exception, context.RequestAborted);
         return true;
     }

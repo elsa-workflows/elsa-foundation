@@ -1,0 +1,1086 @@
+#nullable enable
+Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames
+Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits
+Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDesignPersistenceLockKeys
+Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus Status, out T? Value, out string? ResultFingerprint, out string? ResultJson) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.DesignAtomicWriteResult(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus Status, T? Value, string? ResultFingerprint = null, string? ResultJson = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ResultFingerprint.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ResultFingerprint.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ResultJson.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ResultJson.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ShouldPublishPostCommitOutcome.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Status.get -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Status.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Value.get -> T?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Value.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Deconstruct(out bool IsAccepted, out T? Value, out string? ResultFingerprint, out string? ResultJson) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.DesignAtomicWriteStage(bool IsAccepted, T? Value, string? ResultFingerprint = null, string? ResultJson = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.IsAccepted.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.IsAccepted.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.ResultFingerprint.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.ResultFingerprint.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.ResultJson.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.ResultJson.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Value.get -> T?
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Value.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus.Committed = 0 -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus.Conflict = 3 -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus.Reconciled = 1 -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus.Rejected = 4 -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus.Replayed = 2 -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStatus
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriterExtensions
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.DesignPersistenceBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.DesignPersistenceBackend(string! name, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! contributions) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.EnsureOwnsRegisteredContracts(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.RemoveOwnedDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceReplacementContractAttribute
+Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceReplacementContractAttribute.DesignPersistenceReplacementContractAttribute() -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! workflowDefinition, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! draft, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! layout, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! activityPresentation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! workflowDefinition, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! draft, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! layout, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! activityPresentation, string? folderId, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! workflowDefinition, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! draft, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! layout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! workflowDefinition, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionVersionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IAddWorkflowDefinitionVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! definitionId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.ICloneDraftFromVersionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.ICloneDraftFromVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! sourceVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.ICreateDraftCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.ICreateDraftCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! workflowDefinitionId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState? initialState = null, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>? initialLayout = null, string? sourceVersionId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionPermanentlyCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionPermanentlyCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionVersionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDeleteWorkflowDefinitionVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteContext
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteResultCodec<T>
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteResultCodec<T>.Deserialize(string! json) -> T
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteResultCodec<T>.Equivalent(T left, T right) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriter
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriter.ExecuteAsync<T>(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! operationKind, object! requestMaterial, System.Collections.Generic.IReadOnlyCollection<string!>! mutatedUnits, System.Func<Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteContext!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>!>!>! stage, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task!>? beforeAttempt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriteResultCodec<T>? resultCodec = null) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignPersistenceFallback
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDraftStateDiffEngine
+Elsa.Workflows.Design.Persistence.Core.Contracts.IDraftStateDiffEngine.Evaluate(string! draftId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! stored, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! storedLayout, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! desired, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! desiredLayout) -> System.Collections.Generic.IReadOnlyList<Elsa.Events.Core.Contracts.IEvent!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionVersionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion! version, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IPromoteDraftToVersionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IPromoteDraftToVersionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! draftId, string? requestedVersion, string! expectedStateHash, string? restoredFromVersion, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.ISaveWorkflowDefinitionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.ISaveWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.ISubmitWorkflowDefinitionCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.ISubmitWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! name, string? description, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IUpdateDraftCommand
+Elsa.Workflows.Design.Persistence.Core.Contracts.IUpdateDraftCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPermanentDeletionGuard
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPermanentDeletionGuard.EnsureCanDeleteAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationDeletionGuard
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationStateLookup
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowDefinitionPublicationStateLookup.ListByDefinitionIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! workflowDefinitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary!>!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowLibraryVisibilityPolicy
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowLibraryVisibilityPolicy.GetScopeAsync(System.Security.Claims.ClaimsPrincipal! principal, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope!>
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowVersionDeletionGuard
+Elsa.Workflows.Design.Persistence.Core.Contracts.IWorkflowVersionDeletionGuard.EnsureCanDeleteAsync(Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion! version, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest!
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>?
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.ActivityPresentation.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.Deconstruct(out string! DraftId, out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? ActivityPresentation, out long? ExpectedRevision) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.DraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.DraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.ExpectedRevision.get -> long?
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.ExpectedRevision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.Layout.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.Layout.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.State.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.UpdateDraftRequest(string! DraftId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? ActivityPresentation = null, long? ExpectedRevision = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.CreatedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.Deconstruct(out string! DefinitionId, out string! DraftId) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.DraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.DraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.LastModifiedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.WorkflowDefinitionCreated(string! DefinitionId, string! DraftId) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState.Draft = 0 -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState.Published = 1 -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState.Retired = 3 -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState.Retracted = 2 -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState State, out string? PublishedVersionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.PublishedVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.PublishedVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.State.get -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.State.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.WorkflowDefinitionPublicationSummary(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationState State, string? PublishedVersionId = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.Deconstruct(out string! DefinitionId, out string! VersionId, out string! Version) -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.Equals(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.Version.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.Version.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.VersionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.VersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.WorkflowDefinitionVersionAdded(string! DefinitionId, string! VersionId, string! Version) -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.AdditionalProperties.get -> System.Text.Json.JsonElement?
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.AdditionalProperties.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Deconstruct(out string! NodeId, out double X, out double Y, out double? Width, out double? Height, out System.Text.Json.JsonElement? AdditionalProperties) -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.DesignMetadataRecord(string! NodeId, double X, double Y, double? Width = null, double? Height = null, System.Text.Json.JsonElement? AdditionalProperties = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Equals(Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Height.get -> double?
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Height.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.NodeId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.NodeId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Width.get -> double?
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Width.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.X.get -> double
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.X.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Y.get -> double
+Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Y.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.IStateSourcedEntity
+Elsa.Workflows.Design.Persistence.Core.Entities.IStateSourcedEntity.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Persistence.Core.Entities.IStateSourcedEntity.State.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.IStateSourcedEntity.StateSource.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.IStateSourcedEntity.StateSource.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DeletedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DeletedAt.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DeletedReason.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DeletedReason.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.Description.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.Description.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DescriptionSearchKey.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.DescriptionSearchKey.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IdSearchKey.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IdSearchKey.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IsSourceOwned.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.IsSourceOwned.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.Name.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.NameSearchKey.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.NameSearchKey.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.ShallowClone() -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.WorkflowDefinition() -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.IdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.IdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.Source.get -> Elsa.Persistence.Core.SourceWorkingCopy?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.Source.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.SourceKey.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.SourceKey.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.SourceVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.SourceVersionId.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.State.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.StateSource.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.StateSource.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinition.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinition.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinitionDraft() -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinitionId.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinitionIdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.WorkflowDefinitionIdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.ActivityPresentation.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.ActivityPresentation.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.ActivityPresentationJson.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.ActivityPresentationJson.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.IdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.IdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.Records.get -> System.Collections.Generic.ICollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.Records.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.RecordsJson.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.RecordsJson.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraft.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraft.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraftId.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraftIdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraftIdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.WorkflowDefinitionDraftLayout() -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.Definition.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.Definition.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.DefinitionIdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.DefinitionIdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.IdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.IdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.RestoredFromVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.RestoredFromVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SemVerSortKey.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SemVerSortKey.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SourceCreatedAt.get -> System.DateTimeOffset?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SourceCreatedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SourceDraftId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.SourceDraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.State.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.StateSource.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.StateSource.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.ToSummary() -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.Version.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.Version.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.WorkflowDefinitionVersion(string! definitionId, string! version, string? stateSource = null, System.DateTimeOffset? sourceCreatedAt = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.ActivityPresentation.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.ActivityPresentation.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.ActivityPresentationJson.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.ActivityPresentationJson.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.IdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.IdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.Records.get -> System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.Records.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.RecordsJson.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.RecordsJson.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersion.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion?
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionIdLookupHash.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionIdLookupHash.set -> void
+Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout.WorkflowDefinitionVersionLayout() -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignAtomicWriteUnknownOutcomeException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignAtomicWriteUnknownOutcomeException.DesignAtomicWriteUnknownOutcomeException(string! message, System.Exception? innerException = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain.Activity = 1 -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain.Workflow = 0 -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException.Context.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException.DesignPersistenceException(Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain domain, Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind failureKind, string! operation, string? context, System.Exception! innerException) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException.Domain.get -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceDomain
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException.FailureKind.get -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceException.Operation.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind.Concurrency = 2 -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind.Provider = 0 -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind.Serialization = 1 -> Elsa.Workflows.Design.Persistence.Core.Exceptions.DesignPersistenceFailureKind
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DraftHasValidationErrorsException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DraftHasValidationErrorsException.DraftHasValidationErrorsException(string! draftId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>! errors) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DraftHasValidationErrorsException.DraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DraftHasValidationErrorsException.ErrorCount.get -> int
+Elsa.Workflows.Design.Persistence.Core.Exceptions.DraftHasValidationErrorsException.Errors.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.PermanentDeletionUnavailableException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.PermanentDeletionUnavailableException.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.PermanentDeletionUnavailableException.PermanentDeletionUnavailableException(string! definitionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionNotSoftDeletedException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionNotSoftDeletedException.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionNotSoftDeletedException.WorkflowDefinitionNotSoftDeletedException(string! definitionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.SlotNames.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionStillPublishedException.WorkflowDefinitionStillPublishedException(string! definitionId, System.Collections.Generic.IReadOnlyCollection<string!>! slotNames) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException.Version.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDefinitionVersionConflictException.WorkflowDefinitionVersionConflictException(string! definitionId, string! version) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDraftChangedException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDraftChangedException.DraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowDraftChangedException.WorkflowDraftChangedException(string! draftId) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowPromotionOperationConflictException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowPromotionOperationConflictException.WorkflowPromotionOperationConflictException(string! message, System.Exception? innerException = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowTemplateConflictException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowTemplateConflictException.WorkflowTemplateConflictException() -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionDeletionUnavailableException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionDeletionUnavailableException.VersionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionDeletionUnavailableException.WorkflowVersionDeletionUnavailableException(string! versionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionInUseException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionInUseException.VersionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionInUseException.WorkflowVersionInUseException(string! versionId, string! reason) -> void
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionSelectionException
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionSelectionException.Code.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Exceptions.WorkflowVersionSelectionException.WorkflowVersionSelectionException(string! code, string! message) -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Description.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Description.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Id.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Id.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Ids.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Ids.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Name.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Name.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Names.get -> System.Collections.Generic.ICollection<string!>?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.Names.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.SearchTerm.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.SearchTerm.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.TenantAgnostic.get -> bool?
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.TenantAgnostic.set -> void
+Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter.WorkflowDefinitionFilter() -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey
+Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.DesignOperationKey(string! value) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.Equals(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.Value.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout!
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.ActivityPresentation.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! Draft, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! ActivityPresentation) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Draft.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft!
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Draft.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.DraftWithLayout(Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! Draft, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! ActivityPresentation) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.DraftWithLayout(Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft! draft, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! layout) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Equals(Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Layout.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Layout.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder! Folder, out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? Parent, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Descendants, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow!>! Workflows, out string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Descendants.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Descendants.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Equals(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Folder.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Folder.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.FolderDeletionPreview(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder! Folder, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? Parent, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Descendants, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow!>! Workflows, string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Parent.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder?
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Parent.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Workflows.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow!>!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Workflows.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.Deconstruct(out string! DefinitionId, out bool Deleted) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.Deleted.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.Deleted.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.Equals(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.FolderDeletionWorkflow(string! DefinitionId, bool Deleted) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition!
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.Deconstruct(out string! DefinitionId, out string! DraftId, out string! VersionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.DraftId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.DraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.Equals(Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.SubmittedWorkflowDefinition(string! DefinitionId, string! DraftId, string! VersionId) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.VersionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.VersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionIdentity
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.Deconstruct(out string! WorkflowDefinitionId, out string? DraftId, out string? LatestVersionId, out string? LatestVersion, out int VersionCount, out string? DraftSourceVersionId, out string? DraftSourceVersion, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection!>? Versions) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftSourceVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftSourceVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftSourceVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.DraftSourceVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.LatestVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.LatestVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.LatestVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.LatestVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.VersionCount.get -> int
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.VersionCount.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.Versions.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.Versions.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.WorkflowDefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.WorkflowDefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.WorkflowDefinitionListProjection(string! WorkflowDefinitionId, string? DraftId, string? LatestVersionId, string? LatestVersion, int VersionCount, string? DraftSourceVersionId = null, string? DraftSourceVersion = null, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection!>? Versions = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Deconstruct(out string! Id, out string! Version, out bool EqualsDraft) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.EqualsDraft.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.EqualsDraft.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Version.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Version.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.WorkflowDefinitionVersionProjection(string! Id, string! Version, bool EqualsDraft) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.CreatedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Deconstruct(out string! Id, out string? ParentId, out string! Name, out string! NormalizedName, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset LastModifiedAt, out string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.LastModifiedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.NormalizedName.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.NormalizedName.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.ParentId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.ParentId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.WorkflowFolder(string! Id, string? ParentId, string! Name, string! NormalizedName, System.DateTimeOffset CreatedAt, System.DateTimeOffset LastModifiedAt, string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Ancestors.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Ancestors.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder! Folder, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Ancestors) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Folder.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Folder.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.WorkflowFolderDetail(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder! Folder, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Ancestors) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Items, out string? NextContinuationToken) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.Items.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.NextContinuationToken.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.NextContinuationToken.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.WorkflowFolderPage(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! Items, string? NextContinuationToken) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryConflictException
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryConflictException.WorkflowLibraryConflictException(string! message) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Deconstruct(out Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! Definition, out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization! Organization, out bool Favorite, out string? DraftId, out string? LatestVersionId, out string? LatestVersion, out int VersionCount, out string? DraftSourceVersionId, out string? DraftSourceVersion, out string? PublishedVersionId, out string? PublishedVersion, out string? PublicationState) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Definition.get -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Definition.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftSourceVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftSourceVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftSourceVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.DraftSourceVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Favorite.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Favorite.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.LatestVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.LatestVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.LatestVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.LatestVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Organization.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Organization.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublicationState.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublicationState.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublishedVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublishedVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublishedVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.PublishedVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.VersionCount.get -> int
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.VersionCount.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.WorkflowLibraryDefinition(Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! Definition, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization! Organization, bool Favorite, string? DraftId = null, string? LatestVersionId = null, string? LatestVersion = null, int VersionCount = 0, string? DraftSourceVersionId = null, string? DraftSourceVersion = null, string? PublishedVersionId = null, string? PublishedVersion = null, string? PublicationState = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryOperationKeyUnsupportedException
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryOperationKeyUnsupportedException.WorkflowLibraryOperationKeyUnsupportedException() -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition!>! Items, out string? NextContinuationToken, out int TotalCount) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.Items.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.NextContinuationToken.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.NextContinuationToken.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.TotalCount.get -> int
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.TotalCount.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.WorkflowLibraryPage(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition!>! Items, string? NextContinuationToken, int TotalCount) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.ContinuationToken.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.ContinuationToken.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Deconstruct(out string? SearchTerm, out string! State, out string? FolderId, out bool Unfiled, out bool IncludeDescendants, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter!>? TagFilters, out bool FavoritesOnly, out string! Sort, out int PageSize, out string? ContinuationToken, out string? PublicationState) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.FavoritesOnly.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.FavoritesOnly.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.FolderId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.FolderId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.IncludeDescendants.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.IncludeDescendants.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.PageSize.get -> int
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.PageSize.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.PublicationState.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.PublicationState.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.SearchTerm.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.SearchTerm.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Sort.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Sort.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.State.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.State.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.TagFilters.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.TagFilters.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Unfiled.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Unfiled.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.WorkflowLibraryQuery(string? SearchTerm = null, string! State = "active", string? FolderId = null, bool Unfiled = false, bool IncludeDescendants = false, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter!>? TagFilters = null, bool FavoritesOnly = false, string! Sort = "name", int PageSize = 50, string? ContinuationToken = null, string? PublicationState = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.AllowedDefinitionIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.AllowedDefinitionIds.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.Deconstruct(out string! Revision, out System.Collections.Generic.IReadOnlyList<string!>? AllowedDefinitionIds, out System.Collections.Generic.IReadOnlyList<string!>? DeniedDefinitionIds) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.DeniedDefinitionIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.DeniedDefinitionIds.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.WorkflowLibraryReadScope(string! Revision, System.Collections.Generic.IReadOnlyList<string!>? AllowedDefinitionIds = null, System.Collections.Generic.IReadOnlyList<string!>? DeniedDefinitionIds = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Columns.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Deconstruct(out string! Id, out string! Name, out bool Shared, out string! OwnerId, out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! Query, out System.Collections.Generic.IReadOnlyList<string!>! Columns, out string! Revision, out int SchemaVersion) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.OwnerId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.OwnerId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Query.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Query.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.SchemaVersion.get -> int
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.SchemaVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Shared.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Shared.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.WorkflowLibraryView(string! Id, string! Name, bool Shared, string! OwnerId, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! Query, System.Collections.Generic.IReadOnlyList<string!>! Columns, string! Revision, int SchemaVersion = 1) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Columns.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Deconstruct(out string! Name, out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! Query, out bool Shared, out System.Collections.Generic.IReadOnlyList<string!>? Columns, out string? Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Query.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Query.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Revision.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Shared.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Shared.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.WorkflowLibraryViewInput(string! Name, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! Query, bool Shared = false, System.Collections.Generic.IReadOnlyList<string!>? Columns = null, string? Revision = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Deconstruct(out string! DefinitionId, out string? FolderId, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! FolderBreadcrumb, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Tags, out string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.FolderBreadcrumb.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.FolderBreadcrumb.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.FolderId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.FolderId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Tags.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Tags.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.WorkflowOrganization(string! DefinitionId, string? FolderId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>! FolderBreadcrumb, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Tags, string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Cardinality.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Cardinality.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Deconstruct(out string! Id, out string! Name, out string? Description, out string! Mode, out string! Cardinality, out bool Deprecated, out string! Revision, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>! Values) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Deprecated.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Deprecated.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Description.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Description.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Mode.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Mode.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Values.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.WorkflowTag(string! Id, string! Name, string? Description, string! Mode, string! Cardinality, bool Deprecated, string! Revision, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>! Values) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.Deconstruct(out string! TagId, out string? ValueId) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.TagId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.TagId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.ValueId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.ValueId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.WorkflowTagAssignment(string! TagId, string? ValueId = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Add.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Add.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit!>! Targets, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Add, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Remove, out string! OperationKey) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.OperationKey.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.OperationKey.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Remove.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Remove.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Targets.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Targets.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.WorkflowTagBulkEdit(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit!>! Targets, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Add, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! Remove, string! OperationKey) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.Deconstruct(out string! DefinitionId, out string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.WorkflowTagEdit(string! DefinitionId, string! Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Deconstruct(out string! DefinitionId, out string! Status, out string? Revision, out string? Message) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.DefinitionId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.DefinitionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Message.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Message.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Revision.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Status.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Status.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.WorkflowTagEditOutcome(string! DefinitionId, string! Status, string? Revision = null, string? Message = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.Deconstruct(out string! TagId, out string! Operator, out System.Collections.Generic.IReadOnlyList<string!>? ValueIds) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.Operator.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.Operator.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.TagId.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.TagId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.ValueIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.ValueIds.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.WorkflowTagFilter(string! TagId, string! Operator = "exists", System.Collections.Generic.IReadOnlyList<string!>? ValueIds = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Cardinality.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Cardinality.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Deconstruct(out string! Name, out string? Description, out string! Mode, out string! Cardinality, out bool Deprecated, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>? Values, out string? Revision) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Deprecated.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Deprecated.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Description.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Description.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Mode.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Mode.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Revision.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Values.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Values.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.WorkflowTagInput(string! Name, string? Description = null, string! Mode = "marker", string! Cardinality = "single", bool Deprecated = false, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!>? Values = null, string? Revision = null) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>! Items, out string? NextContinuationToken) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.Items.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.NextContinuationToken.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.NextContinuationToken.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.WorkflowTagPage(System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>! Items, string? NextContinuationToken) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Deconstruct(out string! Id, out string! Name, out bool Deprecated) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Deprecated.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Deprecated.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.WorkflowTagValue(string! Id, string! Name, bool Deprecated = false) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Content.get -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Content.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.CreatedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.CreatedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Deconstruct(out string! Id, out string! Name, out string? Description, out string! Revision, out System.DateTimeOffset CreatedAt, out System.DateTimeOffset LastModifiedAt, out Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent! Content) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Description.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Description.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Id.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Id.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.LastModifiedAt.get -> System.DateTimeOffset
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.LastModifiedAt.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Name.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Name.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Revision.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Revision.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.WorkflowTemplate(string! Id, string! Name, string? Description, string! Revision, System.DateTimeOffset CreatedAt, System.DateTimeOffset LastModifiedAt, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent! Content) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.ActivityPresentation.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.ActivityPresentation.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.Deconstruct(out Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! ActivityPresentation) -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.Equals(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.Layout.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.Layout.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.State.get -> Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState!
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.State.init -> void
+Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.WorkflowTemplateContent(Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! State, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! Layout, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>! ActivityPresentation) -> void
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionOrder<TProp>
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionOrder<TProp>.WorkflowDefinitionOrder() -> void
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionOrder<TProp>.WorkflowDefinitionOrder(System.Linq.Expressions.Expression<System.Func<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!, TProp>!>! keySelector, Elsa.Primitives.Persistence.OrderDirection direction) -> void
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>.WorkflowDefinitionVersionOrder() -> void
+Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>.WorkflowDefinitionVersionOrder(System.Linq.Expressions.Expression<System.Func<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!, TProp>!>! keySelector, Elsa.Primitives.Persistence.OrderDirection direction) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine
+Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine.DraftStateDiffEngine(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine.Evaluate(string! draftId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! stored, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! storedLayout, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! desired, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! desiredLayout) -> System.Collections.Generic.IReadOnlyList<Elsa.Events.Core.Contracts.IEvent!>!
+Elsa.Workflows.Design.Persistence.Core.Services.SubmittedActivityTreeValidator
+Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask
+Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask.ValidateDesignPersistenceReplacementContractsStartupTask(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionDraftFactory
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionDraftFactory.Create(string! workflowDefinitionId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, string? id = null) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionDraftFactory.WorkflowDefinitionDraftFactory(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionFactory
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionFactory.Create(string! name, string? description = null, string? id = null, bool deleted = false) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionFactory.WorkflowDefinitionFactory(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.FindLatestVersion(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion?>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.GetDefinition(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.GetVersion(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.ListDefinitions(string? searchTerm = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition!>!>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.ListVersions(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.WorkflowDefinitionVersionSummary!>!>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionLookup.WorkflowDefinitionLookup(Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versionStore, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore! definitionStore) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionVersionFactory
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionVersionFactory.Create(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition! definition, string! version, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! state, System.DateTimeOffset? sourceCreatedAt = null, string? id = null) -> Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionVersionFactory.WorkflowDefinitionVersionFactory(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionAssessor
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.AssignmentMode.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.AssignmentMode.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.Deconstruct(out bool IsReady, out string! AssignmentMode, out string? RequestedVersion, out string? ResolvedVersion, out string? LatestVersion, out System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue!>! Issues) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.Equals(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.ExistingVersionId.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.ExistingVersionId.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.IsReady.get -> bool
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.IsReady.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.Issues.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue!>!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.Issues.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.LatestVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.LatestVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.RequestedVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.RequestedVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.ResolvedVersion.get -> string?
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.ResolvedVersion.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.WorkflowPromotionVersionAssessment(bool IsReady, string! AssignmentMode, string? RequestedVersion, string? ResolvedVersion, string? LatestVersion, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue!>! Issues) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.<Clone>$() -> Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Code.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Code.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Deconstruct(out string! Code, out string! Message) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Equals(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue? other) -> bool
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Message.get -> string!
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Message.init -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.WorkflowPromotionVersionIssue(string! Code, string! Message) -> void
+Elsa.Workflows.Design.Persistence.Core.Services.WorkflowVersionNumbering
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.FindActivityPresentationByDraftIdAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.FindByIdAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.FindByWorkflowDefinitionIdAsync(string! workflowDefinitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.FindLayoutByDraftIdAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.FindWithLayoutByIdAsync(string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionDraftStore.ListByWorkflowDefinitionIdAsync(string! workflowDefinitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionListProjectionStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionListProjectionStore.ListByDefinitionIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! workflowDefinitionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore.FindByIdAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionStore.ListAsync(Elsa.Workflows.Design.Persistence.Core.Filters.WorkflowDefinitionFilter! filter, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionLayoutStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionLayoutStore.FindByVersionIdAsync(string! workflowDefinitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.ExistsAsync(string! definitionId, string! semVerSortKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.FindByIdAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.FindByIdsAsync(System.Collections.Generic.IReadOnlyCollection<string!>! versionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.FindLatestVersionAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.GetAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.GetWithDefinitionAsync(string! versionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore.ListByDefinitionAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowFolderDeletionStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowFolderDeletionStore.DeleteFolderAsync(string! folderId, string! previewRevision, bool deleteWorkflows, string! actorId, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowFolderDeletionStore.PreviewFolderDeletionAsync(string! folderId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.CreateFolderAsync(string! name, string? parentId, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.CreateTagAsync(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput! input, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.CreateTagAsync(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput! input, string! actorId, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.DeleteEmptyFolderAsync(string! id, string? revision, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.DeleteViewAsync(string! id, string! revision, string! subjectId, bool canShare, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.EditTagsAsync(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit! edit, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.FindTagByOperationKeyAsync(string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.FindViewByOperationKeyAsync(string! operationKey, string! subjectId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.GetFolderAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.GetOrganizationAsync(string! definitionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.GetTagAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.GetVersionsAsync(System.Collections.Generic.IReadOnlyList<string!>! versionIds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ListDefinitionsAsync(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! query, string? subjectId, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope! readScope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ListDefinitionsAsync(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery! query, string? subjectId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ListFoldersAsync(string? parentId, int pageSize = 50, string? continuationToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ListTagsAsync(string? search = null, int pageSize = 50, string? continuationToken = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ListViewsAsync(string! subjectId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.MoveDefinitionsAsync(System.Collections.Generic.IReadOnlyList<string!>! definitionIds, string? folderId, string! actorId, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.MoveFolderAsync(string! id, string? parentId, string? revision, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.RenameFolderAsync(string! id, string! name, string? revision, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.ReplaceTagsAsync(string! definitionId, string! revision, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment!>! tags, string! actorId, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.SaveViewAsync(string? id, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput! input, string! subjectId, bool canShare, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.SaveViewAsync(string? id, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput! input, string! subjectId, bool canShare, string! operationKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.SetFavoriteAsync(string! definitionId, bool favorite, string! subjectId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowLibraryStore.UpdateTagAsync(string! id, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput! input, string! actorId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowTemplateStore
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowTemplateStore.DeleteAsync(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! id, string! expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowTemplateStore.FindAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate?>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowTemplateStore.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate!>!>!
+Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowTemplateStore.SaveAsync(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string? id, string! name, string? description, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent! content, string? expectedRevision, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate!>!
+const Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames.Definitions = "workflowDefinition" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames.DraftLayouts = "workflowDefinitionDraftLayout" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames.Drafts = "workflowDefinitionDraft" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames.VersionLayouts = "workflowDefinitionVersionLayout" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Constants.DesignPersistenceUnitNames.Versions = "workflowDefinitionVersion" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.IdentityMaximumLength = 128 -> int
+const Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.IdentitySearchKeyMaximumLength = 896 -> int
+const Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.SearchKeyExpansionFactor = 7 -> int
+const Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.TextMaximumLength = 256 -> int
+const Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.TextSearchKeyMaximumLength = 1792 -> int
+const Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.EntityFramework = "entity-framework" -> string!
+const Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.MaximumLength = 256 -> int
+const Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryOperationKeyUnsupportedException.FixedMessage = "This workflow library backend does not support operation keys for tag or view creation." -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.ToString() -> string!
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.GetHashCode() -> int
+override Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.ToString() -> string!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.Validate(Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! definition) -> void
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.ValidateIdentity(string! value, string! parameterName) -> void
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDefinitionLimits.ValidateText(string! value, string! parameterName) -> void
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDesignPersistenceLockKeys.DefinitionKey(string! definitionId) -> string!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowDesignPersistenceLockKeys.DraftKey(string! draftId) -> string!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.Definition(string! definitionId) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.DefinitionMetadataWrite(string! definitionId) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.DefinitionMetadataWritePrefix(string! definitionId) -> string!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.DraftClone(string! definitionId, string! semVerSortKey) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.DraftDiscard(string! definitionId, string! semVerSortKey) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.LegacyDefinitionMetadata(string! definitionId, string! semVerSortKey) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Constants.WorkflowReconciliationOperationKeys.Version(string! definitionId, string! semVerSortKey) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>? left, Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>? left, Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteResult<T>? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Accepted(T value) -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Accepted(T value, string! resultFingerprint, string! resultJson) -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.Rejected() -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>? left, Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>? left, Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriteStage<T>? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignAtomicWriterExtensions.ExecuteAsync<T>(this Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriter! writer, Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! operationKind, object! requestMaterial, System.Collections.Generic.IReadOnlyCollection<string!>! mutatedUnits, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! stage, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend?
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend! backend) -> void
+static Elsa.Workflows.Design.Persistence.Core.Contracts.DesignPersistenceBackend.ReplacementContractTypes.get -> System.Collections.Generic.IReadOnlySet<System.Type!>!
+static Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest? left, Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest? left, Elsa.Workflows.Design.Persistence.Core.Contracts.UpdateDraftRequest? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionCreated? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionPublicationSummary? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.operator !=(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded.operator ==(Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded? left, Elsa.Workflows.Design.Persistence.Core.Contracts.WorkflowDefinitionVersionAdded? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.operator !=(Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord? left, Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord.operator ==(Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord? left, Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition.From(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinition! source) -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition!
+static Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft.From(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! source) -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraft!
+static Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout.CreateFor(Elsa.Primitives.Contracts.IIdentityGenerator! identityGenerator, string! draftId, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>? records = null, System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Core.Models.ActivityPresentationRecord!>? activityPresentation = null) -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionDraftLayout!
+static Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion.From(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionVersion! source, string? definitionId = null) -> Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!
+static Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.CreateOrGenerate(string? value) -> Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey!
+static Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.Validate(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! key, string! operationKind) -> void
+static Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey? left, Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey? left, Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout? left, Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout? left, Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview? left, Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview? left, Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionPreview? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow? left, Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow? left, Elsa.Workflows.Design.Persistence.Core.Models.FolderDeletionWorkflow? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition? left, Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition? left, Elsa.Workflows.Design.Persistence.Core.Models.SubmittedWorkflowDefinition? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionIdentity.Equals(string! value, string! other) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionIdentity.Fold(string! value) -> string!
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionListProjection? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDefinitionVersionProjection? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash.Absent.get -> string!
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowDraftStateHash.Compute(string? stateSource) -> string!
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolder? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderDetail? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowFolderPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryDefinition? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryQuery? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryReadScope? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryView? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowLibraryViewInput? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowOrganization? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTag? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagAssignment? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagBulkEdit? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEdit? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagEditOutcome? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagFilter? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagInput? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagPage? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTagValue? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplate? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.operator !=(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent.operator ==(Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent? left, Elsa.Workflows.Design.Persistence.Core.Models.WorkflowTemplateContent? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.SubmittedActivityTreeValidator.Validate(Elsa.Workflows.Design.Core.Models.ActivityNode? rootActivity, Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService) -> void
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionAssessor.AssessAsync(Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout! draft, string? requestedVersion, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionStore! versions, Elsa.Workflows.Design.Persistence.Core.Stores.IWorkflowDefinitionVersionLayoutStore! layouts, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment!>!
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionAssessor.HasContentOf(this Elsa.Workflows.Design.Persistence.Core.Models.DraftWithLayout! draft, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion! version, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersionLayout? layout) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.operator !=(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment? left, Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment.operator ==(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment? left, Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionAssessment? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.operator !=(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue? left, Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue.operator ==(Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue? left, Elsa.Workflows.Design.Persistence.Core.Services.WorkflowPromotionVersionIssue? right) -> bool
+static Elsa.Workflows.Design.Persistence.Core.Services.WorkflowVersionNumbering.NextMajor(string? lastVersion) -> string!

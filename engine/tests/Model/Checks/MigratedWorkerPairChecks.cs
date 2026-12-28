@@ -1,14 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
-using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -18,17 +17,17 @@ internal static class MigratedWorkerPairChecks
     private const string Request = "migrated-worker-pair";
     private const string Tenant = "default";
 
-    internal static async Task<int> RunAsync(string provider, string fence)
+    internal static async Task<int> RunAsync(string provider)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var folder = Directory.CreateTempSubdirectory(Kind);
         try
         {
             var path = Path.Combine(folder.FullName, "pair.db");
-            var (reference, receipts) = await RunOwnerAsync(provider, fence, path, replay: null, budget.Token);
+            var (reference, receipts) = await RunOwnerAsync(provider, path, replay: null, budget.Token);
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
             foreach (var argument in new[] { typeof(MigratedWorkerPairChecks).Assembly.Location,
-                         "migrated-worker-pair-replay", provider, fence, path, reference.Id })
+                         "migrated-worker-pair-replay", provider, path, reference.Id })
                 start.ArgumentList.Add(argument);
             using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the cold pair owner.");
             try
@@ -50,10 +49,10 @@ internal static class MigratedWorkerPairChecks
         finally { folder.Delete(recursive: true); }
     }
 
-    internal static async Task<int> ReplayAsync(string provider, string fence, string path, string reference)
+    internal static async Task<int> ReplayAsync(string provider, string path, string reference)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        await RunOwnerAsync(provider, fence, path, new Contract.ActorRef(reference), budget.Token);
+        await RunOwnerAsync(provider, path, new ActorCore.ActorRef(reference), budget.Token);
         return 0;
     }
 
@@ -61,58 +60,54 @@ internal static class MigratedWorkerPairChecks
     {
         var options = new DbContextOptionsBuilder<EngineDb>();
         var host = new RootPublicEventHost(Kind);
-        if (provider == "postgres")
+        if (provider == "server")
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES") ??
-                throw new InvalidOperationException("Set ENGINE_PREVIEW_POSTGRES to a fresh database."));
-            return () => EngineDb.ForRoots(options.Options, host);
+            options.UseServer(ServerDatabase.Connection);
         }
-        options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
-        return () => EngineDb.ForRoots(options.Options, publicEventHost: host);
+        else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        return () => new EngineDb(options.Options, host);
     }
 
-    private static async Task<(Contract.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
-        string provider, string fence, string path, Contract.ActorRef? replay, CancellationToken token)
+    private static async Task<(ActorCore.ActorRef Reference, AssignmentRow[] Receipts)> RunOwnerAsync(
+        string provider, string path, ActorCore.ActorRef? replay, CancellationToken token)
     {
         var open = OpenStore(provider, path);
         await using var db = open();
-        var postgres = provider == "postgres";
+        var server = provider == "server";
         if (replay is null)
         {
-            if (postgres)
+            if (server)
             {
-                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh PostgreSQL database");
+                Check(await ServerDatabase.IsEmptyAsync(db, token), "the pair uses a fresh database");
                 await ProductStore.PrepareAsync(db, token);
             }
             else await ProductStore.InstallSqliteAsync(path, Kind, token);
         }
 
-        var inBatch = fence == "in-batch";
-        var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
+        var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind(Tenant);
         var node = replay is null ? "pair-first" : "pair-cold";
         var actor = new PairActor(replay is not null);
         var errors = new ConcurrentQueue<Exception>();
         var pickup = CheckJobWorkers.For(scope.Tenant, actor, (dispatch, _) => ValueTask.FromResult(
             dispatch.Queued.Job.Tenant == scope.Tenant && dispatch.Queued.Job.Key is "a" or "b" &&
             dispatch.Model == Kind && dispatch.Binding.TypeData == "pair"));
-        var remote = postgres ? PostgresPreviewHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
-        var local = postgres ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
-        var starts = postgres ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
+        var remote = server ? ServerHosting.CreateRequests(open, node, Kind, protectRootStart: Protect) : null;
+        var local = server ? null : SqliteEmbeddedHosting.CreateRequests(path, node, Kind, protectRootStart: Protect);
+        var starts = server ? remote!.BindProtectedRootStarts(scope) : local!.BindProtectedRootStarts(scope);
 
-        await using var owner = postgres
-            ? await PostgresPreviewHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!,
-                fenceInBatch: inBatch, jobWorkers: pickup)
-            : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail, fenceInBatch: inBatch,
+        await using var owner = server
+            ? await ServerHosting.StartAsync(open, node, actor, Fail, null, token, errors.Enqueue, remote!, jobWorkers: pickup)
+            : await SqliteEmbeddedHosting.StartFoundationAsync(path, node, actor, Fail,
                 cancellationToken: token, onFault: errors.Enqueue, requests: local!, jobWorkers: pickup);
         try
         {
             while (!await db.Partitions.AnyAsync(partition => partition.Owner == node, token)) await Task.Delay(20, token);
-            var reads = postgres
-                ? (Contract.IActorReads)await PostgresPreviewHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
+            var reads = server
+                ? (Contract.IActorReads)await ServerHosting.OpenFoundationAsync(open, Kind, remote!, cancellationToken: token)
                 : SqliteEmbeddedHosting.CreateFoundationReads(path);
-            var start = new Contract.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
+            var start = new ActorCore.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync(Request, start, token);
-            var expected = replay is null ? Contract.AdmissionOutcome.Accepted : Contract.AdmissionOutcome.Duplicate;
+            var expected = replay is null ? ActorCore.AdmissionOutcome.Accepted : ActorCore.AdmissionOutcome.Duplicate;
             Check(admission.Outcome == expected && admission.Actor is not null &&
                 (replay is null || replay == admission.Actor), $"protected start returns {expected} for the original actor");
             var reference = admission.Actor!.Value;
@@ -129,7 +124,7 @@ internal static class MigratedWorkerPairChecks
                 actor.Release.TrySetResult();
             }
 
-            while ((await reads.GetAsync(scope, reference, token))?.Header is not { Status: Contract.ActorStatus.Finished } header ||
+            while ((await reads.GetAsync(scope, reference, token))?.Header is not { Status: ActorCore.ActorStatus.Finished } header ||
                 !header.Labels.ContainsKey("applied-a") || !header.Labels.ContainsKey("applied-b"))
                 await Task.Delay(20, token);
             var receipts = await ReadAssignmentsAsync(db, token);
@@ -168,7 +163,7 @@ internal static class MigratedWorkerPairChecks
         Console.WriteLine("ok " + message);
     }
 
-    private sealed class PairActor(bool replay) : Contract.IActorType
+    private sealed class PairActor(bool replay) : ActorCore.IActorType
     {
         private int _entries;
         internal int Entries => Volatile.Read(ref _entries);
@@ -176,12 +171,12 @@ internal static class MigratedWorkerPairChecks
         internal TaskCompletionSource<string> EnteredB { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             Interlocked.Increment(ref _entries);
             Check(!replay && job.AttemptNumber == 1 && job.Key is "a" or "b", "only an original pair callback enters");
@@ -198,25 +193,25 @@ internal static class MigratedWorkerPairChecks
             return job.Key;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             var labels = turn.Header.Labels.ToDictionary(StringComparer.Ordinal);
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     turn.StartJob("a", timeout: TimeSpan.FromSeconds(45));
                     turn.StartJob("b", timeout: TimeSpan.FromSeconds(45));
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Json.Read<Contract.JobFinished>(payload);
+                    var result = Json.Read<ActorCore.JobFinished>(payload);
                     Check(result.Error is null && result.Result is { } body && Json.Read<string>(body) == result.Key &&
                         result.Key is "a" or "b" && labels.TryAdd("applied-" + result.Key, "true"),
                         "the owner applies each exact callback result once");
                     turn.SetHeader(turn.Header.TypeData, labels);
                     if (labels.ContainsKey("applied-a") && labels.ContainsKey("applied-b"))
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

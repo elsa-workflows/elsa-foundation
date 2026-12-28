@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Versions.Add;
 
 [Post("versions/ingest")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IAddWorkflowDefinitionVersionCommand addCommand,
     IWorkflowDefinitionVersionStore versionStore,
     ICredentialLiteralValidator credentialLiterals) : ApiEndpoint<AddVersion, WorkflowDefinitionVersionDetailsView>

@@ -6,12 +6,12 @@ The ownership and lifecycle rules are specified in [`specs/220-domain-owned-apis
 
 ## Composition
 
-Add `WorkflowsDesignApiFeature` to the active shell and compose a Workflow Design persistence provider. The feature registers its Minimal API mapper, mediator handlers, scoped-variable authoring services, and contextual input-option resolver. Activity input options also read the Activity Design definition/version stores, so a host exposing that operation must compose Activity Design persistence. The feature depends on `WorkflowDesignValidations`, which registers the credential-literal rule its state-writing routes apply (below).
+Add `WorkflowsDesignApiFeature` to the active shell and compose a Workflow Design persistence provider. The feature registers its Minimal API endpoints, scoped-variable authoring services, and contextual input-option resolver. Activity input options also read the Activity Design definition/version stores, so a host exposing that operation must compose Activity Design persistence. The feature depends on `WorkflowDesignValidations`, which registers the credential-literal rule its state-writing routes apply (below).
 
 ## Credential literals (spec 188)
 
 Every route that writes workflow state (Definitions/Add, Drafts/Replace, Versions/Add, Versions/Restore,
-Definitions/Submit and Drafts/Promote, and the `UpdateDefinition` mediator command) admits the state it writes through the credential-literal
+Definitions/Submit and Drafts/Promote) admits the state it writes through the credential-literal
 rule before its command runs. A literal, an object, a value read or an expression on an input its activity declares a
 credential is refused with 400; `errors` holds one entry per refused binding, keyed `{nodeId}/inputs/{referenceKey}`,
 each message starting with the rule id `Inputs/CredentialLiteral` and never carrying the value, and nothing is stored.
@@ -120,16 +120,14 @@ The visibility policy is an optional single-implementation contract. Multiple re
 shell startup with a diagnostic rather than selecting the last registration. Definition details and
 organization responses also authorize the definition and every returned folder/ancestor; a denied
 resource produces HTTP 403 without returning its organization metadata. Definition mutations
-preflight that read decision before committing. Replacement details readers can implement
-`AuthorizeReadAsync`; its compatibility default reads the details, while the built-in reader
-checks only organization metadata.
+preflight that read decision before committing; the preflight reads only organization metadata.
 `IWorkflowDefinitionAuthorizer` in Workflow Design Core exposes the same current per-definition
 read/manage decisions to other participating modules. Its HTTP implementation checks typed native
 resources and tenant-scoped existence; the definition GET and the version GET honor the selected replacement before
 returning details, and restoring or deleting a version honors its management decision. See the [owner authorization contract](EXTENSION_POINTS.md#iworkflowdefinitionauthorizer-contract--elsaworkflowsdesigncore).
 See the [visibility contract](EXTENSION_POINTS.md#overridable-contracts).
 
-See [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for persistence ports, structure handlers, and input-option providers. API clients should use the published HTTP contracts rather than implementation services.
+See [EXTENSION_POINTS.md](EXTENSION_POINTS.md) for persistence ports, structure handlers, and input-option providers. Request and response types are internal: clients use the HTTP contract, not these .NET types.
 
 
 ### Workflow authoring templates

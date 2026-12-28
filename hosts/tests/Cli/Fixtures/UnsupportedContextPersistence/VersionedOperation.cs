@@ -1,4 +1,4 @@
-namespace Elsa.Persistence.EntityFramework.Tooling;
+namespace Elsa.Persistence.EntityFrameworkCore.Tooling;
 
 public static class EfToolingContextContract
 {

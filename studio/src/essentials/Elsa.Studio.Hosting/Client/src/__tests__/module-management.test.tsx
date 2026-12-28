@@ -104,6 +104,17 @@ describe("modules", () => {
     const page = await open("/settings/modules");
     expect(page.text()).toContain("The server is not connected");
     expect(page.container.querySelector("[role='alert']")).toBeNull();
+    expect(page.container.querySelector(".studio-code-chip")?.textContent).toContain("Studio:BackendModuleManagementApiKey");
+    const tabs = [...page.container.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]')];
+    expect(tabs.map(tab => tab.textContent?.trim())).toEqual(["Studio", "Server"]);
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("renders Studio | Server underline tabs consistently on Package feeds", async () => {
+    const page = await open("/settings/package-feeds");
+    const tabs = [...page.container.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]')];
+    expect(tabs.map(tab => tab.textContent?.trim())).toEqual(["Studio", "Server"]);
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
   });
 
   it("keeps the list after a failed refresh, but not after the user lost access", async () => {

@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Actors;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     // Older event keys include an encoded event-match envelope instead of a fixed-length digest.
     private const int MaxInboxCursorBytes = 128 * 1024;

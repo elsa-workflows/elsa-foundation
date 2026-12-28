@@ -254,10 +254,10 @@ export async function blockPromotionJourney(page: Page, info: TestInfo, capture:
     const nested = await promoteWithoutInputs(`Pack items ${stamp}`);
     const graphCalls = async () => (await graphDraft()).provider.payload.rootActivity.structure!.payload.activities as Node[];
     await expect.poll(async () => (await graphCalls())[0]?.activityVersionId).toBe(nested.headVersionId);
-    await page.getByRole("button", { name: "Undo Activity Graph edit", exact: true }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(async () => (await graphCalls())[0]?.structure?.kind ?? null).toBe("elsa.sequence.structure");
     await capture(page, info, "activity-promotion-undone");
-    await page.getByRole("button", { name: "Redo Activity Graph edit", exact: true }).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
     await expect.poll(async () => (await graphCalls())[0]?.activityVersionId).toBe(nested.headVersionId);
     proof.activityReplacement = { definitionId: graph.definition.definitionId, reusable: nested };
   } catch (error) { failures.push(error); } finally {

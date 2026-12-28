@@ -72,6 +72,13 @@ function renderInspector(activity: typeof setVariableActivity, node: ActivityNod
   return { container, onChange };
 }
 
+it.each([["Set Variable", setVariableActivity], ["Set Output", setOutputActivity]])("lets a reader of %s change nothing", (_name, activity) => {
+  const container = render(React.cloneElement(inspector(activity, createActivityNode(activity, "node-1")), { readOnly: true }));
+  const controls = [...container.querySelectorAll<HTMLInputElement>("select, input, textarea")];
+  expect(controls.length).toBeGreaterThan(1);
+  expect(controls.filter(control => !control.disabled && !control.readOnly)).toEqual([]);
+});
+
 function openValueConversion(container: HTMLElement) {
   const row = container.querySelector<HTMLElement>('[role="group"][aria-label="Value property"]')!;
   chooseFieldAction(row, "Show conversion");

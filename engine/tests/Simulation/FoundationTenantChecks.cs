@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -16,37 +17,37 @@ internal static class FoundationTenantChecks
         var second = ContractScopes.Bind("beta");
         var ingress = new InMemoryIngress(store, new Requests("tenant-isolation"), "tenant-isolation");
         var reads = new ActorList(store, 10);
-        var spec = new Contract.StartSpec(probe.Type, "ordinary");
-        var keyed = new Contract.Target.Key("invoice-9", spec with { TypeData = "keyed" });
+        var spec = new ActorCore.StartSpec(probe.Type, "ordinary");
+        var keyed = new ActorCore.Target.Key("invoice-9", spec with { TypeData = "keyed" });
         var eventStart = spec with { TypeData = "event-start" };
-        var waitEvent = new Contract.Target.Event("order-17");
-        var createEvent = new Contract.Target.Event("create-order");
-        var keep = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
+        var waitEvent = new ActorCore.Target.Event("order-17");
+        var createEvent = new ActorCore.Target.Event("create-order");
+        var keep = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
 
-        var left = await ingress.SendAsync(first, new Contract.Target.Start(spec), "birth", Contract.Kinds.Start);
-        var right = await ingress.SendAsync(second, new Contract.Target.Start(spec), "birth", Contract.Kinds.Start);
-        var repeatedBirth = await ingress.SendAsync(first, new Contract.Target.Start(spec), "birth", Contract.Kinds.Start);
-        var separateBirths = IsDistinct(left, right) && repeatedBirth is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+        var left = await ingress.SendAsync(first, new ActorCore.Target.Start(spec), "birth", ActorCore.Kinds.Start);
+        var right = await ingress.SendAsync(second, new ActorCore.Target.Start(spec), "birth", ActorCore.Kinds.Start);
+        var repeatedBirth = await ingress.SendAsync(first, new ActorCore.Target.Start(spec), "birth", ActorCore.Kinds.Start);
+        var separateBirths = IsDistinct(left, right) && repeatedBirth is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
             repeatedBirth.Actor == left.Actor;
         check(separateBirths, "T13 tenant-scoped outside operation receipts admit both roots and deduplicate only the original tenant");
         if (!separateBirths) return;
 
-        var leftKey = await ingress.SendAsync(first, keyed, "keyed-birth", Contract.Kinds.Start);
-        var rightKey = await ingress.SendAsync(second, keyed, "keyed-birth", Contract.Kinds.Start);
+        var leftKey = await ingress.SendAsync(first, keyed, "keyed-birth", ActorCore.Kinds.Start);
+        var rightKey = await ingress.SendAsync(second, keyed, "keyed-birth", ActorCore.Kinds.Start);
         var separateKeys = IsDistinct(leftKey, rightKey);
         check(separateKeys, "T13 identical caller keys and operation ids bind two tenant-owned actors");
         if (!separateKeys) return;
 
         var leftActor = leftKey.Actor!.Value;
         var rightActor = rightKey.Actor!.Value;
-        var leftRef = new Contract.Target.Ref(leftActor);
-        var rightRef = new Contract.Target.Ref(rightActor);
+        var leftRef = new ActorCore.Target.Ref(leftActor);
+        var rightRef = new ActorCore.Target.Ref(rightActor);
         var foreign = await ingress.SendAsync(second, leftRef, "op-1", "note", "foreign");
         var leftSend = await ingress.SendAsync(first, leftRef, "op-1", "note", "acme/direct");
         var rightSend = await ingress.SendAsync(second, rightRef, "op-1", "note", "beta/direct");
         var repeatedSend = await ingress.SendAsync(first, leftRef, "op-1", "note", "acme/duplicate");
-        check(foreign.Outcome == Contract.AdmissionOutcome.Refused && IsDistinct(leftSend, rightSend) &&
-              repeatedSend is { Outcome: Contract.AdmissionOutcome.Duplicate } && repeatedSend.Actor == leftActor,
+        check(foreign.Outcome == ActorCore.AdmissionOutcome.Refused && IsDistinct(leftSend, rightSend) &&
+              repeatedSend is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && repeatedSend.Actor == leftActor,
             "T2 T13 both direct sends keep their own occurrence and the foreign target is refused");
 
         var firstEarly = await ingress.SendAsync(first, waitEvent, "early", "publish", "acme/early", keep);
@@ -68,7 +69,7 @@ internal static class FoundationTenantChecks
         var secondCreate = await ingress.SendAsync(second, createEvent, "create", "publish", "beta/created");
         await Pump(successor);
         var admissions = new[] { firstEarly, secondEarly, firstLive, secondLive, firstCreate, secondCreate };
-        check(admissions.All(receipt => receipt.Outcome == Contract.AdmissionOutcome.Accepted) &&
+        check(admissions.All(receipt => receipt.Outcome == ActorCore.AdmissionOutcome.Accepted) &&
             admissions.Select(receipt => receipt.Publication?.Incarnation).Distinct().Count() == admissions.Length &&
             History(first, leftActor) is ["acme/direct", "acme/early", "acme/live"] &&
             History(second, rightActor) is ["beta/direct", "beta/early", "beta/live"],
@@ -113,9 +114,9 @@ internal static class FoundationTenantChecks
         var rightMessageKeys = store.Messages.Values.Where(row => row.Message.Target.Id == rightBefore.Id)
             .Select(row => row.Message.InboxKey).ToHashSet();
         var rightJournal = store.Journal.Values.Where(row => row.Instance == rightBefore.Id).ToArray();
-        var missingRoot = (await ingress.SendAsync(first, new Contract.Target.Start(spec), "missing-probe", Contract.Kinds.Start)).Actor!.Value;
+        var missingRoot = (await ingress.SendAsync(first, new ActorCore.Target.Start(spec), "missing-probe", ActorCore.Kinds.Start)).Actor!.Value;
         await ingress.SendAsync(first, leftRef, "send-foreign", "send-target", rightActor.Id);
-        await ingress.SendAsync(first, new Contract.Target.Ref(missingRoot), "send-missing", "send-target", "unissued");
+        await ingress.SendAsync(first, new ActorCore.Target.Ref(missingRoot), "send-missing", "send-target", "unissued");
         await Pump(successor);
         var foreignFault = store.ReadFoundationActor(first.Tenant, leftActor.Id).Actor!.Row;
         var missingFault = store.ReadFoundationActor(first.Tenant, missingRoot.Id).Actor!.Row;
@@ -127,9 +128,9 @@ internal static class FoundationTenantChecks
             "T7 a turn's foreign exact reference follows the same not-found path as an unissued reference");
 
         var root = left.Actor!.Value;
-        await ingress.SendAsync(first, new Contract.Target.Ref(root), "start-generated", "start-with-hint", rightActor.Id);
+        await ingress.SendAsync(first, new ActorCore.Target.Ref(root), "start-generated", "start-with-hint", rightActor.Id);
         await Pump(successor);
-        var child = new Contract.ActorRef(History(first, root)!.Last());
+        var child = new ActorCore.ActorRef(History(first, root)!.Last());
         var ownChild = await reads.GetAsync(first, child);
         check(child != rightActor && ownChild is { Header.Tenant: "acme" } && ownChild.Header.Parent == root &&
               (await reads.GetAsync(second, child)) is null,
@@ -157,7 +158,7 @@ internal static class FoundationTenantChecks
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
 
-        List<string>? History(Contract.BoundScope scope, Contract.ActorRef actor) =>
+        List<string>? History(Contract.BoundScope scope, ActorCore.ActorRef actor) =>
             store.ReadFoundationActor(scope.Tenant, actor.Id).Actor is { } checkpoint
                 ? Json.Read<List<string>>(checkpoint.Row.State) : null;
     }
@@ -175,9 +176,9 @@ internal static class FoundationTenantChecks
         var worker = new Worker("scope-validation", 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { PollLimit = 1, Monotonic = () => now - start });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "scope")), "start", Contract.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "scope")), "start", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(owner);
         var current = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row;
         var address = new CreationAddress(current.Id, current.Creation);
@@ -228,9 +229,9 @@ internal static class FoundationTenantChecks
             "T11 a damaged row does not block a healthy expired row from being swept");
     }
 
-    private static bool IsDistinct(Contract.Admission first, Contract.Admission second) =>
-        first is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference } &&
-        second is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } other } && reference != other;
+    private static bool IsDistinct(ActorCore.Admission first, ActorCore.Admission second) =>
+        first is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference } &&
+        second is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } other } && reference != other;
 
     private static async Task Pump(IScopeActivation owner)
     {
@@ -242,12 +243,12 @@ internal static class FoundationTenantChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "tenant-check";
-        internal ConcurrentQueue<(Contract.ActorRef Actor, string? Argument)> Effects { get; } = new();
+        internal ConcurrentQueue<(ActorCore.ActorRef Actor, string? Argument)> Effects { get; } = new();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var history = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             foreach (var message in turn.Inbox)
@@ -261,13 +262,13 @@ internal static class FoundationTenantChecks
                         turn.StartJob("effect", message.Payload);
                         break;
                     case { Kind: "send-target", Payload: { } target }:
-                        turn.Send(new Contract.ActorRef(target), "note", "cross-tenant attempt");
+                        turn.Send(new ActorCore.ActorRef(target), "note", "cross-tenant attempt");
                         break;
                     case { Kind: "start-with-hint", Payload: { } hint }:
                         history.Add(turn.Start(new(Type, hint)).Id);
                         break;
-                    case { Kind: Contract.Kinds.JobFinished, Payload: { } result }:
-                        if (Json.Read<Contract.JobFinished>(result) is { Error: null, Result: { } value })
+                    case { Kind: ActorCore.Kinds.JobFinished, Payload: { } result }:
+                        if (Json.Read<ActorCore.JobFinished>(result) is { Error: null, Result: { } value })
                             history.Add(Json.Read<string>(value));
                         break;
                     case { Payload: { } content }:
@@ -279,15 +280,15 @@ internal static class FoundationTenantChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             Effects.Enqueue((job.Actor, job.Arguments));
             return new(job.Arguments);
         }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

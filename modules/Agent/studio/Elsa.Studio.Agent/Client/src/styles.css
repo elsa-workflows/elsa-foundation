@@ -76,9 +76,6 @@
   margin: 0;
 }
 
-.agent-workspace { min-width: 0; }
-.agent-workspace .ad-draft-editor-body.has-workspace-contribution { display: block; min-width: 0; }
-.agent-workspace .ad-draft-editor-content { min-width: 0; }
 .agent-workspace-choices,
 .agent-workspace-versions { display: grid; gap: var(--studio-space-3); }
 .agent-workspace-choices article,

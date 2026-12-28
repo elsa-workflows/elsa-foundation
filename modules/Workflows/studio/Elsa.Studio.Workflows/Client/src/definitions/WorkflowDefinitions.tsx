@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Star, Workflow } from "lucide-react";
+import { Settings, Star, Workflow } from "lucide-react";
 import { qualifyStudioBackendPath, useMay, useStudioPagedCollection, useStudioRouteLocation, useStudioTimeZone, useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry, type StudioWorkflowRunInputEditorContribution } from "@elsa-workflows/studio-sdk";
-import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioField, StudioTimestamp, type OverflowMenuItem, type StudioCollectionPageColumn, type StudioCollectionPageFilter } from "@elsa-workflows/studio-ui";
+import { CopyableIdentifier, StatusChip, StudioButton, StudioCollectionPage, StudioIconButton, StudioOrganizeSection, StudioOrganizeSidebar, StudioTimestamp, StudioToolbarSelect, type OverflowMenuItem, type StudioActiveFilterChip, type StudioCollectionPageColumn, type StudioCollectionPageFilter, type StudioOrganizeItem } from "@elsa-workflows/studio-ui";
 import { capabilityIds, hasCapabilityLink } from "../shared/capabilities";
-import { dispatchAiAction, findAiAction } from "../shared/editorListHelpers";
+import { dispatchAiAction, useAiAction } from "../shared/editorListHelpers";
 import { getNotifications, notifySuccess } from "../shared/notifications";
 import { StudioLink } from "../shared/StudioLink";
 import { workflowPermissions } from "../shared/workflowPermissions";
@@ -19,9 +19,9 @@ import { WorkflowFolderPanel } from "./folders/WorkflowFolderPanel";
 import { definitionListKey, useDefinitionLists, type DefinitionListPage } from "./definitionLists";
 import { SavedViewPicker, useWorkflowViews } from "./SavedViewPicker";
 import { useDefinitionActions } from "./useDefinitionActions";
-import { parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, withoutOrganization, workflowBrowseKey, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
+import { comparesTagValues, parseWorkflowDefinitionBrowseLocation, updateWorkflowDefinitionBrowseUrl, withoutOrganization, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
 import { updateWorkflowDefinitionIdInUrl } from "./workflowDefinitionUrl";
-import { listWorkflowTags, type WorkflowLibraryQuery, type WorkflowTag, type WorkflowTagPage } from "./workflowOrganizationApi";
+import { listWorkflowTags, type WorkflowLibraryQuery, type WorkflowTag, type WorkflowTagFilter, type WorkflowTagPage } from "./workflowOrganizationApi";
 import "./workflowDefinitions.css";
 
 const WorkflowDefinitionRunAction = lazy(() => import("./WorkflowDefinitionRunAction").then(module => ({ default: module.WorkflowDefinitionRunAction })));
@@ -60,6 +60,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   const [selected, setSelected] = useState(noKeys);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [run, setRun] = useState<{ id: number; definition: WorkflowDefinitionSummary } | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(() => (requested.tagFilters?.length ?? 0) > 0);
 
   const follow = (next: WorkflowDefinitionBrowseLocation) => { setRequested(next); setSelected(noKeys); actions.clearNotice(); };
   useEffect(() => {
@@ -71,8 +72,13 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
     return () => window.removeEventListener("popstate", update);
   }, []);
   // Reads the address when it runs: until then it can belong to another workspace tab, or miss a change made just before.
-  const change = (values: Partial<WorkflowDefinitionBrowseLocation>, history: "push" | "replace" = "replace") => whenActive(() => {
-    const next = { ...parseWorkflowDefinitionBrowseLocation(window.location.search), ...values };
+  const change = (
+    values: Partial<WorkflowDefinitionBrowseLocation> | ((current: WorkflowDefinitionBrowseLocation) => Partial<WorkflowDefinitionBrowseLocation>),
+    history: "push" | "replace" = "replace"
+  ) => whenActive(() => {
+    const current = parseWorkflowDefinitionBrowseLocation(window.location.search);
+    const patch = typeof values === "function" ? values(current) : values;
+    const next = { ...current, ...patch };
     const url = updateWorkflowDefinitionBrowseUrl(new URL(window.location.href), next);
     // Choosing what the list already shows is not a step to go back over.
     if (url.href === window.location.href) return;
@@ -137,7 +143,7 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
 
   const canMove = organized && permissions.canManageFolders === true;
   const canTag = organized && permissions.canAssignTags === true;
-  const explain = findAiAction(ai, "assistant.workflows.explain-definition");
+  const explain = useAiAction(ai, "assistant.workflows.explain-definition");
   const menu = (definition: WorkflowDefinitionSummary): OverflowMenuItem[] => definition.deletedAt ? mayManage ? [
     { id: "restore", label: "Restore", onSelect: () => void actions.restore(definition) },
     { id: "delete-permanently", label: "Delete permanently", destructive: true, onSelect: () => void actions.removePermanently(definition) }
@@ -171,29 +177,149 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   // The dialog can also create tags.
   const tagged = () => { notifySuccess("Tags saved"); void tagCatalog.refetch(); void lists.refresh(); };
 
+  const tagFilters = location.tagFilters ?? [];
+  const toggleSidebarTag = (tagId: string) => change(current => {
+    const existing = current.tagFilters ?? [];
+    const active = existing.some(filter => isQuickTagFilter(filter, tagId));
+    return {
+      tagFilters: active
+        ? existing.filter(filter => !isQuickTagFilter(filter, tagId))
+        : [...existing, { tagId, operator: "exists" as const }]
+    };
+  });
+
+  const removeTagFilter = (target: WorkflowTagFilter) => change(current => {
+    const existing = current.tagFilters ?? [];
+    const matchIndex = existing.findIndex(item => sameTagFilter(item, target));
+    if (matchIndex < 0) return {};
+    return { tagFilters: existing.filter((_, currentIndex) => currentIndex !== matchIndex) };
+  });
+
+  const tagChips: StudioActiveFilterChip[] = organized
+    ? tagFilters.map((filter, index) => ({
+      id: `tag-${index}-${filter.tagId}-${filter.operator}`,
+      label: formatTagFilterChip(filter, tags),
+      onRemove: () => removeTagFilter(filter)
+    }))
+    : [];
+
+  const manageItems: OverflowMenuItem[] | undefined = organized ? [
+    ...(permissions.canManageTags ? [{ id: "manage-tags", label: "Manage tags", onSelect: () => openPath("/workflows/tags") }] : []),
+    { id: "manage-views", label: "Manage saved views", onSelect: () => openPath("/workflows/views") }
+  ] : undefined;
+
+  const folderLabel = location.folderSelection === "all"
+    ? "All workflows"
+    : location.folderSelection === "unfiled"
+      ? "Unfiled"
+      : folder.data?.folder.name ?? (folder.isFetching ? "Loading…" : "Unavailable folder");
+  const organizeValue = tagFilters.length > 0
+    ? `${folderLabel} · ${tagFilters.length} ${tagFilters.length === 1 ? "tag" : "tags"}`
+    : folderLabel;
+
+  const sortOptions = [
+    { value: "name", label: "Name A–Z" },
+    { value: "name-desc", label: "Name Z–A" },
+    { value: "modified", label: "Recently modified" }
+  ];
+
+  const toolbarEnd = <>
+    <StudioToolbarSelect
+      label="Sort"
+      value={location.sort ?? "name"}
+      options={sortOptions}
+      onChange={sort => change({ sort: sort as WorkflowLibraryQuery["sort"] })}
+    />
+    {organized ? (
+      <SavedViewPicker
+        context={context}
+        location={location}
+        views={savedViews.data?.items ?? []}
+        loading={savedViews.isLoading}
+        canShare={savedViews.data?.permissions?.canShareViews === true}
+        onApply={next => change(next, "push")}
+        onSaveFailed={() => void savedViews.refetch()}
+        onSaved={async view => { await savedViews.refetch(); change({ viewId: view.id }); }}
+      />
+    ) : null}
+  </>;
+
+  const filters: StudioCollectionPageFilter[] = [
+    { label: "Status", value: location.publicationState ?? "", onChange: value => change({ publicationState: value || undefined }), options: [{ value: "published", label: "Published" }] },
+    ...(organized && (tags.length > 0 || tagFilters.length > 0) ? [{
+      label: "Tags",
+      advanced: true,
+      value: tagFilters.length ? "set" : "",
+      onChange: () => change({ tagFilters: [] }),
+      control: <WorkflowTagFilters tags={tags} filters={tagFilters} onChange={next => change({ tagFilters: next })} />
+    }] : [])
+  ];
+
+  const tagSidebarItems = (close: () => void): StudioOrganizeItem[] => tags.map(tag => ({
+    id: tag.id,
+    label: tag.deprecated ? `${tag.name} (retired)` : tag.name,
+    selected: tagFilters.some(filter => isQuickTagFilter(filter, tag.id)),
+    onSelect: () => {
+      toggleSidebarTag(tag.id);
+      close();
+    }
+  }));
+
   return <>
     <StudioCollectionPage title="Workflow definitions" description="The workflows you design. Open one to edit it."
       resource={{ singular: "workflow", plural: "workflows" }} getKey={definition => definition.id}
       {...list} paging={{ ...list.paging, totalCount }} incomplete={incomplete} notice={actions.notice}
       create={mayManage && !inRecycleBin ? { onCreate: openCreate } : undefined}
+      manageItems={manageItems}
       search={{ value: location.search, onChange: search => change({ search }) }}
       views={{
         options: organized ? views : views.filter(view => view.id !== "favorites"),
         value: view,
         onChange: next => change({ listState: next === "deleted" ? "deleted" : "active", favoritesOnly: next === "favorites" }, "push")
       }}
-      filters={[
-        { label: "Status", value: location.publicationState ?? "", onChange: value => change({ publicationState: value || undefined }), options: [{ value: "published", label: "Published" }] },
-        { label: "Sort", value: "", onChange: () => {}, control: <SortField value={location.sort} onChange={sort => change({ sort })} /> },
-        ...(organized ? organizationFilters() : [])
-      ]}
+      filters={filters}
+      toolbarEnd={toolbarEnd}
+      activeChips={tagChips}
+      advancedOpen={advancedOpen}
+      onAdvancedOpenChange={setAdvancedOpen}
       aside={organized ? {
-        label: "Folders",
-        value: location.folderSelection === "all" ? "All workflows" : location.folderSelection === "unfiled" ? "Unfiled" : folder.data?.folder.name ?? (folder.isFetching ? "Loading…" : "Unavailable folder"),
-        content: close => <WorkflowFolderPanel key={context.baseUrl} context={context} selection={location.folderSelection} selected={folder.data ?? null}
-          canManage={permissions.canManageFolders === true} includeDescendants={location.includeDescendants === true}
-          onSelect={folderSelection => { change({ folderSelection }, "push"); close(); }} onIncludeDescendants={includeDescendants => change({ includeDescendants })}
-          onChanged={() => { void client.invalidateQueries({ queryKey: folderKey }); void lists.refresh(); }} />
+        label: "Organize",
+        value: organizeValue,
+        content: close => (
+          <StudioOrganizeSidebar label="Organize workflows">
+            <WorkflowFolderPanel key={context.baseUrl} context={context} selection={location.folderSelection} selected={folder.data ?? null}
+              canManage={permissions.canManageFolders === true} includeDescendants={location.includeDescendants === true}
+              onSelect={folderSelection => { change({ folderSelection }, "push"); close(); }} onIncludeDescendants={includeDescendants => change({ includeDescendants })}
+              onChanged={() => { void client.invalidateQueries({ queryKey: folderKey }); void lists.refresh(); }} />
+            <StudioOrganizeSection
+              title="Tags"
+              multiSelect
+              actions={tags.length > 0 || permissions.canManageTags ? <>
+                {tags.length > 0 ? (
+                  <StudioButton variant="ghost" size="sm" aria-pressed={advancedOpen} onClick={() => setAdvancedOpen(open => !open)}>
+                    Rules
+                  </StudioButton>
+                ) : null}
+                {permissions.canManageTags ? (
+                  <StudioIconButton variant="ghost" size="sm" aria-label="Manage tags" onClick={() => openPath("/workflows/tags")}>
+                    <Settings size={14} aria-hidden="true" />
+                  </StudioIconButton>
+                ) : null}
+              </> : undefined}
+              items={tagSidebarItems(close)}
+              empty={
+                tagCatalog.isPending
+                  ? { label: "Loading tags…" }
+                  : tagCatalog.isError
+                    ? { label: "Tags unavailable" }
+                    : {
+                      label: "No tags yet",
+                      action: permissions.canManageTags ? { label: "Create", onClick: () => openPath("/workflows/tags") } : undefined
+                    }
+              }
+            />
+          </StudioOrganizeSidebar>
+        )
       } : undefined}
       onOpen={definition => onOpen(definition.id)}
       rowActions={{ getLabel: definition => definition.name, getItems: menu }}
@@ -218,18 +344,6 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
     </Suspense>
   </>;
 
-  function organizationFilters(): StudioCollectionPageFilter[] {
-    const { tagFilters = [] } = location;
-    return [
-      { label: "Saved view", value: location.viewId ?? "", onChange: () => change({ viewId: undefined }), control: <SavedViewPicker context={context} location={location}
-        views={savedViews.data?.items ?? []} loading={savedViews.isLoading} canShare={savedViews.data?.permissions?.canShareViews === true} onApply={next => change(next, "push")} onSaveFailed={() => void savedViews.refetch()}
-        onSaved={async view => { await savedViews.refetch(); change({ viewId: view.id }); }} /> },
-      { label: "Tags", advanced: true, value: tagFilters.length ? "set" : "", onChange: () => change({ tagFilters: [] }), control: <WorkflowTagFilters tags={tags} filters={tagFilters} onChange={next => change({ tagFilters: next })}>
-        {permissions.canManageTags ? <StudioLink className="studio-button" data-variant="ghost" href="/workflows/tags">Manage tags</StudioLink> : null}
-      </WorkflowTagFilters> }
-    ];
-  }
-
   function columns(): StudioCollectionPageColumn<WorkflowDefinitionSummary>[] {
     const shown = location.columns ?? [];
     const optional = (column: string) => ({ shown: shown.includes(column), onChange: (show: boolean) => change({ columns: show ? [...shown, column] : shown.filter(item => item !== column) }) });
@@ -251,14 +365,30 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
   }
 }
 
-function SortField({ value = "name", onChange }: { value: WorkflowLibraryQuery["sort"]; onChange(value: WorkflowLibraryQuery["sort"]): void }) {
-  return <StudioField label="Sort">
-    <select value={value} onChange={event => onChange(event.target.value as WorkflowLibraryQuery["sort"])}>
-      <option value="name">Name A–Z</option>
-      <option value="name-desc">Name Z–A</option>
-      <option value="modified">Recently modified</option>
-    </select>
-  </StudioField>;
+function isQuickTagFilter(filter: WorkflowTagFilter, tagId: string): boolean {
+  return filter.tagId === tagId && filter.operator === "exists";
+}
+
+function sameTagFilter(left: WorkflowTagFilter, right: WorkflowTagFilter): boolean {
+  if (left.tagId !== right.tagId || left.operator !== right.operator) return false;
+  const leftValues = left.valueIds ?? [];
+  const rightValues = right.valueIds ?? [];
+  return leftValues.length === rightValues.length && leftValues.every((value, index) => value === rightValues[index]);
+}
+
+function formatTagFilterChip(filter: WorkflowTagFilter, tags: readonly WorkflowTag[]): string {
+  const tag = tags.find(item => item.id === filter.tagId);
+  const tagName = tag?.name ?? "Unavailable tag";
+  if (filter.operator === "exists") return `Tag: ${tagName}`;
+  if (filter.operator === "missing") return `Tag: Without ${tagName}`;
+  if (comparesTagValues(filter.operator)) {
+    const valueLabels = (filter.valueIds ?? []).map(valueId => tag?.values.find(item => item.id === valueId)?.name ?? valueId);
+    const valuesText = valueLabels.length > 0 ? valueLabels.join(", ") : "pending";
+    if (filter.operator === "none") return `Tag: ${tagName} ≠ ${valuesText}`;
+    if (filter.operator === "all") return `Tag: ${tagName} = all (${valuesText})`;
+    return `Tag: ${tagName} = ${valuesText}`;
+  }
+  return `Tag: ${tagName}`;
 }
 
 /** What runs decides the status. A published workflow keeps its draft, which only counts once it differs. */

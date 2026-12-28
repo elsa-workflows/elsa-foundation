@@ -3,7 +3,7 @@ using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjecti
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Exceptions;
 using Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Microsoft.EntityFrameworkCore;

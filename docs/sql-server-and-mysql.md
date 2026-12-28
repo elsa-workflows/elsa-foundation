@@ -31,7 +31,7 @@ ALTER DATABASE [elsa] SET ALLOW_SNAPSHOT_ISOLATION ON;
 
 Without the first one, readers and writers of the engine wait for each other. Without the second one, the engine cannot read several tables as of one moment. The database may hold other applications too, so Elsa never changes these settings. A host refuses to start when one is off or when the database does not exist, and names the commands to run. Run them while nothing else uses the database.
 
-To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFramework/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
+To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/EntityFrameworkCore/README.md#putting-elsa-in-its-own-schema-operator-setting), connect as a user whose default schema is that schema. A connection string cannot name a schema on SQL Server, so the host refuses a user with another default schema.
 
 ## MySQL
 
@@ -39,6 +39,7 @@ To put Elsa's tables in a [schema of their own](../foundation/Persistence/src/En
 - Keep `max_allowed_packet` at its default of 64 MB or higher. The state of one workflow run can be 16 MB.
 - A schema of its own is refused, because a schema is a database on MySQL.
 - The [token store of Elsa's own sign-in](reference/identity-configuration.md#where-the-token-store-lives) does not support MySQL. Give it a SQL Server or PostgreSQL database, or sign in with an external identity provider.
+- Run each host under something that restarts it, such as Docker or Kubernetes. When MySQL accepts a connection and then stops answering during the TLS handshake for longer than the `Connection Timeout`, MySQL's own .NET driver ends the process ([MySQL bug 115572](https://bugs.mysql.com/bug.php?id=115572)). Another host then takes over its workflows. On a network that you trust, `SslMode=Disabled;AllowPublicKeyRetrieval=True` in the connection string avoids this.
 
 ## When a host disappears
 

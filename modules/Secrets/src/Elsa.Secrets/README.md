@@ -36,7 +36,7 @@ The folder name is the namespace. Contracts that other modules use live in `Elsa
 | PUT | `/secrets/{name}` | `secrets:write` or `*` | Update metadata; the route name is authoritative. |
 | DELETE | `/secrets/{name}` | `secrets:delete` or `*` | Delete a secret. |
 | POST | `/secrets/{name}/revoke` | `secrets:delete` or `*` | Revoke a secret. |
-| POST | `/secrets/{name}/rotate` | `secrets:update-value` or `*` | Rotate sensitive value material. |
+| POST | `/secrets/{name}/rotate` | `secrets:update-value` or `*` | Rotate sensitive value material. A revoked secret becomes active again with the new value; its earlier versions stay revoked. |
 | POST | `/secrets/{name}/test` | `secrets:test` or `*` | Test availability and return a safe result. |
 
 Revoking is not final: rotating a revoked secret supplies a new value and makes it active again, and needs only `secrets:update-value`.

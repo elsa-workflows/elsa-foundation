@@ -13,7 +13,7 @@ internal static class FoundationIngressAddress
             { StorageId = receipt + "/" + occurrence, Operator = command }.WithInboxScope(InboxKey.FoundationOccurrenceScope);
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal enum OperatorAdmission { Accepted, Duplicate, Unavailable, StaleSelection, TargetMismatch }
 

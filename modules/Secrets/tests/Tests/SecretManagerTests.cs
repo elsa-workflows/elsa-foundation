@@ -116,6 +116,17 @@ public sealed class SecretManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Rotating_a_revoked_secret_makes_it_resolvable_with_the_new_value()
+    {
+        await CreateEncryptedAsync("payments.api");
+        await Operations.RevokeAsync(TenantId, "payments.api");
+
+        await _manager.RotateAsync(TenantId, "payments.api", new RotateSecretRequest { Value = "new-value" });
+
+        Assert.Equal("new-value", (await _resolver.ResolveAsync(TenantId, new SecretReference("payments.api"))).Value);
+    }
+
+    [Fact]
     public async Task Delete_Removes_Secret_From_List()
     {
         await CreateEncryptedAsync("payments.api");

@@ -1,35 +1,35 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Elsa.Workflows.Engine.TestSupport;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Control = Elsa.Workflows.Engine.Contracts.ScheduleControlKind;
-using Outcome = Elsa.Workflows.Engine.Contracts.ScheduleControlOutcome;
+using Elsa.Workflows.Engine.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Control = Elsa.Workflows.Engine.Core.ScheduleControlKind;
+using Outcome = Elsa.Workflows.Engine.Core.ScheduleControlOutcome;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootScheduleControlChecks
 {
-    internal static async Task<int> RunAsync(bool postgres, bool inBatch = false)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
-        var directory = postgres ? null : Directory.CreateTempSubdirectory("root-schedule-controls-");
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-schedule-controls-");
         try
         {
-            await RunCoreAsync(postgres, inBatch, directory?.FullName, timeout.Token);
+            await RunCoreAsync(server, directory?.FullName, timeout.Token);
             return 0;
         }
         finally { directory?.Delete(recursive: true); }
     }
 
-    private static async Task RunCoreAsync(bool postgres, bool inBatch, string? directory, CancellationToken token)
+    private static async Task RunCoreAsync(bool server, string? directory, CancellationToken token)
     {
         const string node = "schedule-controls-owner";
         const string definition = "workflow-with-schedule";
@@ -39,12 +39,11 @@ internal static class RootScheduleControlChecks
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
-        if (postgres)
+        if (server)
         {
-            options.UseServer(Environment.GetEnvironmentVariable("ENGINE_PREVIEW_POSTGRES")
-                ?? throw new InvalidOperationException("Use a dedicated empty PostgreSQL qualification database."));
+            options.UseServer(ServerDatabase.Connection);
             await using var db = Open();
-            Require(await ServerDatabase.IsEmptyAsync(db, token), "the PostgreSQL qualification database is empty");
+            Require(await ServerDatabase.IsEmptyAsync(db, token), "the qualification database is empty");
             await ProductStore.PrepareAsync(Open, token, partitions: 2);
         }
         else
@@ -54,14 +53,14 @@ internal static class RootScheduleControlChecks
         }
 
 
-        Contract.IActorType primary = new HeldEventActor();
+        ActorCore.IActorType primary = new HeldEventActor();
         var acceptor = new RecordingAcceptor();
         var schedule = new ScheduleActor(null, acceptor);
-        var writes = sqlite?.BindScheduleControls(schedule.Type) ?? PostgresPreviewHosting.BindScheduleControls(Open, schedule.Type);
-        var requests = postgres ? PostgresPreviewHosting.CreateRequests(Open, node, primary.Type) : null;
-        var pg = postgres ? await PostgresPreviewHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
-        Contract.IIngress ingress = pg is null ? await sqlite!.OpenIngressAsync(token) : pg;
-        Contract.IActorReads reads = pg is null ? sqlite!.CreateReads() : pg;
+        var writes = sqlite?.BindScheduleControls(schedule.Type) ?? ServerHosting.BindScheduleControls(Open, schedule.Type);
+        var requests = server ? ServerHosting.CreateRequests(Open, node, primary.Type) : null;
+        var foundation = server ? await ServerHosting.OpenFoundationAsync(Open, primary.Type, requests, cancellationToken: token) : null;
+        Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
+        Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
         await ProductStore.BindScheduleOwnerAsync(Open, schedule.Type, token);
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Applied, Actor: null }, "Stop before first Set persists without a root");
         Require(await Apply(3, Control.Stop) is { Outcome: Outcome.Duplicate, Actor: null }, "identical Stop retries the unbound receipt");
@@ -94,39 +93,32 @@ internal static class RootScheduleControlChecks
             "simultaneous different Set bytes share one watermark and one creator");
 
         IHostedService owner = sqlite is not null
-            ? sqlite.CreateHostedService(primary, Escalate, fenceInBatch: inBatch, auxiliaryActor: schedule)
+            ? sqlite.CreateHostedService(primary, Escalate, auxiliaryActor: schedule)
                 .WithJobs(scope.Tenant, primary, schedule)
-            : inBatch
-                ? new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: schedule)
-                    .WithJobs(scope.Tenant, primary, schedule)
-                : new PostgresPreviewHostedService(Open, node, primary, Escalate, requests: requests)
-                {
-                    StartNode = (fault, stop) => PostgresPreviewHosting.StartAsync(Open, node, primary, Escalate, null,
-                        stop, fault, requests, fenceInBatch: false, auxiliaryActor: schedule,
-                        jobWorkers: CheckJobWorkers.For(scope.Tenant, primary, schedule))
-                };
+            : new ServerHostedService(Open, node, primary, Escalate, requests: requests, auxiliaryActor: schedule)
+                .WithJobs(scope.Tenant, primary, schedule);
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "{}")),
-            "schedule-store-held-start", Contract.Kinds.Start, cancellationToken: token);
-        Require(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the store admits the primary actor");
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(primary.Type, "{}")),
+            "schedule-store-held-start", ActorCore.Kinds.Start, cancellationToken: token);
+        Require(started is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the store admits the primary actor");
         await UntilAsync(async () =>
         {
             await using var db = Open();
             return await db.Subscriptions.AnyAsync(subscription => subscription.Wait == HeldEventActor.WaitName, token);
         });
-        var now = postgres ? await requests!.ReadClockAsync(token) : await sqlite!.ReadClockAsync(token);
-        var reply = await ingress.RequestAsync(scope, new Contract.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
-            "schedule-store-held-event", Contract.Kinds.Event, null, null,
-            new Contract.RequestOptions(null, now + 5000), token);
+        var now = server ? await requests!.ReadClockAsync(token) : await sqlite!.ReadClockAsync(token);
+        var reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
+            "schedule-store-held-event", ActorCore.Kinds.Event, null, null,
+            new ActorCore.RequestOptions(null, now + 5000), token);
         Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
             $"the store replies to a public held event (channel {reply.Channel}, error {reply.Error}, status {reply.Status}, item {reply.Item})");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "first")));
         Require(await Apply(5, Control.Set, Header(5, "second")) == new Contract.ScheduleControlResult(Outcome.Applied, reference),
             "authenticated Set enqueues to the exact existing auxiliary root");
-        var raw = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "outside-schedule-set",
+        var raw = await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "outside-schedule-set",
             ScheduleActor.SetKind, Header(100, "untrusted"), cancellationToken: token);
-        Require(raw.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary ingress can only enqueue an untrusted envelope");
+        Require(raw.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary ingress can only enqueue an untrusted envelope");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "second")));
 
         Require(await Apply(7, Control.Stop) == new Contract.ScheduleControlResult(Outcome.Applied, reference) &&
@@ -146,15 +138,15 @@ internal static class RootScheduleControlChecks
             "the restored schedule still accepts a newer authenticated Stop");
         await UntilAsync(StoppedAsync);
         await owner.StopAsync(token);
-        Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as PostgresPreviewHostedService)?.LastError is null,
+        Require((owner as SqliteEmbeddedHostedService)?.LastError is null && (owner as ServerHostedService)?.LastError is null,
             "the installed owner drains both actor types cleanly");
 
         ValueTask<Contract.ScheduleControlResult> Apply(long revision, Control kind, string? header = null, string scheduleKey = key) =>
             writes.ApplyScheduleControlAsync(scope, definition, scheduleKey, revision, kind, header, token);
 
-        EngineDb Open() => postgres
-            ? PostgresPreviewHosting.CreateShippedContext(options.Options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType)
-            : EngineDb.ForRoots(options.Options);
+        EngineDb Open() => server
+            ? ServerHosting.CreateContext(options.Options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType)
+            : new EngineDb(options.Options);
 
         async Task<bool> StoppedAsync()
         {
@@ -170,7 +162,7 @@ internal static class RootScheduleControlChecks
         {
             while (!await reached())
             {
-                if (((owner as SqliteEmbeddedHostedService)?.LastError ?? (owner as PostgresPreviewHostedService)?.LastError) is { } fault)
+                if (((owner as SqliteEmbeddedHostedService)?.LastError ?? (owner as ServerHostedService)?.LastError) is { } fault)
                     throw new InvalidOperationException("The shared schedule owner faulted.", fault);
                 await Task.Delay(25, token);
             }
@@ -188,18 +180,18 @@ internal static class RootScheduleControlChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class HeldEventActor : Contract.IActorType
+    private sealed class HeldEventActor : ActorCore.IActorType
     {
         internal const string EventKey = "schedule-store-event";
         internal const string WaitName = "schedule-store-held-wait";
         public string Type => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "{}";
                     turn.Subscribe(EventKey, WaitName);
@@ -210,11 +202,11 @@ internal static class RootScheduleControlChecks
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) =>
             ValueTask.FromException<object?>(new InvalidOperationException("The primary fixture actor has no background jobs."));
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 
     private sealed class RecordingAcceptor : IScheduleOccurrenceAcceptor

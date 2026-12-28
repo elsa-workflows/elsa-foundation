@@ -13,10 +13,10 @@ internal interface IWorkerJobStore
     /// <param name="jobsPerWorkflow">When set, only the waiting jobs count that a free worker could start under this limit.</param>
     Task<WorkerJobCount> CountWorkerJobsAsync(JobQueue queue, int limit, int? jobsPerWorkflow, CancellationToken token);
     Task<QueuedWorkerJobPage> ReadQueuedWorkerJobsAsync(JobQueue queue, int partition, WorkerJobIdentity? after, int limit, CancellationToken token);
-    /// <summary>Reads what a host needs to choose the code of a waiting job. Only an actor of <paramref name="scheduleType"/> also brings its state.</summary>
-    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token);
+    /// <summary>Reads what a host needs to choose the code of a waiting job. Only an actor of <paramref name="stateForActorType"/> also brings its state.</summary>
+    Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? stateForActorType, CancellationToken token);
     /// <summary>As <see cref="ReadQueuedWorkerDispatchAsync"/>, for a job that was offered to another scheduler and not taken since.</summary>
-    Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token);
+    Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? stateForActorType, CancellationToken token);
     /// <summary>Exchanges an offer for an attempt of <paramref name="worker"/>. The offer cannot be used again.</summary>
     Task<WorkerJobGrant?> TryTakeOfferedWorkerJobAsync(OfferedWorkerJob offer, string worker, TimeSpan lease, CancellationToken token);
     /// <summary>Ends an offer that nobody took, so that the job waits for a worker again.</summary>
@@ -115,7 +115,7 @@ internal sealed record WorkerJobCount(int Waiting, int Running);
 internal sealed record QueuedWorkerJob(WorkerJobIdentity Job, int PriorAttempt, long OccupiedSlots = 0);
 internal sealed record QueuedWorkerJobPage(QueuedWorkerJob[] Jobs, WorkerJobIdentity? Next);
 internal sealed record QueuedWorkerDispatch(QueuedWorkerJob Queued, string Model, string? Arguments, string TicketPayload,
-    WorkerCallbackBinding Binding, long Deadline, string? ScheduleState, WorkerJobOrigin? DetachedOrigin = null, string Pool = JobPool.Default);
+    WorkerCallbackBinding Binding, long Deadline, string? ActorState, WorkerJobOrigin? DetachedOrigin = null, string Pool = JobPool.Default);
 internal sealed record ActiveWorkerCursor(string Origin, long Creation, int Slot);
 internal sealed record ExpiredWorkerGrantPage(WorkerJobGrant[] Grants, ActiveWorkerCursor? Next);
 internal enum StageWorkerCompletion { Refused, Staged, AlreadyStaged, AlreadyAccepted }

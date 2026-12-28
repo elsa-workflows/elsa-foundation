@@ -940,7 +940,7 @@ describe("properties view", () => {
     if (!readOnly) description.focus();
 
     flushSync(() => active!.root.render(properties(
-      <section aria-label="Workflow organization"><button type="button">Edit tags</button></section>
+      <section aria-label="Workflow organization"><button type="button">Tags</button></section>
     )));
 
     const editTags = container.querySelector<HTMLButtonElement>("[aria-label='Workflow organization'] button")!;

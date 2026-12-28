@@ -4,8 +4,8 @@ namespace Elsa.Workflows.Runtime.Api.Contracts;
 
 /// <summary>
 /// Request-scoped answer to "may this caller operate this run?" (spec 260 FR-416), the per-user, per-run permission
-/// signal the run details carry as <c>permissions.canManage</c>. It is a display hint: the alteration endpoint still
-/// enforces <c>workflows/runtime:manage</c>, and target capture still enforces the tenant. Implementations fail closed.
+/// signal the run details carry as <c>permissions.canManage</c>. It is a display hint: each endpoint that changes a run
+/// enforces <c>workflows/runtime:manage</c> and the tenant itself. Implementations fail closed.
 /// </summary>
 public interface IWorkflowRuntimeOperatorAccess
 {

@@ -21,8 +21,9 @@ Change the three rules. Change no behaviour. The one code change is a deletion (
   `ProvisionedAt` and `ProvisionedBy`.
 - **Code:** `SourceKind` and `SourceId` are on `ActivityDefinitionVersion`. `CreatedAt` records when the row was
   written. `ProvisionedAt` and `ProvisionedBy` do not exist.
-- **Recommendation:** change the rule. `SourceKind` and `SourceId` already say who provisioned a version, and
-  `CreatedAt` says when. New columns would repeat them.
+- **Recommendation:** change the rule. `SourceKind` and `SourceId` say which source a version came from, and
+  `CreatedAt` says when. Neither says which person or service provisioned it. Nothing records that today, and the
+  rule would stop asking for it.
 
 ### §E2.8: what the picker reads besides the catalog
 
@@ -34,7 +35,8 @@ Change the three rules. Change no behaviour. The one code change is a deletion (
   cannot run and supplies the execution type, result type and providing feature.
 - **Recommendation:** change the rule. Name intrinsics as the one source of uncatalogued entries, and allow the
   registry to describe or hide rows but not to add them. Intrinsics are compiled into the engine and have no source to
-  reconcile from. Only the registry knows what this host can run.
+  reconcile from. Only the registry knows what this host can run. This narrows the provider interface, whose
+  documentation lets any feature contribute built-ins.
 
 ### §E2.8: what reconciliation rewrites in place
 
@@ -63,7 +65,7 @@ Change the three rules. Change no behaviour. The one code change is a deletion (
 - **Recommendation:** change the rule, and delete the diff engine and the 18 events. They are public API that promises
   events no one sends. Removing them costs nothing before 4.0 and is a breaking change after it.
 - **Also not covered by the rule:** `IAddWorkflowDefinitionCommand` creates a draft without validating or publishing,
-  `ISubmitWorkflowDefinitionCommand` validates but publishes nothing, and applying an activity upgrade rewrites or
+  `ISubmitWorkflowDefinitionCommand` validates (publishing `DraftValidating`) but publishes no lifecycle event, and applying an activity upgrade rewrites or
   creates drafts directly, again without either. The replacement text states this as it is. Making all three validate
   and publish would be a code change, to be asked for separately if a subscriber must see every draft.
 
@@ -80,6 +82,7 @@ The deletion also covers:
 - `IDraftStateDiffEngine` and its baseline line in the architecture guard `CoreImplementationShape`.
 - Only the engine's tests. The command, registration, validation and event-naming tests in the same folders stay, as
   does the shared test kit without its engine helper.
+- Their lines in the public API baselines under `eng/public-api`.
 - The text that still describes per-change events: the extension-point catalogs (root, design API and validations),
   `IUpdateDraftCommand`, `UpdateDefinition`, `WorkflowDefinitionDraftLayout` and `docs/reference/framework-examples.md`.
 
@@ -95,7 +98,7 @@ entries in the [glossary](../glossary/elsa.md), and the reconciler's "Pre-GA" co
 
 > Every activity the design-time picker can show is a persisted `ActivityDefinition` row whose versions carry
 > provenance (`SourceKind`, `SourceId`, `CreatedAt`), except the engine's built-in intrinsics. The picker MUST query
-> the catalog store, never live providers or loaded assemblies; every source (CLR module, workflow, JSON file, script)
+> the catalog store and, apart from the intrinsics, never live providers or loaded assemblies; every source (CLR module, workflow, JSON file, script)
 > reaches it through the catalog, and there is no `IsBrowsable` toggle. Intrinsics are code-owned, supplied by an
 > `IBuiltInAuthoringDescriptorProvider`, always addable, outside the availability policy and not versioned by SemVer;
 > nothing else may use that provider. The host's activity registry may hide or mark a row it cannot run and add runtime

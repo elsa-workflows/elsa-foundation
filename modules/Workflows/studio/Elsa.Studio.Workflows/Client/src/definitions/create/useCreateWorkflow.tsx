@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useStudioWorkspaceWhenActive, type StudioEndpointContext, type StudioAssistantRegistry } from "@elsa-workflows/studio-sdk";
 import { SkeletonRows } from "@elsa-workflows/studio-ui";
 import type { CreateWorkflowDraft } from "../../editor/editorTypes";
-import { findAiAction } from "../../shared/editorListHelpers";
+import { useAiAction } from "../../shared/editorListHelpers";
 import type { WorkflowTemplate } from "../../templates/workflowTemplates";
 import { useWorkflowPageAssistant } from "../../assistant/useWorkflowLibraryAssistant";
 import { applyCreateDialogPrefill, createDialogAttachment, createDialogKind } from "../../assistant/workflowLibraryAssistant";
@@ -70,12 +70,14 @@ export function useCreateWorkflow({ context, ai, assistant, folderId, onOpen }: 
     restore: setDraft
   });
 
+  const suggestMetadataAction = useAiAction(ai, "assistant.workflows.suggest-create-metadata");
+
   return {
     open,
     dialog: draft ? <Suspense fallback={<SkeletonRows rows={3} label="Loading create dialog" />}>
       <CreateWorkflowDialog context={context} draft={draft} catalog={activities}
         catalogState={catalog.data ? "ready" : catalog.isFetching ? "loading" : "failed"} catalogError={catalog.error?.message}
-        creating={creating} submitError={error} ai={ai} suggestMetadataAction={findAiAction(ai, "assistant.workflows.suggest-create-metadata")}
+        creating={creating} submitError={error} ai={ai} suggestMetadataAction={suggestMetadataAction}
         onChange={setDraft} onClose={() => setDraft(null)} onTemplates={setTemplates} onRetryCatalog={() => void catalog.refetch()} onSubmit={() => void submit()} />
     </Suspense> : null
   };

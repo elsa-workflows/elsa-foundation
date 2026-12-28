@@ -1,6 +1,7 @@
 using System.Text;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -9,60 +10,70 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActorType
 {
     private readonly Elsa.Workflows.Engine.Durable.InMemoryStore? inMemory;
-    private readonly Contract.IActorType actor;
-    private readonly Contract.IActorType? auxiliaryActor;
+    private readonly ActorCore.IActorType actor;
+    private readonly ActorCore.IActorType? auxiliaryActor;
     private readonly (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local;
     private readonly IRootDispatchHeaders? roots;
     private readonly Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf;
     private readonly Func<string, string>? rootJobHandle;
     private readonly bool rootHeldReplies;
-    private readonly int rootTerminalOutputLimit;
+    private readonly ContributionRules? primaryContributions;
+    private readonly ContributionRules? auxiliaryContributions;
     private readonly Func<CancellationToken, ValueTask<long>>? rootTimedJobClock;
     private bool rootTimedJobSettlement => rootTimedJobClock is not null;
     // The job workers of this host: a commit added a job to a partition, or changed the jobs of a run.
     internal Action<int>? WakeQueued;
     internal Action<string>? WakeRunning;
     internal bool HoldsRoots => roots is not null;
+    internal bool HostsDifferentActor(string instance, Elsa.Workflows.Engine.Durable.InstanceRow? row) =>
+        roots is null && (row is { Retired: false } ? row.Model != actor.Type :
+            store.PendingStartForAnotherActor(instance, row?.Creation ?? 0, actor.Type));
     internal bool OwnsQualifiedWorkerResults(Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issuer) =>
         HoldsRoots && issuer is not null && ReferenceEquals(issueSelf, issuer);
-    internal bool AcceptsQualifiedWorkerCallback(Contract.ActorHeader header, string? parent) =>
+    internal bool AcceptsQualifiedWorkerCallback(ActorCore.ActorHeader header, string? parent) =>
         rootJobHandle is not null && rootTimedJobSettlement && RootActor(header.Type) is { } handler &&
         !handler.Withholds(header with { Parent = RootParent(header.Tenant, parent, 1) });
     private Elsa.Workflows.Engine.Durable.InMemoryStore store => inMemory ?? throw new NotSupportedException("This provider does not implement this foundation operation.");
 
-    internal ActorAdapter(Elsa.Workflows.Engine.Durable.InMemoryStore store, Contract.IActorType actor,
+    internal ActorAdapter(Elsa.Workflows.Engine.Durable.InMemoryStore store, ActorCore.IActorType actor,
         (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
     {
         inMemory = store;
+        primaryContributions = WorkflowContributions.For(actor);
+        store.BindContributions(actor, primaryContributions);
         this.actor = actor;
         this.local = local;
     }
 
-    internal ActorAdapter(IRootDispatchHeaders roots, Contract.IActorType actor, Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf = null,
+    internal ActorAdapter(IRootDispatchHeaders roots, ActorCore.IActorType actor, Elsa.Workflows.Engine.Durable.FoundationSelfIssuer? issueSelf = null,
         Func<string, string>? rootJobHandle = null,
         Func<CancellationToken, ValueTask<long>>? rootTimedJobClock = null, bool rootHeldReplies = false,
-        int rootTerminalOutputLimit = 0,
-        Contract.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null) =>
+        ActorCore.IActorType? auxiliaryActor = null, (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null)
+    {
+        (primaryContributions, auxiliaryContributions) = RequireRootActors(actor, auxiliaryActor);
         (this.roots, this.actor, this.issueSelf, this.rootJobHandle, this.rootTimedJobClock, this.rootHeldReplies,
-            this.rootTerminalOutputLimit, this.auxiliaryActor, this.local) =
-            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies,
-                rootTerminalOutputLimit, auxiliaryActor, local);
+            this.auxiliaryActor, this.local) =
+            (roots, actor, issueSelf, rootJobHandle, rootTimedJobClock, rootHeldReplies, auxiliaryActor, local);
+    }
 
-    internal static void RequireAuxiliaryActor(Contract.IActorType primary, Contract.IActorType auxiliary)
+    internal static (ContributionRules? Primary, ContributionRules? Auxiliary) RequireRootActors(
+        ActorCore.IActorType primary, ActorCore.IActorType? auxiliary)
     {
         ArgumentNullException.ThrowIfNull(primary);
-        ArgumentNullException.ThrowIfNull(auxiliary);
+        var declaration = WorkflowContributions.For(primary);
+        if (auxiliary is null) return (declaration, null);
         if (string.IsNullOrWhiteSpace(auxiliary.Type) || !Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.FitsName(auxiliary.Type) ||
             auxiliary.Type == primary.Type)
             throw new ArgumentException("An auxiliary root requires a valid actor type distinct from the primary actor.", nameof(auxiliary));
+        return (declaration, WorkflowContributions.For(auxiliary));
     }
 
     private bool IsAuxiliary(string? type) => auxiliaryActor is not null && type == auxiliaryActor.Type;
 
-    private Contract.IActorType? RootActor(string? type) =>
+    private ActorCore.IActorType? RootActor(string? type) =>
         type == actor.Type ? actor : IsAuxiliary(type) ? auxiliaryActor : null;
 
-    internal static Func<Contract.ActorHeader, bool> RootWithholding(Contract.IActorType primary, Contract.IActorType? auxiliary) =>
+    internal static Func<ActorCore.ActorHeader, bool> RootWithholding(ActorCore.IActorType primary, ActorCore.IActorType? auxiliary) =>
         auxiliary is null ? primary.Withholds : header =>
             header.Type == primary.Type ? primary.Withholds(header) : header.Type == auxiliary.Type && auxiliary.Withholds(header);
 
@@ -85,7 +96,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
 
     bool Elsa.Workflows.Engine.Durable.IActorType.AuthorizesTrialWithdrawal(Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Message message, Elsa.Workflows.Engine.Durable.Message? creator)
     {
-        if (message.Kind != Contract.Kinds.Terminate) return false;
+        if (message.Kind != ActorCore.Kinds.Terminate) return false;
         if (row is null)
             return creator is { BindFoundationChild: true, InboxScope: Elsa.Workflows.Engine.Durable.InboxKey.ChildCreatorScope,
                    Start: { Parent: { } creatorParent, ParentCreation: > 0, Creation.Generation: var creation } start } &&
@@ -117,8 +128,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     {
         if (roots is not null)
             return IsRootParked(row) ||
-                (!roots.SettlesEndedMailbox || row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running) && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
-        if (row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
+                row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RootActor(row.Model)?.Withholds(RootHeader(row)) == true;
+        // A replacement owner can load a pending job before it sees a turn for this actor.
+        if (row.Model != actor.Type || row.ParkDiscard?.Kind == Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate) return true;
         var checkpoint = store.FoundationTurnHeader(row);
         if (row.ParkRecovery is not null)
             return row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running && RecoveryWithholds(Header(checkpoint));
@@ -128,14 +140,14 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     bool Elsa.Workflows.Engine.Durable.IActorType.SettlesWhileWithheld(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         roots is not null ? CanKeepRootParkArrival(row, delivery) || CanSettleParkedTimedJob(row, delivery) || RefusesAuxiliaryInput(row, delivery) ||
             delivery.Durable && IsRootRecover(delivery.Message) :
-        row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
+        row.Model == actor.Type && row.ParkDiscard?.Kind != Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate &&
         (row.ParkRecovery is null && store.FoundationTurnHeader(row).Park is not null
             ? !delivery.Message.IsControl
             : SettlesEndedChildNotice(row, delivery.Message) ||
                 delivery.Message.Kind == Elsa.Workflows.Engine.Durable.Kinds.JobDeadline || delivery.IsWorkerJobCompletion && delivery.JobDeadline is not null);
 
     private static bool SettlesEndedChildNotice(Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Message message) =>
-        message.Kind == Contract.Kinds.ChildFinished && row is
+        message.Kind == ActorCore.Kinds.ChildFinished && row is
             { EndedDuringParkRecovery: true, Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running, ParkRecovery: null, ParkDiscarded: false };
 
     // Keep unauthenticated input separate from the auxiliary actor's self timers and job results.
@@ -153,7 +165,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
 
     private static bool CapturesParkArrival(Elsa.Workflows.Engine.Durable.Delivery delivery) => !delivery.Message.IsControl && !delivery.IsWorkerJobCompletion;
 
-    public bool SingleMessage(Elsa.Workflows.Engine.Durable.Message message) => message.Kind is Contract.Kinds.ChildFinished or Elsa.Workflows.Engine.Durable.Kinds.JobDeadline ||
+    public bool SingleMessage(Elsa.Workflows.Engine.Durable.Message message) => message.Kind is ActorCore.Kinds.ChildFinished or Elsa.Workflows.Engine.Durable.Kinds.JobDeadline ||
         rootTimedJobSettlement && message.FoundationJobResult;
 
     public bool SelectsAlone(string? model, Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
@@ -174,7 +186,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var message = delivery.Message;
         if (input.Row is null && input.Spec is { } spec && !HeaderLimits.FitsStart(spec.Model, spec.Definition, spec.Input))
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, null, input.Taken, "StartHeaderTooLarge");
-        if (roots is not null && RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
+        if (RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
             return RefuseRootInput(input, "UnknownActorType");
         if (RefusesAuxiliaryInput(input.Row, delivery))
             return RefuseRootInput(input, "RootDispatchUnavailable");
@@ -204,7 +216,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             return ExpirePark(input);
         if (message.Kind == Elsa.Workflows.Engine.Durable.Kinds.Drain)
             return input.Row?.ParkRecovery is null ? ContinueDiscard(input) : ContinueRecover(input);
-        if (message is { Kind: Contract.Kinds.Delete, Operator: { } deletion } && input.Row is { } deletionTarget)
+        if (message is { Kind: ActorCore.Kinds.Delete, Operator: { } deletion } && input.Row is { } deletionTarget)
         {
             var identity = store.FoundationIdentity(deletionTarget.Id, deletionTarget.Creation);
             if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, deletion.Selection, requireTerminal: true))
@@ -215,28 +227,28 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "TargetMismatch");
         if (input.Row is { ParkDiscard: not null } draining)
         {
-            if (message is { Kind: Contract.Kinds.Delete, Operator.Selection: { } deleteSelection })
+            if (message is { Kind: ActorCore.Kinds.Delete, Operator.Selection: { } deleteSelection })
                 return TakeOverParkClear(input, draining, deleteSelection);
             return RefuseDuringResolution(input, draining);
         }
-        if (message.Kind == Contract.Kinds.Terminate &&
+        if (message.Kind == ActorCore.Kinds.Terminate &&
             input.Row is { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Running, ParkRecovery: not null } liveRecovery &&
             store.FoundationTurnHeader(liveRecovery).Park is { } recoveryPark)
             return OpenParkTerminate(input, liveRecovery, recoveryPark);
-        if (message is { Kind: Contract.Kinds.Delete, Operator.Selection: { } recoverySelection } &&
+        if (message is { Kind: ActorCore.Kinds.Delete, Operator.Selection: { } recoverySelection } &&
             input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running, ParkRecovery: not null } endedRecovery)
             return TakeOverEndedRecovery(input, endedRecovery, recoverySelection);
         if (message.Operator is { DeleteTarget: not null } terminateDelete &&
             input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running, ParkRecovery: not null } endedForDelete)
             return TakeOverEndedRecovery(input, endedForDelete, terminateDelete.Selection, thenDelete: true);
         if (input.Row is { ParkRecovery: not null } recovering &&
-            message.Kind is Contract.Kinds.Recover or Contract.Kinds.Discard or Contract.Kinds.Delete or Contract.Kinds.Terminate)
+            message.Kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Delete or ActorCore.Kinds.Terminate)
             return RefuseDuringResolution(input, recovering);
         if (message.CascadeOrigin && !Elsa.Workflows.Engine.Durable.CreationProtocol.MatchesCascadeParent(input.Row, message))
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "WrongParent");
-        if (message.Kind == Contract.Kinds.Discard && message.Operator is not null)
+        if (message.Kind == ActorCore.Kinds.Discard && message.Operator is not null)
             return OpenDiscard(input);
-        if (message.Kind == Contract.Kinds.Recover && message.Operator is not null)
+        if (message.Kind == ActorCore.Kinds.Recover && message.Operator is not null)
             return OpenRecover(input);
         if (input.Row is { } terminalParent && SettlesEndedChildNotice(terminalParent, message))
         {
@@ -277,13 +289,13 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (delivery.IsWorkerJobCompletion && (delivery.JobDeadline is not null || parked) && input.Row is { } completedRow &&
             delivery.Original?.Read<Elsa.Workflows.Engine.Durable.JobTicket>() is { } ticket)
             return SettleJob(input, completedRow, message.Read<Elsa.Workflows.Engine.Durable.JobFinished>(), message.JobGeneration, ticket.Timer, cancel: false, keepCheckpoint: parked);
-        if (message.Kind != Contract.Kinds.Delete && message.Operator is { Selection: { } selection } && input.Row is { } selected)
+        if (message.Kind != ActorCore.Kinds.Delete && message.Operator is { Selection: { } selection } && input.Row is { } selected)
         {
             var identity = store.FoundationIdentity(selected.Id, selected.Creation);
             if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, selection))
                 return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, selected, input.Taken, "StaleSelection");
         }
-        if (message is { Kind: Contract.Kinds.Delete, Operator: not null } && input.Row is { } ended)
+        if (message is { Kind: ActorCore.Kinds.Delete, Operator: not null } && input.Row is { } ended)
         {
             var checkpoint = store.FoundationTurnHeader(ended);
             if (ended.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running)
@@ -303,9 +315,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 Consumed = [.. input.Taken], Journal = Elsa.Workflows.Engine.Durable.Json.Write(new[] { "delete" }), Delete = true, Unsubscribe = true
             };
         }
-        if (message.Kind == Contract.Kinds.Terminate && input.Row is { } row && store.FoundationTurnHeader(row).Park is { } park)
+        if (message.Kind == ActorCore.Kinds.Terminate && input.Row is { } row && store.FoundationTurnHeader(row).Park is { } park)
             return OpenParkTerminate(input, row, park);
-        if (message.Kind is Contract.Kinds.Recover or Contract.Kinds.Discard or Contract.Kinds.Delete)
+        if (message.Kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Delete)
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "ResolutionUnavailable");
         if (message.Operator?.DeleteTarget is not null && input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running } endedThenDelete)
         {
@@ -318,7 +330,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(outcome, Elsa.Workflows.Engine.Durable.CascadeRegistry.From(endedThenDelete));
             return RetireAfterTerminate(delivery, endedThenDelete, outcome);
         }
-        if (message.Kind == Contract.Kinds.Terminate && input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running } terminal)
+        if (message.Kind == ActorCore.Kinds.Terminate && input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running } terminal)
         {
             if (terminal.Cascade is not null || message.ActorAuthored || message.CascadeOrigin && terminal is { Children: null, Jobs: null })
                 return new(input.Actor) { Consumed = [.. input.Taken], Status = terminal.Status };
@@ -330,7 +342,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 Consumed = [.. input.Taken]
             }, Elsa.Workflows.Engine.Durable.CascadeRegistry.From(terminal));
         }
-        if (message.Kind != Contract.Kinds.ChildFinished) return null;
+        if (message.Kind != ActorCore.Kinds.ChildFinished) return null;
 
         if (ChildNoticeError(input.Row, message) is { } error)
             return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, error);
@@ -402,13 +414,18 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             : input.Row is { } running ? RootHeader(running) : RootStartHeader(input);
         var delivery = input.Taken[input.From];
         var ambient = TurnAmbient(input, header, delivery);
-        var turn = new ActorTurn(inMemory, roots, input, header, ambient, issueSelf, rootJobHandle,
-            rootTimedJobSettlement, rootTerminalOutputLimit,
-            auxiliaryActor is null ? null : actor.Type);
+        var handler = RootActor(header.Type)
+            ?? throw new InvalidOperationException("The actor type is not registered on this owner.");
+        var declaration = IsAuxiliary(header.Type) ? auxiliaryContributions : primaryContributions;
+        ActorTurn turn = declaration is not null
+            ? new ContributingTurn(this, input, header, ambient, declaration)
+            : new ActorTurn(this, input, header, ambient);
         input.Started(input.Taken.Skip(input.From).Select(delivery => delivery.Message).ToArray(), turn.Now);
-        var handler = roots is null ? actor : RootActor(header.Type)
-            ?? throw new InvalidOperationException("The root actor type is not registered on this owner.");
-        await handler.TurnAsync(turn, CancellationToken.None);
+        if (turn is ContributingTurn contributing)
+            await contributing.InvokeAsync(handler);
+        else
+            await handler.TurnAsync(turn, CancellationToken.None);
+
         var thenDelete = delivery.Message.Operator?.DeleteTarget is not null;
         if (thenDelete) turn.EnsureTerminated();
         var outcome = turn.Seal();
@@ -419,7 +436,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         {
             var nextHeader = header with
             {
-                Status = (Contract.ActorStatus)nextRow.Status,
+                Status = (ActorCore.ActorStatus)nextRow.Status,
                 TypeData = outcome.Header?.TypeData ?? header.TypeData,
                 Labels = outcome.Header?.Labels ?? header.Labels
             };
@@ -453,12 +470,12 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     }
 
     private Elsa.Workflows.Engine.Durable.TurnOutcome FinishThenDelete(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.Delivery delivery, Elsa.Workflows.Engine.Durable.InstanceRow prior,
-        Contract.ActorHeader header, Elsa.Workflows.Engine.Durable.TurnOutcome outcome)
+        ActorCore.ActorHeader header, Elsa.Workflows.Engine.Durable.TurnOutcome outcome)
     {
         var ended = outcome.Row ?? throw new InvalidOperationException("Terminate and delete requires an ended checkpoint.");
         var updated = header with
         {
-            Status = (Contract.ActorStatus)ended.Status,
+            Status = (ActorCore.ActorStatus)ended.Status,
             TypeData = outcome.Header?.TypeData ?? header.TypeData,
             Labels = outcome.Header?.Labels ?? header.Labels
         };
@@ -480,7 +497,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         return outcome;
     }
 
-    private static long ValidateTerminalEnvelope(Contract.IActorType handler, Elsa.Workflows.Engine.Durable.InstanceRow row, Contract.ActorHeader header)
+    private static long ValidateTerminalEnvelope(ActorCore.IActorType handler, Elsa.Workflows.Engine.Durable.InstanceRow row, ActorCore.ActorHeader header)
     {
         var growth = row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running ? handler.TerminalGrowth(header, row.State) : 0;
         // This is the built-in in-memory encoding. Keep enough space for the terminal registry even when the live row is smaller.
@@ -503,7 +520,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         static long Bytes(string? value) => value is null ? 0 : Encoding.UTF8.GetByteCount(value);
     }
 
-    private object? TurnAmbient(Elsa.Workflows.Engine.Durable.TurnInput input, Contract.ActorHeader header, Elsa.Workflows.Engine.Durable.Delivery delivery)
+    private object? TurnAmbient(Elsa.Workflows.Engine.Durable.TurnInput input, ActorCore.ActorHeader header, Elsa.Workflows.Engine.Durable.Delivery delivery)
     {
         if (local is { } host && input.Taken.Count - input.From == 1 &&
             (roots is null || HasPublicEventReplyRoute(delivery)) && delivery.Message.ReplyTo is { } address)
@@ -522,7 +539,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         => ExecuteJobAsync(type, job, cancellationToken, null);
 
     internal ValueTask<object?> ExecuteJobAsync(string type, Elsa.Workflows.Engine.Durable.IJob job, CancellationToken cancellationToken,
-        Contract.IActorType? approvedHost)
+        ActorCore.IActorType? approvedHost)
     {
         if (approvedHost is not null && (roots is null || approvedHost.Type != type))
             throw new NotSupportedException("A bound handler requires a root actor of its own type.");
@@ -534,9 +551,10 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
                 throw new NotSupportedException("This root job needs a bound, registered actor reference.");
             return (approvedHost ?? handler).ExecuteJobAsync(new Job(new(bound.Reference), job, bound.Tenant), cancellationToken);
         }
-        var reference = job is Elsa.Workflows.Engine.Durable.JobContext { FoundationInlineTenant: { } tenant }
-            ? store.ReferenceFor(tenant, new(job.Instance.Id, job.Creation))
-            : store.FoundationIdentity(job.Instance.Id, job.Creation).Reference;
+        if (type != actor.Type)
+            throw new NotSupportedException("The job ticket requires a different actor type.");
+        var reference = store.FoundationJobReference(new(job.Instance.Id, job.Creation), type,
+            (job as Elsa.Workflows.Engine.Durable.JobContext)?.FoundationInlineTenant);
         return actor.ExecuteJobAsync(new Job(new(reference), job), cancellationToken);
     }
 
@@ -625,24 +643,24 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         return string.Concat(error.AsSpan(0, chars), suffix);
     }
 
-    private Contract.ActorHeader Header(Elsa.Workflows.Engine.Durable.InMemoryStore.ActorCheckpoint checkpoint)
+    private ActorCore.ActorHeader Header(Elsa.Workflows.Engine.Durable.InMemoryStore.ActorCheckpoint checkpoint)
     {
         var row = checkpoint.Row;
         var tenant = row.FoundationInlineBirth?.Tenant ?? store.FoundationIdentity(row.Id, row.Creation).Tenant;
-        return new(new(checkpoint.Reference), row.Model, tenant, (Contract.ActorStatus)row.Status, row.Fault,
+        return new(new(checkpoint.Reference), row.Model, tenant, (ActorCore.ActorStatus)row.Status, row.Fault,
             Ref(tenant, row.Parent, row.ParentCreation), checkpoint.EndedAt, checkpoint.Header.TypeData, checkpoint.Header.Labels);
     }
 
-    private Contract.ActorHeader StartHeader(Elsa.Workflows.Engine.Durable.TurnInput input)
+    private ActorCore.ActorHeader StartHeader(Elsa.Workflows.Engine.Durable.TurnInput input)
     {
         var spec = input.Spec!;
         var tenant = spec.FoundationInlineTenant ?? store.FoundationIdentity(input.Actor, input.Creation).Tenant;
         var reference = store.ReferenceFor(tenant, new(input.Actor, input.Creation));
-        return new(new(reference), spec.Model, tenant, Contract.ActorStatus.Running, null,
+        return new(new(reference), spec.Model, tenant, ActorCore.ActorStatus.Running, null,
             Ref(tenant, spec.Parent, spec.ParentCreation), null, spec.Definition, StartLabels.Decode(spec.Labels));
     }
 
-    private Contract.ActorRef? Ref(string tenant, string? id, long creation) =>
+    private ActorCore.ActorRef? Ref(string tenant, string? id, long creation) =>
         store.FoundationReferenceOf(tenant, id, creation) is { } reference ? new(reference) : null;
 
     private static Elsa.Workflows.Engine.Durable.InstanceRow NewRow(string id, Elsa.Workflows.Engine.Durable.StartSpec spec, Elsa.Workflows.Engine.Durable.Message creator) =>
@@ -661,9 +679,9 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     private static Elsa.Workflows.Engine.Durable.Message Notice(Elsa.Workflows.Engine.Durable.InstanceRow row, string? output, bool final) =>
         Elsa.Workflows.Engine.Durable.FoundationChildNotice.Create(row, output, final);
 
-    private sealed class Job(Contract.ActorRef actor, Elsa.Workflows.Engine.Durable.IJob job, string? tenant = null) : Contract.IJob
+    private sealed class Job(ActorCore.ActorRef actor, Elsa.Workflows.Engine.Durable.IJob job, string? tenant = null) : ActorCore.IJob
     {
-        public Contract.ActorRef Actor => actor;
+        public ActorCore.ActorRef Actor => actor;
         public string? Tenant => tenant;
         public string Key => job.Key;
         public string? Arguments => job.Arguments;

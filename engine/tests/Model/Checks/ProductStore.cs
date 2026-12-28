@@ -1,12 +1,13 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Persistence.PostgreSql;
+using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -15,21 +16,20 @@ internal static class ProductStore
 {
     private static readonly EfMigrateOptions Migrate = new() { Policy = EfMigratePolicy.AutoMigrate };
 
-    /// <summary>The store a PostgreSQL host opens for workflow runs.</summary>
-    internal static EngineDb OpenPostgres(DbContextOptions<EngineDb> options) =>
-        PostgresPreviewHosting.CreateShippedContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+    /// <summary>The store that a host opens for workflow runs.</summary>
+    internal static EngineDb OpenServer(DbContextOptions<EngineDb> options) =>
+        ServerHosting.CreateContext(options, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
 
     /// <summary>Binds a new owner and returns the adapter its worker runs <paramref name="actor"/> through.</summary>
-    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, Contract.IActorType actor, CancellationToken token)
+    internal static async Task<ActorAdapter> BindOwnerAsync(EfStore store, ActorCore.IActorType actor, CancellationToken token)
     {
         await store.PrepareOwnerAsync(token);
-        return Adapter(store, store.BindWorkerNode(), actor);
+        return Adapter(store, store.BindWorkerNode(actor, null), actor);
     }
 
-    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, Contract.IActorType actor) =>
+    internal static ActorAdapter Adapter(EfStore store, EfStore.OwnerBinding owner, ActorCore.IActorType actor) =>
         new(store.WorkerHeaders(owner), actor, store.RootSelfIssuer, store.RootJobHandle,
-            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
-            rootTerminalOutputLimit: EfStore.RootContentBytes);
+            rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
 
     /// <summary>The turn that applies an admitted creator, as the worker of an owner bound to its partition would save it.</summary>
     internal static TurnCommit Birth(string tenant, string reference, Message creator, string state, string entries,
@@ -70,13 +70,13 @@ internal static class ProductStore
         await PrepareAsync(db, token, partitions);
     }
 
-    /// <summary>Public reads of an installed PostgreSQL store.</summary>
+    /// <summary>Public reads of an installed store.</summary>
     internal static async Task<RootReads> OpenReadsAsync(EfStore store, Func<EngineDb> open, CancellationToken token, int pageSize = 64) =>
-        new(store, await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
+        store.OpenRootReads(await new RootAdmission(open, TimeSpan.Zero).OpenJournalCursorAsync(token), pageSize);
 
-    /// <summary>Public ingress of an installed PostgreSQL store whose caller may use the authorized operator commands.</summary>
-    internal static PostgresRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, Contract.ActorRef, bool> authorizeTerminate,
-        Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
+    /// <summary>Public ingress of an installed store whose caller may use the authorized operator commands.</summary>
+    internal static ServerRootIngress OpenIngress(Func<EngineDb> open, string actorType, Func<Contract.BoundScope, ActorCore.ActorRef, bool> authorizeTerminate,
+        Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null, (Requests Requests, string Node, Func<long> Clock)? heldOperators = null) =>
         new(new(open, TimeSpan.FromHours(1)), actorType, authorizeTerminate, authorizeDelete, heldOperators);
 
     /// <summary>The text of a journal entry that holds a string, or an empty string for any other entry.</summary>

@@ -6,7 +6,6 @@ import { WorkflowLazyBoundary } from "./shared/WorkflowLazyBoundary";
 import { updateWorkflowDefinitionIdInUrl } from "./definitions/workflowDefinitionUrl";
 import type { ExpressionToolingCacheIdentity } from "./expressions/expressionToolingClient";
 import type { ExecutableBrowseLocation } from "./executables/WorkflowExecutables";
-import { defaultStudioPathNavigation } from "./shared/StudioLink";
 import { upgradePlanPath } from "./activity-upgrades/upgradePaths";
 import { readRunSelection } from "./runs/runSelectionUrl";
 
@@ -28,7 +27,8 @@ export function WorkflowManagementPage({
   testStimulusEditors,
   workflowDesignerPanels,
   autosaveEnabledByDefault,
-  operations
+  operations,
+  navigate
 }: {
   context: StudioEndpointContext;
   ai: StudioAssistantRegistry;
@@ -42,6 +42,8 @@ export function WorkflowManagementPage({
   workflowDesignerPanels: StudioWorkflowDesignerPanelContribution[];
   autosaveEnabledByDefault?: boolean;
   operations?: {publishing:StudioContributionAvailability;testRuns:StudioContributionAvailability};
+  /** The host's navigation, which asks the editor before it leaves. */
+  navigate(path: string): void;
 }) {
   const [definitionId, setDefinitionId] = useState(readDefinitionIdFromUrl);
   const [requestedPanel, setRequestedPanel] = useState(readWorkflowEditorPanelFromUrl);
@@ -71,15 +73,14 @@ export function WorkflowManagementPage({
 
   const openDefinition = useCallback((id: string | null) => {
     const url = updateWorkflowDefinitionIdInUrl(new URL(window.location.href), id);
-    window.history.pushState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }, []);
+    navigate(`${url.pathname}${url.search}${url.hash}`);
+  }, [navigate]);
 
   // Their keys keep an error of the one from showing in the other.
   return definitionId
     ? (
       <WorkflowLazyBoundary key="designer" label="workflow designer" backdropOptOut>
-        <WorkflowEditor operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} assistant={assistant} propertyEditors={propertyEditors} expressionEditors={expressionEditors} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? defaultStudioPathNavigation(backTo.href) : openDefinition(null)} />
+        <WorkflowEditor operations={operations} key={definitionId} context={context} definitionId={definitionId} requestedPanel={requestedPanel} ai={ai} assistant={assistant} propertyEditors={propertyEditors} expressionEditors={expressionEditors} expressionTooling={expressionTooling} expressionToolingIdentity={expressionToolingIdentity} runInputEditors={runInputEditors} testStimulusEditors={testStimulusEditors ?? []} workflowDesignerPanels={workflowDesignerPanels} autosaveEnabledByDefault={autosaveEnabledByDefault} backTo={backTo} onBack={() => backTo ? navigate(backTo.href) : openDefinition(null)} />
       </WorkflowLazyBoundary>
     )
     : (

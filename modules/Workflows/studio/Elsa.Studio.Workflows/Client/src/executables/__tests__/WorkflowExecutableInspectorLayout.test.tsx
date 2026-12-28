@@ -113,6 +113,7 @@ describe("Executable Inspector page layout", () => {
         expressionEditors={[]}
         runInputEditors={[]}
         workflowDesignerPanels={[]}
+        navigate={vi.fn()}
       />
     ));
 

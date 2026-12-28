@@ -38,12 +38,13 @@ describe("AssistantSurface", () => {
     api.assistant.onPromptResult(result => results.push(result));
     let finishBootstrap!: (value: Awaited<ReturnType<AssistantClient["bootstrap"]>>) => void;
     client.bootstrap = vi.fn<AssistantClient["bootstrap"]>(() => new Promise(resolve => { finishBootstrap = resolve; }));
-    const { unmount } = render(<AssistantSurface api={api} surface={{ route: "/sample" }} variant="dock" client={client} incomingPrompt={{ id: "unavailable", requestId: "unavailable-request", message: "Inspect" }} />);
+    const { container, unmount } = render(<AssistantSurface api={api} surface={{ route: "/sample" }} variant="dock" onClose={vi.fn()} client={client} incomingPrompt={{ id: "unavailable", requestId: "unavailable-request", message: "Inspect" }} />);
     try {
       await flushPromises(); expect(results).toEqual([]);
       finishBootstrap({ ...await readyClient().bootstrap(), providerStatus: "unavailable" }); await flushPromises();
       expect(results).toEqual([expect.objectContaining({ requestId: "unavailable-request", status: "failed" })]);
       expect(client.sendMessage).not.toHaveBeenCalled();
+      expect(container.querySelector("[role='status']")?.textContent).toContain("unavailable");
     } finally { unmount(); }
   });
 

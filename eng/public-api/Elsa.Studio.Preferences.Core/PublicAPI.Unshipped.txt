@@ -1,0 +1,184 @@
+#nullable enable
+Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace
+Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.AttentionPreferenceNamespace() -> void
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.CurrentSchemaVersion.get -> int
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.MaxBytes.get -> int
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.Migrate(System.Text.Json.JsonElement value, int fromSchemaVersion) -> System.Text.Json.JsonElement?
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.Name.get -> string!
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.Validate(System.Text.Json.JsonElement value) -> bool
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespaceRegistry
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespaceRegistry.Find(string! name) -> Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace?
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespaceRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace!>!
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceService
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceService.DeleteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceService.FindAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?>
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceService.WriteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite! write, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition! condition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument!>
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceStore
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceStore.DeleteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceStore.FindAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?>
+Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceStore.WriteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite! write, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition! condition, System.DateTimeOffset updatedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult!>
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.<Clone>$() -> Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend!
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Deconstruct(out string! Name) -> void
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Equals(Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend? other) -> bool
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Name.get -> string!
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Name.init -> void
+Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.StudioPreferenceStoreBackend(string! Name) -> void
+Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace
+Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.DashboardPreferenceNamespace() -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceConflictException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceConflictException.StudioPreferenceConflictException(string! message) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceException.StudioPreferenceException(string! message) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceHostException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceHostException.StudioPreferenceHostException(string! message) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceNamespaceNotFoundException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceNamespaceNotFoundException.StudioPreferenceNamespaceNotFoundException(string! name) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceQuotaExceededException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceQuotaExceededException.ActualBytes.get -> int
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceQuotaExceededException.MaximumBytes.get -> int
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceQuotaExceededException.StudioPreferenceQuotaExceededException(string! name, int actualBytes, int maximumBytes) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceScopeException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceScopeException.StudioPreferenceScopeException(string! message) -> void
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceValidationException
+Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceValidationException.StudioPreferenceValidationException(string! message) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.<Clone>$() -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Deconstruct(out string! Namespace, out int SchemaVersion, out string! Revision, out System.Text.Json.JsonElement Value, out System.DateTimeOffset UpdatedAt) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Equals(Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? other) -> bool
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Namespace.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Namespace.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Revision.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Revision.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.SchemaVersion.get -> int
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.SchemaVersion.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.StudioPreferenceDocument(string! Namespace, int SchemaVersion, string! Revision, System.Text.Json.JsonElement Value, System.DateTimeOffset UpdatedAt) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.UpdatedAt.get -> System.DateTimeOffset
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.UpdatedAt.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Value.get -> System.Text.Json.JsonElement
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Value.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.<Clone>$() -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.Deconstruct(out string! SubjectId, out string! TenantId, out string! StudioHostId, out string! Namespace) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.Equals(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey? other) -> bool
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.Namespace.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.Namespace.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.StudioHostId.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.StudioHostId.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.StudioPreferenceKey(string! SubjectId, string! TenantId, string! StudioHostId, string! Namespace) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.SubjectId.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.SubjectId.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.TenantId.get -> string!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.TenantId.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.<Clone>$() -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Deconstruct(out Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus Status, out Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? Document) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Document.get -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Document.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Equals(Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult? other) -> bool
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Status.get -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Status.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.StudioPreferenceStoreWriteResult(Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus Status, Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? Document = null) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus.Conflict = 1 -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus.NotFound = 2 -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus.Saved = 0 -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteStatus
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.<Clone>$() -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.Deconstruct(out int SchemaVersion, out System.Text.Json.JsonElement Value) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.Equals(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite? other) -> bool
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.SchemaVersion.get -> int
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.SchemaVersion.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.StudioPreferenceWrite(int SchemaVersion, System.Text.Json.JsonElement Value) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.Value.get -> System.Text.Json.JsonElement
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.Value.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.<Clone>$() -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition!
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Deconstruct(out Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind Kind, out string? Revision) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Equals(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition? other) -> bool
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Kind.get -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Kind.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Revision.get -> string?
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Revision.init -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.StudioPreferenceWriteCondition(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind Kind, string? Revision = null) -> void
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind.MustNotExist = 0 -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind
+Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind.RevisionMatches = 1 -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteConditionKind
+Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace
+Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.ObjectPreferenceNamespace() -> void
+Elsa.Studio.Preferences.Core.Services.InMemoryStudioPreferenceStore
+Elsa.Studio.Preferences.Core.Services.InMemoryStudioPreferenceStore.DeleteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Preferences.Core.Services.InMemoryStudioPreferenceStore.FindAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?>
+Elsa.Studio.Preferences.Core.Services.InMemoryStudioPreferenceStore.InMemoryStudioPreferenceStore() -> void
+Elsa.Studio.Preferences.Core.Services.InMemoryStudioPreferenceStore.WriteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite! write, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition! condition, System.DateTimeOffset updatedAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult!>
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceNamespaceRegistry
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceNamespaceRegistry.Find(string! name) -> Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace?
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceNamespaceRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace!>!
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceNamespaceRegistry.StudioPreferenceNamespaceRegistry(System.Collections.Generic.IEnumerable<Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace!>! namespaces) -> void
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceService
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.DeleteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.FindAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument?>
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.StudioPreferenceService(Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespaceRegistry! namespaces, Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceStore! store, System.TimeProvider! timeProvider) -> void
+Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.WriteAsync(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey! key, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite! write, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition! condition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument!>
+Elsa.Studio.Preferences.Core.StudioHomeLayout
+Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces
+abstract Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.MaxBytes.get -> int
+abstract Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Name.get -> string!
+const Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.DefaultMaxBytes = 32768 -> int
+const Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.DefaultMaxBytes = 65536 -> int
+const Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.SystemMaxBytes = 262144 -> int
+const Elsa.Studio.Preferences.Core.StudioHomeLayout.DefaultSubjectId = "__admin_default__" -> string!
+const Elsa.Studio.Preferences.Core.StudioHomeLayout.MaxWidgetCount = 50 -> int
+const Elsa.Studio.Preferences.Core.StudioHomeLayout.SchemaVersion = 1 -> int
+const Elsa.Studio.Preferences.Core.StudioHomeLayout.WidgetIdPattern = "^[a-z0-9][a-z0-9._-]{0,63}(:[a-z0-9._-]{1,64})?$" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.Attention = "attention" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.Dashboard = "dashboard" -> string!
+const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.HomeLayout = "home-layout" -> string!
+override Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.MaxBytes.get -> int
+override Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.Name.get -> string!
+override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.ToString() -> string!
+override Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.MaxBytes.get -> int
+override Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.Name.get -> string!
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.ToString() -> string!
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.ToString() -> string!
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.ToString() -> string!
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.ToString() -> string!
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Equals(object? obj) -> bool
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.GetHashCode() -> int
+override Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.ToString() -> string!
+static Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.EnsureCompatible(string? existing, string! incoming) -> void
+static Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.operator !=(Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend? left, Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend? right) -> bool
+static Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.operator ==(Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend? left, Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.operator !=(Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.operator ==(Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.operator !=(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey.operator ==(Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceKey? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.operator !=(Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult.operator ==(Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceStoreWriteResult? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.operator !=(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite.operator ==(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWrite? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.Matches(string! revision) -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition!
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.MustNotExist.get -> Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition!
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.operator !=(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition? right) -> bool
+static Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition.operator ==(Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition? left, Elsa.Studio.Preferences.Core.Models.StudioPreferenceWriteCondition? right) -> bool
+static Elsa.Studio.Preferences.Core.StudioHomeLayout.IsValid(System.Text.Json.JsonElement value) -> bool
+static Elsa.Studio.Preferences.Core.StudioHomeLayout.IsValidWidgetId(string? widgetId) -> bool
+static Elsa.Studio.Preferences.Core.StudioHomeLayout.Normalize(System.Text.Json.JsonElement value) -> System.Text.Json.JsonElement
+static Elsa.Studio.Preferences.Core.StudioHomeLayout.NormalizeSize(string? size) -> string!
+static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.AllowedSizes -> System.Collections.Generic.IReadOnlyList<string!>!
+static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.BuiltInValue -> System.Text.Json.JsonElement
+static readonly Elsa.Studio.Preferences.Core.StudioHomeLayout.CoreWidgetIds -> System.Collections.Generic.IReadOnlySet<string!>!
+virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.CurrentSchemaVersion.get -> int
+virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Migrate(System.Text.Json.JsonElement value, int fromSchemaVersion) -> System.Text.Json.JsonElement?
+virtual Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Validate(System.Text.Json.JsonElement value) -> bool

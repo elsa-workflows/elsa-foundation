@@ -1,5 +1,6 @@
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -30,7 +31,7 @@ internal static partial class ContractActorWorkload
 
     private static async Task RunEvolutionSeed(int seed, int partitions, Flaw flaws)
     {
-        var speculative = new List<Contract.ActorRef>();
+        var speculative = new List<ActorCore.ActorRef>();
         var older = new PublicWorkflow([new CounterModel(1)]);
         var newer = new PublicWorkflow([new CounterModel(2, flaws.HasFlag(Flaw.SkipUpgrade), speculative.Add)]);
         await using var driver = new ContractWorkload.InMemoryDriver(partitions, flaws, older);
@@ -83,12 +84,12 @@ internal static partial class ContractActorWorkload
         await driver.Pass(12);
         Require(speculative is [var lost, var replayed] && lost != replayed &&
             await driver.Reads.GetAsync(scope, lost) is null &&
-            (await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(lost), "stale", "add", Json.Write(new Add("stale"))))
-                .Outcome == Contract.AdmissionOutcome.Refused,
+            (await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(lost), "stale", "add", Json.Write(new Add("stale"))))
+                .Outcome == ActorCore.AdmissionOutcome.Refused,
             "an aborted creator's reference became routable after replay");
 
         var first = (await Entries<FirstForward>(driver, scope, counter, nameof(FirstForward.Receiver))).Single();
-        var receiver = new Contract.ActorRef(first.Receiver);
+        var receiver = new ActorCore.ActorRef(first.Receiver);
         Require(receiver == speculative[1], "the committed journal did not publish the replay's exact reference");
         await driver.StartElsewhere([(scope, receiver)]);
         await driver.Pass(12);
@@ -100,37 +101,37 @@ internal static partial class ContractActorWorkload
         var receipts = await CounterJournal(receiver);
         Require(forwards.Select(entry => entry.Token).SequenceEqual(new[] { "first-forward", "second-forward" }) &&
             forwards.All(entry => entry.Receiver == receiver.Id) && speculative.Count == 2 &&
-            (await driver.Reads.GetAsync(scope, receiver)) is { Header: { Parent: null, Status: Contract.ActorStatus.Running } } &&
+            (await driver.Reads.GetAsync(scope, receiver)) is { Header: { Parent: null, Status: ActorCore.ActorStatus.Running } } &&
             receipts.Select(entry => entry.Token).SequenceEqual(new[] { "first-forward", "second-forward" }) &&
             receipts.All(entry => entry.Sender == counter.Id) &&
             receipts.Select(entry => entry.Ordinal).SequenceEqual(new[] { 1, 2 }),
             "the committed start and forwards did not reach one detached receiver in sender order");
 
-        async Task<Contract.ActorRef> Start(string key)
+        async Task<ActorCore.ActorRef> Start(string key)
         {
             var accepted = await runtime.StartAsync(scope, "start", new Models.WorkflowStart("counter", "c"), key);
-            Require(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start {key} was refused");
+            Require(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"start {key} was refused");
             return accepted.Actor!.Value;
         }
 
-        Task Add(Contract.ActorRef to, string token) => Send(to, token, "add", Json.Write(new Add(token)));
+        Task Add(ActorCore.ActorRef to, string token) => Send(to, token, "add", Json.Write(new Add(token)));
         Task ForwardTo(string token) => Send(counter, token, "start-forward", Json.Write(new Forward("receiver", token)));
 
-        async Task Send(Contract.ActorRef to, string token, string kind, string payload)
+        async Task Send(ActorCore.ActorRef to, string token, string kind, string payload)
         {
-            var target = new Contract.Target.Ref(to);
+            var target = new ActorCore.Target.Ref(to);
             var first = await driver.Ingress.SendAsync(scope, target, token, kind, payload);
             var retry = await driver.Ingress.SendAsync(scope, target, token, kind, payload);
-            Require(first.Outcome == Contract.AdmissionOutcome.Accepted && retry.Outcome == Contract.AdmissionOutcome.Duplicate,
+            Require(first.Outcome == ActorCore.AdmissionOutcome.Accepted && retry.Outcome == ActorCore.AdmissionOutcome.Duplicate,
                 $"admission did not deduplicate {token}");
         }
 
-        async Task<string?> Version(Contract.ActorRef reference) =>
+        async Task<string?> Version(ActorCore.ActorRef reference) =>
             (await driver.Reads.GetAsync(scope, reference))?.Header is { } header
                 ? System.Text.Json.Nodes.JsonNode.Parse(header.TypeData)?["Version"]?.ToJsonString()
                 : null;
 
-        Task<List<CounterEntry>> CounterJournal(Contract.ActorRef reference) =>
+        Task<List<CounterEntry>> CounterJournal(ActorCore.ActorRef reference) =>
             Entries<CounterEntry>(driver, scope, reference, nameof(CounterEntry.Ordinal));
     }
 }

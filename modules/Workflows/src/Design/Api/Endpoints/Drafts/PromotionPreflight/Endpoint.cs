@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.PromotionPreflight;
 
 [Post("drafts/{draftId}/promotion-preflight")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionDraftStore draftStore,
     IWorkflowDefinitionVersionStore versionStore,
     IWorkflowDefinitionVersionLayoutStore layoutStore,

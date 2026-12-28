@@ -78,8 +78,7 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
         body = null;
         parsed = false;
         if (text is null) return true;
-        if (!intent.GetProperty("utf8Body").GetBoolean() ||
-            !MediaTypeHeaderValue.TryParse(intent.GetProperty("contentType").GetString(), out var contentType) ||
+        if (!MediaTypeHeaderValue.TryParse(intent.GetProperty("contentType").GetString(), out var contentType) ||
             contentType.MediaType is not { } mediaType) return false;
         if (mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
         {

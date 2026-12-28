@@ -25,7 +25,7 @@ internal static class EnduranceRun
 
         Scenario[] scenarios =
         [
-            new Checkout(), new Approval(database), new Shipment(), new Reminder(), new Tally(), new Retry(), new Cancellation(), new Singleton(), new Heartbeat()
+            new Checkout(), new Approval(database), new Shipment(), new Reminder(), new Tally(), new Retry(), new Cancellation(), new Singleton(), new Heartbeat(), new Release()
         ];
         var orders = new OrderBook();
         await using var receiver = await EffectReceiver.StartAsync(orders, scenarios, findings);

@@ -10,7 +10,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -30,11 +30,11 @@ public sealed partial class EngineStandalonePreparedStartTests
         return CheckSingletonAsync(true);
     }
 
-    private static async Task CheckSingletonAsync(bool postgres)
+    private static async Task CheckSingletonAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var token = deadline.Token;
-        await using var stores = await EngineTestStores.CreateAsync(postgres, token);
+        await using var stores = await EngineTestStores.CreateAsync(server, token);
         var clock = new TestClock(DateTimeOffset.UtcNow);
         var lostRefusal = new LoseFirstRefusal();
         await using var host = OpenActivationHost(stores, clock, lostRefusal: lostRefusal);

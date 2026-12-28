@@ -2,7 +2,7 @@ import React, { createRef, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudioEditorPage, type StudioEditorPageHandle, type StudioEditorPageProps } from "../EditorPage";
+import { StudioEditorPage, StudioEditorSurfaceContext, type StudioEditorPageHandle, type StudioEditorPageProps } from "../EditorPage";
 import { StudioEditorWorkspace, type StudioEditorWorkspaceHandle } from "../EditorWorkspace";
 
 let unmount: (() => void) | null = null;
@@ -203,6 +203,36 @@ describe("StudioEditorPage", () => {
     update(page({ loading: true }));
     update(page({}));
     expect(host.querySelector("section")!.contains(document.activeElement)).toBe(true);
+  });
+
+  it("notifies StudioEditorSurfaceContext, separates header metadata with dots, and renders action icons", () => {
+    const cleanup = vi.fn();
+    const register = vi.fn(() => cleanup);
+    const { host, update } = mount(
+      <StudioEditorSurfaceContext.Provider value={register}>
+        {page({
+          status: <span>Draft</span>,
+          live: "Not published",
+          save: { state: "saved" },
+          secondaryAction: {
+            label: "Test run",
+            icon: <svg data-testid="play-icon" aria-hidden="true" />,
+            busyLabel: "Starting…",
+            busy: false,
+            onAction() {},
+            options: [{ id: "live", label: "Run live", onSelect() {} }]
+          }
+        })}
+      </StudioEditorSurfaceContext.Provider>
+    );
+
+    expect(register).toHaveBeenCalledOnce();
+    expect(host.querySelectorAll(".studio-editor-state-sep")).toHaveLength(2);
+    expect(host.querySelector(".studio-editor-state")?.textContent).toBe("Draft·Not published·Saved");
+    expect(button(host, "Test run").querySelector('[data-testid="play-icon"]')).not.toBeNull();
+
+    update(<StudioEditorSurfaceContext.Provider value={register}><div /></StudioEditorSurfaceContext.Provider>);
+    expect(cleanup).toHaveBeenCalledOnce();
   });
 });
 

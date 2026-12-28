@@ -1,7 +1,8 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using Outcome = Elsa.Workflows.Engine.Model.WorkflowActors.MigrationPlanOutcome;
 
 namespace Elsa.Workflows.Engine.Model.Migration;
@@ -120,22 +121,22 @@ internal static class MigrationPlanReadChecks
         Require(await ProjectAsync(foreign) == 0 && foreign.Read().Results.Count == 0 && !foreign.Read().Closed,
             "The same opaque plan reference has no projection in another tenant.");
 
-        async Task<Contract.ActorRef> StartAsync(string id)
+        async Task<ActorCore.ActorRef> StartAsync(string id)
         {
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(type.Type, id)),
-                id, Contract.Kinds.Start, cancellationToken: stop);
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(type.Type, id)),
+                id, ActorCore.Kinds.Start, cancellationToken: stop);
             return admitted.Actor ?? throw new InvalidOperationException("The fixture did not receive an issued reference.");
         }
 
-        async Task SendAsync(Contract.ActorRef target, string id, string kind, object? payload = null)
+        async Task SendAsync(ActorCore.ActorRef target, string id, string kind, object? payload = null)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Ref(target), id, kind,
+            var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, kind,
                 payload is null ? null : Json.Write(payload), cancellationToken: stop);
-            if (accepted.Outcome != Contract.AdmissionOutcome.Accepted)
+            if (accepted.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"Unexpected admission result for '{id}'.");
         }
 
-        Task AnswerAsync(Contract.ActorRef from, string id, Outcome outcome) => SendAsync(from, id, "send-answer", new Reply(plan, outcome));
+        Task AnswerAsync(ActorCore.ActorRef from, string id, Outcome outcome) => SendAsync(from, id, "send-answer", new Reply(plan, outcome));
 
         async Task<int> ProjectAsync(MigrationPlanOutcomes target)
         {
@@ -164,7 +165,7 @@ internal static class MigrationPlanReadChecks
     {
         internal List<Contract.PageToken?> From { get; } = [];
 
-        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default)
         {
             From.Add(from);
@@ -173,33 +174,33 @@ internal static class MigrationPlanReadChecks
             return page;
         }
 
-        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             inner.GetAsync(scope, actor, cancellationToken);
 
         public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(scope, query, from, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.InboxAsync(scope, actor, from, cancellationToken);
     }
 
-    private sealed record Reply(Contract.ActorRef Plan, Outcome Outcome);
+    private sealed record Reply(ActorCore.ActorRef Plan, Outcome Outcome);
 
     // A journal producer fixture. The migration plan actor and its operator dispatch remain K11 work.
-    private sealed class JournalActor : Contract.IActorType
+    private sealed class JournalActor : ActorCore.IActorType
     {
         public string Type => "migration-plan-witness";
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
             {
                 switch (input.Kind)
                 {
                     case "selected":
-                        turn.Record(new MigrationPlanJournal.Selected(Json.Read<Contract.ActorRef[]>(input.Payload!)));
+                        turn.Record(new MigrationPlanJournal.Selected(Json.Read<ActorCore.ActorRef[]>(input.Payload!)));
                         break;
                     case "closed":
                         turn.Record(new MigrationPlanJournal.Closed());
@@ -216,10 +217,10 @@ internal static class MigrationPlanReadChecks
             return ValueTask.CompletedTask;
         }
 
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string? state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string? state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string? state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string? state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string? state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string? state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
     }
 }

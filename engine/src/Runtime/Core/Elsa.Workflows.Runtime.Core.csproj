@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
-
   <!--
     Spec 090 adds source/binary-compatible default interface members to this public Core package.
     This is a MINOR-compatible API expansion. Package versions are computed per package by
@@ -11,7 +7,7 @@
   -->
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Expressions\src\Core\Elsa.Expressions.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Persistence\src\Core\Elsa.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />

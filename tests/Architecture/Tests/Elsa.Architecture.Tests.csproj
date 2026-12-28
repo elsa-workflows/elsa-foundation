@@ -83,9 +83,9 @@
     <ProjectReference Include="../../../engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../../../engine/src/Persistence/PostgreSql/Elsa.Workflows.Engine.Persistence.PostgreSql.csproj" />
+    <ProjectReference Include="../../../engine/src/Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../../../engine/src/Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
-    <ProjectReference Include="../../../engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../../../engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <ProjectReference Include="../../../engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <ProjectReference Include="../../../engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
@@ -94,7 +94,7 @@
     <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
     <ProjectReference Include="../../../modules/Activities/src/Runtime/Hosting/Elsa.Activities.Runtime.Hosting.csproj" />
     <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
-    <ProjectReference Include="../../../engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
     <ProjectReference Include="../../../engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
@@ -142,7 +142,7 @@
     <ProjectReference Include="../../../modules/Dashboard/src/Management/Elsa.Studio.Dashboard.Management.csproj" />
     <!-- Studio Preferences composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
     <ProjectReference Include="..\..\..\foundation\Preferences\src\Api\Elsa.Studio.Preferences.Api.csproj" />
-    <ProjectReference Include="..\..\..\engine\src\Runtime\JavaScript\Elsa.Workflows.Runtime.JavaScript.csproj" />
+    <ProjectReference Include="../../../modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\modules\Workflows.Dashboard\src\Retained\Elsa.Workflows.Dashboard.Retained.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Elsa3.Activities.Design.Import\Elsa3.Activities.Design.Import.csproj" />
     <ProjectReference Include="..\..\..\modules\Elsa3\src\Activities\Design\Import\Publishing\Elsa3.Activities.Design.Import.Publishing.csproj" />
@@ -158,7 +158,7 @@
        loadable here. These are the ones no reference above already reaches; the test fails, naming the project, for a
        packable library that is missing from this closure. -->
   <ItemGroup>
-    <ProjectReference Include="../../../engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="../../../engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../../../modules/Activities/src/Testing/Elsa.Activities.Testing.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\Compensation\Elsa.Activities.Compensation.csproj" />
     <ProjectReference Include="..\..\..\modules\Activities\src\ControlFlow\Elsa.Activities.ControlFlow.csproj" />
@@ -182,7 +182,6 @@
     <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Elsa.Expressions.JavaScript\Elsa.Expressions.JavaScript.csproj" />
     <ProjectReference Include="..\..\..\foundation\Expressions\src\JavaScript\Jint\Elsa.Expressions.JavaScript.Jint.csproj" />
     <ProjectReference Include="..\..\..\foundation\Expressions\src\Liquid\Elsa.Expressions.Liquid.csproj" />
-    <ProjectReference Include="..\..\..\modules\ExtensionBuilder\src\Api\Elsa.ExtensionBuilder.Api.csproj" />
     <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk\Elsa.Integrations.Sdk.csproj" />
     <ProjectReference Include="..\..\..\modules\Integrations\src\Sdk\Elsa.Integrations.Sdk.Testing\Elsa.Integrations.Sdk.Testing.csproj" />
     <ProjectReference Include="..\..\..\foundation\DataProtection\src\EntityFrameworkCore\Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
@@ -192,7 +191,7 @@
     <ProjectReference Include="..\..\..\modules\Identity\src\OpenIddict\EntityFrameworkCore\Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\Database\Elsa.Locking.Database.csproj" />
     <ProjectReference Include="..\..\..\foundation\Locking\src\FileSystem\Elsa.Locking.FileSystem.csproj" />
-    <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFramework\Elsa.Modularity.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\foundation\Modularity\src\EntityFrameworkCore\Elsa.Modularity.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\foundation\Modularity\src\Planning\Elsa.Modularity.Planning.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Elsa.Secrets\Elsa.Secrets.csproj" />
     <ProjectReference Include="..\..\..\modules\Secrets\src\Nuplane\Elsa.Secrets.Nuplane.csproj" />

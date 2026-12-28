@@ -103,6 +103,23 @@ public sealed class ActivityProviderDiagnosticGuidanceTests
     }
 
     [Theory]
+    [InlineData("/steps/0/inputs/value", true)]
+    [InlineData("/steps/items/3", true)]
+    [InlineData("/steps", false)]
+    [InlineData("/other/0", false)]
+    [InlineData("/steps/0~1PRIVATE", false)]
+    [InlineData("/steps/PRIVATE value", false)]
+    public void Declared_path_patterns_only_preserve_plain_places_below_them(string pointer, bool expected)
+    {
+        var declaration = Guidance with { JsonPointer = "/steps", JsonPointerPattern = "/steps/{path}" };
+        var result = Assert.Single(ActivityProviderDiagnosticSanitizer.Sanitize(
+            [PrivateDiagnostic() with { Location = new("PRIVATE", pointer) }], "acme", [declaration]));
+        Assert.Equal(expected ? pointer : "/steps", result.Location!.JsonPointer);
+    }
+
+    [Theory]
+    [InlineData("/variables/{path}/initialValue")]
+    [InlineData("/variables/{index}/{path}")]
     [InlineData("/variables/{index}/{index}")]
     [InlineData("/variables/../{index}")]
     [InlineData("/variables/{name}/initialValue")]

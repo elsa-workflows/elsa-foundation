@@ -3,6 +3,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
+using Elsa.Primitives.Exceptions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
@@ -111,7 +112,7 @@ public sealed class OidcBearerNormalizationEvents(
             rules = await mappings.ListForProviderAsync(configured.TenantId!, configured.ProviderId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
-        catch (Exception)
+        catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             cancellationToken.ThrowIfCancellationRequested();
             context.Fail("oidc-normalization-mapping-unavailable");
@@ -169,6 +170,9 @@ public sealed class OidcBearerNormalizationEvents(
     {
         var cancellationToken = context.HttpContext.RequestAborted;
         cancellationToken.ThrowIfCancellationRequested();
+        // Without a result the handler throws the exception on. An outage has to end the request, because a refusal says that the token is bad.
+        if (DatabaseFailures.IsTemporary(context.Exception))
+            return;
         if (!TryCallbacks(context.Options, context.Scheme.Name, out var callbacks))
         {
             context.Fail("oidc-normalization-configuration-invalid");

@@ -22,8 +22,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -44,10 +45,10 @@ public sealed partial class EngineStandalonePreparedStartTests
         return RunAsync(true);
     }
 
-    private static async Task RunAsync(bool postgres)
+    private static async Task RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await using var stores = await EngineTestStores.CreateAsync(postgres, deadline.Token);
+        await using var stores = await EngineTestStores.CreateAsync(server, deadline.Token);
         await RunAsync(stores.Provider, stores.FoundationPath, stores.Foundation, stores.Runtime, deadline.Token);
     }
 
@@ -60,7 +61,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             SetOutput("finish-original", "result", Request("value", "value"))));
         var replacement = Material("v2", SetOutput("replacement", "result", Literal("value", "replacement")));
         RuntimeCommittedRecipientAuthority authority;
-        Contract.ActorRef actor;
+        ActorCore.ActorRef actor;
 
         await using (var host = OpenHost())
         {
@@ -109,7 +110,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     .ReadCommittedRecipientAsync(authority, token)).Item).Receipt);
                 Assert.Null(Progress(await handoff.ReconcilePreparedStartAsync(second, authority, 1, token)).Receipt);
                 var reads = await shell.ReadAsync(token);
-                await WaitForAsync(reads, ownerScope, actor, view => view.Header.Status == Contract.ActorStatus.Running &&
+                await WaitForAsync(reads, ownerScope, actor, view => view.Header.Status == ActorCore.ActorStatus.Running &&
                     WorkflowActor.DescribeRun(view.Header)?.StartedAt is not null, token);
             }
             finally { await StopAsync(shell); }
@@ -139,11 +140,11 @@ public sealed partial class EngineStandalonePreparedStartTests
                 var waiting = Assert.IsType<Contract.ActorView>(await foundationStore.Reads.GetAsync(ownerScope, actor, token));
                 Assert.Equal((historical.Identity.ArtifactId, Definition), (WorkflowActor.DescribeRun(waiting.Header)?.Workflow,
                     WorkflowActor.DescribeRun(waiting.Header)?.Definition));
-                var resumed = await foundationStore.Ingress.SendAsync(ownerScope, new Contract.Target.Ref(actor), "finish-old",
+                var resumed = await foundationStore.Ingress.SendAsync(ownerScope, new ActorCore.Target.Ref(actor), "finish-old",
                     NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus(FinishEvent)), cancellationToken: token);
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, resumed.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, resumed.Outcome);
                 var ended = await WaitForAsync(foundationStore.Reads, ownerScope, actor,
-                    view => view.Header.Status == Contract.ActorStatus.Finished, token);
+                    view => view.Header.Status == ActorCore.ActorStatus.Finished, token);
                 var output = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(foundationStore.Reads)
                     .ReadTerminalOutputAsync(ownerScope, actor, Assert.IsType<long>(ended.Header.EndedAt), includeValues: true, cancellationToken: token);
                 using var values = JsonDocument.Parse(Assert.IsType<byte[]>(output?.Values));
@@ -232,7 +233,7 @@ public sealed partial class EngineStandalonePreparedStartTests
 
     private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item) => Assert.Single(item.SubscriptionDelivery.Progress);
 
-    private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, Contract.BoundScope scope, Contract.ActorRef actor,
+    private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, Contract.BoundScope scope, ActorCore.ActorRef actor,
         Func<Contract.ActorView, bool> ready, CancellationToken token)
     {
         var until = DateTimeOffset.UtcNow.AddSeconds(10);
@@ -266,7 +267,7 @@ public sealed partial class EngineStandalonePreparedStartTests
         public bool RefusePrepared { get; set; }
         public bool DropAcceptedReturn { get; set; }
 
-        public async ValueTask<Contract.Admission> StartAsync(string operationId, Contract.StartSpec spec, ProtectRootStartAsync protect,
+        public async ValueTask<ActorCore.Admission> StartAsync(string operationId, ActorCore.StartSpec spec, ProtectRootStartAsync protect,
             CancellationToken cancellationToken = default)
         {
             Starts++;
@@ -278,13 +279,13 @@ public sealed partial class EngineStandalonePreparedStartTests
             }, cancellationToken);
             if (DropAcceptedReturn)
             {
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
                 throw new IOException("Simulated loss of the Runtime observer after durable Foundation birth.");
             }
             return admitted;
         }
 
-        public ValueTask<PreparedRootStartDisposition> ObserveAsync(Contract.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
+        public ValueTask<PreparedRootStartDisposition> ObserveAsync(ActorCore.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
             foundation.ObserveAsync(actor, issuance, cancellationToken);
     }
 }

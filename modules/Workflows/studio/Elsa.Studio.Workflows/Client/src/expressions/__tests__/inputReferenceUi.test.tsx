@@ -12,7 +12,7 @@ import type {
 import { ActivityPropertiesPanel } from "../../activity-properties/ActivityPropertiesPanel";
 import { canonicalizeStateForWire } from "../../workflow-model/activityInputWire";
 import { inputReferenceContribution } from "../inputReferenceContribution";
-import { InspectorPanel } from "../../activity-properties/InspectorPanel";
+import { InspectorPanel } from "../../activity-properties/__tests__/InspectorPanel";
 import type { ActivityNode, WorkflowInput } from "../../workflow-model/workflowTypes";
 
 let active: { root: Root; container: HTMLElement } | null = null;

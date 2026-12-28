@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <ElsaTrackPublicApi>true</ElsaTrackPublicApi>
-  </PropertyGroup>
-
   <!--
     Distributed locks held in a shared PostgreSQL, SQL Server or MySQL database, through Medallion's providers (#2192):
     the provider a cluster composes so every node excludes every other. SQLite has no Medallion provider, so a SQLite

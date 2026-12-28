@@ -49,13 +49,9 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
             .SetProperty(row => row.WriteRevision, row => row.Revision + 1).SetProperty(row => row.Revision, row => row.Revision + 1)
             .SetProperty(row => row.KeepUntil, until), token);
 
-        await dialect.OfWorkflows<PlaybackScopeEntity>(engine, ids).ExecuteDeleteAsync(token);
-        await dialect.OfWorkflows<PlaybackActivityEntity>(engine, ids).ExecuteDeleteAsync(token);
-        await dialect.OfWorkflows<PlaybackGapEntity>(engine, ids).ExecuteDeleteAsync(token);
+        await WorkflowProjectionCleanup.DeletePlaybackAsync(dialect, engine, ids, token);
         await dialect.OfWorkflows<JournalEntryEntity>(engine, ids).Where(row => row.Revision > 0).ExecuteDeleteAsync(token);
-        await engine.Set<TerminalOutputEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
-        await engine.Set<RecordedValueEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
-        await engine.Set<RecordedValueReadEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await WorkflowProjectionCleanup.DeleteValuesAsync(engine, tenant, references, token);
         await engine.Set<ActorListItemEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ExclusiveStartEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ParkSkippedEventEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
@@ -120,8 +116,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
             var stored = WorkflowInbox.ToEngine(message);
             var decoded = OperatorEnvelope.IsOccurrence(new(message.Id, message.InboxScope))
                 ? OperatorRows.Decode(stored, _root.Reference)
-                : DirectRows.Decode(stored, _root.Reference, replies: true, liveEventWaits: true, scheduleControls: true,
-                    authoredEvents: true, publicEvents: true);
+                : DirectRows.Decode(stored, _root.Reference);
             if (decoded.ReplyTo is { } route) (db.RetiredReplies ??= []).Add(new(message.Id, new(route, _root.Tenant)));
         }
     }

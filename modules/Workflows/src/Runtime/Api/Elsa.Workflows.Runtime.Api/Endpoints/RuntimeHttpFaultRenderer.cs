@@ -1,5 +1,4 @@
 using Elsa.Api.AspNetCore;
-using Elsa.Persistence.Core;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Core.Exceptions;
@@ -63,7 +62,7 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
                     _ => (500, "runtime.history.failed", "Run history inspection failed", "The run history inspection operation failed.")
                 };
                 if (problem.Item1 == 500) LogUnexpected(context, exception, inspection.Operation);
-                if (problem.Item1 == 503) InviteRetry(context, exception, inspection.Operation);
+                if (problem.Item1 == 503) AdviseOnRetry(context, exception, inspection.Operation);
                 await ActivityExecutionProblemDetails.HistoryAsync(context, problem.Item1, problem.Item2, problem.Item3, problem.Item4);
                 return true;
             }
@@ -73,7 +72,7 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
                     await ActivityExecutionProblemDetails.InvalidRequestAsync(context, argument.Message, context.RequestAborted);
                     return true;
                 case var _ when unavailable:
-                    await ActivityExecutionProblemDetails.UnavailableAsync(context, InviteRetry(context, exception, inspection.Operation), context.RequestAborted);
+                    await ActivityExecutionProblemDetails.UnavailableAsync(context, AdviseOnRetry(context, exception, inspection.Operation), context.RequestAborted);
                     return true;
                 default:
                     LogUnexpected(context, exception, inspection.Operation);
@@ -108,7 +107,7 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
                     await RuntimeProblemWriting.SchemaWriteRefusedAsync(context, refusal);
                     return true;
                 case var _ when unavailable:
-                    await RuntimeProblemWriting.ProblemAsync(context, StatusCodes.Status503ServiceUnavailable, InviteRetry(context, exception, runtime.Operation));
+                    await RuntimeProblemWriting.ProblemAsync(context, StatusCodes.Status503ServiceUnavailable, AdviseOnRetry(context, exception, runtime.Operation));
                     return true;
                 default:
                     LogUnexpected(context, exception, runtime.Operation);
@@ -120,17 +119,11 @@ internal sealed class RuntimeHttpFaultRenderer : IEndpointFaultRenderer
         return false;
     }
 
-    /// <summary>
-    /// Says that the database is away for a moment. A POST can have been carried out before the connection was lost, and a
-    /// second one can start a second run, so only the other methods invite an automatic retry.
-    /// </summary>
-    internal static string InviteRetry(HttpContext context, Exception exception, string operation)
+    /// <summary>Says that the database is away for a moment, and whether to ask again.</summary>
+    internal static string AdviseOnRetry(HttpContext context, Exception exception, string operation)
     {
         LogUnavailable(context, exception, operation);
-        if (HttpMethods.IsPost(context.Request.Method))
-            return "The database is temporarily unavailable. The request may have been carried out: check before you try again.";
-        context.Response.Headers.RetryAfter = "1";
-        return "The database is temporarily unavailable. Try again.";
+        return DatabaseOutageResponse.AdviseOnRetry(context);
     }
 
     internal static void LogUnavailable(HttpContext context, Exception exception, string operation) =>
