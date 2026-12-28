@@ -3,7 +3,7 @@ using Elsa.Modularity.Core.Contracts;
 
 namespace Elsa.Modularity.Nuplane.Services;
 
-public sealed class RuntimeFeatureCatalogRefresher(IRuntimeFeatureCatalog runtimeFeatureCatalog) : IRuntimeFeatureCatalogRefresher
+internal sealed class RuntimeFeatureCatalogRefresher(IRuntimeFeatureCatalog runtimeFeatureCatalog) : IRuntimeFeatureCatalogRefresher
 {
     public async Task<int> RefreshAsync(CancellationToken cancellationToken = default)
     {

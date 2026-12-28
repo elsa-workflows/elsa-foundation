@@ -17,7 +17,7 @@ public abstract class ClusterMembershipDbContext(DbContextOptions options) : DbC
     /// </summary>
     private static readonly string[] OrdinallyComparedColumns = ["HostId", "Incarnation", "CurrentHostId"];
 
-    public DbSet<ClusterMemberEntity> Members => Set<ClusterMemberEntity>();
+    internal DbSet<ClusterMemberEntity> Members => Set<ClusterMemberEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

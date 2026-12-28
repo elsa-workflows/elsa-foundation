@@ -31,4 +31,10 @@
     <ProjectReference Include="..\..\..\Persistence\src\Schema\Elsa.Persistence.Schema.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.Testing" />
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Cluster.Readability.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -83,10 +83,13 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
 
     private const string UnreachableFromShells = "unreachable from shell code today; an upstream Nuplane instance registration would remove the entry";
 
+    private static readonly Type ReadabilityBuildParticipant = typeof(EfSchemaReadabilityServiceCollectionExtensions).Assembly
+        .GetType("Elsa.Cluster.Readability.NuplanePackageGenerationBuildParticipant", throwOnError: true)!;
+
     /// <summary>Root registrations CShells must exclude from shell containers; their absence is asserted, not treated as per-shell ownership.</summary>
     private static readonly IReadOnlyDictionary<Type, string> RootOnly = new Dictionary<Type, string>
     {
-        [typeof(NuplanePackageGenerationBuildParticipant)] = "The root registry owns this participant's readability leases and catalog subscription; CShells excludes build participants from shell providers."
+        [ReadabilityBuildParticipant] = "The root registry owns this participant's readability leases and catalog subscription; CShells excludes build participants from shell providers."
     };
 
     /// <summary>
@@ -364,8 +367,8 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
             observerTypes.IndexOf(AutoLoader) < observerTypes.IndexOf(adapter.GetType().FullName),
             "The auto-loader must be registered before feature discovery so newly loaded assemblies are visible.");
         Assert.Same(adapter, root.GetRequiredService<IShellGenerationBuildParticipant>());
-        var readabilityParticipant = Assert.Single(root.GetServices<NuplanePackageGenerationBuildParticipant>());
-        Assert.Same(readabilityParticipant, Assert.Single(root.GetServices<IShellGenerationBuildParticipant>().OfType<NuplanePackageGenerationBuildParticipant>()));
+        var readabilityParticipant = Assert.Single(root.GetServices(ReadabilityBuildParticipant));
+        Assert.Same(readabilityParticipant, Assert.Single(root.GetServices<IShellGenerationBuildParticipant>().Where(ReadabilityBuildParticipant.IsInstanceOfType)));
 
         var shell = await root.GetRequiredService<IShellRegistry>().GetOrActivateAsync(ProbeShell);
         var borrowedAdapter = Assert.Single(shell.ServiceProvider.GetServices<INuplaneObserver>()
@@ -373,7 +376,7 @@ public sealed class HostOwnedServicesAreSharedWithShellsTests
         Assert.Same(adapter, borrowedAdapter);
         // Build participants belong to the root registry and are excluded from shell providers.
         Assert.Empty(shell.ServiceProvider.GetServices<IShellGenerationBuildParticipant>());
-        Assert.Empty(shell.ServiceProvider.GetServices<NuplanePackageGenerationBuildParticipant>());
+        Assert.Empty(shell.ServiceProvider.GetServices(ReadabilityBuildParticipant));
         var monitor = root.GetRequiredService<IOptionsMonitor<NuplaneIntegrationOptions>>();
         var configuration = (IConfigurationRoot)root.GetRequiredService<IConfiguration>();
         var initialReload = host == "Elsa.Foundation.Host";

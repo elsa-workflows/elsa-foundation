@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- Part of the dotnet elsa tool, which ships it inside its own package. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Catalogs/foundation-selection-catalog.json"
                       LogicalName="Elsa.Modularity.Planning.Catalogs.foundation-selection-catalog.json" />

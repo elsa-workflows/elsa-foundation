@@ -5,7 +5,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Entities;
 /// that a joining member marks the current incarnation of its host id displaced, and cleanup deletes rows. Every write is
 /// a compare-and-set on <see cref="Revision"/>.
 /// </summary>
-public sealed class ClusterMemberEntity
+internal sealed class ClusterMemberEntity
 {
     public string HostId { get; set; } = null!;
 

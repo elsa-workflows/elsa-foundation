@@ -12,4 +12,9 @@
     <ProjectReference Include="../../../Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Modularity.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Modularity.Tests" />
+  </ItemGroup>
+
 </Project>

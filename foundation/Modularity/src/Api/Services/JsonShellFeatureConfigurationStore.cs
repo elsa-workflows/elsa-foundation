@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Modularity.Api.Services;
 
-public sealed class JsonShellFeatureConfigurationStore(
+internal sealed class JsonShellFeatureConfigurationStore(
     IWebHostEnvironment environment,
     ShellSettings shellSettings,
     IOptions<FeatureManagementOptions> options,

@@ -17,7 +17,7 @@ namespace Elsa.Modularity.EntityFrameworkCore;
 
 /// <summary>Refuses legacy feature-editor writes that touch resource-managed EF consumers.</summary>
 /// <remarks>Composes both graphs from metadata; no feature instance or database is opened.</remarks>
-public sealed class EfPersistenceActivationContextPreparer(
+internal sealed class EfPersistenceActivationContextPreparer(
     IConfiguration rootConfiguration,
     IRuntimeFeatureCatalog featureCatalog,
     IEfToolingShellDefaults hostDefaults,

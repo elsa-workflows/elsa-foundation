@@ -1,13 +1,4 @@
 #nullable enable
-Elsa.Cluster.InProcess.InProcessClusterMembership
-Elsa.Cluster.InProcess.InProcessClusterMembership.GetChangeToken() -> Microsoft.Extensions.Primitives.IChangeToken!
-Elsa.Cluster.InProcess.InProcessClusterMembership.GetLocalStanding() -> Elsa.Cluster.Core.Models.LocalMemberStanding!
-Elsa.Cluster.InProcess.InProcessClusterMembership.InProcessClusterMembership(Microsoft.Extensions.Options.IOptions<Elsa.Cluster.Core.Options.ClusterMembershipOptions!>! options, System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.ReadabilitySection!>!>! readabilitySources, System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.RunnabilitySection!>!>! runnabilitySources, System.TimeProvider! timeProvider) -> void
-Elsa.Cluster.InProcess.InProcessClusterMembership.InProcessClusterMembership(Microsoft.Extensions.Options.IOptions<Elsa.Cluster.Core.Options.ClusterMembershipOptions!>! options, System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Contracts.IMemberReportSource<Elsa.Cluster.Core.Models.ReadabilitySection!>!>! readabilitySources, System.TimeProvider! timeProvider) -> void
-Elsa.Cluster.InProcess.InProcessClusterMembership.ProviderKind.get -> Elsa.Cluster.Core.Models.ClusterProviderKind
-Elsa.Cluster.InProcess.InProcessClusterMembership.PublishReportAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.PublishedMemberReport!>
-Elsa.Cluster.InProcess.InProcessClusterMembership.QueryAsync(Elsa.Cluster.Core.Models.MemberQuery! query, Elsa.Cluster.Core.Models.FleetReadMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.MemberQueryAnswer!>
-Elsa.Cluster.InProcess.InProcessClusterMembership.ReadFleetAsync(Elsa.Cluster.Core.Models.FleetReadMode mode, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Cluster.Core.Models.FleetView!>
 Elsa.Cluster.InProcess.InProcessClusterMembershipServiceCollectionExtensions
 Elsa.Cluster.InProcess.SchemaDormancyCheck
 Elsa.Cluster.InProcess.SchemaDormancyCheck.EnsureAvailableAsync(System.Collections.Generic.IEnumerable<Elsa.Cluster.Core.Models.SchemaVersionRequirement!>! requirements, string? featureId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
