@@ -162,10 +162,9 @@ internal static partial class EngineScheduleOccurrenceContract
             await bindings.PrepareActivationAsync(activation,
                 [new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, ControlNode, hash), identity.ArtifactId,
                     definition, identity.ArtifactVersion, identity.ArtifactHash, ControlNode, RuntimeScheduleOccurrence.ReservationType,
-                    hash, null, new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = key },
-                    Now, activation, slot, TriggerCardinality.ReservationOnly, false)]);
+                    hash, null, ClaimMetadata(key), Now, activation, slot, TriggerCardinality.ReservationOnly, false)]);
             var activationSwitch = new EfWorkflowActivationSwitch(new EfWorkflowActivationAuthority(target, access), bindings,
-                references, access, clock);
+                references, access, clock, [], recurringScheduleStore: null, scheduleCutoverClock: CutoverClock(scope.Persistence, clock));
             return token => activationSwitch.TryActivateAsync(new(definition, slotName, activation,
                 WorkflowActivationSource.Publishing, 0, Now), token);
         }

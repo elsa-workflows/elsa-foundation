@@ -3,7 +3,7 @@ using Elsa.Expressions.Core.Models;
 namespace Elsa.Expressions.Core.Services;
 
 /// <summary>Resolves dotted metadata paths without evaluating an expression or reading runtime values.</summary>
-public static class ExpressionToolingSymbolResolver
+internal static class ExpressionToolingSymbolResolver
 {
     public static IReadOnlyList<ExpressionToolingItem> Complete(
         ExpressionAuthoringContext context,

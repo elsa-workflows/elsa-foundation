@@ -30,7 +30,7 @@ internal static class ModularityProblemWriting
 }
 
 /// <summary>Publishes binder failures in the owner's legacy general-errors envelope.</summary>
-public sealed class ModularityProblemWriter : IEndpointProblemWriter
+internal sealed class ModularityProblemWriter : IEndpointProblemWriter
 {
     public Task WriteAsync(HttpContext context, EndpointProblem problem)
     {
@@ -41,7 +41,7 @@ public sealed class ModularityProblemWriter : IEndpointProblemWriter
 }
 
 /// <summary>Reproduces the apply operation's catch ladder over the owner's legacy envelope.</summary>
-public sealed class ModularityFaultRenderer : IEndpointFaultRenderer
+internal sealed class ModularityFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {

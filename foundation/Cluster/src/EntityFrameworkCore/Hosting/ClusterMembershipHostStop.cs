@@ -16,7 +16,7 @@ namespace Elsa.Cluster.Hosting;
 /// process, as the tests run theirs, leaves that process's exit code alone. The EF provider registers one instance per
 /// host, shared with every shell.
 /// </remarks>
-public sealed class ClusterMembershipHostStop
+internal sealed class ClusterMembershipHostStop
 {
     private MemberLapse? _lapse;
 
