@@ -1,8 +1,8 @@
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
-/// The part of an engine store that takes what comes from outside the owner of a workflow: starts, messages, operator commands, schedules, events,
-/// retention and the reading of recorded values. <see cref="RootStartAdmission"/>, <see cref="ProtectedRootAdmission"/>, <see cref="PreparedStartProofs"/>,
+/// The part of an engine store that takes what comes from outside the owner of a workflow: starts, messages, operator commands, schedules,
+/// events, retention and the reading of recorded values. <see cref="RootStartAdmission"/>, <see cref="ProtectedRootAdmission"/>, <see cref="PreparedStartProofs"/>,
 /// <see cref="MessageAdmission"/>, <see cref="OperatorAdmission"/>, <see cref="RootSchedules"/>, <see cref="EventAdmission"/>,
 /// <see cref="KeptEvents"/>, <see cref="EventStartAdmission"/>, <see cref="EventOutbox"/>, <see cref="RootRetention"/> and
 /// <see cref="RecordedValues"/> hold the rules. A store only supplies transactions and rows, so the rules are the same for every store.

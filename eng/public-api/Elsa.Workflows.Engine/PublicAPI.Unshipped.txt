@@ -127,8 +127,6 @@ Elsa.Workflows.Engine.Actors.FoundationChildBirthProof.Unresolved = 0 -> Elsa.Wo
 Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox
 Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox.AcknowledgeAsync(string! occurrence, string! transferFingerprint, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Actors.IAuthoredStandaloneEventOutbox.ReadAsync(Elsa.Workflows.Engine.Actors.AuthoredStandaloneEventCursor? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Engine.Actors.AuthoredStandaloneEvent!>!>
-Elsa.Workflows.Engine.Actors.ICommittedRootStateReads
-Elsa.Workflows.Engine.Actors.ICommittedRootStateReads.ReadCommittedStateAsync(Elsa.Actors.Core.BoundScope! scope, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<(string! TypeData, string? State, Elsa.Actors.Core.ActorStatus Status)?>
 Elsa.Workflows.Engine.Actors.IEngineOwner
 Elsa.Workflows.Engine.Actors.IEngineOwner.RunJobAsync(string! reference, System.Threading.CancellationToken abandon) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Engine.Actors.IEngineStoreProvider

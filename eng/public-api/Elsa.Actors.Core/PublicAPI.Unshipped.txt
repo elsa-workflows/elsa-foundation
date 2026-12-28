@@ -243,8 +243,8 @@ Elsa.Actors.Core.ChildFinished.Status.get -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ChildFinished.Status.init -> void
 Elsa.Actors.Core.CommittedActorCheckpoint
 Elsa.Actors.Core.CommittedActorCheckpoint.<Clone>$() -> Elsa.Actors.Core.CommittedActorCheckpoint!
-Elsa.Actors.Core.CommittedActorCheckpoint.CommittedActorCheckpoint(string? State, Elsa.Actors.Core.ActorStatus Status, bool Parked) -> void
-Elsa.Actors.Core.CommittedActorCheckpoint.Deconstruct(out string? State, out Elsa.Actors.Core.ActorStatus Status, out bool Parked) -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.CommittedActorCheckpoint(string! TypeData, string? State, Elsa.Actors.Core.ActorStatus Status, bool Parked) -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.Deconstruct(out string! TypeData, out string? State, out Elsa.Actors.Core.ActorStatus Status, out bool Parked) -> void
 Elsa.Actors.Core.CommittedActorCheckpoint.Equals(Elsa.Actors.Core.CommittedActorCheckpoint? other) -> bool
 Elsa.Actors.Core.CommittedActorCheckpoint.Parked.get -> bool
 Elsa.Actors.Core.CommittedActorCheckpoint.Parked.init -> void
@@ -252,6 +252,8 @@ Elsa.Actors.Core.CommittedActorCheckpoint.State.get -> string?
 Elsa.Actors.Core.CommittedActorCheckpoint.State.init -> void
 Elsa.Actors.Core.CommittedActorCheckpoint.Status.get -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.CommittedActorCheckpoint.Status.init -> void
+Elsa.Actors.Core.CommittedActorCheckpoint.TypeData.get -> string!
+Elsa.Actors.Core.CommittedActorCheckpoint.TypeData.init -> void
 Elsa.Actors.Core.DeliveryState
 Elsa.Actors.Core.DeliveryState.Arrived = 3 -> Elsa.Actors.Core.DeliveryState
 Elsa.Actors.Core.DeliveryState.Consumed = 2 -> Elsa.Actors.Core.DeliveryState
