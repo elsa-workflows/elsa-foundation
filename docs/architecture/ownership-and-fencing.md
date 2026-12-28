@@ -170,9 +170,10 @@ reconciliation never releases them, and the Worker retakes them at new epochs, c
 previous-epoch trial messages, as a take from an expired owner does. While its passes do not complete, the gate stays
 closed, its node lease expires, and another process's take counts those deaths instead. Either way the trial messages
 of a partition lost to a guard expiry are counted, with no wait that depends on the network's timing. The number of
-ready turns alone never closes the gate: a pass ends its turns after a quarter of the lease and commits them. A single
-turn that outlasts the lease still does, and so does another step of the pass that does: its commit, or the
-publications of kept events.
+ready turns alone never closes the gate: a pass ends its turns after a quarter of the lease and commits them, and it
+gives the same share to the commits of its flush when the store refuses the batch and they are made one by one. A
+single turn that outlasts the lease still closes the gate, and so does another step of the pass that does: one
+commit, its reads, or the publications of kept events.
 
 A pending partition moves only through that retake: a gain or set take that includes a pending partition is its
 retake, and counts the death. The pending entry ends when its retake lands, when the retake is refused, or when a
