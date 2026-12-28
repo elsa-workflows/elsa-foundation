@@ -88,8 +88,7 @@ internal sealed class EngineScheduleReconciliationWorker
         {
             var control = await services.GetRequiredService<IRuntimeScheduleControlReader>()
                 .FindAsync(origin.Scope, origin.ScheduleKey, token);
-            if (control is not { Owner: { Continuity: { } span } owner } ||
-                owner.SlotName != origin.SlotName || span.Stamp != continuity)
+            if (control is not { Owner: { } owner } || owner.SlotName != origin.SlotName || owner.Continuity.Stamp != continuity)
                 return RuntimeScheduleAttemptOutcome.Refused;
             if (owner.PublicationRevision < origin.PublicationRevision)
                 throw new InvalidDataException("A schedule publication control moved backwards.");

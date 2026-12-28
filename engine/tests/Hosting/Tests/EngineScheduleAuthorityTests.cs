@@ -129,6 +129,9 @@ public sealed class EngineScheduleAuthorityTests
             { Owner = owner with { ActivationId = "missing", SourceReferenceId = WorkflowActivationReferenceIdentity.Create("missing") } }));
         Assert.Null(await fixture.BindAsync(fixture.Control with
             { Owner = owner with { Executable = owner.Executable with { ArtifactHash = "different-hash" } } }));
+        // The claim was made for another interval or expression than the one the executable has.
+        Assert.Null(await fixture.BindAsync(fixture.Control with
+            { Owner = owner with { Continuity = owner.Continuity with { Stimulus = new string('D', 64) } } }));
         Assert.Null(await fixture.BindAsync(fixture.Control with { ScheduleKey = "schedule:another-definition:trigger" }));
         Assert.Null(await fixture.BindAsync(fixture.Control with
             { TriggerNode = "missing", ScheduleKey = "schedule:scheduled-definition:missing" }));
@@ -160,6 +163,9 @@ public sealed class EngineScheduleAuthorityTests
         Assert.False(await acceptor.TryAcceptAsync(original with { Authority = "{invalid" }));
         Assert.False(await acceptor.TryAcceptAsync(original with { Authority = new string('a', 16_385) }));
         Assert.False(await acceptor.TryAcceptAsync(original with { Authority = payload.ToJsonString() }));
+        var unclaimed = JsonNode.Parse(header.Authority!)!.AsObject();
+        Assert.True(unclaimed["Owner"]!.AsObject().Remove("Continuity"));
+        Assert.False(await acceptor.TryAcceptAsync(original with { Authority = unclaimed.ToJsonString() }));
         var typeData = JsonNode.Parse(pinned.TypeData)!.AsObject();
         typeData["Version"] = int.MaxValue;
         payload["PinnedStart"] = JsonSerializer.Serialize(pinned with { TypeData = typeData.ToJsonString() });
@@ -305,8 +311,19 @@ public sealed class EngineScheduleAuthorityTests
         await references.SaveAsync(source);
         var tenantName = tenant ?? PersistenceScope.DefaultValue;
         var control = new RuntimeScheduleControl(new(new(tenantName), tenant), $"schedule:{definition}:trigger", definition, "trigger", 4,
-            new(slot, slotName, activation, 1, source.SourceReferenceId, identity));
+            new(slot, slotName, activation, 1, source.SourceReferenceId, identity, ContinuityOf(executable, definition)));
         return new(control, source, ContractScopes.Bind(tenantName), references, executables);
+    }
+
+    /// <summary>What a publication records with its claim: the digest of the trigger's schedule, and when its owner was activated.</summary>
+    private static RuntimeScheduleContinuity ContinuityOf(WorkflowExecutable executable, string definition)
+    {
+        var workflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, definition,
+            activityRegistry: FixtureActivityRegistry(EngineHostCapabilities.All));
+        // A trigger that maps to no schedule gets no claim when it is published; its control here carries a digest of nothing.
+        var stimulus = InstalledServing().SchedulesOf(workflow).SingleOrDefault() is { } schedule
+            ? EngineScheduleClaim.Stimulus(schedule) : new string('0', 64);
+        return new(new string('C', 64), stimulus, Now);
     }
 
     private sealed record Fixture(RuntimeScheduleControl Control, WorkflowExecutableSourceReference Source, BoundScope Tenant,

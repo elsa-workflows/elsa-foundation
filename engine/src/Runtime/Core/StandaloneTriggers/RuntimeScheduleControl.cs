@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 
@@ -6,11 +5,7 @@ namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>The exact published source currently claiming one logical schedule.</summary>
 internal sealed record RuntimeScheduleControlOwner(string SlotId, string SlotName, string ActivationId,
-    long PublicationRevision, string SourceReferenceId, WorkflowExecutableIdentity Executable)
-{
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public RuntimeScheduleContinuity? Continuity { get; init; }
-}
+    long PublicationRevision, string SourceReferenceId, WorkflowExecutableIdentity Executable, RuntimeScheduleContinuity Continuity);
 
 /// <summary>A trigger's unchanged publication span and the activation time of its current owner.</summary>
 internal sealed record RuntimeScheduleContinuity(string Stamp, string Stimulus, DateTimeOffset FoundationActivatedAt);

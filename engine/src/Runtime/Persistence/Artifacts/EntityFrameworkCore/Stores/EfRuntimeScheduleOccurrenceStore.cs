@@ -324,12 +324,13 @@ internal sealed partial class EfRuntimeScheduleOccurrenceStore(
         string continuity, WorkflowActivationSlot selected, WorkflowTriggerBinding binding, CancellationToken token)
     {
         var control = await new EfRuntimeScheduleControlStore(context, access).FindAsync(successor.Scope, successor.ScheduleKey, token);
-        if (control is not { Owner: { Continuity: { } claim } owner } || control.Scope != successor.Scope ||
+        if (control is not { Owner: { } owner } || control.Scope != successor.Scope ||
             control.DefinitionId != successor.Executable.DefinitionId || control.TriggerNode != successor.TriggerNode ||
             owner.SlotId != selected.SlotId || owner.SlotName != successor.SlotName || owner.ActivationId != successor.ActivationId ||
             owner.PublicationRevision != successor.PublicationRevision || owner.Executable != successor.Executable ||
-            claim.Stamp != continuity ||
-            !binding.Metadata.TryGetValue(RuntimeScheduleControl.ScheduleStimulusMetadata, out var stimulus) || stimulus != claim.Stimulus)
+            owner.Continuity.Stamp != continuity ||
+            !binding.Metadata.TryGetValue(RuntimeScheduleControl.ScheduleStimulusMetadata, out var stimulus) ||
+            stimulus != owner.Continuity.Stimulus)
             return false;
 
         var cutoffId = EfRuntimeScheduleControlStore.CutoverId(origin.Scope.Persistence, selected.SlotId, origin.PublicationRevision, continuity);

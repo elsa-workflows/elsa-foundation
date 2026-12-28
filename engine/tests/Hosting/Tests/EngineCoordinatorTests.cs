@@ -1244,7 +1244,11 @@ public sealed class EngineCoordinatorTests
         WorkflowTriggerBinding[] claims =
         [
             Claim(RuntimeScheduleOccurrence.ReservationType, RuntimeScheduleOccurrence.ReservationKey(scheduleKey),
-                new() { [RuntimeScheduleControl.ScheduleKeyMetadata] = scheduleKey }),
+                new()
+                {
+                    [RuntimeScheduleControl.ScheduleKeyMetadata] = scheduleKey,
+                    [RuntimeScheduleControl.ScheduleStimulusMetadata] = new string('5', 64)
+                }),
             Claim("unrelated", "unrelated:identity", new() { ["owner"] = "other" })
         ];
         await host.Bindings.PrepareActivationAsync(activation, claims);

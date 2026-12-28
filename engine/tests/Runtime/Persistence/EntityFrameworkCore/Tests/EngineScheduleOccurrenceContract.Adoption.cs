@@ -21,7 +21,8 @@ internal static partial class EngineScheduleOccurrenceContract
         var bindings = new EfWorkflowTriggerBindingStore(context, access);
         var authority = new EfWorkflowActivationAuthority(context, access);
         var schedules = new EfRecurringTriggerScheduleStore(context, access, new Codec());
-        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, sources, access, clock, schedules);
+        var cutover = CutoverClock(access.Current.RequireScope(), clock);
+        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, sources, access, clock, [], schedules, cutover);
         var adoption = (IWorkflowScheduleAdoption)activationSwitch;
         var explicitDefault = new TriggerScope(access.Current.RequireScope(), PersistenceScope.DefaultValue);
         var implicitDefault = explicitDefault with { TenantId = null };
@@ -45,8 +46,7 @@ internal static partial class EngineScheduleOccurrenceContract
                 new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, node, bindingHash), identity.ArtifactId,
                     definition, identity.ArtifactVersion, identity.ArtifactHash, node, type, bindingHash, null, metadata,
                     Now, activation, slotId, TriggerCardinality.ReservationOnly, false);
-            var claim = Binding(RuntimeScheduleOccurrence.ReservationType, hash,
-                new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = key });
+            var claim = Binding(RuntimeScheduleOccurrence.ReservationType, hash, ClaimMetadata(key));
             var other = Binding("unrelated-reservation", "independent:" + suffix, new Dictionary<string, string>());
             var legacy = hasLegacy ? new RecurringTriggerSchedule(RecurringTriggerSchedule.BuildId(activation, identity.ArtifactId, node),
                 identity.ArtifactId, node, "Timer", "legacy:" + suffix, RecurringScheduleKind.Interval, "PT1M", Now,
@@ -84,7 +84,7 @@ internal static partial class EngineScheduleOccurrenceContract
         var restoredAuthority = new EfWorkflowActivationAuthority(restarted, access);
         var restoredBindings = new EfWorkflowTriggerBindingStore(restarted, access);
         var restoring = (IWorkflowScheduleAdoption)new EfWorkflowActivationSwitch(restoredAuthority, restoredBindings,
-            restoredSource, access, clock, new EfRecurringTriggerScheduleStore(restarted, access, new Codec()));
+            restoredSource, access, clock, [], new EfRecurringTriggerScheduleStore(restarted, access, new Codec()), cutover);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var peer = Task.Run(async () =>
         {
