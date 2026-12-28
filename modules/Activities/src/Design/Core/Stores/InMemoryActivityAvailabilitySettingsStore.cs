@@ -4,7 +4,7 @@ using Elsa.Activities.Design.Core.Options;
 
 namespace Elsa.Activities.Design.Core.Stores;
 
-public sealed class InMemoryActivityAvailabilitySettingsStore : IActivityAvailabilitySettingsStore
+internal sealed class InMemoryActivityAvailabilitySettingsStore : IActivityAvailabilitySettingsStore
 {
     private readonly ConcurrentDictionary<string, ActivityAvailabilitySettings> _settings = new(StringComparer.Ordinal);
 

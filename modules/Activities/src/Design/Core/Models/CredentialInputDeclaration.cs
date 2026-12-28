@@ -8,7 +8,7 @@ namespace Elsa.Activities.Design.Core.Models;
 /// each raises it through its own exception type. CLR reconciliation keeps its own rules, because it accepts a
 /// credential that can be bound.
 /// </summary>
-public static class CredentialInputDeclaration
+internal static class CredentialInputDeclaration
 {
     /// <summary>The first input that declares <c>isCredential: true</c>, or null when none does.</summary>
     public static InputDefinition? FindDeclared(IEnumerable<InputDefinition>? inputs) =>

@@ -10,7 +10,7 @@ namespace Elsa.Activities.Graph.Design.Models;
 /// Provider-owned source for an authored activity graph. The public activity contract is
 /// deliberately absent: it remains authoritative in Design Core and is supplied separately.
 /// </summary>
-public sealed record ActivityGraphManifest(
+internal sealed record ActivityGraphManifest(
     string ManifestSchemaVersion,
     JsonElement RootActivity,
     IReadOnlyList<ActivityGraphVariable> Variables,
@@ -362,17 +362,17 @@ public sealed record ActivityGraphManifest(
     }
 }
 
-public sealed record ActivityGraphVariable(
+internal sealed record ActivityGraphVariable(
     string ReferenceKey,
     string Name,
     TypeReference Type,
     string StorageDriverKey,
     ActivityInputDefault? InitialValue);
 
-public sealed record ActivityGraphOutputMapping(string OutputReferenceKey, ActivityInputDefault Source);
+internal sealed record ActivityGraphOutputMapping(string OutputReferenceKey, ActivityInputDefault Source);
 
-public sealed record ActivityGraphOutcomeMapping(
+internal sealed record ActivityGraphOutcomeMapping(
     string SourceOutcomeReferenceKey,
     string BoundaryOutcomeReferenceKey);
 
-public sealed record ActivityGraphManifestError(string Code, string JsonPointer, string Message);
+internal sealed record ActivityGraphManifestError(string Code, string JsonPointer, string Message);

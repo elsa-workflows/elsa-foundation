@@ -296,11 +296,11 @@ public sealed class EfDesignAtomicWrite(
 }
 
 /// <summary>Shared command adapter that canonicalizes request/result material and translates replay outcomes.</summary>
-public static class EfDesignAtomicCommand
+internal static class EfDesignAtomicCommand
 {
     private const string MaterialSchemaVersion = "1";
 
-    public static async Task<EfDesignAtomicCommandResult<TResult>> ExecuteAsync<TRequest, TResult>(
+    public static async Task<TResult> ExecuteAsync<TRequest, TResult>(
         IDesignAtomicWriter atomicWrite,
         Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey operationKey,
         string operationKind,
@@ -332,7 +332,7 @@ public static class EfDesignAtomicCommand
         return result.Status switch
         {
             EfDesignAtomicWriteStatus.Committed or EfDesignAtomicWriteStatus.Reconciled or EfDesignAtomicWriteStatus.Replayed =>
-                new(DeserializeOrThrow<TResult>(result.AuthoritativeResultJson!, options, operationKind), result.Status),
+                DeserializeOrThrow<TResult>(result.AuthoritativeResultJson!, options, operationKind),
             EfDesignAtomicWriteStatus.Conflict => throw new DesignPersistenceOperationConflictException(operationKind, operationKey.Value),
             EfDesignAtomicWriteStatus.Rejected => throw new DesignPersistenceOperationRejectedException(operationKind, operationKey.Value),
             _ => throw new ArgumentOutOfRangeException(nameof(result.Status))
@@ -356,8 +356,6 @@ public static class EfDesignAtomicCommand
         { throw new DesignPersistenceException(DesignPersistenceDomain.Activity, DesignPersistenceFailureKind.Serialization, "load", operation, exception); }
     }
 }
-
-public sealed record EfDesignAtomicCommandResult<TResult>(TResult Value, EfDesignAtomicWriteStatus Status) where TResult : notnull;
 
 public sealed class DesignPersistenceOperationConflictException(string kind, string key)
     : InvalidOperationException($"Design operation key '{key}' is already bound to different material for '{kind}'.");

@@ -8,7 +8,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// Derives the stimulus identity of a <see cref="Cron"/> start trigger: the opaque
 /// <c>(StimulusType, StimulusHash)</c> pair by which the engine finds the workflows that an expression starts.
 /// </summary>
-public static class CronStimulus
+internal static class CronStimulus
 {
     /// <summary>The stimulus type shared by every cron trigger.</summary>
     public const string StimulusType = "Cron";

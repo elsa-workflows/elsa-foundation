@@ -6,7 +6,7 @@ using Elsa.Activities.Design.Core.Models;
 
 namespace Elsa.Activities.Design.Core.Services;
 
-public sealed class DefaultActivityTypeKeyPolicy : IActivityTypeKeyPolicy
+internal sealed class DefaultActivityTypeKeyPolicy : IActivityTypeKeyPolicy
 {
     private const string Prefix = "elsa.user";
 

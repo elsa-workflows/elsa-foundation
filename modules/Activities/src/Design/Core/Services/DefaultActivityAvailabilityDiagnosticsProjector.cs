@@ -4,7 +4,7 @@ using Elsa.Activities.Design.Core.Options;
 
 namespace Elsa.Activities.Design.Core.Services;
 
-public sealed class DefaultActivityAvailabilityDiagnosticsProjector : IActivityAvailabilityDiagnosticsProjector
+internal sealed class DefaultActivityAvailabilityDiagnosticsProjector : IActivityAvailabilityDiagnosticsProjector
 {
     public ActivityAvailabilityDiagnostics Project(
         IEnumerable<IActivityDefinition> activities,

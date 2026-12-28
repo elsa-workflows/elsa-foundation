@@ -12,4 +12,8 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Design.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -9,7 +9,7 @@ namespace Elsa.Activities.Parallel.Models;
 /// to which branch so the runtime can fork all of them (each under a distinct engine <c>BranchId</c>) and
 /// join on their completions without re-reading the design document.
 /// </summary>
-public sealed class ParallelExecutableStructure
+internal sealed class ParallelExecutableStructure
 {
     [JsonConstructor]
     public ParallelExecutableStructure(
@@ -35,7 +35,7 @@ public sealed class ParallelExecutableStructure
 /// A single compiled branch: its stable name and the executable node id of its optional branch activity
 /// (<c>null</c> when the branch is empty).
 /// </summary>
-public sealed class ParallelExecutableBranch
+internal sealed class ParallelExecutableBranch
 {
     [JsonConstructor]
     public ParallelExecutableBranch(string name, string? activity = null)

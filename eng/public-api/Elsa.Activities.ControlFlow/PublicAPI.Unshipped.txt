@@ -8,9 +8,6 @@ Elsa.Activities.ControlFlow.Exceptions.ControlFlowExecutionException.ControlFlow
 Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure
 Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure.Body.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
 Elsa.Activities.ControlFlow.Loops.LoopAuthoredStructure.LoopAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? body = null) -> void
-Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure
-Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure.Body.get -> string?
-Elsa.Activities.ControlFlow.Loops.LoopExecutableStructure.LoopExecutableStructure(string? body = null) -> void
 Elsa.Activities.Do.Activities.Do
 Elsa.Activities.Do.Activities.Do.Condition.get -> bool
 Elsa.Activities.Do.Activities.Do.Condition.set -> void
@@ -25,15 +22,6 @@ Elsa.Activities.For.Activities.For.Start.get -> int
 Elsa.Activities.For.Activities.For.Start.set -> void
 Elsa.Activities.For.Activities.For.Step.get -> int
 Elsa.Activities.For.Activities.For.Step.set -> void
-Elsa.Activities.For.Internal.ForRange
-Elsa.Activities.For.Internal.ForRange.End.get -> int
-Elsa.Activities.For.Internal.ForRange.EndInclusive.get -> bool
-Elsa.Activities.For.Internal.ForRange.Equals(Elsa.Activities.For.Internal.ForRange other) -> bool
-Elsa.Activities.For.Internal.ForRange.ForRange() -> void
-Elsa.Activities.For.Internal.ForRange.HasFirst.get -> bool
-Elsa.Activities.For.Internal.ForRange.Next(int current) -> int?
-Elsa.Activities.For.Internal.ForRange.Start.get -> int
-Elsa.Activities.For.Internal.ForRange.Step.get -> int
 Elsa.Activities.ForEach.Activities.ForEach
 Elsa.Activities.ForEach.Activities.ForEach.Collection.get -> object?
 Elsa.Activities.ForEach.Activities.ForEach.Collection.set -> void
@@ -48,10 +36,6 @@ Elsa.Activities.If.Models.IfAuthoredStructure
 Elsa.Activities.If.Models.IfAuthoredStructure.Else.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
 Elsa.Activities.If.Models.IfAuthoredStructure.IfAuthoredStructure(Elsa.Workflows.Design.Core.Models.ActivityNode? then = null, Elsa.Workflows.Design.Core.Models.ActivityNode? else = null) -> void
 Elsa.Activities.If.Models.IfAuthoredStructure.Then.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
-Elsa.Activities.If.Models.IfExecutableStructure
-Elsa.Activities.If.Models.IfExecutableStructure.Else.get -> string?
-Elsa.Activities.If.Models.IfExecutableStructure.IfExecutableStructure(string? then = null, string? else = null) -> void
-Elsa.Activities.If.Models.IfExecutableStructure.Then.get -> string?
 Elsa.Activities.Parallel.Activities.Parallel
 Elsa.Activities.Parallel.Activities.Parallel.Parallel() -> void
 Elsa.Activities.Parallel.Models.ParallelAuthoredBranch
@@ -62,14 +46,6 @@ Elsa.Activities.Parallel.Models.ParallelAuthoredStructure
 Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.Branches.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelAuthoredBranch!>!
 Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.ParallelAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelAuthoredBranch!>? branches = null, int? threshold = null) -> void
 Elsa.Activities.Parallel.Models.ParallelAuthoredStructure.Threshold.get -> int?
-Elsa.Activities.Parallel.Models.ParallelExecutableBranch
-Elsa.Activities.Parallel.Models.ParallelExecutableBranch.Activity.get -> string?
-Elsa.Activities.Parallel.Models.ParallelExecutableBranch.Name.get -> string!
-Elsa.Activities.Parallel.Models.ParallelExecutableBranch.ParallelExecutableBranch(string! name, string? activity = null) -> void
-Elsa.Activities.Parallel.Models.ParallelExecutableStructure
-Elsa.Activities.Parallel.Models.ParallelExecutableStructure.Branches.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelExecutableBranch!>!
-Elsa.Activities.Parallel.Models.ParallelExecutableStructure.ParallelExecutableStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Parallel.Models.ParallelExecutableBranch!>? branches = null, int? threshold = null) -> void
-Elsa.Activities.Parallel.Models.ParallelExecutableStructure.Threshold.get -> int?
 Elsa.Activities.ParallelForEach.Activities.ParallelForEach
 Elsa.Activities.ParallelForEach.Activities.ParallelForEach.Collection.get -> object?
 Elsa.Activities.ParallelForEach.Activities.ParallelForEach.Collection.set -> void
@@ -82,9 +58,6 @@ Elsa.Activities.Switch.Activities.Switch
 Elsa.Activities.Switch.Activities.Switch.Switch() -> void
 Elsa.Activities.Switch.Activities.Switch.Value.get -> string?
 Elsa.Activities.Switch.Activities.Switch.Value.set -> void
-Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator
-Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.SwitchDuplicateCaseValidator(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService) -> void
-Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.Validate(Elsa.Workflows.Design.Core.Contracts.IWorkflowDefinitionDraft! draft, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IEnumerable<Elsa.Workflows.Design.Validations.Core.Models.ValidationError!>!>
 Elsa.Activities.Switch.Models.SwitchAuthoredCase
 Elsa.Activities.Switch.Models.SwitchAuthoredCase.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode?
 Elsa.Activities.Switch.Models.SwitchAuthoredCase.CaseId.get -> string?
@@ -147,7 +120,6 @@ const Elsa.Activities.Switch.Activities.Switch.CaseSlotSuffix = "]" -> string!
 const Elsa.Activities.Switch.Activities.Switch.DefaultSlotName = "Switch.Default" -> string!
 const Elsa.Activities.Switch.Activities.Switch.StructureKind = "elsa.switch.structure" -> string!
 const Elsa.Activities.Switch.Activities.Switch.StructureSchemaVersion = "2.0.0" -> string!
-const Elsa.Activities.Switch.Internal.SwitchDuplicateCaseValidator.ErrorType = "Switch/DuplicateCase" -> string!
 const Elsa.Activities.Switch.Models.SwitchModes.MatchAny = "MatchAny" -> string!
 const Elsa.Activities.Switch.Models.SwitchModes.MatchFirst = "MatchFirst" -> string!
 const Elsa.Activities.Switch.Models.SwitchModes.ModeKey = "mode" -> string!
@@ -162,7 +134,6 @@ override Elsa.Activities.For.Activities.For.Execute(Elsa.Activities.CompositeCon
 override Elsa.Activities.For.Activities.For.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
 override Elsa.Activities.For.Activities.For.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
 override Elsa.Activities.For.Activities.For.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
-override Elsa.Activities.For.Internal.ForRange.GetHashCode() -> int
 override Elsa.Activities.ForEach.Activities.ForEach.Execute(Elsa.Activities.CompositeContext! context) -> void
 override Elsa.Activities.ForEach.Activities.ForEach.IterationOf(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> string?
 override Elsa.Activities.ForEach.Activities.ForEach.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
@@ -193,9 +164,6 @@ override Elsa.Activities.While.Activities.While.IterationOf(System.Text.Json.Jso
 override Elsa.Activities.While.Activities.While.MigrateStructure(Elsa.Activities.StructureMove! move) -> Elsa.Activities.StructureMigration!
 override Elsa.Activities.While.Activities.While.OnChildCompleted(Elsa.Activities.CompositeContext! context, Elsa.Activities.ChildCompleted! child) -> void
 override Elsa.Activities.While.Activities.While.PrepareRetry(System.Text.Json.JsonElement? state, Elsa.Activities.ChildActivation! child) -> System.Text.Json.JsonElement?
-static Elsa.Activities.For.Internal.ForRange.Create(int start, int end, int step, bool endInclusive = false) -> Elsa.Activities.For.Internal.ForRange
-static Elsa.Activities.For.Internal.ForRange.operator !=(Elsa.Activities.For.Internal.ForRange left, Elsa.Activities.For.Internal.ForRange right) -> bool
-static Elsa.Activities.For.Internal.ForRange.operator ==(Elsa.Activities.For.Internal.ForRange left, Elsa.Activities.For.Internal.ForRange right) -> bool
 static Elsa.Activities.Parallel.Activities.Parallel.BranchSlotName(string! name) -> string!
 static Elsa.Activities.Switch.Activities.Switch.CaseSlotName(string! match) -> string!
 static Elsa.Activities.Switch.Activities.Switch.ConditionInputKey(string! caseId) -> string!
@@ -207,5 +175,3 @@ static Elsa.Workflows.ControlFlowBuilderExtensions.Parallel(this Elsa.Workflows.
 static Elsa.Workflows.ControlFlowBuilderExtensions.ParallelForEach<T>(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.IWorkflowValue<System.Collections.Generic.IEnumerable<T>!>! items, System.Action<Elsa.Workflows.ISequenceBuilder!, Elsa.Workflows.WorkflowValue<T>!>! body, Elsa.Workflows.ActivityArgument<int> maxDegreeOfParallelism = default(Elsa.Workflows.ActivityArgument<int>), string? nodeId = null) -> void
 static Elsa.Workflows.ControlFlowBuilderExtensions.Switch(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.WorkflowValue<string!>! value, System.Collections.Generic.Dictionary<string!, System.Action<Elsa.Workflows.ISequenceBuilder!>!>! cases, System.Action<Elsa.Workflows.ISequenceBuilder!>? default = null, string? nodeId = null) -> void
 static Elsa.Workflows.ControlFlowBuilderExtensions.While(this Elsa.Workflows.ISequenceBuilder! sequence, Elsa.Workflows.WorkflowValue<bool>! condition, System.Action<Elsa.Workflows.ISequenceBuilder!>! body, string? nodeId = null) -> void
-~override Elsa.Activities.For.Internal.ForRange.Equals(object obj) -> bool
-~override Elsa.Activities.For.Internal.ForRange.ToString() -> string

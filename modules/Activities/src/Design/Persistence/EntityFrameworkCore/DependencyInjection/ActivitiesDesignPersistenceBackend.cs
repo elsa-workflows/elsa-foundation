@@ -4,17 +4,15 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Elsa.Activities.Design.Persistence.Core.Composition;
+namespace Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 
 /// <summary>
 /// Records the exact service descriptors owned by the selected Activities Design persistence
 /// backend. The record is deliberately local to Activities Design: workflow design and publishing
-/// persistence have separate replacement contracts and must not accidentally switch this lane.
+/// persistence have separate replacement contracts and are recorded on their own.
 /// </summary>
-public sealed class ActivitiesDesignPersistenceBackend
+internal sealed class ActivitiesDesignPersistenceBackend
 {
-    public const string EntityFramework = "entity-framework";
-
     /// <summary>
     /// Contracts that an Activities Design persistence implementation replaces. A service with one
     /// of these types must either be owned by the selected backend or be rejected before mutation.
@@ -63,21 +61,11 @@ public sealed class ActivitiesDesignPersistenceBackend
     };
 
     private readonly IReadOnlyList<ServiceDescriptor> descriptors;
-    private readonly Action<IServiceCollection>? withdrawExternalDeclarations;
 
-    /// <param name="withdrawExternalDeclarations">
-    /// Withdraws declarations this backend keeps outside its owned descriptors, such as storage units in a
-    /// shared catalog, when another backend replaces it. It lets a provider-neutral switch clean up after a
-    /// backend without referencing that backend's assembly.
-    /// </param>
     public ActivitiesDesignPersistenceBackend(
-        string name,
         string configurationFingerprint,
-        IEnumerable<ServiceDescriptor> descriptors,
-        Action<IServiceCollection>? withdrawExternalDeclarations = null)
+        IEnumerable<ServiceDescriptor> descriptors)
     {
-        if (name is not EntityFramework)
-            throw new ArgumentException($"Unknown Activities Design persistence backend '{name}'.", nameof(name));
         ArgumentException.ThrowIfNullOrWhiteSpace(configurationFingerprint);
         ArgumentNullException.ThrowIfNull(descriptors);
 
@@ -85,22 +73,14 @@ public sealed class ActivitiesDesignPersistenceBackend
         if (this.descriptors.Count == 0)
             throw new ArgumentException("At least one owned Activities Design persistence descriptor is required.", nameof(descriptors));
 
-        Name = name;
         ConfigurationFingerprint = configurationFingerprint;
-        this.withdrawExternalDeclarations = withdrawExternalDeclarations;
     }
-
-    public string Name { get; }
 
     public string ConfigurationFingerprint { get; }
 
     public IReadOnlyList<ServiceDescriptor> Descriptors => descriptors;
 
     public bool Owns(ServiceDescriptor descriptor) => descriptors.Contains(descriptor);
-
-    public bool HasConfiguration(string name, string configurationFingerprint) =>
-        StringComparer.Ordinal.Equals(Name, name) &&
-        StringComparer.Ordinal.Equals(ConfigurationFingerprint, configurationFingerprint);
 
     /// <summary>
     /// True for a replacement-contract registration that the framework supplies as a stand-in until a
@@ -155,7 +135,7 @@ public sealed class ActivitiesDesignPersistenceBackend
     /// <summary>
     /// Confirms that every descriptor captured by this backend is still present and remains the
     /// exclusive registration for its service type. A caller cannot append a second store or
-    /// silently replace one of the backend's ports and then switch persistence families.
+    /// silently replace one of the backend's ports.
     /// </summary>
     public void EnsureOwnsRegisteredDescriptors(IServiceCollection services)
     {
@@ -163,7 +143,7 @@ public sealed class ActivitiesDesignPersistenceBackend
         foreach (var descriptor in descriptors)
         {
             if (!services.Contains(descriptor))
-                throw new InvalidOperationException($"Activities Design backend '{Name}' no longer owns one of its registrations.");
+                throw new InvalidOperationException("The Activities Design EF backend no longer owns one of its registrations.");
         }
 
         foreach (var serviceType in descriptors.Select(descriptor => descriptor.ServiceType).Distinct())
@@ -171,37 +151,7 @@ public sealed class ActivitiesDesignPersistenceBackend
             var owned = descriptors.Where(descriptor => descriptor.ServiceType == serviceType).ToArray();
             var registered = services.Where(descriptor => descriptor.ServiceType == serviceType).ToArray();
             if (registered.Length != owned.Length || owned.Any(descriptor => !registered.Contains(descriptor)))
-                throw new InvalidOperationException($"Activities Design backend '{Name}' no longer exclusively owns {serviceType.Name}.");
-        }
-    }
-
-    /// <summary>
-    /// Removes this backend's exact descriptors, including its ownership marker, and withdraws its external
-    /// declarations. Callers that must stay atomic snapshot that external state before calling.
-    /// </summary>
-    public void RemoveOwnedDescriptors(IServiceCollection services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        EnsureOwnsRegisteredDescriptors(services);
-
-        var snapshot = services.ToArray();
-        try
-        {
-            foreach (var descriptor in descriptors)
-                services.Remove(descriptor);
-            for (var index = services.Count - 1; index >= 0; index--)
-            {
-                if (ReferenceEquals(services[index].ImplementationInstance, this))
-                    services.RemoveAt(index);
-            }
-            withdrawExternalDeclarations?.Invoke(services);
-        }
-        catch
-        {
-            services.Clear();
-            foreach (var descriptor in snapshot)
-                services.Add(descriptor);
-            throw;
+                throw new InvalidOperationException($"The Activities Design EF backend no longer exclusively owns {serviceType.Name}.");
         }
     }
 }

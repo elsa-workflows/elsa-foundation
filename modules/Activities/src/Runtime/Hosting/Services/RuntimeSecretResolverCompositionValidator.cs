@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Activities.Runtime.Services;
 
 /// <summary>The service collection the runtime was composed in, read again at shell activation.</summary>
-public sealed record RuntimeSecretResolverComposition(IServiceCollection Services);
+internal sealed record RuntimeSecretResolverComposition(IServiceCollection Services);
 
 /// <summary>
 /// Fails shell activation when the host composes more than one <see cref="IRuntimeSecretResolver"/>, naming every
@@ -19,7 +19,7 @@ public sealed record RuntimeSecretResolverComposition(IServiceCollection Service
 /// service collection once every feature has registered. It counts registrations rather than resolving them: this is
 /// detection, not a contribution-style consumer of the contract, which the framework forbids.
 /// </remarks>
-public sealed class RuntimeSecretResolverCompositionValidator(RuntimeSecretResolverComposition composition) : IShellInitializer
+internal sealed class RuntimeSecretResolverCompositionValidator(RuntimeSecretResolverComposition composition) : IShellInitializer
 {
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {

@@ -14,7 +14,7 @@ namespace Elsa.Activities.Flowchart.Internal;
 /// trigger begins at that trigger when it is an entry of this Flowchart (a direct child with no inbound connection, or
 /// the start node), and at the start node when the trigger is deeper.
 /// </summary>
-public sealed class FlowchartStartEntryProvider(
+internal sealed class FlowchartStartEntryProvider(
     [FromKeyedServices(TriggerReach.Request)] IEnumerable<ITriggerIndex> requestStarts,
     [FromKeyedServices(TriggerReach.Recurrence)] IEnumerable<ITriggerIndex> recurringStarts) : IStructuralStartEntryProvider
 {

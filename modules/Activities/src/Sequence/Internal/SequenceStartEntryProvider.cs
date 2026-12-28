@@ -9,7 +9,7 @@ namespace Elsa.Activities.Sequence.Internal;
 /// The Sequence's answer to the start-path rule (spec 238): every run begins at the first child, whichever trigger
 /// started it, so a start trigger is valid inside a Sequence only through child 0.
 /// </summary>
-public sealed class SequenceStartEntryProvider : IStructuralStartEntryProvider
+internal sealed class SequenceStartEntryProvider : IStructuralStartEntryProvider
 {
     public string StructureKind => SequenceActivity.StructureKind;
 

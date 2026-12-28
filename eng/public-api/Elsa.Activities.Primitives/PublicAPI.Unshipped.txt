@@ -25,10 +25,6 @@ Elsa.Activities.Primitives.Activities.EventResult.EventName.get -> string!
 Elsa.Activities.Primitives.Activities.EventResult.EventResult(string! eventName, System.Text.Json.JsonElement? payload = null) -> void
 Elsa.Activities.Primitives.Activities.EventResult.Payload.get -> System.Text.Json.JsonElement?
 Elsa.Activities.Primitives.Activities.EventStimulus
-Elsa.Activities.Primitives.Activities.EventTriggerStimulusProvider
-Elsa.Activities.Primitives.Activities.EventTriggerStimulusProvider.Describe(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! node) -> Elsa.Workflows.Runtime.Core.Models.ActivityTriggerStimulusResult!
-Elsa.Activities.Primitives.Activities.EventTriggerStimulusProvider.EventTriggerStimulusProvider() -> void
-Elsa.Activities.Primitives.Activities.EventTriggerStimulusProvider.ProviderId.get -> string!
 Elsa.Activities.Primitives.Activities.EventWaitState
 Elsa.Activities.Primitives.Activities.EventWaitState.<Clone>$() -> Elsa.Activities.Primitives.Activities.EventWaitState!
 Elsa.Activities.Primitives.Activities.EventWaitState.Deconstruct(out string! EventName) -> void

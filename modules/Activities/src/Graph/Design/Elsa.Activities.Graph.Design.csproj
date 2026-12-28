@@ -13,4 +13,8 @@
     <ProjectReference Include="..\..\..\..\Workflows\src\Publishing\Core\Elsa.Workflows.Publishing.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Graph.Tests" />
+  </ItemGroup>
+
 </Project>

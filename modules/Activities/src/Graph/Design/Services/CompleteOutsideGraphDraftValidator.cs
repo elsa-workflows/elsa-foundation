@@ -13,7 +13,7 @@ namespace Elsa.Activities.Graph.Design.Services;
 /// <see cref="GraphActivityProvider"/>, so this validator never sees them. At run time an unenclosed Complete node
 /// faults with <c>runtime.ancestor-notification.target-not-found</c>.
 /// </summary>
-public sealed class CompleteOutsideGraphDraftValidator(
+internal sealed class CompleteOutsideGraphDraftValidator(
     IActivityStructureService activityStructureService,
     IActivityDefinitionLookup activityDefinitionLookup) : IDraftValidator
 {

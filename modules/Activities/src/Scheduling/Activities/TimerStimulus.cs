@@ -8,7 +8,7 @@ namespace Elsa.Activities.Scheduling.Activities;
 /// Derives the stimulus identity of a <see cref="Timer"/> start trigger: the opaque
 /// <c>(StimulusType, StimulusHash)</c> pair by which the engine finds the workflows that an interval starts.
 /// </summary>
-public static class TimerStimulus
+internal static class TimerStimulus
 {
     /// <summary>The stimulus type shared by every interval timer trigger.</summary>
     public const string StimulusType = "Timer";
