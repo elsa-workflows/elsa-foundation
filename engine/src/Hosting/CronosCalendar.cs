@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Hosting;
 /// Cron occurrences on the engine host, read as the old core reads them (Cronos, UTC): five fields are standard cron, six or
 /// more include seconds, and an occurrence is the first strictly after the given time.
 /// </summary>
-public sealed class CronosCalendar : ICronCalendar
+internal sealed class CronosCalendar : ICronCalendar
 {
     public long? Next(string expression, long after) =>
         Parse(expression).GetNextOccurrence(DateTimeOffset.FromUnixTimeMilliseconds(after), TimeZoneInfo.Utc, inclusive: false)?.ToUnixTimeMilliseconds();

@@ -9,7 +9,7 @@ using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
-public static partial class Compiled
+internal static partial class Compiled
 {
     public static ServiceProvider ScriptFixtureServices(IJavaScriptScriptEvaluator evaluator)
     {

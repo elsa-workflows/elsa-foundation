@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Text.Json;
@@ -366,7 +367,7 @@ public sealed partial class EngineRunVariablesTests
         var view = Run("test", ActorStatus.Running, executable.Identity.ArtifactId, suspended: true);
         var ordinary = new Reads();
         var isolated = new Reads((view, JsonSerializer.Serialize(waiting.Native)));
-        var isolatedScope = EmbeddedTenant.Isolate(Scope, "test-runs");
+        var isolatedScope = EmbeddedActorTenant.Isolate(Scope, "test-runs");
         var header = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader(executable.Identity.ArtifactId, DefinitionId, true, null, null)
         {
             Model = NativeExecutionModel.ModelKey,

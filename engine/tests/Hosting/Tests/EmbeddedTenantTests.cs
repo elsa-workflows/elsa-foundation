@@ -24,12 +24,12 @@ public sealed class EmbeddedTenantTests
         var isolated = EmbeddedActorTenant.Isolate(configured, "workflow-test-run");
         Assert.True(isolated.IsHostIsolated);
         Assert.NotEqual(configured.Tenant, isolated.Tenant);
-        Assert.Equal(isolated.Tenant, EmbeddedTenant.Isolate(configured, "workflow-test-run").Tenant);
-        Assert.NotEqual(isolated.Tenant, EmbeddedTenant.Isolate(configured, "another-purpose").Tenant);
+        Assert.Equal(isolated.Tenant, EmbeddedActorTenant.Isolate(configured, "workflow-test-run").Tenant);
+        Assert.NotEqual(isolated.Tenant, EmbeddedActorTenant.Isolate(configured, "another-purpose").Tenant);
 
         var sameName = ContractScopes.Bind(configured.Tenant);
         Assert.Throws<InvalidOperationException>(() => EmbeddedActorTenant.Isolate(sameName, "workflow-test-run"));
-        Assert.Throws<InvalidOperationException>(() => EmbeddedTenant.Isolate(isolated, "nested"));
+        Assert.Throws<InvalidOperationException>(() => EmbeddedActorTenant.Isolate(isolated, "nested"));
         Assert.Throws<ArgumentException>(() => EmbeddedActorTenant.Isolate(configured, " "));
     }
 }

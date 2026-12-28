@@ -3,12 +3,12 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// The schedule actors of a host that runs none. Such a host also says <c>Schedules: false</c> in its
-/// <see cref="EngineHostCapabilities"/>, so a Timer or Cron publish is refused where it is mapped and nothing reaches here;
+/// The schedule actors of a host whose <see cref="EngineHostCapabilities"/> say <c>Schedules: false</c>.
+/// A Timer or Cron publish is refused where it is mapped, so nothing reaches here;
 /// should one still, setting a schedule throws with <paramref name="reason"/>. Stopping a schedule does nothing, since
 /// none runs, so unpublishing never fails on it.
 /// </summary>
-public sealed class UnavailableScheduleActors(string reason) : IScheduleActors
+internal sealed class UnavailableScheduleActors(string reason) : IScheduleActors
 {
     public string Reason { get; } = string.IsNullOrWhiteSpace(reason) ? throw new ArgumentException("Name why schedules are unavailable.", nameof(reason)) : reason;
 

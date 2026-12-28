@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Net;
@@ -220,7 +221,7 @@ public sealed class EngineRunListTests
     [InlineData("WorkflowDesignDraft", "WorkflowDesignDraft", false)]
     public async Task Expired_source_does_not_hide_retained_activity_root(string sourceKind, string requestedKind, bool hasEvidence)
     {
-        var isolated = EmbeddedTenant.Isolate(Scope, "test-run");
+        var isolated = EmbeddedActorTenant.Isolate(Scope, "test-run");
         var created = DateTimeOffset.UtcNow.AddMinutes(-60);
         var scope = new WorkflowTestScope("bound", created.AddMinutes(30), Tenant, new(WorkflowExecutionPartition.DefaultValue));
         var record = new WorkflowTestScopeRecord(scope, WorkflowTestScopeState.Closed, created,
@@ -266,7 +267,7 @@ public sealed class EngineRunListTests
     [Fact]
     public async Task Retained_run_stream_includes_exact_actor_test_scope_and_counts_hidden_candidates()
     {
-        var isolated = EmbeddedTenant.Isolate(Scope, "test-run");
+        var isolated = EmbeddedActorTenant.Isolate(Scope, "test-run");
         var now = DateTimeOffset.UtcNow;
         var testScope = new WorkflowTestScope("bound", now.AddMinutes(10), Tenant, new(WorkflowExecutionPartition.DefaultValue));
         var scopeStore = new RetainedTestScopeStore(new WorkflowTestScopeRecord(testScope, WorkflowTestScopeState.Open, now)
@@ -514,7 +515,6 @@ public sealed class EngineRunListTests
             services.AddFoundationIdentityAbstractions();
             services.AddPersistenceCore();
             services.AddSingleton(new EngineServing());
-            services.AddSingleton<IScheduleActors>(new UnavailableScheduleActors(EngineHostCapabilities.SchedulesUnavailable));
             services.AddSingleton(new EngineRuns(Scope, _ => ValueTask.FromResult<IActorReads>(new Reads(Views[0]))));
             services.AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(new RuntimeDurableValueStorageDriverRegistry([]));
         }

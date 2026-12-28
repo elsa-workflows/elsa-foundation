@@ -256,11 +256,14 @@ public sealed class MappedRunTests
     }
 
     [Theory]
-    [InlineData("Receipt", null, true)]
-    [InlineData("$result", "receipt", true)]
-    [InlineData("$result", "customer", false)]
-    [InlineData("Customer", "receipt", false)]
-    public void An_older_class_is_refused_where_the_workflow_reads_an_output_that_it_lacks(string projection, string? member, bool isRefused)
+    [InlineData("Receipt", null, false, true)]
+    [InlineData("$result", "receipt", false, true)]
+    [InlineData("$result", "customer", false, false)]
+    [InlineData("Customer", "receipt", false, false)]
+    [InlineData("Receipt", null, true, true)]
+    [InlineData("Customer", null, true, false)]
+    public void An_older_class_is_refused_where_the_workflow_reads_an_output_that_it_lacks(string projection, string? member, bool isCaptured,
+        bool isRefused)
     {
         const string key = "Acme.Contact";
         const string consumer = Activities.ActivityRegistry.CatalogConsumer;
@@ -270,12 +273,16 @@ public sealed class MappedRunTests
         var contract = new ActivityContract(key, "1.1.0", consumer, payload, [], new(new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default,
             [new("Customer", "customer", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default),
              new("Receipt", "receipt", new ValueTypeDescriptor("Object"), true, ActivityValuePolicy.Default)]), ["Done"], new(consumer, key));
+        // The workflow reads an output where a later node takes it as an input, or where the node itself saves it in a variable.
         var leaf = new ExecutableNode("contact", "contact", key, "1.1.0", consumer, payload,
-            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract);
-        var read = member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>(), activityContract: contract,
+            outputCaptures: isCaptured ? new Dictionary<string, RuntimeOutputCapture> { [projection] = Capture(projection, "kept") } : null);
+        var read = isCaptured ? VariableRead("Value", "kept")
+            : member is null ? Result("Value", "contact", projection) : ResultMember("Value", "contact", projection, member);
         var registry = new EngineActivityRegistry([.. FixtureActivityRegistry(EngineHostCapabilities.All).All, new(older, _ => new ContactResultLeaf())], [], InstalledServices());
 
-        var error = Record.Exception(() => NativeExecutableMapper.Map(Executable(Sequence("root", leaf, SetOutput("store", "observed", read))),
+        var error = Record.Exception(() => NativeExecutableMapper.Map(
+            Executable(Sequence("root", leaf, SetOutput("store", "observed", read)), Variable("kept", "kept")),
             EngineHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal(isRefused, error is not null);
@@ -381,6 +388,59 @@ public sealed class MappedRunTests
             NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
 
         Assert.Equal((isForOtherHost, "Notify"), (refusal.IsRegistrationRefusal, refusal.DisplayName));
+    }
+
+    /// <summary>
+    /// While a cluster is upgraded host by host, an older class takes a workflow that a later release published, as long as every input
+    /// that the release added has what publication writes for an input the author left out: its declared default, else nothing where it
+    /// can be null, else the default of its type.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("priority", "does not preserve pinned input 'priority'")]
+    [InlineData("urgent", "does not preserve pinned input 'urgent'")]
+    [InlineData("retries", "does not preserve pinned input 'retries'")]
+    public void An_older_class_takes_a_node_that_leaves_out_the_inputs_that_a_later_release_added(string? used, string? expectedRefusal)
+    {
+        const string key = "Acme.Notify";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var text = new Activities.ActivityInputDescriptor("text", "String", false) { IsNullable = true };
+        var later = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf,
+            [text, new("priority", "Int32", false) { IsNullable = true }, new("urgent", "Boolean", false), new("retries", "Int32", false)],
+            [], ["Done"], [], null, false, Activities.SideEffectProfile.External, false, false, null, new("Notify"));
+        var payload = JsonSerializer.SerializeToElement(later, JsonBaseline.Options);
+        var contract = new ActivityContract(key, later.Version, consumer, payload,
+            [
+                new("text", "Text", new ValueTypeDescriptor("String"), false, true, false, null, ActivityValuePolicy.Default),
+                new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, false, null, ActivityValuePolicy.Default),
+                new("urgent", "Urgent", new ValueTypeDescriptor("Boolean"), false, false, false, null, ActivityValuePolicy.Default),
+                new("retries", "Retries", new ValueTypeDescriptor("Int32"), false, false, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)
+            ],
+            new(new("Unit"), false, ActivityValuePolicy.Default, []), later.Outcomes, new(consumer, key));
+        var bindings = new Dictionary<string, RuntimeInputBinding>
+        {
+            ["text"] = LeftOut("text", "String"),
+            ["priority"] = LeftOut("priority", "Int32"),
+            ["urgent"] = Literal("urgent", false, "Boolean"),
+            ["retries"] = Literal("retries", 3, "Int32")
+        };
+        if (used is not null) bindings[used] = used == "urgent" ? Literal(used, true, "Boolean") : Literal(used, 7, "Int32");
+        var executable = Executable(new ExecutableNode("notify", "notify", key, later.Version, consumer, payload, bindings,
+            new Dictionary<string, string>(), activityContract: contract));
+        var older = new Activities.ActivityRegistry([new(later with { Version = "1.0.0", Inputs = [text] }, _ => new NotifyLeaf())]);
+        Native.Workflow Map() => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: older);
+
+        if (expectedRefusal is null)
+        {
+            Assert.Equal(["priority", "retries", "urgent"], Map().Root.Hosted!.UnusedInputs.Order(StringComparer.Ordinal));
+            return;
+        }
+
+        var refusal = Assert.Throws<NativeMappingRefusedException>(Map);
+        Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+
+        static RuntimeInputBinding LeftOut(string input, string alias) => new(input, new ValueTypeDescriptor(alias), SavedInline,
+            RuntimeInputBindingSource.Literal, literal: ValueEnvelope.Absent(new ValueTypeDescriptor(alias), SavedInline));
     }
 
     /// <summary>During an upgrade, a run and its jobs go from a newer host to an older one with the inputs that the newer one saved.</summary>

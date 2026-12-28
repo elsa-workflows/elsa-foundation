@@ -27,13 +27,11 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
 using Activities = Elsa.Activities;
 using ArgumentValue = Elsa.Expressions.Core.Models.ArgumentValue;
-using VariableDefinition = Elsa.Expressions.Core.Models.VariableDefinition;
 using Do = Elsa.Activities.Do.Activities.Do;
 using For = Elsa.Activities.For.Activities.For;
 using ForEach = Elsa.Activities.ForEach.Activities.ForEach;
@@ -76,7 +74,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Confirm), "Elsa.Confirm")]
     [InlineData(typeof(Compensate), "Elsa.Compensate")]
     [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
-    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_engine_execution(Type activity, string key)
+    public async Task Compensation_declarations_stay_in_the_catalog_and_are_unavailable_on_the_engine(Type activity, string key)
     {
         const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var services = new ServiceCollection().AddLogging();
@@ -91,13 +89,6 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Same(activity, registration.ImplementationType);
         Assert.Equal(reason, registration.Unavailable);
         Assert.Single(await Assert.IsType<ClrActivityReconciliationSource>(Assert.Single(provider.GetServices<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>())).Read(default), row => row.ActivityTypeKey == key);
-
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [activity], installedRegistry: registry);
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId).AsTask());
-        Assert.Equal((executable.RootActivity.ExecutableNodeId, reason), (refusal.Node, refusal.Reason));
     }
 
     private static string Hash(ActivityVersionReconciliationModel row)
@@ -323,42 +314,29 @@ public sealed class ClassRegistrationPublicationTests
                 [], otherVersions: [catalog], installedRegistry: installed);
     }
 
-    /// <summary>While a cluster is upgraded host by host, workflows that a new host published also run on the old ones.</summary>
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData(nameof(Notify.Priority), "does not preserve pinned input 'Priority'")]
-    [InlineData(nameof(Notify.Retries), "does not preserve pinned input 'Retries'")]
-    [InlineData(nameof(Notification.Receipt), "has no output 'Receipt'")]
-    public async Task An_older_class_runs_a_workflow_that_leaves_out_what_a_later_release_added(string? used, string? expectedRefusal)
+    /// <summary>
+    /// An older class of the same major version runs a workflow as long as it leaves out the inputs that a later release added. The
+    /// engine tells that by comparing each input with what its contract says is published when the author leaves it out: the declared
+    /// default, else nothing where the input can be null, else the default of its type.
+    /// </summary>
+    [Fact]
+    public async Task An_input_that_the_author_leaves_out_is_published_as_its_contract_says()
     {
-        var receipt = new VariableDefinition("receipt", "receipt", new TypeReference("String"), StorageDriverType: null, Default: null);
         var executable = await SecretBindingCompilerFixture.CompileAsync(
-            new ActivityNode("notify", typeof(Notify).FullName!,
-                used is nameof(Notify.Priority) or nameof(Notify.Retries) ? [new ArgumentState(used, ArgumentValue.FromClr(7, "Literal"), null, null, null, null)] : [],
-                used == nameof(Notification.Receipt)
-                    ? [new ArgumentState(used, ArgumentValue.FromClr(JsonSerializer.SerializeToElement(new { referenceKey = "receipt", declaringScopeId = "workflow" }), "Variable"), null, null, null, null)]
-                    : []),
-            [typeof(Notify)], variables: [receipt]);
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var later = Assert.Single(SecretBindingCompilerFixture.RegistryOf([typeof(Notify)]).All).Descriptor;
-        var older = new Activities.ActivityRegistration(later with
-        {
-            Version = "4.0.0",
-            Inputs = [.. later.Inputs.Where(input => input.Key == nameof(Notify.Text))],
-            Outputs = [.. later.Outputs.Where(output => output.Key == nameof(Notification.Id))],
-            Outcomes = ["Done"]
-        }, _ => throw new InvalidOperationException("Mapping activation."));
-        var map = NativeExecutableMapper.MapStoredAsync(store, new Activities.ActivityRegistry([older]), executable.Identity.ArtifactId).AsTask();
+            new ActivityNode("notify", typeof(Notify).FullName!, [], []), [typeof(Notify)]);
 
-        if (expectedRefusal is null)
-        {
-            Assert.NotNull(await map);
-            return;
-        }
-
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() => map);
-        Assert.Contains(expectedRefusal, refusal.Reason, StringComparison.Ordinal);
+        var bindings = executable.RootActivity.InputBindings;
+        var contract = executable.RootActivity.ActivityContract!.Inputs;
+        var (priority, urgent, retries) = (contract[nameof(Notify.Priority)], contract[nameof(Notify.Urgent)], contract[nameof(Notify.Retries)]);
+        Assert.True(priority.IsNullable);
+        Assert.Null(priority.DefaultValue);
+        Assert.Equal(ValuePresence.Absent, bindings[priority.Key].Literal!.Presence);
+        Assert.False(urgent.IsNullable);
+        Assert.Null(urgent.DefaultValue);
+        Assert.Equal("Boolean", urgent.Type.Alias);
+        Assert.False(bindings[urgent.Key].LiteralValue!.Value.GetBoolean());
+        Assert.Equal(3, retries.DefaultValue!.Value.GetInt32());
+        Assert.True(JsonElement.DeepEquals(retries.DefaultValue.Value, bindings[retries.Key].LiteralValue!.Value));
     }
 
     [Fact]
@@ -453,15 +431,10 @@ public sealed class ClassRegistrationPublicationTests
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => throw new NotSupportedException();
     }
 
-    public sealed record Notification([property: Activities.Output] string Id, [property: Activities.Output] string Receipt);
-
-    /// <summary>Everything but the text and the id was added by a release after 4.0.0.</summary>
-    [Activities.Activity("Tests.Notify"), Activities.Version("4.1.0"), Activities.ActivityOutcome("Done"), Activities.ActivityOutcome("Postponed")]
-    public sealed class Notify : Activities.Activity<Notification>
+    /// <summary>One input of each kind that an author can leave out.</summary>
+    [Activities.Activity("Tests.Notify"), Activities.Version("1.0.0")]
+    public sealed class Notify : Activities.Activity<string>
     {
-        [Activities.ActivityInput]
-        public string? Text { get; set; }
-
         [Activities.ActivityInput]
         public int? Priority { get; set; }
 

@@ -7,7 +7,7 @@ using Native = Elsa.Workflows.Engine.Model;
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>Runs one published installed activity on its own, as the root of a Test Run (spec 221).</summary>
-public static partial class NativeExecutableMapper
+internal static partial class NativeExecutableMapper
 {
     /// <summary>The code of a refused test: at the start request, or as the fault of an accepted run whose implementation is gone.</summary>
     internal const string InstalledActivityTestRefusedCode = "activity-test.refused";

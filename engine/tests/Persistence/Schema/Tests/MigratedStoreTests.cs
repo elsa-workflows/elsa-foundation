@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Hosting;
@@ -62,7 +63,7 @@ public sealed class MigratedStoreTests : IDisposable
         var path = Path.Combine(folder.FullName, "isolated.db");
 
         await Assert.ThrowsAsync<ArgumentException>("publisherScope", () => SqliteEmbeddedHosting.PrepareStoreAsync(path, ActorType,
-            EmbeddedTenant.Isolate(Tenant, "test-run"), (_, _) => Task.CompletedTask));
+            EmbeddedActorTenant.Isolate(Tenant, "test-run"), (_, _) => Task.CompletedTask));
 
         Assert.False(File.Exists(path));
     }

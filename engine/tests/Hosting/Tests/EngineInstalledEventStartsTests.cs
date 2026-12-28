@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Locking.Core;
 using Elsa.Workflows.Engine.Serving;
@@ -985,7 +986,7 @@ public sealed class EngineInstalledEventStartsTests
                 var waiting = new Dictionary<string, ActorCore.ActorRef>();
                 var controls = new Dictionary<string, Elsa.Activities.Recurrence>();
                 const string removedBeforeSet = "event:RetiredBeforeSet";
-                var otherTenant = EmbeddedTenant.Isolate(Tenant, "recurring-event-qualification");
+                var otherTenant = EmbeddedActorTenant.Isolate(Tenant, "recurring-event-qualification");
                 long lastDue = 0;
                 Dictionary<string, (string Delivery, long Due)> armed;
                 await using (var app = OpenShell())
@@ -1262,7 +1263,7 @@ public sealed class EngineInstalledEventStartsTests
                         Assert.False(await starts.ConfirmDrainedAsync(slot.SlotId, slot.Revision, token));
                     }
 
-                    var other = EmbeddedTenant.Isolate(Tenant, "public-event-starts");
+                    var other = EmbeddedActorTenant.Isolate(Tenant, "public-event-starts");
                     var ingress = await shell.IngressAsync(token);
                     var foreign = await ingress.SendAsync(other, new ActorCore.Target.Event(key), "foreign", ActorCore.Kinds.Event,
                         JsonSerializer.Serialize("foreign"), new(KeepFor: TimeSpan.Zero), token);

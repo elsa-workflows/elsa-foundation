@@ -39,7 +39,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// it. An engine host composes the observers it needs and leaves out the old core's HTTP route table.
 /// Activations run one at a time on a host, also across coordinators that share its <see cref="EngineServing"/>.
 /// </summary>
-public sealed class EngineActivationCoordinator(
+internal sealed class EngineActivationCoordinator(
     IWorkflowActivationAuthority authority,
     IWorkflowActivationSwitch activationSwitch,
     IWorkflowExecutableSourceReferenceStore sourceReferenceStore,
