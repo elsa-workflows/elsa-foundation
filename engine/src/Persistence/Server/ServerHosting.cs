@@ -34,7 +34,7 @@ public static partial class ServerHosting
     public static Contract.IScheduleRootControls BindScheduleControls(Func<EngineDb> create, string scheduleActorType)
     {
         ArgumentNullException.ThrowIfNull(create);
-        return new RootSchedules(new AdmissionStore(create), scheduleActorType);
+        return new RootSchedules(new DeliveryStore(create), scheduleActorType);
     }
 
     /// <summary>

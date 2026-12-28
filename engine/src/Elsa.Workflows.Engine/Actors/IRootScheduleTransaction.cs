@@ -1,8 +1,5 @@
 namespace Elsa.Workflows.Engine.Actors;
 
-/// <summary>The secret and the partition count from which a store derives the references of its generated roots.</summary>
-internal sealed record RootIssuer(byte[] Key, int PartitionCount);
-
 /// <summary>A schedule root as stored, with the birth its reference names.</summary>
 internal sealed record StoredScheduleRoot(string Key, string Definition, string Reference, string ActorType,
     string? BirthTenant, string? BirthActor, int? BirthPartition, long? BirthCreation, string? BirthCreator);
@@ -18,35 +15,19 @@ internal sealed record ScheduleControlMark(string Tenant, string Key, string Def
     string Kind, string Fingerprint, string? Reference);
 
 /// <summary>
-/// Schedules in one engine store. <see cref="RootSchedules"/> holds the rules; a store supplies a transaction and its rows. An
-/// exception rolls the transaction back.
-/// </summary>
-internal interface IRootScheduleStore
-{
-    /// <summary>Runs <paramref name="work"/> in a transaction that does not write.</summary>
-    Task<T> ReadAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token);
-
-    /// <summary>Runs <paramref name="work"/> in one transaction and commits it.</summary>
-    Task<T> WriteAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token);
-}
-
-/// <summary>
 /// One open transaction on the schedules of a store. In a write transaction, a read after <see cref="LockControlAsync"/> or after
-/// <see cref="TryCreateWorkflowAsync"/> returned false sees what others committed before that call returned. A store may run the work again
-/// after it lost a race, so the work must not keep anything from an earlier run.
+/// <see cref="TryCreateWorkflowAsync"/> returned false sees what others committed before that call returned.
 /// </summary>
-internal interface IRootScheduleTransaction
+internal interface IRootScheduleTransaction : IStoreHeadTransaction
 {
     /// <summary>Checks that the store is bound to this schedule actor type, and keeps that binding until the transaction ends.</summary>
     Task RequireOwnerAsync(string scheduleActorType, CancellationToken token);
 
-    Task<RootIssuer> ReadIssuerAsync(CancellationToken token);
-
     /// <summary>The schedule root of the key, or null.</summary>
-    Task<StoredScheduleRoot?> FindRootAsync(string tenant, string key, CancellationToken token);
+    Task<StoredScheduleRoot?> FindScheduleAsync(string tenant, string key, CancellationToken token);
 
     /// <summary>Writes the schedule root of a locked key, with its birth and first message.</summary>
-    Task CreateRootAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root, CancellationToken token);
+    Task CreateScheduleAsync(string tenant, ScheduleRootKey key, string scheduleActorType, RootCreation root, CancellationToken token);
 
     /// <summary>The birth with this reference, or null.</summary>
     Task<StoredWorkflowBirth?> FindBirthAsync(string reference, bool confirmRetirement, CancellationToken token);

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -224,7 +225,7 @@ public static partial class SqliteEmbeddedHosting
                 return result?.Actor?.Id;
             }
 
-            private ProtectedRootAdmission ProtectedStarts => new(new StartStore(this), window, owner.Pressure);
+            private ProtectedRootAdmission ProtectedStarts => new(new FileStore(this), window, owner.Pressure);
 
             private void WakeStartedActor(InstanceRef actor) =>
                 Volatile.Read(ref owner.startWake)?.WakeLocalInbox(actor.Partition, actor.Id);
@@ -240,45 +241,46 @@ public static partial class SqliteEmbeddedHosting
                 Task.Run(() => ProtectedStarts.AdmitEventAsync(tenant, target, start, ct => ReadEventStartAsync(tenant, target, ct),
                     protect, token, WakeStartedActor), token);
 
-            /// <summary>Protected starts in this file. Each transaction holds the file only while it runs.</summary>
-            private sealed class StartStore(Admission admission) : IProtectedStartStore
+            /// <summary>Deliveries to this file. Each transaction holds the file only while it runs.</summary>
+            private sealed class FileStore(Admission admission) : IDeliveryStore
             {
-                public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
-                    admission.WithFileAsync(_ => null, () => { },
-                        (file, ct) => file.ProtectedStarts.ReadAsync(work, ct), token);
-
                 // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
-                public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
-                    CancellationToken caller) =>
-                    admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                        (file, ct) => file.ProtectedStarts.WriteAsync(work, ct, ct), token);
+                public Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+                    CancellationToken? caller = null) =>
+                    admission.WithFileAsync(file => readOnly ? null : file.ReplyWrites, () => { },
+                        (file, ct) => ((IDeliveryStore)file.Store).RunAsync(work, ct, readOnly), token);
 
-                public async Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
-                    CancellationToken token)
+                public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
+            }
+
+            /// <summary>The same, for a caller that would rather have no answer than wait long for a busy file.</summary>
+            private sealed class ImpatientFileStore(Admission admission) : IDeliveryStore
+            {
+                private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+                public async Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token,
+                    bool readOnly = false, CancellationToken? caller = null)
                 {
-                    // A file that stays busy past this bound gives no answer.
                     using var bounded = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    bounded.CancelAfter(ProofBound);
+                    bounded.CancelAfter(Patience);
                     try
                     {
-                        return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                            (file, ct) => writing ? file.ProtectedStarts.WriteAsync(work, ct, ct)
-                                : file.ProtectedStarts.ReadAsync(work, ct), bounded.Token), bounded.Token);
+                        return await admission.OnWriteWorkerAsync(() => new FileStore(admission).RunAsync(work, bounded.Token, readOnly), bounded.Token);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {
-                        throw new TimeoutException("SQLite could not prove a prepared start.", error);
+                        throw new TimeoutException("The SQLite file stayed busy.", error);
                     }
                 }
+
+                public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
             }
 
-            private static readonly TimeSpan ProofBound = TimeSpan.FromSeconds(5);
-
-            internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => new(new StartStore(this), scope);
+            internal PreparedStartProofs Proofs(ActorCore.BoundScope scope) => new(new ImpatientFileStore(this), scope);
 
             // Stopping the owner waits for the worker. The caller cancels first, so a removal that holds the file ends before its host does.
             internal Task<int> PrunePreparedStartsAsync(ActorCore.BoundScope scope, CancellationToken token) =>
-                OnWriteWorkerAsync(() => Proofs(scope).PruneAsync(token), token);
+                OnWriteWorkerAsync(() => new PreparedStartProofs(new FileStore(this), scope).PruneAsync(token), token);
 
             internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,

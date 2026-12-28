@@ -1,0 +1,376 @@
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Core;
+using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
+using IActorType = Elsa.Actors.Core.IActorType;
+using IJob = Elsa.Actors.Core.IJob;
+using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
+using Message = Elsa.Actors.Core.Message;
+using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
+
+namespace Elsa.Workflows.Engine.Persistence.Conformance;
+
+/// <summary>
+/// What every <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
+/// workflows from the workflows themselves.
+/// </summary>
+internal static class DeliveryChecks
+{
+    private const string Tenant = "acme";
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
+
+    internal static IReadOnlyList<Case> Cases { get; } =
+    [
+        New("a start creates one workflow, and its repeats find it", RepeatedStart),
+        New("one of many starts at the same time creates the workflow", ConcurrentStarts),
+        New("a start is accepted again once its receipt ended", ExpiredReceipt),
+        New("a workflow holds its exclusive key until it ends", ExclusiveKey),
+        New("work that fails leaves nothing behind", RolledBack),
+        New("a protected start is prepared, then born, and its proofs say so", ProtectedStart),
+        New("a protected start that its host refuses never starts", RefusedProtection),
+        New("a message reaches its workflow once, also before the first turn", Messages),
+        New("one of many equal messages at the same time is accepted", ConcurrentMessages),
+        New("an ended workflow refuses a message, but answers the repeat of an earlier one", MessageAfterEnd),
+        New("a command applies to what the operator selected", Commands),
+        New("a workflow takes a limited number of commands whose callers wait", HeldCallers),
+        New("a parked workflow retries its failed delivery", RetryFailedDelivery),
+        New("a schedule takes controls in the order of their revisions", ScheduleControls),
+        New("many controls at the same time create one schedule", ConcurrentControls),
+        New("an occurrence of a schedule starts one workflow", Occurrences),
+    ];
+
+    private static Case New(string name, Func<Host, Task> body) => new("deliveries: " + name, Level.Required, async context =>
+    {
+        if (context.Provided.OpenDeliveries() is not { } opening) throw new SkipException("the store takes no deliveries");
+        await using var host = new Host(await opening);
+        await body(host);
+    }, Partitions: 1);
+
+    private static async Task RepeatedStart(Host host)
+    {
+        var started = await host.StartAsync("order");
+        Equal(AdmissionOutcome.Accepted, started.Outcome, "the start");
+        Equal(new(AdmissionOutcome.Duplicate, started.Actor), await host.StartAsync("order"), "its repeat");
+        var other = await host.StartAsync("order", tenant: "other");
+        That(other.Outcome == AdmissionOutcome.Accepted && other.Actor != started.Actor, "another tenant's operation with the same id found this tenant's workflow");
+
+        await host.RunUntilAsync(() => host.Workflows.Received.Count == 2);
+        Equal(new(AdmissionOutcome.Duplicate, started.Actor), await host.StartAsync("order"), "a repeat after the first turn");
+        await host.RunAsync();
+        That(host.ReceivedBy(started) is [{ Kind: Kinds.Start }], "the workflow was not started exactly once");
+    }
+
+    private static async Task ConcurrentStarts(Host host)
+    {
+        var started = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => host.StartAsync("order")));
+        Equal(1, started.Count(start => start.Outcome == AdmissionOutcome.Accepted), "accepted starts");
+        Equal(1, started.Select(start => start.Actor).Distinct().Count(), "workflows that the starts name");
+    }
+
+    private static async Task ExpiredReceipt(Host host)
+    {
+        var first = await host.StartAsync("order", keepFor: TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50);
+        var second = await host.StartAsync("order");
+        That(second.Outcome == AdmissionOutcome.Accepted && second.Actor != first.Actor, "an ended receipt still answered");
+    }
+
+    private static async Task ExclusiveKey(Host host)
+    {
+        var first = await host.StartAsync("first", exclusiveKey: "daily");
+        Equal(RefusalReason.AlreadyRunning, (await host.StartAsync("second", exclusiveKey: "daily")).Reason, "a second workflow with the key");
+        await host.SendAsync(first, "stop", Probe.End);
+        await host.RunUntilAsync(() => host.ReceivedBy(first).Any(message => message.Kind == Probe.End));
+        Equal(AdmissionOutcome.Accepted, (await host.StartAsync("second", exclusiveKey: "daily")).Outcome, "a second workflow after the first ended");
+    }
+
+    private static async Task RolledBack(Host host)
+    {
+        var digest = FoundationRootCreator.OperationDigest("order");
+        var stopped = false;
+        try
+        {
+            await host.Store.RunAsync<bool>(async (transaction, token) =>
+            {
+                var (_, root) = await RootStartAdmission.PlaceAsync(new(Tenant, "order", Host.Spec()), await transaction.ReadIssuerAsync(token), null,
+                    _ => Task.FromResult<string?>(null), token);
+                That(await transaction.TryCreateRootAsync(Tenant, digest, root!, Window, token) is null, "the workflow was not created");
+                That(await transaction.FindStartedAsync(Tenant, digest, token) == root!.Reference, "the transaction does not see its own workflow");
+                throw new InvalidTimeZoneException();
+            }, default);
+        }
+        catch (InvalidTimeZoneException) { stopped = true; }
+        That(stopped, "the store hid the exception of the work");
+        That(await host.Store.RunAsync((transaction, token) => transaction.FindStartedAsync(Tenant, digest, token), default, readOnly: true) is null, "the receipt stayed");
+        await host.RunAsync();
+        Equal(0, host.Workflows.Received.Count, "messages of the workflow that was rolled back");
+    }
+
+    private static async Task ProtectedStart(Host host)
+    {
+        PendingRootStart? offer = null;
+        var spec = Host.Spec() with { Labels = Durable.StartLabels.Encode(new Dictionary<string, string> { [Durable.StartLabels.ExecutableLabel] = "v1" }) };
+        Equal(false, await host.Proofs.HasLiveExecutableAsync("v1", default), "a live workflow before the start");
+
+        var admission = await host.StartProtectedAsync("order", spec, async (pending, token) =>
+        {
+            offer = pending;
+            That(!await host.Proofs.HasStartedAsync(pending.Actor, pending.Issuance, token), "a preparation counts as a birth");
+            Equal(true, await host.Proofs.HasLiveExecutableAsync("v1", token), "whether the preparation keeps its executable");
+            return true;
+        });
+        Equal(new(AdmissionOutcome.Accepted, offer!.Actor), admission!, "the protected start");
+        That(await host.Proofs.HasStartedAsync(offer.Actor, offer.Issuance, default), "the birth has no proof");
+        That(!await new PreparedStartProofs(host.Store, ContractScopes.Bind("other")).HasStartedAsync(offer.Actor, offer.Issuance, default), "another tenant got proof of the birth");
+        Equal(RootStartProof.Unresolved, await host.Proofs.ConfirmAsync(offer.Actor, offer.Issuance, default), "the proof of a workflow that runs");
+        Equal(true, await host.Proofs.HasLiveExecutableAsync("v1", default), "whether the workflow keeps its executable");
+
+        var repeat = await host.StartProtectedAsync("order", spec, (_, _) => throw new ConformanceException("the host was asked to protect a repeat"));
+        Equal(new(AdmissionOutcome.Duplicate, offer.Actor), repeat!, "the repeat");
+        await host.RunUntilAsync(() => host.ReceivedBy(admission!).Count == 1);
+    }
+
+    private static async Task RefusedProtection(Host host)
+    {
+        PendingRootStart? offer = null;
+        var refused = await Refusal(() => host.StartProtectedAsync("order", Host.Spec(), (pending, _) => { offer = pending; return new(false); }));
+        Equal(RefusalReason.TargetMismatch, refused.Reason, "a start that its host does not protect");
+        Equal(RootStartProof.PreparationDisarmed, await host.Proofs.ConfirmAsync(offer!.Actor, offer.Issuance, default), "the proof of the refused start");
+        await host.RunAsync();
+        Equal(0, host.Workflows.Received.Count, "messages of the workflow that never started");
+        Equal(AdmissionOutcome.Accepted, (await host.StartProtectedAsync("order", Host.Spec(), (_, _) => new(true)))!.Outcome, "the operation once it is protected");
+    }
+
+    private static async Task Messages(Host host)
+    {
+        var started = await host.StartAsync("order");
+        Equal(new(AdmissionOutcome.Accepted, started.Actor), await host.SendAsync(started, "1"), "a message before the first turn");
+        Equal(new(AdmissionOutcome.Duplicate, started.Actor), await host.SendAsync(started, "1"), "its repeat");
+        await host.RunUntilAsync(() => host.ReceivedBy(started).Count == 2);
+        await host.SendAsync(started, "2");
+        Equal(AdmissionOutcome.Duplicate, (await host.SendAsync(started, "1")).Outcome, "a repeat after the delivery");
+        await host.RunUntilAsync(() => host.ReceivedBy(started).Count == 3);
+        await host.RunAsync();
+        Equal($"{Kinds.Start}, 1, 2", string.Join(", ", host.ReceivedBy(started).Select(message => message.Payload ?? message.Kind)), "what the workflow received");
+
+        Equal(RefusalReason.TargetMismatch, (await host.SendAsync(started, "3", tenant: "other")).Reason, "a message of another tenant");
+        Equal(RefusalReason.TargetMismatch, (await host.SendAsync(new(AdmissionOutcome.Accepted, new ActorRef(new string('A', 64))), "3")).Reason, "a message for no workflow");
+    }
+
+    private static async Task ConcurrentMessages(Host host)
+    {
+        var started = await host.StartAsync("order");
+        var sent = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => host.SendAsync(started, "1")));
+        Equal(1, sent.Count(message => message.Outcome == AdmissionOutcome.Accepted), "accepted messages");
+        Equal(7, sent.Count(message => message.Outcome == AdmissionOutcome.Duplicate), "duplicates");
+    }
+
+    private static async Task MessageAfterEnd(Host host)
+    {
+        var started = await host.StartAsync("order");
+        await host.SendAsync(started, "1");
+        await host.SendAsync(started, "stop", Probe.End);
+        await host.RunUntilAsync(async () => (await host.ReadAsync(started))?.Terminal is not null);
+        Equal(AdmissionOutcome.Duplicate, (await host.SendAsync(started, "1")).Outcome, "the repeat of an earlier message");
+        Equal(AdmissionOutcome.Refused, (await host.SendAsync(started, "2")).Outcome, "a new message");
+    }
+
+    private static async Task Commands(Host host)
+    {
+        var (started, other) = (await host.StartAsync("order"), await host.StartAsync("other"));
+        var running = await host.SelectAsync(RootSelection.SealRunning, started);
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "early", Kinds.Terminate, running)).Reason, "a Terminate before the first turn");
+        await host.RunUntilAsync(async () => await host.ReadAsync(started) is not null);
+
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "pause", Kinds.Suspend)).Outcome, "a Suspend");
+        Equal(new(AdmissionOutcome.Duplicate, started.Actor), await host.CommandAsync(started, "pause", Kinds.Suspend), "its repeat");
+        await host.RunUntilAsync(async () => (await host.ReadAsync(started))!.Suspended);
+
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(other, "stop", Kinds.Terminate, running)).Reason, "a selection of another workflow");
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "stop", Kinds.Terminate, running)).Outcome, "a Terminate of a running workflow");
+        await host.RunUntilAsync(async () => (await host.ReadAsync(started))!.Terminal is not null);
+        Equal(new(AdmissionOutcome.Duplicate, started.Actor), await host.CommandAsync(started, "stop", Kinds.Terminate, running), "its repeat after the end");
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "again", Kinds.Terminate, running)).Reason, "a Terminate of an ended workflow");
+
+        var ended = (await host.ReadAsync(started))!.Terminal!;
+        var stale = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At + 1), started);
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "delete", Kinds.Delete, stale)).Reason, "a Delete that selects another end");
+        var current = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealTerminal(cursor, tenant, reference, ended.Revision, ended.At), started);
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "delete", Kinds.Delete, current)).Outcome, "a Delete of the ended workflow");
+        await host.RunUntilAsync(async () => await host.ReadAsync(started) is null);
+    }
+
+    private static async Task HeldCallers(Host host)
+    {
+        var started = await host.StartAsync("order");
+        await host.RunUntilAsync(async () => await host.ReadAsync(started) is not null);
+        var running = await host.SelectAsync(RootSelection.SealRunning, started);
+        for (var n = 0; n < OperatorAdmission.HeldCallerLimit; n++)
+            Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "held-" + n, Kinds.Terminate, running, held: true)).Outcome, "command " + n);
+        Equal(RefusalReason.NodeBusy, (await host.CommandAsync(started, "one too many", Kinds.Terminate, running, held: true)).Reason, "a command above the limit");
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "nobody waits", Kinds.Terminate, running)).Outcome, "a command whose caller does not wait");
+    }
+
+    private static async Task RetryFailedDelivery(Host host)
+    {
+        var started = await host.StartAsync("order");
+        await host.SendAsync(started, "1", Probe.Fail);
+        await host.RunUntilAsync(async () => (await host.ReadAsync(started))?.Park is not null);
+        var park = (await host.ReadAsync(started))!.Park!;
+        var stale = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealPark(cursor, tenant, reference, park.Revision, park.At + 1), started);
+        Equal(RefusalReason.StaleSelection, (await host.CommandAsync(started, "retry", Kinds.Recover, stale, retry: true)).Reason, "a Recover that selects another failure");
+
+        host.Workflows.Fails = false;
+        var selection = await host.SelectAsync((cursor, tenant, reference) => RootSelection.SealPark(cursor, tenant, reference, park.Revision, park.At), started);
+        Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "retry", Kinds.Recover, selection, retry: true)).Outcome, "a Recover");
+        await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == Probe.Fail));
+        Equal(Durable.InstanceStatus.Running, (await host.ReadAsync(started))!.Status, "the workflow after its retry");
+    }
+
+    private static async Task ScheduleControls(Host host)
+    {
+        Equal(new(ScheduleControlOutcome.Applied), await host.ControlAsync("unknown", 1, set: false), "a Stop of a schedule that never was");
+        var set = await host.ControlAsync("daily", 2);
+        That(set is { Outcome: ScheduleControlOutcome.Applied, Actor: not null }, "the first Set did not create the schedule");
+        Equal(set with { Outcome = ScheduleControlOutcome.Duplicate }, await host.ControlAsync("daily", 2), "its repeat");
+        Equal(set with { Outcome = ScheduleControlOutcome.Conflict }, await host.ControlAsync("daily", 2, set: false), "another control with the same revision");
+        Equal(set with { Outcome = ScheduleControlOutcome.Stale }, await host.ControlAsync("daily", 1), "an older revision");
+        Equal(set, await host.ControlAsync("daily", 3, set: false), "a newer Stop");
+        await host.RunUntilAsync(() => host.Schedules.Received.Count == 2);
+        Equal($"{Kinds.Start}, schedule.stop", string.Join(", ", host.Schedules.Received.Select(received => received.Message.Kind)), "what the schedule received");
+
+        var refused = false;
+        try { await new RootSchedules(host.Store, "another").ApplyScheduleControlAsync(ContractScopes.Bind(Tenant), "d", "daily", 4, ScheduleControlKind.Stop); }
+        catch (NotSupportedException) { refused = true; }
+        That(refused, "a host with another schedule actor changed the schedule");
+    }
+
+    private static async Task ConcurrentControls(Host host)
+    {
+        var set = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => host.ControlAsync("daily", 1)));
+        Equal(1, set.Count(result => result.Outcome == ScheduleControlOutcome.Applied), "applied controls");
+        Equal(7, set.Count(result => result.Outcome == ScheduleControlOutcome.Duplicate), "duplicates");
+        Equal(1, set.Select(result => result.Actor).Distinct().Count(), "schedules");
+    }
+
+    private static async Task Occurrences(Host host)
+    {
+        var schedule = (await host.ControlAsync("daily", 1)).Actor!.Value;
+        var occurrences = new RootSchedules(host.Store, DeliverySide.Schedule).BindOccurrences(ContractScopes.Bind(Tenant), DeliverySide.Workflow);
+        var occurrence = new AcceptedScheduleOccurrence("d", "daily", schedule, 1, "timer-1", 1_000);
+        var workflow = new Elsa.Actors.Core.StartSpec(DeliverySide.Workflow, "d");
+
+        var admitted = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => occurrences.AdmitAsync(occurrence, workflow).AsTask()));
+        Equal(1, admitted.Count(admission => admission.Outcome == AdmissionOutcome.Accepted), "accepted occurrences");
+        Equal(1, admitted.Select(admission => admission.Actor).Distinct().Count(), "workflows of the occurrence");
+        Equal(AdmissionOutcome.Accepted, (await occurrences.AdmitAsync(occurrence with { TimerDeliveryId = "timer-2" }, workflow)).Outcome, "the next occurrence");
+        Equal(RefusalReason.TargetMismatch, (await occurrences.AdmitAsync(occurrence with { Schedule = admitted[0].Actor!.Value }, workflow)).Reason, "an occurrence of no schedule");
+
+        await host.RunUntilAsync(() => host.ReceivedBy(admitted[0]).Count == 1);
+        That(!await occurrences.ConfirmRetiredAsync(occurrence, workflow, admitted[0].Actor!.Value), "a workflow that runs counts as retired");
+    }
+
+    private static async Task<Admission> Refusal(Func<Task<Admission?>> admit)
+    {
+        try { return (await admit())!; }
+        catch (RootAdmissionRefused refused) { return refused.Admission; }
+    }
+
+    /// <summary>The rules on one store, and an owner that runs what they admit when a case asks for it.</summary>
+    private sealed class Host(DeliverySide side) : IAsyncDisposable
+    {
+        private IScopeActivation? _owner;
+
+        internal IDeliveryStore Store => side.Deliveries;
+        internal Probe Workflows { get; } = new(DeliverySide.Workflow);
+        internal Probe Schedules { get; } = new(DeliverySide.Schedule);
+        internal PreparedStartProofs Proofs { get; } = new(side.Deliveries, ContractScopes.Bind(Tenant));
+
+        internal static StartSpec Spec(string? exclusiveKey = null) => new(DeliverySide.Workflow, "d") { ExclusiveKey = exclusiveKey };
+
+        internal Task<Admission> StartAsync(string operation, string tenant = Tenant, TimeSpan? keepFor = null, string? exclusiveKey = null) =>
+            Refusal(() => new RootStartAdmission(Store, Window, pressure: null).AdmitAsync(new(tenant, operation, Spec(exclusiveKey)) { KeepFor = keepFor }, default));
+
+        internal Task<Admission?> StartProtectedAsync(string operation, StartSpec spec, ProtectRootStartAsync protect) =>
+            new ProtectedRootAdmission(Store, Window, pressure: null).AdmitAsync(new(Tenant, operation, spec), protect, default, default);
+
+        internal async Task<Admission> SendAsync(Admission workflow, string id, string kind = "note", string tenant = Tenant) =>
+            (await new MessageAdmission(Store, Window, pressure: null).AdmitAsync(new(tenant, workflow.Actor!.Value.Id, id, kind, id), default))!;
+
+        internal async Task<Admission> CommandAsync(Admission workflow, string operation, string kind, string? selection = null, bool held = false, bool retry = false)
+        {
+            var deadline = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
+            return (await new OperatorAdmission(Store, Window, pressure: null).AdmitAsync(new(Tenant, workflow.Actor!.Value.Id, operation, kind, selection)
+            {
+                Reply = held ? new(Durable.ReplyTo.Of("node", Guid.NewGuid().ToString("N"), deadline), deadline) : null, RetryFailedDelivery = retry
+            }, default))!;
+        }
+
+        /// <summary>What a read gives an operator who looks at the workflow.</summary>
+        internal async Task<string> SelectAsync(Func<Durable.FoundationReadCursor, string, string, string> seal, Admission workflow) =>
+            seal(Durable.FoundationReadCursor.For(await Store.RunAsync((transaction, token) => transaction.ReadIssuerAsync(token), default, readOnly: true)), Tenant, workflow.Actor!.Value.Id);
+
+        internal async Task<ScheduleControlResult> ControlAsync(string key, long revision, bool set = true) =>
+            await new RootSchedules(Store, DeliverySide.Schedule).ApplyScheduleControlAsync(ContractScopes.Bind(Tenant), "d", key, revision,
+                set ? ScheduleControlKind.Set : ScheduleControlKind.Stop, set ? $$"""{"Revision":{{revision}},"Schedule":{},"Authority":"test"}""" : null);
+
+        /// <summary>The workflow's checkpoint, or null when it has none.</summary>
+        internal Task<RootTarget?> ReadAsync(Admission workflow) => Store.RunAsync(async (transaction, token) =>
+            await transaction.FindRootAsync(Tenant, workflow.Actor!.Value.Id, exclusive: false, token) is { } root
+                ? await transaction.LockTargetAsync(root, Tenant, workflow.Actor!.Value.Id, token) : null, default);
+
+        internal IReadOnlyList<Message> ReceivedBy(Admission workflow) =>
+            [.. Workflows.Received.Where(message => message.Actor == workflow.Actor).Select(message => message.Message)];
+
+        /// <summary>Runs whatever is due.</summary>
+        internal async Task RunAsync()
+        {
+            _owner ??= await new DurableHost([new Worker("owner", 0, side.Owner, side.Adapt(Workflows, Schedules))]).ActivateAsync(0) ??
+                throw new ConformanceException("the owner could not take its partition");
+            await _owner.WokenAsync(null);
+            await _owner.RunAsync();
+        }
+
+        internal Task RunUntilAsync(Func<bool> done) => RunUntilAsync(() => Task.FromResult(done()));
+
+        internal async Task RunUntilAsync(Func<Task<bool>> done)
+        {
+            var limit = TimeSpan.FromSeconds(10);
+            for (var watch = System.Diagnostics.Stopwatch.StartNew(); !await done(); await Task.Delay(5))
+            {
+                That(watch.Elapsed < limit, $"the workflows did not get there; they received {string.Join(", ", Workflows.Received.Concat(Schedules.Received).Select(received => received.Message.Kind))}");
+                await RunAsync();
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_owner is not null) await _owner.DisposeAsync();
+        }
+    }
+
+    /// <summary>A workflow that remembers what it received. It ends or fails when a message says so.</summary>
+    private sealed class Probe(string type) : IActorType
+    {
+        internal const string End = "end", Fail = "fail";
+
+        public string Type => type;
+        internal List<(ActorRef Actor, Message Message)> Received { get; } = [];
+        internal bool Fails { get; set; } = true;
+
+        public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
+        {
+            if (Fails && turn.Inbox.Any(message => message.Kind == Fail)) throw new InvalidOperationException("The message says so.");
+            Received.AddRange(turn.Inbox.Select(message => (turn.Header.Ref, message)));
+            if (turn.Inbox.Any(message => message.Kind == End)) turn.End(ActorStatus.Finished);
+            if (turn.Inbox.Any(message => message.Kind == Kinds.Terminate)) turn.End(ActorStatus.Cancelled);
+            return default;
+        }
+
+        public bool Withholds(ActorHeader header) => false;
+        public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public RestorePlan RestoreWaits(ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;
+    }
+}
