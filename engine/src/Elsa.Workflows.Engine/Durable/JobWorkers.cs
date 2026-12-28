@@ -1,43 +1,22 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using ContractActor = Elsa.Actors.Core.IActorType;
-using ContractActorRef = Elsa.Actors.Core.ActorRef;
 
 namespace Elsa.Workflows.Engine.Durable;
+
+/// <summary>The actor that runs a job and the name to offer to a scheduler, if any.</summary>
+internal readonly record struct JobRoute(ContractActor Actor, string? Name = null);
 
 /// <summary>
 /// Runs the background jobs of one host. The host's owners share it: the first one that starts runs the jobs of every
 /// partition, whichever host owns it, and each owner applies the results of the partitions it owns.
 /// </summary>
 /// <param name="pools">The worker pools that the host is in, or null for the default pool alone.</param>
-internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? scheduleType,
-    Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobHandler?>> find, int jobsPerHost, int jobsPerWorkflow,
+internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? stateForActorType,
+    Func<QueuedWorkerDispatch, CancellationToken, ValueTask<JobRoute?>> find, int jobsPerHost, int jobsPerWorkflow,
     TimeSpan? workerLease = null, Action<JobQueueState>? queueChanged = null, Func<JobOffer, CancellationToken, ValueTask>? offer = null,
     IReadOnlyList<string>? pools = null, IReadOnlyList<string>? otherPools = null)
 {
-    /// <summary>Decides whether a schedule still owns a job, against the store.</summary>
-    internal delegate ValueTask<bool> MatchesSchedule(WorkerJobIdentity job, ContractActorRef actor, JobSchedule schedule, CancellationToken token);
-
-    internal static JobWorkers Create(JobWorkerSettings settings, string scheduleType, MatchesSchedule matchesSchedule)
-    {
-        if (settings.Tenants.Count == 0) throw new ArgumentException("A host runs the jobs of at least one tenant.", nameof(settings));
-        return new(settings.Tenants.Select(scope => scope.Tenant).ToArray(), scheduleType, FindAsync,
-            settings.JobsPerHost, settings.JobsPerWorkflow, queueChanged: settings.QueueChanged, offer: settings.Offer,
-            pools: settings.Pools, otherPools: settings.OtherPools)
-            { CarriesWorkForItsStarter = settings.Handlers.CarriesWorkForItsStarter };
-
-        async ValueTask<JobHandler?> FindAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
-        {
-            var (job, binding) = (dispatch.Queued.Job, dispatch.Binding);
-            // The store found the actor that this work was detached from only when another actor started this one.
-            if ((dispatch.DetachedOrigin is not null) != settings.Handlers.CarriesWorkForItsStarter(dispatch.Model, binding.TypeData)) return null;
-            var waiting = new WaitingJob(job.Tenant, dispatch.Model, new(binding.Reference), job.Key, binding.TypeData, dispatch.Arguments, dispatch.Deadline, dispatch.ScheduleState);
-            if (await settings.Handlers.FindAsync(waiting, token) is not { } handler) return null;
-            if (dispatch.Model != scheduleType) return handler;
-            return handler.Schedule is { } schedule && await matchesSchedule(job, waiting.Actor, schedule, token) ? handler : null;
-        }
-    }
-
     /// <summary>The tenants whose jobs this host runs.</summary>
     internal IReadOnlyList<string> Tenants => tenants;
     internal Func<string, string, bool> CarriesWorkForItsStarter { get; init; } = (_, _) => false;
@@ -169,7 +148,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
         try
         {
             var host = Volatile.Read(ref _host) ?? throw new InvalidOperationException("This host does not run background jobs at the moment.");
-            if (await host.Store.ReadOfferedWorkerDispatchAsync(offered, scheduleType, starting.Token) is not { } dispatch)
+            if (await host.Store.ReadOfferedWorkerDispatchAsync(offered, stateForActorType, starting.Token) is not { } dispatch)
             {
                 // A suspended workflow starts no jobs. Its job is offered again when the workflow goes on.
                 await host.Store.TryReturnOfferedWorkerJobAsync(offered, starting.Token);
@@ -187,7 +166,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
     }
 
     // The lookup may block or ignore its cancellation. It owns no grant, so a stopping host does not wait for it.
-    private async Task<JobHandler?> FindAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
+    private async Task<JobRoute?> FindAsync(QueuedWorkerDispatch dispatch, CancellationToken token)
     {
         using var lookup = new HandlerCancellation(token);
         var handler = await Task.Run(() => find(dispatch, lookup.Token).AsTask(), token).WaitAsync(token);
@@ -310,7 +289,7 @@ internal sealed class JobWorkers(IReadOnlyList<string> tenants, string? schedule
             SemaphoreSlim? running = null;
             try
             {
-                if (await store.ReadQueuedWorkerDispatchAsync(queued, scheduleType, closing.Token) is not { } dispatch ||
+                if (await store.ReadQueuedWorkerDispatchAsync(queued, stateForActorType, closing.Token) is not { } dispatch ||
                     await FindAsync(dispatch, closing.Token) is not { } handler) return;
                 var offers = offer is not null && handler.Name is not null;
                 if (_offerSlots is not null && !offers)

@@ -126,7 +126,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
             _host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<ServerHostedService>();
             _pressure.Brake.LogTo(logger);
-            var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
+            var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
             for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)
