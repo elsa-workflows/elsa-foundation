@@ -65,7 +65,7 @@ public sealed class RegisteredFlowchartTests
         var repaired = false;
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>()),
             RunRegisteredLeaf = (call, _) =>
             {
@@ -183,7 +183,7 @@ public sealed class RegisteredFlowchartTests
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
             ConsoleOutput = TextWriter.Null,
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         var waiting = await NativeTurn.StartAsync(Reopen(), workflow);
