@@ -28,7 +28,7 @@ namespace Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Stores;
 /// are read through the shared Runtime artifact context. The two lanes are intentionally correlated in memory,
 /// because they can be separate physical stores.
 /// </remarks>
-public sealed class EfWorkflowPortfolioDataSource(
+internal sealed class EfWorkflowPortfolioDataSource(
     WorkflowsDesignDbContext designContext,
     RuntimeDbContext runtimeContext,
     IPersistenceAccessContextAccessor accessContextAccessor,

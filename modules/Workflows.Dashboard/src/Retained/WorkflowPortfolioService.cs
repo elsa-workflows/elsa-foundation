@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 
 namespace Elsa.Workflows.Dashboard;
 
-public sealed class WorkflowPortfolioService(
+internal sealed class WorkflowPortfolioService(
     IWorkflowPortfolioDataSource dataSource,
     IInlineEventPublisher eventPublisher,
     WorkflowPortfolioOptions options,

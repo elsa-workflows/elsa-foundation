@@ -108,5 +108,5 @@ public sealed record AttentionAggregationResult(
     DateTimeOffset GeneratedAt,
     IReadOnlyCollection<AttentionContributorResult> Contributors);
 
-public sealed class AttentionCamelCaseEnumConverter()
+internal sealed class AttentionCamelCaseEnumConverter()
     : JsonStringEnumConverter(JsonNamingPolicy.CamelCase);

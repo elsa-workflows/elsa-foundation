@@ -14,4 +14,9 @@
   <ItemGroup>
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Studio.Dashboard.ResourceTests" />
+  </ItemGroup>
+
 </Project>

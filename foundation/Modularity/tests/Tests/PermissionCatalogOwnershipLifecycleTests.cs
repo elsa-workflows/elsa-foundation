@@ -27,13 +27,13 @@ public sealed class PermissionCatalogOwnershipLifecycleTests
         });
         Assert.All(studioPermissions, permission =>
         {
-            Assert.Equal(StudioPreferencesPermissions.OwnerId, permission.OwnerId);
-            Assert.Equal(typeof(StudioPreferencesPermissionContributor).FullName, permission.ContributorType);
+            Assert.Equal("elsa.studio.preferences", permission.OwnerId);
+            Assert.Equal("Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor", permission.ContributorType);
         });
-        var manageDefaults = catalog.Find(StudioPreferencesPermissions.ManageDefaults);
+        var manageDefaults = catalog.Find("studio/preferences/defaults:manage");
         Assert.NotNull(manageDefaults);
-        Assert.Equal(StudioPreferencesPermissions.OwnerId, manageDefaults.OwnerId);
-        Assert.Equal(typeof(StudioPreferencesPermissionContributor).FullName, manageDefaults.ContributorType);
+        Assert.Equal("elsa.studio.preferences", manageDefaults.OwnerId);
+        Assert.Equal("Elsa.Studio.Preferences.Core.StudioPreferencesPermissionContributor", manageDefaults.ContributorType);
     }
 
     [Fact]
@@ -101,14 +101,14 @@ public sealed class PermissionCatalogOwnershipLifecycleTests
         var reenabledCatalog = reenabled.GetRequiredService<IPermissionCatalog>();
 
         Assert.NotNull(enabledCatalog.Find(ModuleManagementPermissionKeys.Read));
-        Assert.NotNull(enabledCatalog.Find(StudioPreferencesPermissions.Read));
+        Assert.NotNull(enabledCatalog.Find("studio/preferences:read"));
         Assert.Null(disabledCatalog.Find(ModuleManagementPermissionKeys.Read));
-        Assert.NotNull(disabledCatalog.Find(StudioPreferencesPermissions.Read));
+        Assert.NotNull(disabledCatalog.Find("studio/preferences:read"));
         Assert.NotNull(reenabledCatalog.Find(ModuleManagementPermissionKeys.Read));
-        Assert.Null(reenabledCatalog.Find(StudioPreferencesPermissions.Read));
+        Assert.Null(reenabledCatalog.Find("studio/preferences:read"));
 
         // A previously built provider remains an immutable snapshot after another provider is built.
-        Assert.NotNull(enabledCatalog.Find(StudioPreferencesPermissions.Read));
+        Assert.NotNull(enabledCatalog.Find("studio/preferences:read"));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class PermissionCatalogOwnershipLifecycleTests
         if (includeModuleManagement)
             services.AddSingleton<IPermissionContributor, ModuleManagementPermissionContributor>();
         if (includeStudioPreferences)
-            services.AddSingleton<IPermissionContributor, StudioPreferencesPermissionContributor>();
+            new StudioPreferencesFeature().ConfigureServices(services);
         if (replacement)
             services.AddSingleton<IPermissionContributor, ReplacementContributor>();
 

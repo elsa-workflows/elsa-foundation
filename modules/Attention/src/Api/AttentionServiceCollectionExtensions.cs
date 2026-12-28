@@ -6,16 +6,11 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Attention.Api;
 
-public static class AttentionServiceCollectionExtensions
+internal static class AttentionServiceCollectionExtensions
 {
-    public static IServiceCollection AddAttentionCore(
-        this IServiceCollection services,
-        Action<AttentionOptions>? configure = null)
+    public static IServiceCollection AddAttentionCore(this IServiceCollection services)
     {
-        var options = services.AddOptions<AttentionOptions>();
-        if (configure is not null)
-            options.Configure(configure);
-
+        services.AddOptions<AttentionOptions>();
         services.TryAddScoped<IAttentionPermissionEvaluator, FoundationAttentionPermissionEvaluator>();
         services.TryAddScoped<IAttentionContributorRegistry>(provider =>
             new AttentionContributorRegistry(provider.GetServices<IAttentionContributor>()));

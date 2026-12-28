@@ -1,6 +1,6 @@
 namespace Elsa.Attention.Core;
 
-public sealed class AttentionAggregationService(
+internal sealed class AttentionAggregationService(
     IAttentionContributorRegistry registry,
     IAttentionPermissionEvaluator permissionEvaluator,
     AttentionOptions options,

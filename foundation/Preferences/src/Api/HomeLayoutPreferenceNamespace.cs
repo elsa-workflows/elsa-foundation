@@ -3,7 +3,7 @@ using Elsa.Studio.Preferences.Core;
 
 namespace Elsa.Studio.Preferences.Api;
 
-public sealed class HomeLayoutPreferenceNamespace : ObjectPreferenceNamespace
+internal sealed class HomeLayoutPreferenceNamespace : ObjectPreferenceNamespace
 {
     public const int DefaultMaxBytes = 64 * 1024;
     public override string Name => StudioPreferenceNamespaces.HomeLayout;

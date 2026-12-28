@@ -1,6 +1,4 @@
 #nullable enable
-Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace
-Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.AttentionPreferenceNamespace() -> void
 Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace
 Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.CurrentSchemaVersion.get -> int
 Elsa.Studio.Preferences.Core.Contracts.IStudioPreferenceNamespace.MaxBytes.get -> int
@@ -25,8 +23,6 @@ Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Equals(Elsa.
 Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Name.get -> string!
 Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Name.init -> void
 Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.StudioPreferenceStoreBackend(string! Name) -> void
-Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace
-Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.DashboardPreferenceNamespace() -> void
 Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceConflictException
 Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceConflictException.StudioPreferenceConflictException(string! message) -> void
 Elsa.Studio.Preferences.Core.Exceptions.StudioPreferenceException
@@ -125,8 +121,6 @@ Elsa.Studio.Preferences.Core.StudioHomeLayout
 Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces
 abstract Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.MaxBytes.get -> int
 abstract Elsa.Studio.Preferences.Core.ObjectPreferenceNamespace.Name.get -> string!
-const Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.DefaultMaxBytes = 32768 -> int
-const Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.DefaultMaxBytes = 65536 -> int
 const Elsa.Studio.Preferences.Core.Services.StudioPreferenceService.SystemMaxBytes = 262144 -> int
 const Elsa.Studio.Preferences.Core.StudioHomeLayout.DefaultSubjectId = "__admin_default__" -> string!
 const Elsa.Studio.Preferences.Core.StudioHomeLayout.MaxWidgetCount = 50 -> int
@@ -135,13 +129,9 @@ const Elsa.Studio.Preferences.Core.StudioHomeLayout.WidgetIdPattern = "^[a-z0-9]
 const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.Attention = "attention" -> string!
 const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.Dashboard = "dashboard" -> string!
 const Elsa.Studio.Preferences.Core.StudioPreferenceNamespaces.HomeLayout = "home-layout" -> string!
-override Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.MaxBytes.get -> int
-override Elsa.Studio.Preferences.Core.AttentionPreferenceNamespace.Name.get -> string!
 override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.Equals(object? obj) -> bool
 override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.GetHashCode() -> int
 override Elsa.Studio.Preferences.Core.Contracts.StudioPreferenceStoreBackend.ToString() -> string!
-override Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.MaxBytes.get -> int
-override Elsa.Studio.Preferences.Core.DashboardPreferenceNamespace.Name.get -> string!
 override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.Equals(object? obj) -> bool
 override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.GetHashCode() -> int
 override Elsa.Studio.Preferences.Core.Models.StudioPreferenceDocument.ToString() -> string!

@@ -1,20 +1,7 @@
 #nullable enable
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.DashboardResourceDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.Operations.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow!>!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.Resources.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow!>!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceDbContext.Scopes.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow!>!
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceModelBuilderExtensions
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.DashboardResourceOperationRow() -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.Fingerprint.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.Fingerprint.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.Id.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.Id.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.ResourceKey.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.ResourceKey.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.SchemaVersion.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceOperationRow.SchemaVersion.set -> void
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionName.get -> string?
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.ConnectionName.set -> void
@@ -26,32 +13,6 @@ Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersisten
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Schema.get -> string?
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceOptions.Schema.set -> void
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcePersistenceRegistration
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.DashboardResourceRow() -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Deleted.get -> bool
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Deleted.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.DocumentJson.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.DocumentJson.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Id.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Id.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Kind.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Kind.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.OwnerKey.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.OwnerKey.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Revision.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.Revision.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.SchemaVersion.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.SchemaVersion.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.ScopeId.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceRow.ScopeId.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.DashboardResourceScopeRow() -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.Id.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.Id.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.Revision.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.Revision.set -> void
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.SchemaVersion.get -> string!
-Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourceScopeRow.SchemaVersion.set -> void
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEfModule
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature
 Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.DashboardResourcesEntityFrameworkCoreFeature.ConnectionName.get -> string?

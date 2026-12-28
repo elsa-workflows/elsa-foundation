@@ -72,14 +72,14 @@ internal sealed class HttpDashboardActorContext(IHttpContextAccessor contexts) :
     }
 }
 
-public sealed class DashboardResourcePermissionContributor : IPermissionContributor
+internal sealed class DashboardResourcePermissionContributor : IPermissionContributor
 {
     public string OwnerId => "elsa.studio.dashboard";
     public IEnumerable<Permission> Contribute() => DashboardResourcePermissions.All.Select(key =>
         new Permission(key, key, "Studio Dashboards", "Controls named dashboard and question resource operations; resource ownership and source-data access are evaluated independently."));
 }
 
-public static class DashboardResourcePermissions
+internal static class DashboardResourcePermissions
 {
     public static IReadOnlyList<string> All { get; } = new[] { "questions", "dashboards" }
         .SelectMany(resource => new[] { "read", "create", "edit", "share", "delete" }.Select(verb => $"studio/{resource}:{verb}")).ToArray();

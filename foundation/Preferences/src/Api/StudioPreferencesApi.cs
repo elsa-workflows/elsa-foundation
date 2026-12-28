@@ -20,7 +20,7 @@ using Microsoft.OpenApi;
 namespace Elsa.Studio.Preferences.Api;
 
 /// <summary>Maps the Studio Preferences HTTP surface using ordinary ASP.NET Core endpoints.</summary>
-public static class StudioPreferencesApi
+internal static class StudioPreferencesApi
 {
     private const string PreferencesRoute = "/_elsa/studio/preferences/{namespace}";
 

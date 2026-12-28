@@ -8,13 +8,8 @@ Elsa.Attention.Core.AttentionAggregationResult.Deconstruct(out System.DateTimeOf
 Elsa.Attention.Core.AttentionAggregationResult.Equals(Elsa.Attention.Core.AttentionAggregationResult? other) -> bool
 Elsa.Attention.Core.AttentionAggregationResult.GeneratedAt.get -> System.DateTimeOffset
 Elsa.Attention.Core.AttentionAggregationResult.GeneratedAt.init -> void
-Elsa.Attention.Core.AttentionAggregationService
-Elsa.Attention.Core.AttentionAggregationService.AggregateAsync(Elsa.Attention.Core.AttentionQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Attention.Core.AttentionAggregationResult!>!
-Elsa.Attention.Core.AttentionAggregationService.AttentionAggregationService(Elsa.Attention.Core.IAttentionContributorRegistry! registry, Elsa.Attention.Core.IAttentionPermissionEvaluator! permissionEvaluator, Elsa.Attention.Core.AttentionOptions! options, System.TimeProvider? timeProvider = null) -> void
 Elsa.Attention.Core.AttentionBudgetExceededException
 Elsa.Attention.Core.AttentionBudgetExceededException.AttentionBudgetExceededException() -> void
-Elsa.Attention.Core.AttentionCamelCaseEnumConverter
-Elsa.Attention.Core.AttentionCamelCaseEnumConverter.AttentionCamelCaseEnumConverter() -> void
 Elsa.Attention.Core.AttentionContribution
 Elsa.Attention.Core.AttentionContribution.<Clone>$() -> Elsa.Attention.Core.AttentionContribution!
 Elsa.Attention.Core.AttentionContribution.AttentionContribution(Elsa.Attention.Core.AttentionContributionStatus Status, System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionItem!>! Items, int TotalCount, bool IsTruncated, string? ErrorCode = null, string? Detail = null, Elsa.Attention.Core.AttentionDestination? DiagnosticDestination = null) -> void
@@ -66,10 +61,6 @@ Elsa.Attention.Core.AttentionContributorRegistration.Contributor.get -> Elsa.Att
 Elsa.Attention.Core.AttentionContributorRegistration.Descriptor.get -> Elsa.Attention.Core.AttentionContributorDescriptor!
 Elsa.Attention.Core.AttentionContributorRegistration.Dispose() -> void
 Elsa.Attention.Core.AttentionContributorRegistration.Lifetime.get -> System.Threading.CancellationToken
-Elsa.Attention.Core.AttentionContributorRegistry
-Elsa.Attention.Core.AttentionContributorRegistry.AttentionContributorRegistry(System.Collections.Generic.IEnumerable<Elsa.Attention.Core.IAttentionContributor!>! contributors) -> void
-Elsa.Attention.Core.AttentionContributorRegistry.List() -> System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionContributorRegistration!>!
-Elsa.Attention.Core.AttentionContributorRegistry.Register(Elsa.Attention.Core.IAttentionContributor! contributor) -> System.IDisposable!
 Elsa.Attention.Core.AttentionContributorResult
 Elsa.Attention.Core.AttentionContributorResult.<Clone>$() -> Elsa.Attention.Core.AttentionContributorResult!
 Elsa.Attention.Core.AttentionContributorResult.AttentionContributorResult(string! ContributorId, string! DisplayName, Elsa.Attention.Core.AttentionContributorStatus Status, System.DateTimeOffset EvaluatedAt, int TotalCount, bool IsTruncated, System.Collections.Generic.IReadOnlyCollection<Elsa.Attention.Core.AttentionItem!>! Items, string? ErrorCode = null, string? Detail = null, Elsa.Attention.Core.AttentionDestination? DiagnosticDestination = null) -> void

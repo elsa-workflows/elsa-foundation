@@ -2,12 +2,12 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Workflows.Dashboard;
 
-public static class WorkflowsDashboardPermissions
+internal static class WorkflowsDashboardPermissions
 {
     public const string Read = "workflows/dashboard:read";
 }
 
-public sealed class WorkflowsDashboardPermissionContributor : IPermissionContributor
+internal sealed class WorkflowsDashboardPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa.Workflows.Dashboard";
 

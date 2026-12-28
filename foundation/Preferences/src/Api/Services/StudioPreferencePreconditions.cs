@@ -3,7 +3,7 @@ using Elsa.Studio.Preferences.Core.Models;
 
 namespace Elsa.Studio.Preferences.Api.Services;
 
-public static class StudioPreferencePreconditions
+internal static class StudioPreferencePreconditions
 {
     public static StudioPreferenceWriteCondition Parse(string? ifMatch, string? ifNoneMatch)
     {

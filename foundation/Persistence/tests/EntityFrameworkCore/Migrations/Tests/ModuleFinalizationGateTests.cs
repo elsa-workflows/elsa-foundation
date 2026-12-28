@@ -121,7 +121,7 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
         Assert.Equal((StudioPreferencesEfModule.SchemaFamily, "2.0.0"), (refusal.Family, refusal.RequiredVersion));
         Assert.Equal(EfSchemaWriteRefusedException.RefusalCode, refusal.Code);
         await using var reading = _host.CreateAsyncScope();
-        Assert.Empty(await reading.ServiceProvider.GetRequiredService<StudioPreferencesDbContext>().Set<Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities.StudioPreferenceRecord>().ToListAsync());
+        Assert.Null(await reading.ServiceProvider.GetRequiredService<IStudioPreferenceStore>().FindAsync(Key("refused")));
     }
 
     [Fact]
@@ -218,9 +218,11 @@ public sealed class ModuleFinalizationGateTests : IAsyncLifetime
     {
         await using var scope = _host.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IStudioPreferenceStore>().WriteAsync(
-            new StudioPreferenceKey(subject, "tenant", "host", StudioPreferenceNamespaces.Dashboard),
+            Key(subject),
             new StudioPreferenceWrite(1, JsonDocument.Parse("{}").RootElement),
             StudioPreferenceWriteCondition.MustNotExist,
             DateTimeOffset.UnixEpoch);
     }
+
+    private static StudioPreferenceKey Key(string subject) => new(subject, "tenant", "host", StudioPreferenceNamespaces.Dashboard);
 }
