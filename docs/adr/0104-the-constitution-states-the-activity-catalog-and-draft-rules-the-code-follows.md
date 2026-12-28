@@ -1,6 +1,7 @@
 ---
-status: proposed
-date: 2026-12-26
+status: accepted
+date: 2026-12-28
+decision_context: Accepted on Sipke Schoorstra's authority alone; Joey Barten and Frans van Ek have not recorded agreement
 amends: Elsa constitution §E2.8, §E2.9.2, §E2.9.7
 ---
 
@@ -88,10 +89,10 @@ The deletion also covers:
 
 ## Replacement text
 
-On ratification these replace the current text, the constitution goes to **8.0.0** (rules are redefined and removed),
-and the same change updates what repeats them: [elsa-worked-examples](../reference/elsa-worked-examples.md) (the
+These replace the previous text in constitution **8.0.0** (rules are redefined and removed), and the same change
+updates what repeats them: [elsa-worked-examples](../reference/elsa-worked-examples.md) (the
 notes about the difference, the provenance fields, "pre-GA exception"), the
-[review checklist](../contributing/review-checklist.md) ("one diff-based command"), the content and retention authority
+[review checklist](../contributing/review-checklist.md) (the picker gate and "one diff-based command"), the content and retention authority
 entries in the [glossary](../glossary/elsa.md), and the reconciler's "Pre-GA" comment.
 
 **§E2.8, first paragraph** (the closing detail link stays):
@@ -132,7 +133,8 @@ and add after the list of outcomes:
 > `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying
 > `SourceVersionId`. Adding or submitting a definition and applying an activity upgrade write drafts themselves and
 > publish no draft lifecycle event. Read-only commands use the named read ports. `DraftValidating` (Sequential) is
-> published wherever a draft is validated; `DraftValidated` (Background) follows a create, clone or update.
+> published wherever a draft is validated; `DraftValidated` (Background) follows a create, clone or update. Validation
+> needs the host's inline event publisher and `DraftValidated` its deferred publisher.
 
 ## Consequences
 
