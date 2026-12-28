@@ -61,6 +61,7 @@ export interface ActivityInspectorProps {
   selectedSlots: ChildSlot[];
   catalog: ActivityCatalogItem[];
   choicesForSlot?(owner: ActivityNode, slot: ChildSlot): ActivityCatalogItem[];
+  publishedHttpUrls?: ReactNode;
   bpmnRoutingPanel?: ReactNode;
   bpmnDetailsPanel?: ReactNode;
   catalogByVersion?: Map<string, ActivityCatalogItem>;
@@ -103,6 +104,7 @@ export function activityInspectorTabs(props: ActivityInspectorProps): ActivityIn
       label: "Inputs",
       count: inputDescriptor?.inputs.filter(input => input.isBrowsable !== false).length,
       content: <>
+        {props.publishedHttpUrls}
         {isHttpEndpointType(props.selectedActivityType) ? <HttpEndpointResponseWarning
           rootActivity={props.workflowState?.rootActivity}
           endpointNodeId={selectedNode.nodeId}

@@ -1,6 +1,6 @@
 using Elsa.Foundation.Identity.OpenIddict;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

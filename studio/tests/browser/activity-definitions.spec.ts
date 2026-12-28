@@ -506,8 +506,8 @@ test("Activity Definition row actions stay isolated and open version history", a
   await expect(page.getByRole("columnheader", { name: "Actions", exact: true })).toBeVisible();
   const trigger = row.getByRole("button", { name: "Actions for Invoice evaluator" });
   const triggerBounds = (await trigger.boundingBox())!;
-  const actionsBounds = (await row.locator('[data-label="Actions"]').boundingBox())!;
-  expect(Math.abs(triggerBounds.x + triggerBounds.width - actionsBounds.x - actionsBounds.width)).toBeLessThanOrEqual(1);
+  const actionsBounds = (await row.locator('td[data-kind="actions"]').boundingBox())!;
+  expect(triggerBounds.x + triggerBounds.width).toBeLessThanOrEqual(actionsBounds.x + actionsBounds.width + 1);
 
   await trigger.click();
   const menu = page.getByRole("menu");
@@ -577,7 +577,7 @@ test("Activity Definition restore moves an archived entry back to the designed c
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?mode=activity-definitions");
-  await page.getByRole("button", { name: "Archived", exact: true }).click();
+  await page.getByRole("tab", { name: "Archived", exact: true }).click();
 
   const row = page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" });
   await expect(row).toBeVisible();
@@ -640,14 +640,18 @@ test("Activity Definitions keeps provider labels readable inside the collection 
   await expect(providers.nth(1)).toHaveCSS("overflow", "hidden");
   await expect(providers.nth(1)).toHaveCSS("text-overflow", "ellipsis");
   await expect(providers.nth(1)).toHaveCSS("white-space", "nowrap");
-  const adjacentColumns = await providers.nth(1).evaluate(element => ({
-    providerRight: element.getBoundingClientRect().right,
-    identifiersLeft: element.parentElement!.querySelector('[data-label="Identifiers"]')!.getBoundingClientRect().left
-  }));
-  expect(adjacentColumns.providerRight).toBeLessThanOrEqual(adjacentColumns.identifiersLeft);
+  const adjacentColumns = await providers.nth(1).evaluate(element => {
+    const cell = element.closest("td")!;
+    const nextCell = cell.nextElementSibling as HTMLElement;
+    return {
+      providerRight: element.getBoundingClientRect().right,
+      nextLeft: nextCell.getBoundingClientRect().left
+    };
+  });
+  expect(adjacentColumns.providerRight).toBeLessThanOrEqual(adjacentColumns.nextLeft);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const table = page.locator(".studio-table-container.ad-collection");
+  const table = page.locator(".studio-table-container");
   const tableOverflow = await table.evaluate(element => element.scrollWidth - element.clientWidth);
   const viewportOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(tableOverflow).toBeGreaterThan(0);
@@ -678,7 +682,6 @@ test("Activity Definitions restores each collection origin through real browser 
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("first-origin");
   await expect.poll(() => requests.some(request => request.search === "first-origin" && request.limit === "25")).toBe(true);
-  await page.getByText("Advanced filters", { exact: true }).click();
   await page.getByLabel("Rows per page").selectOption("50");
   await expect.poll(() => requests.some(request => request.search === "first-origin" && request.limit === "50")).toBe(true);
   await page.getByRole("button", { name: /Next/ }).click();
@@ -881,7 +884,7 @@ test("Activity Definition search keeps result positions stable while requests ar
   try {
     await page.goto("/?mode=activity-definitions");
     const search = page.getByRole("searchbox", { name: "Search" });
-    const table = page.locator(".studio-table-container.studio-collection-table");
+    const table = page.locator(".studio-table-container");
     await expect(page.getByRole("row", { name: "Open Activity Definition Invoice evaluator" })).toBeVisible();
     const populatedTop = await table.evaluate(element => element.getBoundingClientRect().top);
 
@@ -902,7 +905,7 @@ test("Activity Definition search keeps result positions stable while requests ar
 
     releaseMissingRequest();
     const emptyState = page.locator(".studio-collection-empty");
-    await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
     const emptyTop = await emptyState.evaluate(element => element.getBoundingClientRect().top);
 
@@ -910,7 +913,7 @@ test("Activity Definition search keeps result positions stable while requests ar
     await followUpRequestStarted;
     await expect(refresh).toBeEnabled();
     await expect(refresh).not.toHaveAttribute("aria-busy", "true");
-    await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
     const emptyTopWhileSearching = await emptyState.evaluate(element => element.getBoundingClientRect().top);
     expect(emptyTopWhileSearching).toBeCloseTo(emptyTop, 1);
   } finally {
@@ -918,7 +921,7 @@ test("Activity Definition search keeps result positions stable while requests ar
     releaseFollowUpRequest();
   }
 
-  await expect(page.getByRole("heading", { name: "No Activity Definitions match", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No activity definitions match your search", exact: true })).toBeVisible();
 });
 
 test("Activity Definition draft management keeps parallel labels and supports blank plus exact clone creation", async ({ page }) => {
@@ -3424,7 +3427,7 @@ async function expectSavedRevision(page: Page, state: { draft: { revision: numbe
 }
 
 async function selectSequenceComposition(page: Page) {
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence" }) }).click();
+  await page.getByRole("radio", { name: /^Sequence/ }).click();
 }
 
 async function addPaletteActivity(page: Page, name: string) {
@@ -3565,9 +3568,9 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const row = page.getByRole("row", { name: "Open Activity Definition Invoice evaluator", exact: true });
     const bounds = (await row.boundingBox())!;
     expect(bounds.height).toBeLessThanOrEqual(64);
-    const header = page.locator(".ad-collection-head");
+    const header = page.locator("table.studio-table thead tr");
     const alignment = await row.evaluate((element) => {
-      const heading = element.parentElement!.querySelector(".ad-collection-head")!;
+      const heading = element.closest("table")!.querySelector("thead tr")!;
       const cells = [...element.children].map(cell => cell.getBoundingClientRect());
       const columns = [...heading.children].map(cell => cell.getBoundingClientRect());
       return cells.map((cell, index) => ({
@@ -3577,7 +3580,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
         rowTop: element.getBoundingClientRect().top
       }));
     });
-    await expect(header.getByRole("columnheader")).toHaveText(["Activity", "Definition ID", "Provider", "Identifiers", "State", "Updated", "Actions"]);
+    await expect(header.getByRole("columnheader")).toHaveText(["Activity", "State", "Provider", "Updated", "Definition ID", "Identifiers", "Actions"]);
     for (const column of alignment) {
       expect(column.leftGap).toBeLessThanOrEqual(1);
       expect(column.rowTopGap).toBeLessThanOrEqual(16);
@@ -3624,10 +3627,10 @@ test("published state stays inside its column regardless of stylesheet order", a
     if (!style) throw new Error("Compact table stylesheet was not loaded");
     document.head.appendChild(style);
   });
-  await row.locator('[data-label="Updated"]').scrollIntoViewIfNeeded();
-  const state = row.locator('[data-label="State"]');
+  await row.locator("td").nth(3).scrollIntoViewIfNeeded();
+  const state = row.locator("td").nth(1);
   const stateBox = (await state.boundingBox())!;
-  const updatedBox = (await row.locator('[data-label="Updated"]').boundingBox())!;
+  const updatedBox = (await row.locator("td").nth(3).boundingBox())!;
   const noteBox = (await state.getByText("No recommended version", { exact: true }).boundingBox())!;
   expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(stateBox.x + stateBox.width + 1);
   expect(noteBox.x + noteBox.width).toBeLessThan(updatedBox.x);
@@ -3641,10 +3644,9 @@ for (const width of [320, 1440, 2552]) for (const theme of ["light", "dark"]) {
     await page.goto(`/?mode=activity-definitions&theme=${theme}`);
     await expect(page.getByRole("heading", { name: "No designed activities yet", exact: true })).toBeVisible();
     const refresh = page.getByRole("button", { name: /^Refresh(?: activity definitions?)?$/i });
-    const tools = page.locator(".ad-tools-disclosure > summary");
-    const advanced = page.locator(".ad-advanced-filters > summary");
+    const tools = page.getByRole("button", { name: "Tools", exact: true });
     expect((await tools.boundingBox())!.height).toBe((await refresh.boundingBox())!.height);
-    expect((await advanced.boundingBox())!.height).toBe((await page.getByRole("searchbox", { name: "Search", exact: true }).locator("..").boundingBox())!.height);
+    expect((await page.getByRole("searchbox", { name: "Search", exact: true }).locator("..").boundingBox())!.height).toBe((await refresh.boundingBox())!.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("activity-collection.png"), fullPage: true });
   });

@@ -1,13 +1,15 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using ContractKinds = Elsa.Workflows.Engine.Contracts.Kinds;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using ContractKinds = Elsa.Actors.Core.Kinds;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -54,8 +56,8 @@ internal static partial class PlaybackChecks
             : await sqliteHost.OpenIngressAsync(token);
         await owner.StartAsync(token);
         var scope = EmbeddedTenant.Bind("default");
-        var admitted = await ingress.SendAsync(scope, new Target.Start(new Contract.StartSpec(actor.Type, "playback")), "start",
-            Contract.Kinds.Start, cancellationToken: token);
+        var admitted = await ingress.SendAsync(scope, new Target.Start(new ActorCore.StartSpec(actor.Type, "playback")), "start",
+            ActorCore.Kinds.Start, cancellationToken: token);
         if (admitted is not { Outcome: AdmissionOutcome.Accepted, Actor: { } exact })
             throw new InvalidOperationException("The malformed-observation probe was not admitted.");
 
@@ -71,7 +73,7 @@ internal static partial class PlaybackChecks
             children is { Availability: ActorPlaybackAvailability.Available, Count: 3 } &&
             prefix is { Availability: ActorPlaybackAvailability.Available, Count: 3 },
             "unmarked diagnostic strings leave Playback membership unchanged");
-        var ranked = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
+        var ranked = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
             new(2, 2, null, "f1", prefix.UpperSequence, prefix.RetainedAfterSequence) { IncludeDescendants = true }, token);
         Require(ranked is { Availability: ActorPlaybackAvailability.Available, SelectedPosition: 2 } &&
             ranked.Items.Any(item => item.Position == 2),
@@ -100,7 +102,7 @@ internal static partial class PlaybackChecks
             "a late parent never repairs the orphan's committed ancestry or disturbs earlier frozen, exact and global membership");
 
         Task<ActorPlaybackPage?> ReadScopeAsync(ActorPlaybackQuery scopeQuery) =>
-            reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, scopeQuery, token);
+            reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, scopeQuery, token);
 
         string[] malformed =
         [
@@ -121,7 +123,7 @@ internal static partial class PlaybackChecks
             WHERE birth."Tenant" = {scope.Tenant} AND birth."Reference" = {exact.Id} AND birth."Creation" = 1
             """).SingleAsync(token);
         Require(invalid == malformed.Length, "every malformed marked observation gets a retained refusal receipt");
-        var frozen = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
+        var frozen = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id,
             query with { UpperSequence = clean.UpperSequence, RetainedAfterSequence = clean.RetainedAfterSequence }, token);
         Require(stale is { Availability: ActorPlaybackAvailability.Unavailable, Reason: "occurrence-observation-unknown", Items.Count: 0 } &&
             frozen is { Availability: ActorPlaybackAvailability.Available } && frozen.Count == clean.Count && frozen.LatestSequence > frozen.UpperSequence,
@@ -166,7 +168,7 @@ internal static partial class PlaybackChecks
         {
             while (true)
             {
-                var page = await reads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, query, token);
+                var page = await reads.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, exact.Id, query, token);
                 if (page is not null && page.LatestSequence > after) return page;
                 await Task.Delay(25, token);
             }
@@ -178,7 +180,7 @@ internal static partial class PlaybackChecks
 
     private sealed record PlaybackActorKey(int Partition, string Actor);
 
-    internal sealed class PlaybackObservationProbe : Contract.IActorType
+    internal sealed class PlaybackObservationProbe : ActorCore.IActorType
     {
         internal const string Finish = "finish";
         public string Type => "playback-observation-probe";
@@ -186,7 +188,7 @@ internal static partial class PlaybackChecks
         public long TerminalGrowth(ActorHeader header, string state) => 0;
         public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;
         public RestorePlan RestoreWaits(ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
         {

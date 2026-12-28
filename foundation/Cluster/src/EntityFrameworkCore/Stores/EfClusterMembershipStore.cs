@@ -2,7 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using Elsa.Cluster.Core.Models;
 using Elsa.Cluster.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

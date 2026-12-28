@@ -9,7 +9,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Runtime.Api;

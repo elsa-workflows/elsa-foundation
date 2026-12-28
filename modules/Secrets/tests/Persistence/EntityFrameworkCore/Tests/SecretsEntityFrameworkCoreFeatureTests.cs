@@ -1,5 +1,5 @@
 using CShells.Lifecycle;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;

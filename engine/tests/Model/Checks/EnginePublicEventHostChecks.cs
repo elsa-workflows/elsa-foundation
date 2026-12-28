@@ -1,8 +1,8 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -28,16 +28,16 @@ internal static partial class EngineAuthoredEventChecks
                 }) : null);
             await using (owner)
             {
-                var live = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
-                    "waiter", Contract.Kinds.Start, cancellationToken: token);
-                Check(live is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the fixture has a durable live waiter");
+                var live = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "live-waiter", "fixture")),
+                    "waiter", ActorCore.Kinds.Start, cancellationToken: token);
+                Check(live is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the fixture has a durable live waiter");
                 await using (var db = open())
                     while (!await db.Subscriptions.AnyAsync(item => item.Key == scope.Tenant + "_" + PublicEventActor.Key &&
                         item.Wait == "live", token))
                         await Task.Delay(25, token);
 
                 var liveReply = await RequestAsync(PublicEventActor.Key, "live", "live item", ambient, singleWait: true);
-                Check(liveReply is { Status: Contract.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
+                Check(liveReply is { Status: ActorCore.ActorStatus.Finished, Error: null } && liveReply.Actor == live.Actor,
                     "the Event host returns the exact actor that answered a request for one live wait");
                 Check(liveAmbient.Task.IsCompletedSuccessfully && ReferenceEquals(liveAmbient.Task.Result, ambient),
                     "the live Event actor receives the caller's exact nonnull Ambient object");
@@ -49,8 +49,8 @@ internal static partial class EngineAuthoredEventChecks
                     "the live waiter received the exact outside Event");
 
                 for (var index = 0; index < 2; index++)
-                    Check((await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "live-waiter", "fixture")),
-                        $"ambiguous-{index}", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                    Check((await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "live-waiter", "fixture")),
+                        $"ambiguous-{index}", ActorCore.Kinds.Start, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                         "the ambiguous request fixture has two admitted actors");
                 await using (var db = open())
                 {
@@ -68,9 +68,9 @@ internal static partial class EngineAuthoredEventChecks
                 var options = new DbContextOptionsBuilder<EngineDb>().UseServer(source.Database.GetConnectionString()).Options;
                 await RequireRefusalAsync<StoreFormatException>(() => InstallAsync("different-actor"));
                 var standalone = await ServerHosting.OpenFoundationAsync(open, model.Type, cancellationToken: token);
-                var standaloneSend = await standalone.SendAsync(scope, new Contract.Target.Event("standalone"), "standalone-event",
+                var standaloneSend = await standalone.SendAsync(scope, new ActorCore.Target.Event("standalone"), "standalone-event",
                     "ignored", cancellationToken: token);
-                Check(standaloneSend is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.EventId: "standalone-event" },
+                Check(standaloneSend is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.EventId: "standalone-event" },
                     "standalone ingress supports public Event publication with the exact installed binding");
 
                 async Task InstallAsync(string actorType)
@@ -87,27 +87,27 @@ internal static partial class EngineAuthoredEventChecks
             }
 
             await using var resumed = await restart(token);
-            var following = await ingress.SendAsync(scope, new Contract.Target.Event("after-reopen"), "outside", "ignored",
+            var following = await ingress.SendAsync(scope, new ActorCore.Target.Event("after-reopen"), "outside", "ignored",
                 cancellationToken: token);
-            Check(following is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.EventId: "outside" },
+            Check(following is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.EventId: "outside" },
                 "the exact owner reopens without changing public publication authority");
-            Check(following.Publication?.Status == Contract.PublicationStatus.Pending, "the shipped outside broadcast has its own pending owner ticket");
-            Contract.Admission replay;
+            Check(following.Publication?.Status == ActorCore.PublicationStatus.Pending, "the shipped outside broadcast has its own pending owner ticket");
+            ActorCore.Admission replay;
             do
             {
                 await Task.Delay(25, token);
-                replay = await ingress.SendAsync(scope, new Contract.Target.Event("after-reopen"), "outside", "ignored", cancellationToken: token);
-            } while (replay.Publication is { Status: Contract.PublicationStatus.Pending });
-            Check(replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
+                replay = await ingress.SendAsync(scope, new ActorCore.Target.Event("after-reopen"), "outside", "ignored", cancellationToken: token);
+            } while (replay.Publication is { Status: ActorCore.PublicationStatus.Pending });
+            Check(replay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication.Status: ActorCore.PublicationStatus.Matched } &&
                 replay.Publication.Incarnation == following.Publication!.Incarnation,
                 "the shipped owner matches the same admitted outside publication");
             return 0;
 
-            async Task<Contract.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null, bool singleWait = false)
+            async Task<ActorCore.Reply> RequestAsync(string key, string id, string item, object? callerAmbient = null, bool singleWait = false)
             {
                 await using var db = open();
                 var now = await EngineDialect.For(db).ReadTimeAsync(db, token);
-                return await ingress.RequestAsync(scope, new Contract.Target.Event(key) { SingleWait = singleWait }, id, Contract.Kinds.Event, item, null,
+                return await ingress.RequestAsync(scope, new ActorCore.Target.Event(key) { SingleWait = singleWait }, id, ActorCore.Kinds.Event, item, null,
                     new(callerAmbient, now + 6000), token);
             }
         }

@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioTimestamp, formatStudioDateTime } from "../data-grid/StudioTimestamp";
 import { formatStudioDateParts, setStudioTimeZonePreference } from "@elsa-workflows/studio-sdk";
 
@@ -29,10 +29,36 @@ describe("StudioTimestamp", () => {
   it.each(["time", "date-time"] as const)("retains diagnostic seconds in the %s format", format => {
     const value = "2026-11-20T22:59:15.000Z";
     const parts = formatStudioDateParts(new Date(value), "browser");
-    const formatted = format === "time" ? parts.time : parts.dateTime;
+    const formatted = format === "time" ? parts.clock : parts.dateTime;
     const markup = renderToStaticMarkup(<StudioTimestamp value={value} format={format} />);
     expect(markup).toContain(`dateTime="${value}"`);
+    expect(markup).toContain(`title="${parts.dateTime}"`);
     expect(markup).toContain(`>${formatted}</time>`);
+    if (format === "time") {
+      expect(markup).toContain("studio-timestamp--time");
+      expect(formatted).not.toMatch(/UTC[+-]\d{2}:\d{2}/);
+    }
+  });
+
+  it("renders concise relative wording while preserving the full localized timestamp tooltip", () => {
+    vi.useFakeTimers();
+    try {
+      const now = new Date("2026-11-20T12:00:00.000Z");
+      vi.setSystemTime(now);
+      const justNow = new Date(now.getTime() - 10_000).toISOString();
+      const fiveMinutesAgo = new Date(now.getTime() - 5 * 60_000).toISOString();
+      const oldDate = "2026-01-15T12:00:00.000Z";
+      const oldParts = formatStudioDateParts(new Date(oldDate), "browser");
+
+      expect(renderToStaticMarkup(<StudioTimestamp value={justNow} format="relative" />)).toContain(">just now</time>");
+      const fiveMinMarkup = renderToStaticMarkup(<StudioTimestamp value={fiveMinutesAgo} format="relative" />);
+      expect(fiveMinMarkup).toContain("studio-timestamp--relative");
+      expect(fiveMinMarkup).toContain(`title="${formatStudioDateParts(new Date(fiveMinutesAgo), "browser").dateTime}"`);
+      expect(fiveMinMarkup).toMatch(/>5 minutes ago<\/time>/);
+      expect(renderToStaticMarkup(<StudioTimestamp value={oldDate} format="relative" />)).toContain(`>${oldParts.date}</time>`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses the caller fallback for missing or invalid values", () => {
@@ -57,8 +83,9 @@ describe("StudioTimestamp", () => {
       flushSync(() => root.render(<StudioTimestamp value={value} format={format} />));
       const time = host.querySelector("time")!;
       expect(time.getAttribute("datetime")).toBe(value);
-      expect(time.textContent).toContain(offset);
       expect(time.getAttribute("title")).toContain(offset);
+      if (format !== "time") expect(time.textContent).toContain(offset);
+      else expect(time.textContent).not.toContain(offset);
       const clock = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeStyle: "medium" }).format(new Date(value));
       expect(time.textContent).toContain(clock);
       if (format === "stacked") expect(time.querySelector(".studio-timestamp-date")?.textContent)

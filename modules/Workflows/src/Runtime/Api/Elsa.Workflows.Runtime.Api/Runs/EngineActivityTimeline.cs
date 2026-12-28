@@ -5,7 +5,8 @@ using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 
@@ -24,7 +25,7 @@ internal sealed class EngineActivityTimeline(EngineRuns runs)
     internal sealed record StepIncident(string ActivityExecutionId, string ExecutableNodeId, ActivityExecutionIncidentSummary Incident);
 
     internal static bool Supports(WorkflowRunHeader? run) =>
-        run is { Model: NativeExecutionModel.ModelKey, History: Elsa.Workflows.Engine.Contracts.History.Full };
+        run is { Model: NativeExecutionModel.ModelKey, History: Elsa.Actors.Core.History.Full };
 
     internal async Task<Snapshot?> OpenAsync(EngineRunReader.Run run, long? upperRevision, string? activity, CancellationToken cancellationToken)
     {

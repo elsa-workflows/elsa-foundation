@@ -735,6 +735,18 @@ describe("OverflowMenu", () => {
       menu.press("ArrowUp");
       expect(document.activeElement).toBe(menu.item("Explain"));
     });
+
+    it("forwards triggerVariant to the overflow trigger button", () => {
+      const host = mount(
+        <OverflowMenu
+          ariaLabel="Widget actions"
+          triggerVariant="ghost"
+          items={[{ id: "settings", label: "Settings", onSelect: () => undefined }]}
+        />
+      );
+      const trigger = host.querySelector<HTMLButtonElement>(".studio-overflow-menu-trigger")!;
+      expect(trigger.dataset.variant).toBe("ghost");
+    });
   });
 });
 

@@ -230,7 +230,7 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
-      "elsa.activities.contracts": {
+      "elsa.activities.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -240,7 +240,7 @@
       "elsa.activities.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
@@ -327,13 +327,13 @@
       "elsa.modularity.core": {
         "type": "Project"
       },
-      "elsa.modularity.entityframework": {
+      "elsa.modularity.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "CShells": "[0.0.36, )",
           "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Modularity.Core": "[4.0.0-dev, )",
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Microsoft.EntityFrameworkCore": "[10.0.10, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.10, )",
           "Microsoft.Extensions.Configuration": "[10.0.10, )",
@@ -348,7 +348,7 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
         }
       },
-      "elsa.persistence.entityframework": {
+      "elsa.persistence.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
           "CShells": "[0.0.36, )",
@@ -445,7 +445,7 @@
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -471,7 +471,7 @@
           "CShells.Abstractions": "[0.0.36, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
-          "Elsa.Persistence.EntityFramework": "[4.0.0-dev, )",
+          "Elsa.Persistence.EntityFrameworkCore": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
@@ -509,7 +509,7 @@
       "elsa.workflows.publishing": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
@@ -540,7 +540,7 @@
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -553,7 +553,7 @@
         "type": "Project",
         "dependencies": {
           "CShells.Abstractions": "[0.0.36, )",
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )",
           "Microsoft.Extensions.Options": "[10.0.10, )"

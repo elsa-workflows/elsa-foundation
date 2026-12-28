@@ -1,7 +1,7 @@
 import { useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
-import { OverflowMenu, StudioPageHeader, StudioButton, StudioField, StudioResizableColumnHeader, StudioTimestamp, StudioToggleButton, useStudioColumnWidths } from "@elsa-workflows/studio-ui";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { OverflowMenu, StudioButton, StudioCollectionToolbar, StudioPageHeader, StudioResizableColumnHeader, StudioSearchInput, StudioTimestamp, StudioToggleButton, StudioToolbarSelect, useStudioColumnWidths } from "@elsa-workflows/studio-ui";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ElsaStudioModuleApi, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { resolveBackendPath } from "@elsa-workflows/studio-sdk";
 import { connectAnonymousLogStream } from "./anonymousLogStream";
@@ -418,44 +418,81 @@ function useStructuredLogs({ includeInspector }: { includeInspector: boolean }) 
 type StructuredLogsState = ReturnType<typeof useStructuredLogs>;
 
 function StructuredLogsHeader({ state, compactControls = false }: { state: StructuredLogsState; compactControls?: boolean }) {
+  const categoryId = useId();
   const statusLabel = getConnectionStatusLabel(state.status);
   const selectedRows = state.selectedEntryId ? state.rows.filter(row => row.id === state.selectedEntryId) : [];
+  const levelOptions = useMemo(() => levelOrder.map(level => ({ value: level, label: level })), []);
+  const sourceOptions = useMemo(() => state.sources.map(source => ({ value: source.id, label: formatStructuredLogSourceLabel(source) })), [state.sources]);
+
   return (
-    <StudioPageHeader compact={compactControls} headingLevel={2} title="Structured logs" description={state.queuedCount > 0 ? `${state.queuedCount} buffered while paused` : state.detail} actions={<>
-      <span className="structured-logs-connection">
-        <span className={`structured-logs-status ${state.status}`} aria-hidden="true" />
-        {statusLabel}
-        {state.upstreamDroppedCount > 0 ? ` · ${state.upstreamDroppedCount} dropped upstream` : null}
-        {state.localDiscardedCount > 0 ? ` · ${state.localDiscardedCount} discarded locally` : null}
-      </span>
-      <StudioField className="structured-logs-filter" label="Minimum log level"><select ref={state.levelSelectRef} value={state.filters.minLevel} onChange={event => state.setFilters({ ...state.filters, minLevel: event.target.value as StructuredLogFilters["minLevel"] })}>
-        <option value="">All levels</option>
-        {levelOrder.map(level => <option value={level} key={level}>{level}</option>)}
-      </select></StudioField>
-      <StudioField className="structured-logs-filter" label="Source"><select value={state.filters.sourceId} onChange={event => state.setFilters({ ...state.filters, sourceId: event.target.value })}>
-        <option value="">All sources</option>
-        {state.sources.map(source => <option value={source.id} key={source.id}>{formatStructuredLogSourceLabel(source)}</option>)}
-      </select></StudioField>
-      {!compactControls ? (
-        <StudioField label="Filter by category"><input ref={state.categoryInputRef} value={state.filters.category} onChange={event => state.setFilters({ ...state.filters, category: event.target.value })} /></StudioField>
-      ) : null}
-      <StudioToggleButton pressed={state.paused} onClick={state.togglePaused}>Pause</StudioToggleButton>
-      <StudioToggleButton pressed={state.autoScroll} onClick={() => state.setAutoScroll(current => !current)}>Autoscroll</StudioToggleButton>
-      {!compactControls ? (
-        <>
-          <StudioToggleButton pressed={state.wrapMessages} onClick={() => state.setWrapMessages(current => !current)}>Wrap</StudioToggleButton>
-          <StudioToggleButton pressed={state.compact} onClick={() => state.setCompact(current => !current)}>Compact</StudioToggleButton>
-        </>
-      ) : null}
-      <OverflowMenu ariaLabel="More structured log actions" items={[
-        ...(compactControls ? [] : [
-          { id: "copy-selected", label: "Copy selected", onSelect: () => void state.copyRows(selectedRows), disabled: selectedRows.length === 0 },
-          { id: "copy-visible", label: "Copy visible", onSelect: () => void state.copyRows(state.rows) }
-        ]),
-        { id: "download", label: compactControls ? "Download" : "Download visible", onSelect: () => state.downloadRows(state.rows), disabled: state.rows.length === 0 },
-        { id: "clear", label: "Clear", onSelect: state.clear }
-      ]} />
-    </>} />
+    <div className="structured-logs-chrome">
+      <StudioPageHeader
+        compact={compactControls}
+        headingLevel={2}
+        title="Structured logs"
+        description={state.queuedCount > 0 ? `${state.queuedCount} buffered while paused` : state.detail}
+        actions={
+          <span className="structured-logs-connection">
+            <span className={`structured-logs-status ${state.status}`} aria-hidden="true" />
+            {statusLabel}
+            {state.upstreamDroppedCount > 0 ? ` · ${state.upstreamDroppedCount} dropped upstream` : null}
+            {state.localDiscardedCount > 0 ? ` · ${state.localDiscardedCount} discarded locally` : null}
+          </span>
+        }
+      />
+      <StudioCollectionToolbar className="structured-logs-toolbar" role="search" aria-label="Structured log filters">
+        <div className="studio-collection-toolbar-start structured-logs-toolbar-group">
+          <StudioToolbarSelect
+            className="structured-logs-filter"
+            label="Minimum log level"
+            selectRef={state.levelSelectRef}
+            value={state.filters.minLevel}
+            allLabel="All levels"
+            options={levelOptions}
+            onChange={value => state.setFilters({ ...state.filters, minLevel: value as StructuredLogFilters["minLevel"] })}
+          />
+          <StudioToolbarSelect
+            className="structured-logs-filter"
+            label="Source"
+            value={state.filters.sourceId}
+            allLabel="All sources"
+            options={sourceOptions}
+            onChange={value => state.setFilters({ ...state.filters, sourceId: value })}
+          />
+          {!compactControls ? (
+            <div className="structured-logs-category-search">
+              <label htmlFor={categoryId} className="structured-logs-sr-label">Filter by category</label>
+              <StudioSearchInput
+                id={categoryId}
+                ref={state.categoryInputRef}
+                aria-label="Filter by category"
+                placeholder="Filter by category"
+                value={state.filters.category}
+                onChange={event => state.setFilters({ ...state.filters, category: event.target.value })}
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="studio-collection-toolbar-end structured-logs-toolbar-group">
+          <StudioToggleButton pressed={state.paused} onClick={state.togglePaused}>Pause</StudioToggleButton>
+          <StudioToggleButton pressed={state.autoScroll} onClick={() => state.setAutoScroll(current => !current)}>Autoscroll</StudioToggleButton>
+          {!compactControls ? (
+            <>
+              <StudioToggleButton pressed={state.wrapMessages} onClick={() => state.setWrapMessages(current => !current)}>Wrap</StudioToggleButton>
+              <StudioToggleButton pressed={state.compact} onClick={() => state.setCompact(current => !current)}>Compact</StudioToggleButton>
+            </>
+          ) : null}
+          <OverflowMenu size="md" ariaLabel="More structured log actions" items={[
+            ...(compactControls ? [] : [
+              { id: "copy-selected", label: "Copy selected", onSelect: () => void state.copyRows(selectedRows), disabled: selectedRows.length === 0 },
+              { id: "copy-visible", label: "Copy visible", onSelect: () => void state.copyRows(state.rows) }
+            ]),
+            { id: "download", label: compactControls ? "Download" : "Download visible", onSelect: () => state.downloadRows(state.rows), disabled: state.rows.length === 0 },
+            { id: "clear", label: "Clear", onSelect: state.clear }
+          ]} />
+        </div>
+      </StudioCollectionToolbar>
+    </div>
   );
 }
 

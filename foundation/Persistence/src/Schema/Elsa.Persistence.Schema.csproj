@@ -8,7 +8,7 @@
       registry a container's gates are found in, and IEfModuleRefusal, what a module's refusal to activate says of itself.
       It references no EF Core, no database engine and no Elsa project, so a
       host that carries no EF (ADR 0076) can compose cluster membership over it, and an EF module whose own copy of
-      Elsa.Persistence.EntityFramework Nuplane loads privately still exchanges these types with the host.
+      Elsa.Persistence.EntityFrameworkCore Nuplane loads privately still exchanges these types with the host.
     </Description>
   </PropertyGroup>
 

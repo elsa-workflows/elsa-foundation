@@ -82,8 +82,8 @@ internal interface IWorkerAssignmentTransaction
     /// <summary>Whether a receipt of the tenant ended at <paramref name="now"/> or earlier.</summary>
     Task<bool> HasExpiredReceiptAsync(string tenant, long now, CancellationToken token);
 
-    /// <summary>Deletes at most <paramref name="limit"/> receipts that ended at <paramref name="now"/> or earlier. Skips those that another host deletes.</summary>
-    Task<int> DeleteReceiptsAsync(string tenant, long now, int limit, CancellationToken token);
+    /// <summary>Deletes at most <paramref name="limit"/> receipts of the tenant that have ended.</summary>
+    Task<int> DeleteReceiptsAsync(string tenant, int limit, CancellationToken token);
 
     /// <summary>
     /// The partitions of the tenant's jobs in <paramref name="scan"/>, one entry per job, or null when there are more than

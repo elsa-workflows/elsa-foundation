@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Contracts;
+using System.Text.Json.Nodes;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
@@ -43,13 +45,14 @@ public sealed record WorkflowTestStart(string ScopeId, DateTimeOffset ExpiresAt,
 }
 
 /// <summary>Runs workflow models through the public actor contract.</summary>
-public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType, IActorTerminalDeletionGuard
+public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) : IActorType, IActorTerminalDeletionGuard, IActorContributions
 {
     public const string ActorType = "workflow";
 
     private readonly Dictionary<string, IExecutionModel> _models = models.ToDictionary(model => model.Key, StringComparer.Ordinal);
 
     public string Type => ActorType;
+    public IReadOnlyList<Type> ContributionTypes { get; } = [typeof(ActorValueRecord), typeof(WorkflowOutputProjection)];
 
     public static StartSpec Start(WorkflowStart start) => Start(start, null);
 
@@ -77,6 +80,9 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
     public async ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
     {
+        if (turn is not IActorContributionSink contributions)
+            throw new InvalidOperationException("A workflow actor requires a contribution sink for recorded values.");
+
         // Only the model's own turn hands memory on. A command such as suspend or migrate ends what the process kept.
         var memory = turn.Memory;
         turn.Memory = null;
@@ -138,7 +144,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
             return;
         }
         var current = ReadState(model, workflow, turn.State, inbox);
-        var modelTurn = new WorkflowTurn(turn, workflow, current, inbox) { Memory = memory };
+        var modelTurn = new WorkflowTurn(turn, contributions, workflow, current, inbox) { Memory = memory };
         if (header.Status == ActorStatus.Running)
             await model.TurnAsync(modelTurn, cancellationToken);
         else
@@ -152,6 +158,9 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         if (header.Status == ActorStatus.Running && modelTurn.Status != ActorStatus.Running)
         {
             RetainResponse(turn, workflow.RetainedResponseKey, null);
+            if (modelTurn.Status == ActorStatus.Finished && modelTurn.Output is JsonObject outputs &&
+                TerminalOutputEncoding.Capture(outputs, TerminalOutputEncoding.Limit, modelTurn.RecordedOutput) is { } projection)
+                contributions.Add(projection);
             if (modelTurn.ChildNoticeMetadata is { } receipt) turn.EndWithChildNotice(modelTurn.Status, modelTurn.Output, receipt);
             else turn.End(modelTurn.Status, modelTurn.Output);
         }
@@ -374,7 +383,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public long? Deadline => original.Deadline;
     }
 
-    private sealed class WorkflowTurn(IActorTurn turn, WorkflowHeader workflow, object state, IReadOnlyList<Message> inbox) : ITurn
+    private sealed class WorkflowTurn(IActorTurn turn, IActorContributionSink contributions, WorkflowHeader workflow, object state, IReadOnlyList<Message> inbox) : ITurn
     {
         public WorkflowHeader Workflow { get; private set; } = workflow;
         public ActorStatus Status { get; private set; } = turn.Header.Status;
@@ -410,7 +419,7 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
         public void Unsubscribe(string key, string wait) => turn.Unsubscribe(key, wait);
         public string Publish(string key, string? payload, TimeSpan keepFor) => turn.Publish(key, payload, keepFor);
         public void Record(object entry) => turn.Record(entry);
-        public void RecordValue(ActorValueRecord value) => turn.RecordValue(value);
+        public void RecordValue(ActorValueRecord value) => contributions.Add(value);
         public void Rebind(string workflow) => Workflow = Workflow with { Workflow = workflow };
 
         /// <summary>The model's labels, as the turn leaves them.</summary>
@@ -457,7 +466,8 @@ public sealed partial class WorkflowActor(IEnumerable<IExecutionModel> models) :
 
         public void SetChildNoticeMetadata(string metadata) => ChildNoticeMetadata = metadata;
 
-        public void RecordOutput(object output) => turn.RecordOutput(output);
+        public object? RecordedOutput { get; private set; }
+        public void RecordOutput(object output) => RecordedOutput = output ?? throw new ArgumentNullException(nameof(output));
 
         public void SetStatus(ActorStatus status, string? subStatus, object? output)
         {

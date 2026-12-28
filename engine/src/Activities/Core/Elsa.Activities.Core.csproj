@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Elsa.Activities</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="Elsa.TypeAliasAssembly" Value="Elsa.Activities.Contracts" />
+    <InternalsVisibleTo Include="Elsa.Activities.ControlFlow" />
+    <InternalsVisibleTo Include="Elsa.Activities.DispatchWorkflow.Runtime" />
+    <InternalsVisibleTo Include="Elsa.Activities.Flowchart" />
+    <InternalsVisibleTo Include="Elsa.Activities.Sequence" />
+    <InternalsVisibleTo Include="Elsa.Activities.Primitives" />
+    <InternalsVisibleTo Include="Elsa.Activities.Scheduling" />
+    <InternalsVisibleTo Include="Elsa.Activities.Testing" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <ProjectReference Include="../../../../foundation/Primitives/src/Primitives/Elsa.Primitives.csproj" />
+  </ItemGroup>
+
+</Project>

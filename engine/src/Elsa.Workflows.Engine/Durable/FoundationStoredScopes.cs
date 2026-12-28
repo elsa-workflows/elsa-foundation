@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal enum FoundationScopeCheck { Load, Poll, Commit, Sweep }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     // In-memory representation of the checkpoint's persisted tenant field. The exact-creation
     // binding is the independent authority used to check it.

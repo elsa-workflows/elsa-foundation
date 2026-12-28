@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.SampleActors;
 
 public struct ValueState{public int Value{get;set;}}
-public sealed class ValueProbe:IExecutionModel,IModelMetadata
+internal sealed class ValueProbe:IExecutionModel,IModelMetadata
 {
     public string Key=>"value-probe";public Type StateType=>typeof(ValueState);public int StateVersion=>1;
     public object CreateState(StartSpec s)=>new ValueState{Value=1};
@@ -15,7 +15,7 @@ public sealed class ValueProbe:IExecutionModel,IModelMetadata
     public bool ProtectsDeletion(object state,long now,ICommitClock clock)=>false;
 }
 
-public sealed class StatefulValueProbe : IExecutionModel,IModelMetadata
+internal sealed class StatefulValueProbe : IExecutionModel,IModelMetadata
 {
     public bool Protect=true;public int TypedCalls;
     public string Key=>"stateful-value";public Type StateType=>typeof(ValueState);public int StateVersion=>1;
@@ -27,7 +27,7 @@ public sealed class StatefulValueProbe : IExecutionModel,IModelMetadata
     public void TerminateMetadata(object s){}
     public bool ProtectsDeletion(object s,long n,ICommitClock clock){TypedCalls++;if(((ValueState)s).Value!=1)throw new InvalidOperationException("lost metadata checkpoint");return Protect;}
 }
-public sealed class StateFreeValueProbe : IExecutionModel,IStateFreeTerminalMetadata
+internal sealed class StateFreeValueProbe : IExecutionModel,IStateFreeTerminalMetadata
 {
     public bool Protect=true;public int TypedCalls,IdentityCalls;
     public string Key=>"state-free-value";public Type StateType=>typeof(ValueState);public int StateVersion=>1;
@@ -46,7 +46,7 @@ public sealed class StateFreeValueProbe : IExecutionModel,IStateFreeTerminalMeta
         return ValueTask.CompletedTask; // unsupported messages must be refused automatically
     }
 }
-public sealed class LegacyIdentityFacade(StateFreeValueProbe model):IExecutionModel,IModelMetadata
+internal sealed class LegacyIdentityFacade(StateFreeValueProbe model):IExecutionModel,IModelMetadata
 {
     public string Key=>model.Key;public Type StateType=>model.StateType;public int StateVersion=>model.StateVersion;
     public object CreateState(StartSpec s)=>model.CreateState(s);public object UpgradeState(string s,int v)=>model.UpgradeState(s,v);
@@ -58,7 +58,7 @@ public sealed class LegacyIdentityFacade(StateFreeValueProbe model):IExecutionMo
     public bool ProtectsDeletion(object s,long n,ICommitClock c)=>model.ProtectsDeletion(s,n,c);
 }
 
-public sealed class NullCheckpointProbe:IExecutionModel,IModelMetadata
+internal sealed class NullCheckpointProbe:IExecutionModel,IModelMetadata
 {
     public bool Protect=true;public int TypedCalls;
     public string Key=>"null-checkpoint";public Type StateType=>typeof(object);public int StateVersion=>1;
@@ -71,7 +71,7 @@ public sealed class NullCheckpointProbe:IExecutionModel,IModelMetadata
     public bool ProtectsDeletion(object s,long n,ICommitClock c){TypedCalls++;if(s is not null)throw new InvalidOperationException("ordinary null was reinterpreted");return Protect;}
 }
 
-public sealed class PlainIdentityFacade(IExecutionModel model):IExecutionModel
+internal sealed class PlainIdentityFacade(IExecutionModel model):IExecutionModel
 {
     public string Key=>model.Key;public Type StateType=>model.StateType;public int StateVersion=>model.StateVersion;
     public object CreateState(StartSpec s)=>model.CreateState(s);public object UpgradeState(string s,int v)=>model.UpgradeState(s,v);

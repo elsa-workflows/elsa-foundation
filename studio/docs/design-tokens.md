@@ -39,12 +39,15 @@ the lint rule around the smallest possible block and says why:
 
 | Token | Use |
 | --- | --- |
+| `--studio-canvas` | Outer workspace canvas behind cards and panels |
 | `--studio-bg` | Page background |
 | `--studio-surface` | Cards, panels, tables |
-| `--studio-surface-muted` | Recessed areas: table headers, wells, secondary panels |
-| `--studio-surface-raised` | Menus, dialogs, popovers |
+| `--studio-surface-sunken` | Recessed areas: table headers, dialog footers, code chips, recessed tracks |
+| `--studio-surface-muted` | Subtle secondary wells and muted surfaces |
+| `--studio-surface-raised` | Menus, dialogs, popovers, lifted controls |
 | `--studio-text` | Main text |
 | `--studio-text-muted` | Labels, descriptions, metadata |
+| `--studio-text-subtle` | De-emphasized placeholders such as empty `—` cells |
 | `--studio-border` | Separators and card borders |
 | `--studio-edge-subtle` | Decorative separators |
 | `--studio-edge-control` | Borders of fields and other controls |
@@ -53,10 +56,15 @@ the lint rule around the smallest possible block and says why:
 
 | Token | Use |
 | --- | --- |
-| `--studio-accent` | Primary buttons, links, the selected item |
-| `--studio-accent-text` | Text on the accent |
+| `--studio-accent` | Links, icons, selected indicators, focus accents |
+| `--studio-accent-text` | Text on `--studio-accent` |
 | `--studio-accent-soft` | Tint behind an accent item |
-| `--studio-focus` | Focus ring |
+| `--studio-action-primary-bg` | Filled primary buttons, checked checkboxes/switches, active stepper circles |
+| `--studio-action-primary-bg-hover` | Hovered filled primary buttons (maintains WCAG AA contrast across light, dark, high-contrast and branded themes) |
+| `--studio-action-primary-fg` | Text and glyphs on `--studio-action-primary-bg` |
+| `--studio-focus` | Focus ring border/outline color |
+| `--studio-focus-ring` | Subtle outer focus halo (disabled in high contrast) |
+| `--studio-control-highlight` | Subtle top inner sheen on glazed primary/danger controls (disabled in high contrast) |
 | `--studio-row-hover`, `--studio-row-selected` | Rows in a list or table |
 
 ### Status
@@ -90,15 +98,16 @@ is not readable as small text.
 `--studio-space-1`, `-2`, `-3`, `-4` and `-6` are 4, 8, 12, 16 and 24px. `--studio-page-gap` is the
 gap between the sections of a page.
 
-`--studio-control-height` (32px), `--studio-row-height` (36px) and `--studio-table-header-height` (34px) are
-minimum heights. Content that wraps makes a row taller.
+`--studio-control-height-sm` (28px), `--studio-control-height` (34px), `--studio-control-height-lg` (40px),
+`--studio-row-height` (36px) and `--studio-table-header-height` (34px) are minimum heights. Content that wraps
+makes a row taller.
 
 ### Shape, elevation and motion
 
-- Corners: `--studio-radius-sm` (4px), `--studio-radius` (6px, controls and cards), `--studio-radius-md` (8px),
-  `--studio-radius-lg` (10px, dialogs) and `--studio-radius-pill`.
-- Elevation: `--studio-shadow-sm`, `-md`, `-lg` and `-xl`. Cards have a border, not a shadow; shadows are for
-  things that float. High contrast has no shadows, so whatever floats also needs a border.
+- Corners: `--studio-radius-sm` (6px), `--studio-radius` (7px, controls and fields), `--studio-radius-md` (10px, cards and tables),
+  `--studio-radius-lg` (12px, dialogs) and `--studio-radius-pill`.
+- Elevation: `--studio-shadow-sm`, `-md`, `-lg` and `-xl`, plus `--studio-control-highlight` and `--studio-focus-ring`. Cards have a border, not a shadow; shadows are for
+  things that float. High contrast disables shadows, sheens and focus halos, so whatever floats also needs a border.
 - Motion: `--studio-transition` for hover and focus, `--studio-disclosure-duration` for expanding content. The
   latter is zero when the user prefers reduced motion.
 

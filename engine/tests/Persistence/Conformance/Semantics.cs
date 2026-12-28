@@ -10,7 +10,7 @@ public enum Level { Required, Reference }
 
 /// <param name="Partitions">How many partitions the case's fresh store has.</param>
 /// <param name="Needs">What the case is about: a store that <see cref="ProvidedStore.Lacks"/> it skips the case.</param>
-public sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2, Needs Needs = Needs.None);
+internal sealed record Case(string Name, Level Level, Func<Context, Task> Body, int Partitions = 2, Needs Needs = Needs.None);
 
 [Flags]
 public enum Needs
@@ -23,14 +23,14 @@ public enum Needs
     AnyText = 2
 }
 
-public sealed record Outcome(Case Case, bool Passed, bool Skipped, string Detail, TimeSpan Took);
+internal sealed record Outcome(Case Case, bool Passed, bool Skipped, string Detail, TimeSpan Took);
 
 public sealed class ConformanceException(string message) : Exception(message);
 
 public sealed class SkipException(string message) : Exception(message);
 
 /// <summary>A fresh store for one case, with helpers.</summary>
-public sealed class Context(ProvidedStore provided)
+internal sealed class Context(ProvidedStore provided)
 {
     public ProvidedStore Provided => provided;
     public IWorkerStore S => provided.Store;
@@ -154,7 +154,7 @@ public static class Make
 }
 
 /// <summary>The semantic tests of each <see cref="IWorkerStore"/> operation, as the contract and the in-memory store define them.</summary>
-public static class Semantics
+internal static class Semantics
 {
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan PastShort = TimeSpan.FromMilliseconds(700);

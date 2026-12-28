@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Elsa.Activities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -159,6 +160,9 @@ public sealed partial class ArchitectureGuardTests
 
     private static bool IsImplementationShaped(Type type) =>
         type is { IsClass: true, IsAbstract: false } &&
+        // ADR 0101 puts the registration and version lookup in the standalone authoring package.
+        // The registry indexes supplied declarations in memory and needs no engine or store.
+        type != typeof(ActivityRegistry) &&
         !IsCompilerGenerated(type) &&
         !IsRecord(type) &&
         !typeof(Exception).IsAssignableFrom(type) &&

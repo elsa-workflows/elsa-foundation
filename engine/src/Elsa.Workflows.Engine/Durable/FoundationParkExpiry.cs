@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Durable;
 
 internal sealed record ParkExpiry(long At, long Serial, InboxKey? Armed);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private readonly Dictionary<CreationAddress, ParkExpiry> _foundationParkExpiries = [];
 

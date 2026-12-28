@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

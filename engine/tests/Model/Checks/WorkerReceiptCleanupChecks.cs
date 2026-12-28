@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data.Common;
-using System.Text.RegularExpressions;
+using System.Globalization;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -8,7 +8,7 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using WorkerAssignmentEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -48,14 +48,30 @@ internal static class WorkerReceiptCleanupChecks
                 if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the database starts empty");
                 await ProductStore.PrepareAsync(db, token);
 
+                var openCount = server && ServerDatabase.IsMySql ? 2048 : 1;
+                await using (var engine = EngineDialect.For(db).Open(db))
+                {
+                    engine.AddRange(Enumerable.Range(1, openCount).Select(i => new WorkerAssignmentEntity
+                    {
+                        Tenant = Tenant, Actor = "open" + i, Creation = 1, JobKey = "\"work\"", Deadline = Future,
+                        OriginActor = "open" + i, OriginCreation = 1
+                    }));
+                    await engine.SaveChangesAsync(token);
+                }
                 await SeedReceiptsAsync(db, Tenant, "due", Due, 65, token);
                 await SeedReceiptsAsync(db, OtherTenant, "due", Due, 1, token);
                 await SeedReceiptsAsync(db, Tenant, "future", Future, 1, token);
                 Check(await jobs.SweepWorkerReceiptsAsync(Tenant, 64, token) == 64 &&
                     await CountReceiptsAsync(db, Tenant, Due, token) == 1, "one cleanup call removes at most one page");
+                if (server && ServerDatabase.IsMySql)
+                {
+                    var plan = probe.Plan ?? [];
+                    Check(plan.Contains("range IX_elsa_engine_worker_assignment_ReceiptDue"),
+                        $"MySQL selects a receipt range past the open assignments ({string.Join(" | ", plan)})");
+                }
                 if (!server)
                 {
-                    var plan = probe.SqlitePlan ?? [];
+                    var plan = probe.Plan ?? [];
                     Check(plan.Any(line => line.Contains("USING INTEGER PRIMARY KEY (rowid=?)", StringComparison.Ordinal)) &&
                         plan.Count(line => line.Contains("IX_elsa_engine_worker_assignment_ReceiptDue", StringComparison.Ordinal)) == 1,
                         $"SQLite deletes by rowid and uses the receipt expiry index only to select the page ({string.Join(" | ", plan)})");
@@ -66,6 +82,51 @@ internal static class WorkerReceiptCleanupChecks
                     await CountReceiptsAsync(db, OtherTenant, Due, token) == 1 &&
                     await CountReceiptsAsync(db, Tenant, Future, token) == 1,
                     "the last page drains exactly once and preserves a live receipt and the same key in another tenant");
+
+                await using (var engine = EngineDialect.For(db).Open(db))
+                {
+                    var open = engine.Set<WorkerAssignmentEntity>().Where(row => row.Tenant == Tenant && row.ReceiptUntil == null);
+                    Check(await open.ExecuteDeleteAsync(token) == openCount, "cleanup preserved every open assignment");
+                }
+
+                const string boundary = "worker-receipt-boundary";
+                await SeedReceiptsAsync(db, boundary, "at", Due, 1, token);
+                await SeedReceiptsAsync(db, boundary, "after", Due + 1, 1, token);
+                var assignments = new EfWorkerAssignmentStore(Open);
+                Check(await assignments.ReadAsync(async (jobs, ct) =>
+                    !await jobs.HasExpiredReceiptAsync(boundary, Due - 1, ct) && await jobs.HasExpiredReceiptAsync(boundary, Due, ct), token),
+                    "the preflight first sees an expired receipt at its exact cutoff");
+                // Pin only the sweep's clock. Both rows are in the past by the wall clock.
+                probe.ClockToPin = EngineDialect.For(db).Clock;
+                Check(await jobs.SweepWorkerReceiptsAsync(boundary, 64, token) == 1 &&
+                    await CountReceiptsAsync(db, boundary, Due, token) == 0 &&
+                    await CountReceiptsAsync(db, boundary, Due + 1, token) == 1,
+                    "cleanup removes a receipt at its exact cutoff and keeps the next millisecond");
+                probe.ClockToPin = null;
+
+                if (server)
+                {
+                    // Hold the oldest receipt on a different connection. The next one must still be swept.
+                    await SeedReceiptsAsync(db, boundary, "next", Due + 2, 1, token);
+                    await using var held = await db.Database.BeginTransactionAsync(token);
+                    var locked = await db.Database.SqlQuery<long>($"""
+                        SELECT "ReceiptUntil" AS "Value" FROM "elsa_engine_worker_assignment"
+                        WHERE "Tenant"={boundary} AND "Partition"=0 AND "Actor"='after1' AND "Creation"=1 AND "Generation"=0
+                        FOR UPDATE
+                        """).ToArrayAsync(token);
+                    Check(locked is [Due + 1], "the other transaction holds the oldest receipt");
+                    var sweep = jobs.SweepWorkerReceiptsAsync(boundary, 1, token);
+                    int deleted;
+                    try { deleted = await sweep.WaitAsync(TimeSpan.FromSeconds(4), token); }
+                    finally
+                    {
+                        await held.RollbackAsync(token);
+                        await sweep;
+                    }
+                    Check(deleted == 1 && await CountReceiptsAsync(db, boundary, Due + 1, token) == 1 &&
+                        await CountReceiptsAsync(db, boundary, Due + 2, token) == 0,
+                        "cleanup skips the held receipt and deletes the next one without waiting");
+                }
             }
 
             await store.PrepareOwnerAsync(token);
@@ -78,15 +139,15 @@ internal static class WorkerReceiptCleanupChecks
             await owner.GainSetAsync([0], token);
             Check(owner.Holds(0), "the owner has the physical partition");
 
-            var scope = Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(Tenant);
+            var scope = Elsa.Workflows.Engine.Testing.ContractScopes.Bind(Tenant);
             var starts = server
                 ? ServerHosting.CreateRequests(Open, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope)
                 : SqliteEmbeddedHosting.CreateRequests(path!, "receipt-owner", Kind, protectRootStart: Protect)
                     .BindProtectedRootStarts(scope);
-            var startSpec = new Contract.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
+            var startSpec = new ActorCore.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
-            Check(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
+            Check(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
             var reference = admission!.Actor!.Value.Id;
             await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
             var queued = (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Single();
@@ -161,7 +222,7 @@ internal static class WorkerReceiptCleanupChecks
             async Task CheckEnteredRecoveryAsync()
             {
                 var next = await starts.StartAsync("entered-loss", startSpec, token);
-                Check(next is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
+                Check(next is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
                 var target = next!.Actor!.Value;
                 actor.Recovery = target;
                 await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
@@ -213,7 +274,7 @@ internal static class WorkerReceiptCleanupChecks
                 {
                     Labels = new Dictionary<string, string> { ["executable"] = Kind, ["report-during-renewal"] = "true" }
                 }, caseToken);
-                Check(reportRoot is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null },
+                Check(reportRoot is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null },
                     "the report-during-renewal root is admitted");
                 var reportReference = reportRoot!.Actor!.Value.Id;
                 await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, caseToken)).Jobs
@@ -330,7 +391,8 @@ internal static class WorkerReceiptCleanupChecks
         internal readonly TaskCompletionSource Canceled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal DbCommandInterceptor Commands => new DeleteProbe(this);
         internal int Deletes => Volatile.Read(ref _deletes);
-        internal IReadOnlyList<string>? SqlitePlan { get; private set; }
+        internal string? ClockToPin { get; set; }
+        internal IReadOnlyList<string>? Plan { get; private set; }
         internal void Arm() => Volatile.Write(ref _armed, 1);
 
         public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
@@ -347,11 +409,14 @@ internal static class WorkerReceiptCleanupChecks
             public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
                 CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
             {
-                if (command is not SqliteCommand || hold.SqlitePlan is not null || !IsReceiptSweep(command)) return result;
+                if (!IsReceiptSweep(command, eventData)) return result;
+                if (hold.ClockToPin is { } clock)
+                    command.CommandText = command.CommandText.Replace(clock, Due.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                if (hold.Plan is not null || command is not SqliteCommand && !ServerDatabase.IsMySql) return result;
 
                 await using var explain = command.Connection!.CreateCommand();
                 explain.Transaction = command.Transaction;
-                explain.CommandText = "EXPLAIN QUERY PLAN " + command.CommandText;
+                explain.CommandText = (command is SqliteCommand ? "EXPLAIN QUERY PLAN " : "EXPLAIN ") + command.CommandText;
                 foreach (DbParameter parameter in command.Parameters)
                 {
                     var copy = explain.CreateParameter();
@@ -362,23 +427,27 @@ internal static class WorkerReceiptCleanupChecks
                 }
                 var plan = new List<string>();
                 await using var reader = await explain.ExecuteReaderAsync(cancellationToken);
-                while (await reader.ReadAsync(cancellationToken)) plan.Add(reader.GetString(3));
-                hold.SqlitePlan = plan;
+                while (await reader.ReadAsync(cancellationToken))
+                    plan.Add(command is SqliteCommand ? reader.GetString(3) : $"{reader["type"]} {reader["key"]}");
+                hold.Plan = plan;
                 return result;
             }
 
             public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
                 int result, CancellationToken cancellationToken = default)
             {
-                if (Volatile.Read(ref hold._armed) != 0 && IsReceiptSweep(command))
+                if (Volatile.Read(ref hold._armed) != 0 && IsReceiptSweep(command, eventData))
                 {
                     if (Interlocked.Increment(ref hold._deletes) == 1) Volatile.Write(ref hold._first, command.Transaction);
                 }
                 return ValueTask.FromResult(result);
             }
 
-            private static bool IsReceiptSweep(DbCommand command) =>
-                Regex.IsMatch(command.CommandText, @"\bDELETE\b[\s\S]*\WReceiptUntil\W ?<=");
+            // The EF delete when an actor finishes also mentions ReceiptUntil (IS NULL).
+            private static bool IsReceiptSweep(DbCommand command, CommandEventData data) =>
+                data.CommandSource == CommandSource.ExecuteSqlRaw && command.CommandText.StartsWith("DELETE ", StringComparison.Ordinal) &&
+                command.CommandText.Contains("elsa_engine_worker_assignment", StringComparison.Ordinal) &&
+                command.CommandText.Contains("ReceiptUntil", StringComparison.Ordinal);
         }
     }
 
@@ -445,9 +514,9 @@ internal static class WorkerReceiptCleanupChecks
             inner.TryRetryWorkerJobAsync(grant, delay, token);
     }
 
-    private sealed class ProbeActor : Contract.IActorType
+    private sealed class ProbeActor : ActorCore.IActorType
     {
-        internal Contract.ActorRef? Recovery { get; set; }
+        internal ActorCore.ActorRef? Recovery { get; set; }
         internal TaskCompletionSource<string> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<string> ReportEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<string> RefillEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -459,12 +528,12 @@ internal static class WorkerReceiptCleanupChecks
         internal int Entries => Volatile.Read(ref _entries);
         internal int Applications => Volatile.Read(ref _applications);
         public string Type => Kind;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token)
         {
             if (job.Key is ReportJob or RefillJob)
             {
@@ -484,10 +553,10 @@ internal static class WorkerReceiptCleanupChecks
             return JobKey;
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             foreach (var input in turn.Inbox)
-                if (input.Kind == Contract.Kinds.Start)
+                if (input.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "waiting";
                     if (turn.Header.Labels.ContainsKey("report-during-renewal"))
@@ -495,9 +564,9 @@ internal static class WorkerReceiptCleanupChecks
                     else
                         turn.StartJob(JobKey, null, Recovery is null ? TimeSpan.FromSeconds(35) : TimeSpan.FromMinutes(1));
                 }
-                else if (input is { Kind: Contract.Kinds.JobFinished, Payload: { } payload })
+                else if (input is { Kind: ActorCore.Kinds.JobFinished, Payload: { } payload })
                 {
-                    var result = Json.Read<Contract.JobFinished>(payload);
+                    var result = Json.Read<ActorCore.JobFinished>(payload);
                     if (result is { Key: ReportJob, Error: null })
                     {
                         Check(++ReportApplications == 1, "the held-renewal result applies once");
@@ -510,7 +579,7 @@ internal static class WorkerReceiptCleanupChecks
                     else
                         Check(result is { Key: JobKey, Error: null } &&
                             Interlocked.Increment(ref _applications) == (Recovery is null ? 1 : 2), "one successful replacement result applies");
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
             return ValueTask.CompletedTask;
         }

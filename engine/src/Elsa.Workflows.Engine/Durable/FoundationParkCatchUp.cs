@@ -21,7 +21,7 @@ internal sealed record ParkCatchUpTicket(string Chain, long Page, long Entitleme
 }
 internal sealed record ParkCatchUpFailure(InboxKey Key, int Attempts, int Limit);
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private sealed record CatchUpCoverage(SubscriptionRow Wait, ParkCatchUpTicket Ticket);
     private sealed record CatchUpStep(ParkCatchUpTicket Ticket, IReadOnlyList<EventWrite> Writes, Message? Next, long? EventSerial = null);

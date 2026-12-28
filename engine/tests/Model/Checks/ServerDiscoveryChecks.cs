@@ -2,13 +2,13 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using static Elsa.Workflows.Engine.Model.Checks.ServerMultiRootClient;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerDiscoveryChecks
 {
-    private sealed record Sample(string Tenant, Contract.ActorRef Reference, InstanceRef Actor);
+    private sealed record Sample(string Tenant, ActorCore.ActorRef Reference, InstanceRef Actor);
 
     internal static async Task<int> RunAsync(int partition, bool birth)
     {
@@ -25,7 +25,7 @@ internal static class ServerDiscoveryChecks
         {
             await ProductStore.PrepareAsync(Open, stop, 2);
         }
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var scope = EmbeddedTenant.Bind(Primary);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
         var turns = new List<(string Actor, string Input)>();
@@ -43,16 +43,16 @@ internal static class ServerDiscoveryChecks
             for (var index = 0; future is null; index++)
             {
                 var spec = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(DirectApprovalWorkflow.Definition));
-                var admitted = await api.SendAsync(scope, new Contract.Target.Start(spec), $"future-{index}", Contract.Kinds.Start,
+                var admitted = await api.SendAsync(scope, new ActorCore.Target.Start(spec), $"future-{index}", ActorCore.Kinds.Start,
                     options: new(DueAt: long.MaxValue), cancellationToken: stop);
                 var reference = admitted.Actor!.Value;
                 var address = (await admission.ResolveAsync(scope.Tenant, reference.Id, stop))!;
                 var actor = new InstanceRef(address.Id);
                 if (actor.Partition == partition) future = new(Primary, reference, actor);
             }
-            var early = await api.SendAsync(scope, new Contract.Target.Ref(future.Reference), "early", NativeKinds.Resume,
+            var early = await api.SendAsync(scope, new ActorCore.Target.Ref(future.Reference), "early", NativeKinds.Resume,
                 cancellationToken: stop);
-            Check(early.Outcome == Contract.AdmissionOutcome.Accepted && early.Actor == future.Reference, "direct input accepted while its creator is pending");
+            Check(early.Outcome == ActorCore.AdmissionOutcome.Accepted && early.Actor == future.Reference, "direct input accepted while its creator is pending");
             var epoch = ((Worker)owner).Fences.Single().Epoch;
             var empty = await store.PollAsync(partition, epoch, TimeSpan.Zero, 1, stop);
             Check(empty.Messages.Count == 0 && empty.Now > 0, "the pending creator's input leaves a clock-only poll");
@@ -93,9 +93,9 @@ internal static class ServerDiscoveryChecks
         {
             while (turns.Count < locals.Count) await Pass();
             Check(turns.Select(t => t.Actor).SequenceEqual(locals.Select(s => s.Actor.Id)), "late public start discovered on the live partition in admission order");
-            await Send(first, "approval-1", DirectApprovalWorkflow.First, "Ada", Contract.AdmissionOutcome.Accepted);
+            await Send(first, "approval-1", DirectApprovalWorkflow.First, "Ada", ActorCore.AdmissionOutcome.Accepted);
             while ((await Image(first)).Revision < 2) await Pass();
-            await Send(first, "approval-2", DirectApprovalWorkflow.Second, "Grace", Contract.AdmissionOutcome.Accepted);
+            await Send(first, "approval-2", DirectApprovalWorkflow.Second, "Grace", ActorCore.AdmissionOutcome.Accepted);
         }
         else
         {
@@ -106,8 +106,8 @@ internal static class ServerDiscoveryChecks
                 "the two approvals applied once");
             var history = await api.TailAsync(scope, first.Reference, cancellationToken: stop);
             Check(history.Items.Select(e => e.Revision).Distinct().SequenceEqual([1L, 2L, 3L]), "one journal revision per turn");
-            var replay = await api.SendAsync(scope, new Contract.Target.Ref(first.Reference), "approval-2", NativeKinds.Resume, "changed", cancellationToken: stop);
-            Check(replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Actor == first.Reference, "public replay recognized after restart");
+            var replay = await api.SendAsync(scope, new ActorCore.Target.Ref(first.Reference), "approval-2", NativeKinds.Resume, "changed", cancellationToken: stop);
+            Check(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Actor == first.Reference, "public replay recognized after restart");
             await Pass();
             Check(turns.Count == 1 && (await Image(later)).Revision == 1, "replay generated no turn and the later root retained its own checkpoint");
             await CallSecondaryAsync(stop, "missing", first.Reference.Id);
@@ -132,10 +132,10 @@ internal static class ServerDiscoveryChecks
         {
             stop.ThrowIfCancellationRequested();
             var tenant = secondary ? Secondary : Primary;
-            var expected = birth ? Contract.AdmissionOutcome.Accepted : Contract.AdmissionOutcome.Duplicate;
+            var expected = birth ? ActorCore.AdmissionOutcome.Accepted : ActorCore.AdmissionOutcome.Duplicate;
             var operation = $"discover-{i++}";
             var reference = secondary
-                ? new Contract.ActorRef(await CallSecondaryAsync(stop, "start-receipt", operation, expected.ToString()))
+                ? new ActorCore.ActorRef(await CallSecondaryAsync(stop, "start-receipt", operation, expected.ToString()))
                 : await Start(api, scope, operation, stop, expected);
             var address = await admission.ResolveAsync(tenant, reference.Id, stop) ?? throw new InvalidOperationException("Missing birth.");
             var sample = new Sample(tenant, reference, new(address.Id));
@@ -152,9 +152,9 @@ internal static class ServerDiscoveryChecks
         }
         async Task<EfStore.RootImage> Image(Sample sample) => await store.ReadFirstRootAsync(sample.Tenant, sample.Reference.Id, stop)
             ?? throw new InvalidOperationException("Missing public root checkpoint.");
-        async Task Send(Sample sample, string id, string approval, string value, Contract.AdmissionOutcome expected)
+        async Task Send(Sample sample, string id, string approval, string value, ActorCore.AdmissionOutcome expected)
         {
-            var sent = await api.SendAsync(scope, new Contract.Target.Ref(sample.Reference), id, NativeKinds.Resume,
+            var sent = await api.SendAsync(scope, new ActorCore.Target.Ref(sample.Reference), id, NativeKinds.Resume,
                 Gate.Open(approval, value), cancellationToken: stop);
             Check(sent.Outcome == expected && sent.Actor == sample.Reference, "direct input admitted");
         }

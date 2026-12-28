@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// The transport between nodes, in process, for the tests: not durable, and what goes to a node that is gone is dropped.
 /// Between the workers of one node it is a call, as the engine's transport is.
 /// </summary>
-public sealed class Network
+internal sealed class Network
 {
     private readonly ConcurrentDictionary<string, Requests> _nodes = new(StringComparer.Ordinal);
 
@@ -54,7 +54,7 @@ public sealed class Network
 /// resolved route, wherever it is owned, by a delivery that carries this node's reply address. The host's <c>pump</c> runs
 /// the workers; a request still open when the pump returns times out.
 /// </summary>
-public sealed class HttpHost(string node, Requests requests, HttpRoutes routes, IWorkerStore store)
+internal sealed class HttpHost(string node, Requests requests, HttpRoutes routes, IWorkerStore store)
 {
     private long _requests;
 

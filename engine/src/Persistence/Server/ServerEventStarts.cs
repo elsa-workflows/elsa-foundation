@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -31,7 +32,7 @@ public static partial class ServerHosting
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken) =>
             admission.ReadEventStartPageAsync(tenant, after, through, limit, cancellationToken);
 
-        public Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, Contract.StartSpec> start,
+        public Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
             ProtectRootStartAsync protect, CancellationToken cancellationToken) =>
             admission.AdmitEventStartAsync(tenant, target, start, protect, cancellationToken);
 

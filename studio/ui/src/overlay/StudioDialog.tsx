@@ -1,7 +1,7 @@
 import React, { useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { StudioButton } from "../forms/Button";
+import { StudioIconButton } from "../forms/Button";
 
 export interface StudioDialogProps {
   open: boolean;
@@ -55,15 +55,25 @@ export function StudioDialog({
   const overlay = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const hasDescription = description != null && description !== false;
+  const closeButton = !hideCloseButton ? (
+    <Dialog.Close asChild>
+      <StudioIconButton className="studio-dialog-close" variant="ghost" aria-label={closeLabel} title={closeLabel} disabled={dismissDisabled}>
+        <X size={16} aria-hidden="true" />
+      </StudioIconButton>
+    </Dialog.Close>
+  ) : null;
   const content = <>
-    <Dialog.Title className={hideTitle ? "studio-dialog-sr-only" : "studio-dialog-title"}>{title}</Dialog.Title>
-    {!hideCloseButton ? (
-      <Dialog.Close asChild>
-        <StudioButton className="studio-dialog-close" variant="ghost" aria-label={closeLabel} title={closeLabel} disabled={dismissDisabled}>
-          <X size={16} aria-hidden="true" />
-        </StudioButton>
-      </Dialog.Close>
-    ) : null}
+    {hideTitle ? (
+      <>
+        <Dialog.Title className="studio-dialog-sr-only">{title}</Dialog.Title>
+        {closeButton}
+      </>
+    ) : (
+      <header className="studio-dialog-header">
+        <Dialog.Title className="studio-dialog-title">{title}</Dialog.Title>
+        {closeButton}
+      </header>
+    )}
     {hasDescription ? <Dialog.Description className="studio-dialog-message">{description}</Dialog.Description> : null}
     {children}
     {footer}

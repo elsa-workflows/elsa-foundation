@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -9,10 +9,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using LiveRequest = Elsa.Workflows.Engine.Durable.Request;
 using LiveWorkflowActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 

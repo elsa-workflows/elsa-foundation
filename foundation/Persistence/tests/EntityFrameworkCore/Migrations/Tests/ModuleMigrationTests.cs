@@ -2,7 +2,7 @@ using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -65,24 +65,67 @@ public sealed class ModuleMigrationTests : IDisposable
 
     /// <summary>
     /// A value-converted collection without a value comparer is compared by reference, so EF never sees an in-place
-    /// change and silently skips the write; EF reports it only as warning 10620. Every module model must build with
-    /// that warning raised as an error.
+    /// change and silently skips the write; EF reports it only as warning 10620. Validate every module model and
+    /// treat that warning as an error, even if another test has already built the model.
     /// </summary>
     [Theory]
     [MemberData(nameof(Providers))]
     public void Every_module_context_gives_converted_collections_a_value_comparer(string provider)
     {
-        foreach (var type in ModuleContextCatalog.Contexts(provider))
+        var contexts = ModuleContextCatalog.Contexts(provider);
+        Assert.NotEmpty(contexts);
+        foreach (var type in contexts)
         {
             using var context = ModuleContextCatalog.Create(
-                type,
-                ModuleContextCatalog.PlaceholderConnection(provider),
-                // Only this test needs these settings, so they stay out of EF's cache of at most twenty providers per process.
-                options => options.EnableServiceProviderCaching(false)
-                    .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.CollectionWithoutComparer)));
-            var failure = Record.Exception(() => context.Model);
+                type, ModuleContextCatalog.PlaceholderConnection(provider), FailOnMissingComparer);
+            var failure = Record.Exception(() => ValidateComparers(context));
             Assert.True(failure is null, $"{type.Name}: {failure?.Message}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void Comparer_validation_reuses_the_provider_and_rejects_a_cached_invalid_model(string provider)
+    {
+        var options = new DbContextOptionsBuilder<MissingComparerContext>();
+        EfRelationalProviderBinding.Use(options, provider, ModuleContextCatalog.PlaceholderConnection(provider),
+            "__EFMigrationsHistory_MissingComparer");
+        EfSchemaVersionMaterializationInterceptor.EnsureAdded(options);
+        using var first = new MissingComparerContext(options.Options);
+        var model = first.GetService<IDesignTimeModel>().Model;
+
+        FailOnMissingComparer(options);
+        using var second = new MissingComparerContext(options.Options);
+        Assert.Same(first.GetService<IModelSource>(), second.GetService<IModelSource>());
+        Assert.Same(model, second.GetService<IDesignTimeModel>().Model);
+        var failure = Assert.Throws<InvalidOperationException>(() => ValidateComparers(second));
+        Assert.Contains(nameof(CoreEventId.CollectionWithoutComparer), failure.Message);
+    }
+
+    // Treat only the comparer diagnostic as a failure through EF's context-local logger. Unlike
+    // ConfigureWarnings, this does not change the internal provider cache key. Disabling caching
+    // still checks the global provider count, so even that path can fail before model validation.
+    private static void FailOnMissingComparer(DbContextOptionsBuilder options) => options.LogTo(
+        (id, _) => id == CoreEventId.CollectionWithoutComparer,
+        data => throw new InvalidOperationException($"{nameof(CoreEventId.CollectionWithoutComparer)}: {data}"));
+
+    // EF validates a model once when it is built. Revalidate the actual design-time model so the
+    // comparer diagnostic is checked even when an earlier test already populated the model cache.
+    private static void ValidateComparers(DbContext context) => context.GetService<IModelValidator>().Validate(
+        context.GetService<IDesignTimeModel>().Model,
+        context.GetService<IDiagnosticsLogger<DbLoggerCategory.Model.Validation>>());
+
+    private sealed class MissingComparerContext(DbContextOptions<MissingComparerContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder builder) => builder.Entity<MissingComparerRow>()
+            .Property(row => row.Values)
+            .HasConversion(values => string.Join(";", values), value => value.Split(';', StringSplitOptions.None).ToList());
+    }
+
+    private sealed class MissingComparerRow
+    {
+        public int Id { get; set; }
+        public List<string> Values { get; set; } = [];
     }
 
     [Fact]

@@ -5,7 +5,8 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -70,18 +71,18 @@ internal static class ShippedScheduleOwnerModeChecks
         {
             if (server)
                 await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-contender", !managed), "different schedule owner mode");
-            var ordinary = await ingress.SendAsync(bound, new Contract.Target.Start(start), "ordinary", Contract.Kinds.Start, cancellationToken: token);
-            Check(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
-            await WaitAsync(ordinary.Actor!.Value, Contract.ActorStatus.Finished);
+            var ordinary = await ingress.SendAsync(bound, new ActorCore.Target.Start(start), "ordinary", ActorCore.Kinds.Start, cancellationToken: token);
+            Check(ordinary is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
+            await WaitAsync(ordinary.Actor!.Value, ActorCore.ActorStatus.Finished);
             if (managed)
             {
                 var admitted = await SetAsync();
                 Check(admitted is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "the bound managed owner can create the schedule");
-                await WaitAsync(admitted.Actor!.Value, Contract.ActorStatus.Running);
+                await WaitAsync(admitted.Actor!.Value, ActorCore.ActorStatus.Running);
                 Check(await SetAsync() == admitted with { Outcome = Contract.ScheduleControlOutcome.Duplicate }, "the managed control replays its exact receipt");
                 var occurrence = await occurrences.AdmitAsync(candidate with { Schedule = admitted.Actor.Value }, start, token);
-                Check(occurrence is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the bound managed owner admits the scheduled occurrence");
-                await WaitAsync(occurrence.Actor!.Value, Contract.ActorStatus.Finished);
+                Check(occurrence is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the bound managed owner admits the scheduled occurrence");
+                await WaitAsync(occurrence.Actor!.Value, ActorCore.ActorStatus.Finished);
             }
             else
             {
@@ -142,7 +143,7 @@ internal static class ShippedScheduleOwnerModeChecks
                 """).SingleAsync(token);
         }
 
-        async Task WaitAsync(Contract.ActorRef actor, Contract.ActorStatus status)
+        async Task WaitAsync(ActorCore.ActorRef actor, ActorCore.ActorStatus status)
         {
             while ((await reads.GetAsync(bound, actor, token))?.Header.Status != status)
                 await Task.Delay(25, token);

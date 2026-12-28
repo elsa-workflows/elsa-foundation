@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;

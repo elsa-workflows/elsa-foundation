@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Persistence.Core.Models;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Runtime.Api;
 

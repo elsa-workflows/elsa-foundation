@@ -58,13 +58,13 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         }, token);
     }
 
-    public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? scheduleType, CancellationToken token) =>
-        ReadDispatchAsync(candidate.Job, (stored, now) => Waits(stored, candidate.PriorAttempt) && IsDue(stored, now), scheduleType, token);
+    public Task<QueuedWorkerDispatch?> ReadQueuedWorkerDispatchAsync(QueuedWorkerJob candidate, string? stateForActorType, CancellationToken token) =>
+        ReadDispatchAsync(candidate.Job, (stored, now) => Waits(stored, candidate.PriorAttempt) && IsDue(stored, now), stateForActorType, token);
 
-    public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? scheduleType, CancellationToken token) =>
-        ReadDispatchAsync(offer.Job, (stored, now) => IsOffered(stored, offer, now), scheduleType, token);
+    public Task<QueuedWorkerDispatch?> ReadOfferedWorkerDispatchAsync(OfferedWorkerJob offer, string? stateForActorType, CancellationToken token) =>
+        ReadDispatchAsync(offer.Job, (stored, now) => IsOffered(stored, offer, now), stateForActorType, token);
 
-    private Task<QueuedWorkerDispatch?> ReadDispatchAsync(WorkerJobIdentity job, Func<StoredWorkerJob, long, bool> isAvailable, string? scheduleType,
+    private Task<QueuedWorkerDispatch?> ReadDispatchAsync(WorkerJobIdentity job, Func<StoredWorkerJob, long, bool> isAvailable, string? stateForActorType,
         CancellationToken token) =>
         store.ReadAsync<QueuedWorkerDispatch?>(async (jobs, ct) =>
         {
@@ -90,7 +90,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
 
             if (await ReadTicketAsync(jobs, job, stored, ct) is not { } message ||
                 RootJobTicket.Read(message, job.Actor, actor.Model, timed: true) is not { } ticket) return null;
-            var state = actor.Model == scheduleType ? await jobs.ReadActorStateAsync(job, ct) : null;
+            var state = actor.Model == stateForActorType ? await jobs.ReadActorStateAsync(job, ct) : null;
             return new(new(job, stored.AttemptNumber), actor.Model, ticket.Arguments, message.Payload!, Binding(actor, generated), stored.Deadline, state, detachedFrom,
                 ticket.Pool ?? JobPool.Default);
         }, token);
@@ -284,7 +284,7 @@ internal sealed class WorkerJobs(IWorkerAssignmentStore store, FoundationSelfIss
         if (limit is < 1 or > 64) throw new ArgumentOutOfRangeException(nameof(limit));
         // An idle host sweeps every second. On SQLite a write transaction would keep every other writer out.
         if (!await store.ReadAsync(async (jobs, ct) => await jobs.HasExpiredReceiptAsync(tenant, await jobs.ReadTimeAsync(ct), ct), token)) return 0;
-        return await store.WriteAsync(async (jobs, ct) => await jobs.DeleteReceiptsAsync(tenant, await jobs.ReadTimeAsync(ct), limit, ct), token);
+        return await store.WriteAsync((jobs, ct) => jobs.DeleteReceiptsAsync(tenant, limit, ct), token);
     }
 
     /// <summary>

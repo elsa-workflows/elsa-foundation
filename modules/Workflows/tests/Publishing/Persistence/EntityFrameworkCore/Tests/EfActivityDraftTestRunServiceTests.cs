@@ -5,7 +5,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Primitives.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Testing;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Workflows.Publishing.Api.Contracts;

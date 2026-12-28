@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Net.Sockets;
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Core;
 using Elsa.Secrets.Core.Persistence;
 using Elsa.Secrets.Core.Resolution;

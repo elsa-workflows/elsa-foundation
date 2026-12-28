@@ -4,12 +4,13 @@ using System.Text.Json.Nodes;
 using Elsa.Activities.DispatchWorkflow.Design;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Api;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Activities = Elsa.Activities;
 using ForActivity = Elsa.Activities.For.Activities.For;
 

@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 
 // Toy execution models. Each keeps, in its state, what it would take to see a violation afterwards.
 
-public abstract class Model<TState> : IExecutionModel where TState : class, new()
+internal abstract class Model<TState> : IExecutionModel where TState : class, new()
 {
     public abstract string Key { get; }
     public Type StateType => typeof(TState);
@@ -37,7 +37,7 @@ public sealed record Forward(string Target, string Token);
 public sealed record Add(string Token, string? ForwardTo = null, bool Hold = false);
 
 /// <summary>Version 1 keeps tokens; version 2 also keeps their count, and upgrades a version-1 state by counting them.</summary>
-public sealed class Counter(int version = 2) : Model<CounterState>
+internal sealed class Counter(int version = 2) : Model<CounterState>
 {
     public static readonly StartSpec Spec = new("counter", "c");
     public override string Key => "counter";
@@ -106,7 +106,7 @@ public sealed record ParentInput(int Children, int DelayMs, bool Spread = false)
 /// Starts its children and waits for them. A cancel goes to every child it started, by its own list, so a child whose
 /// start is still on its way gets the cancel after the start (one sender, one target, in order).
 /// </summary>
-public sealed class Parent(bool knownOnly = false) : Model<ParentState>
+internal sealed class Parent(bool knownOnly = false) : Model<ParentState>
 {
     public override string Key => "parent";
 
@@ -144,7 +144,7 @@ public sealed class ChildState
     public int Fired { get; set; }
 }
 
-public sealed class Child : Model<ChildState>
+internal sealed class Child : Model<ChildState>
 {
     public override string Key => "child";
     public override object CreateState(StartSpec start) => new ChildState { DelayMs = Json.Read<int>(start.Input!) };
@@ -179,7 +179,7 @@ public sealed class WaiterState
     public List<string> Got { get; set; } = [];
 }
 
-public sealed class Waiter : Model<WaiterState>
+internal sealed class Waiter : Model<WaiterState>
 {
     public override string Key => "waiter";
     public override object CreateState(StartSpec start) => new WaiterState { Keys = Json.Read<List<string>>(start.Input!) };
@@ -217,7 +217,7 @@ public sealed class SequenceState
 
 public sealed record SequenceInput(int Count, string Mode);
 
-public sealed class Sequence : Model<SequenceState>
+internal sealed class Sequence : Model<SequenceState>
 {
     public const string Ephemeral = "ephemeral", Balanced = "balanced", Durable = "durable";
     public override string Key => "sequence";
@@ -255,7 +255,7 @@ public sealed class RunnerState
     public List<string> Log { get; set; } = [];
 }
 
-public sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<RunnerState>
+internal sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<RunnerState>
 {
     public static readonly StartSpec Spec = new("runner", "r");
     public override string Key => "runner";
@@ -293,7 +293,7 @@ public sealed class FragileState
     public string Note { get; set; } = "";
 }
 
-public sealed class Fragile(Action die) : Model<FragileState>
+internal sealed class Fragile(Action die) : Model<FragileState>
 {
     public const string Sour = "SOUR";
     public static readonly StartSpec Spec = new("fragile", "f");
@@ -339,7 +339,7 @@ public sealed record HttpInput(string Mode);
 /// short timer or a background job, then answers. wait: waits for a resume, which may come from another node with a reply
 /// address, then for a short timer, then answers. Every answer names the actor that ran the turn, so an answer from a turn that never committed shows.
 /// </summary>
-public sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<HttpState>
+internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<HttpState>
 {
     public const string Respond = "respond", Early = "early", Timer = "timer", Work = "job", Wait = "wait";
     public static readonly string[] Starts = [Respond, Early, Timer, Work];
@@ -406,7 +406,7 @@ public sealed class TreeState
 }
 
 /// <summary>Inner nodes start children, every other one in another partition; a leaf holds a background job and a wait.</summary>
-public sealed class Tree(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<TreeState>
+internal sealed class Tree(Func<IJob, CancellationToken, ValueTask<object?>> work) : Model<TreeState>
 {
     public override string Key => "tree";
     public static StartSpec Spec(int depth, int fanout) => new("tree", "t", Json.Write(new TreeInput(depth, fanout)));
@@ -440,7 +440,7 @@ public sealed class OnEventState
     public List<string> Got { get; set; } = [];
 }
 
-public sealed class OnEvent : Model<OnEventState>
+internal sealed class OnEvent : Model<OnEventState>
 {
     public override string Key => "onevent";
     public static StartSpec Spec(string definition) => new("onevent", definition);

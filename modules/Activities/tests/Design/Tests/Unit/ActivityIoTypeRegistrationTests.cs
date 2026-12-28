@@ -31,6 +31,19 @@ public sealed class ActivityIoTypeRegistrationTests
     }
 
     [Fact]
+    public async Task A_stored_generic_input_alias_from_before_the_package_rename_resolves_to_its_declared_type()
+    {
+        var type = typeof(Tuple<ConnectionReference[], int>);
+        var storedAlias = type.FullName!.Replace(", Elsa.Activities.Core,", ", Elsa.Activities.Contracts,", StringComparison.Ordinal);
+        await using var catalog = RegisteredCatalog.Create(services => services.AddActivity<GenericInputActivity>());
+        var input = Assert.Single(Assert.Single(await catalog.Source.Read(CancellationToken.None)).Inputs);
+        var registry = await RegisterAsync<GenericInputActivity>();
+
+        Assert.Equal(storedAlias, input.Type.Alias);
+        Assert.Equal(type, registry.GetTypeOrDefault(storedAlias));
+    }
+
+    [Fact]
     public async Task Element_nullable_result_and_output_types_are_registered_and_a_second_pass_changes_nothing()
     {
         var registry = await RegisterAsync<RouteParcel>(passes: 2);
@@ -59,6 +72,15 @@ public sealed class ActivityIoTypeRegistrationTests
     private enum ParcelPriority { Normal, Express }
     private sealed record Depot(string Name);
     private sealed record ParcelRoute([property: Output] IReadOnlyList<Depot> Stops);
+
+    [Activity("Tests.GenericInput"), Version("1.0.0")]
+    private sealed class GenericInputActivity : Activity<int>
+    {
+        [ActivityInput] public Tuple<ConnectionReference[], int>? Value { get; set; }
+
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+            throw new NotSupportedException();
+    }
 
     [Activity("Tests.RouteParcel"), Version("1.0.0")]
     private sealed class RouteParcel : Activity<ParcelRoute>

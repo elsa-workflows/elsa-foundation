@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../../src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../../src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="..\..\..\..\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
   </ItemGroup>

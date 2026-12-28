@@ -1,7 +1,8 @@
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -23,7 +24,7 @@ internal static class ContractEventWorkload
 
     private sealed class ActorWait
     {
-        public Contract.ActorRef[] Topics { get; set; } = [];
+        public ActorCore.ActorRef[] Topics { get; set; } = [];
         public bool Listening { get; set; }
     }
 
@@ -57,7 +58,7 @@ internal static class ContractEventWorkload
             new Model<SequenceState>("sequence", SequenceStart, SequenceTurn),
             new Model<WaitCheckpoint>("waiter", start => new() { Input = Json.Read<WaitInput>(start.Input!) }, WaiterTurn, WaiterRestore),
             new Model<CorrelationState>("correlation", _ => new(), (turn, state) => CorrelationTurn(turn, state, flaws.HasFlag(Flaw.CorrelationForgets))),
-            new Model<ActorWait>("cwaiter", start => new() { Topics = Json.Read<Contract.ActorRef[]>(start.Input!) }, CWaiterTurn),
+            new Model<ActorWait>("cwaiter", start => new() { Topics = Json.Read<ActorCore.ActorRef[]>(start.Input!) }, CWaiterTurn),
             new Model<List<EventSeen>>("onevent", _ => [], OnEventTurn)
         ]));
 
@@ -89,7 +90,7 @@ internal static class ContractEventWorkload
                 if (durable)
                 {
                     Require(atFault.Select(entry => entry.Value.Number).SequenceEqual([1]) &&
-                        view is { Header.Status: Contract.ActorStatus.Running } &&
+                        view is { Header.Status: ActorCore.ActorStatus.Running } &&
                         (await _driver.Reads.InboxAsync(_scope, actor)).Items is [{ Kind: "continue" }],
                         "the durable sequence did not leave one committed activity and one continuation");
                 }
@@ -105,7 +106,7 @@ internal static class ContractEventWorkload
                 Require(done.Select(entry => entry.Value.Number).SequenceEqual(Enumerable.Range(1, count)),
                     $"the {mode} sequence duplicated, skipped or reordered an activity");
                 Require(done.Select(entry => entry.Revision).Distinct().Count() == (durable ? count : 1) &&
-                    (await _driver.Reads.GetAsync(_scope, actor)) is { Header.Status: Contract.ActorStatus.Finished },
+                    (await _driver.Reads.GetAsync(_scope, actor)) is { Header.Status: ActorCore.ActorStatus.Finished },
                     $"the {mode} sequence violated its commit boundaries");
                 Require((await _driver.Reads.InboxAsync(_scope, actor)).Items.Count == 0,
                     $"the {mode} sequence left committed input in the public inbox");
@@ -140,7 +141,7 @@ internal static class ContractEventWorkload
                 "a finished waiter retained a live route or a surplus delivery");
         }
 
-        private async Task ActorCorrelation(Contract.ActorRef historic, Contract.ActorRef live)
+        private async Task ActorCorrelation(ActorCore.ActorRef historic, ActorCore.ActorRef live)
         {
             var retention = _random.Next(160, 221);
             var expires = _driver.Now + retention;
@@ -222,46 +223,46 @@ internal static class ContractEventWorkload
         private async Task Birth(string key, string id, string payload)
         {
             var page = await Births(key);
-            Require(page is { Items: [{ Header.Status: Contract.ActorStatus.Finished }], Next: null },
+            Require(page is { Items: [{ Header.Status: ActorCore.ActorStatus.Finished }], Next: null },
                 $"the event-start route {key} exposed {page.Items.Count} actors instead of one finished life");
             await Seen(page.Items[0].Header.Ref, new(key, id, key, payload), $"event-created actor {key} received the wrong delivery");
         }
 
         private async Task PublishEvent(string key, string id, string payload, int? keep = null, bool duplicate = false)
         {
-            var options = keep is { } millis ? new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(millis)) : null;
-            var admitted = await _driver.Ingress.SendAsync(_scope, new Contract.Target.Event(key), id, Contract.Kinds.Event, payload, options);
-            Require(admitted.Outcome == (duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted),
+            var options = keep is { } millis ? new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(millis)) : null;
+            var admitted = await _driver.Ingress.SendAsync(_scope, new ActorCore.Target.Event(key), id, ActorCore.Kinds.Event, payload, options);
+            Require(admitted.Outcome == (duplicate ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted),
                 $"event {key}/{id} was not {(duplicate ? "deduplicated" : "admitted")}");
         }
 
-        private async Task PublishActor(Contract.ActorRef topic, string operation, Publish publication)
+        private async Task PublishActor(ActorCore.ActorRef topic, string operation, Publish publication)
         {
-            var receipt = await _driver.Ingress.SendAsync(_scope, new Contract.Target.Ref(topic), operation, "publish", Json.Write(publication));
-            Require(receipt.Outcome == Contract.AdmissionOutcome.Accepted, $"correlation input {operation} was refused");
+            var receipt = await _driver.Ingress.SendAsync(_scope, new ActorCore.Target.Ref(topic), operation, "publish", Json.Write(publication));
+            Require(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted, $"correlation input {operation} was refused");
         }
 
-        private async Task<Contract.ActorRef> Begin(string callerKey, Models.WorkflowStart spec)
+        private async Task<ActorCore.ActorRef> Begin(string callerKey, Models.WorkflowStart spec)
         {
             var opened = await new PublicRuntime(_driver.Ingress, _driver.Reads).StartAsync(_scope, "start", spec, callerKey);
-            Require(opened is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start {callerKey} was refused");
+            Require(opened is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"start {callerKey} was refused");
             return opened.Actor!.Value;
         }
 
-        private Task Take(Contract.ActorRef actor) => _driver.Start([(_scope, actor)]);
+        private Task Take(ActorCore.ActorRef actor) => _driver.Start([(_scope, actor)]);
 
-        private async Task Seen(Contract.ActorRef actor, EventSeen expected, string error)
+        private async Task Seen(ActorCore.ActorRef actor, EventSeen expected, string error)
         {
             var journal = await Journal<EventSeen>(actor, nameof(EventSeen.Id));
             Require(journal.Select(entry => entry.Value).SequenceEqual([expected]) &&
-                await _driver.Reads.GetAsync(_scope, actor) is { Header.Status: Contract.ActorStatus.Finished, Park: null }, error);
+                await _driver.Reads.GetAsync(_scope, actor) is { Header.Status: ActorCore.ActorStatus.Finished, Park: null }, error);
         }
 
-        private async Task Waiting(Contract.ActorRef actor, string error) =>
+        private async Task Waiting(ActorCore.ActorRef actor, string error) =>
             Require((await Journal<EventSeen>(actor, nameof(EventSeen.Id))).Count == 0 &&
-                await _driver.Reads.GetAsync(_scope, actor) is { Header.Status: Contract.ActorStatus.Running, Park: null }, error);
+                await _driver.Reads.GetAsync(_scope, actor) is { Header.Status: ActorCore.ActorStatus.Running, Park: null }, error);
 
-        private async Task<List<(long Revision, T Value)>> Journal<T>(Contract.ActorRef actor, string field)
+        private async Task<List<(long Revision, T Value)>> Journal<T>(ActorCore.ActorRef actor, string field)
         {
             var result = new List<(long, T)>();
             Contract.PageToken? token = null;
@@ -292,7 +293,7 @@ internal static class ContractEventWorkload
     {
         foreach (var message in turn.Inbox)
         {
-            if (message.Kind == Contract.Kinds.Start ? state.Began : message.Kind != "continue") continue;
+            if (message.Kind == ActorCore.Kinds.Start ? state.Began : message.Kind != "continue") continue;
             state.Began = true;
             do
             {
@@ -301,7 +302,7 @@ internal static class ContractEventWorkload
                 turn.Record(new Step(number));
             } while (state.Mode != Sequence.Durable && state.Done.Count < state.Count);
             if (state.Done.Count < state.Count) turn.Send(turn.Instance.Ref, "continue");
-            else turn.SetStatus(Contract.ActorStatus.Finished);
+            else turn.SetStatus(ActorCore.ActorStatus.Finished);
         }
     }
 
@@ -309,23 +310,23 @@ internal static class ContractEventWorkload
     {
         foreach (var message in turn.Inbox)
         {
-            if (message.Kind == Contract.Kinds.Start)
+            if (message.Kind == ActorCore.Kinds.Start)
             {
                 state.Listening = true;
                 foreach (var key in state.Input.Keys) turn.Subscribe(key, WaitName, state.Input.Keep);
             }
-            else if (state.Listening && message is { Kind: Contract.Kinds.Event, Event: { } @event })
+            else if (state.Listening && message is { Kind: ActorCore.Kinds.Event, Event: { } @event })
             {
                 state.Listening = false;
                 foreach (var key in state.Input.Keys) turn.Unsubscribe(key, WaitName);
                 turn.Record(new EventSeen(@event.Key, @event.Id, @event.Wait, message.Payload));
-                turn.SetStatus(Contract.ActorStatus.Finished);
+                turn.SetStatus(ActorCore.ActorStatus.Finished);
             }
         }
     }
 
-    private static Contract.RestorePlan WaiterRestore(WaitCheckpoint state) =>
-        new([], [], state.Listening ? state.Input.Keys.Select(key => new Contract.SubscriptionSpec(key, WaitName, state.Input.Keep)).ToArray() : []);
+    private static ActorCore.RestorePlan WaiterRestore(WaitCheckpoint state) =>
+        new([], [], state.Listening ? state.Input.Keys.Select(key => new ActorCore.SubscriptionSpec(key, WaitName, state.Input.Keep)).ToArray() : []);
 
     private static void CorrelationTurn(Models.ITurn turn, CorrelationState state, bool forgets)
     {
@@ -363,7 +364,7 @@ internal static class ContractEventWorkload
         var me = new Wait(turn.Instance.Ref.Id, WaitName);
         foreach (var message in turn.Inbox)
         {
-            if (message.Kind == Contract.Kinds.Start)
+            if (message.Kind == ActorCore.Kinds.Start)
             {
                 state.Listening = true;
                 foreach (var topic in state.Topics) turn.Send(topic, "subscribe", me);
@@ -373,7 +374,7 @@ internal static class ContractEventWorkload
                 state.Listening = false;
                 foreach (var topic in state.Topics) turn.Send(topic, "unsubscribe", me);
                 turn.Record(Json.Read<EventSeen>(message.Payload!) with { Sender = sender.Id });
-                turn.SetStatus(Contract.ActorStatus.Finished);
+                turn.SetStatus(ActorCore.ActorStatus.Finished);
             }
         }
     }
@@ -382,25 +383,25 @@ internal static class ContractEventWorkload
     {
         foreach (var message in turn.Inbox)
         {
-            if (message is not { Kind: Contract.Kinds.Event, Event: { } @event }) continue;
+            if (message is not { Kind: ActorCore.Kinds.Event, Event: { } @event }) continue;
             var value = new EventSeen(@event.Key, @event.Id, @event.Wait, message.Payload);
             state.Add(value);
             turn.Record(value);
         }
         // The public route has a Start row and a subsequent Event delivery.
-        if (state.Count > 0) turn.SetStatus(Contract.ActorStatus.Finished);
+        if (state.Count > 0) turn.SetStatus(ActorCore.ActorStatus.Finished);
     }
 
     private sealed class Model<T>(string key, Func<Models.WorkflowStart, T> create, Action<Models.ITurn, T> reduce,
-        Func<T, Contract.RestorePlan>? restore = null) : Models.IExecutionModel where T : class
+        Func<T, ActorCore.RestorePlan>? restore = null) : Models.IExecutionModel where T : class
     {
         public string Key => key;
         public Type StateType => typeof(T);
         public int StateVersion => 1;
         public object CreateState(Models.WorkflowStart start) => create(start);
         public object UpgradeState(string state, int fromVersion) => Json.Read<T>(state);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => restore?.Invoke((T)state) ?? new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => restore?.Invoke((T)state) ?? new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {

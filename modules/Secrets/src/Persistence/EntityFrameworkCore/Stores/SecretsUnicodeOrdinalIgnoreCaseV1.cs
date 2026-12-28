@@ -1,5 +1,5 @@
 using System.Text;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 

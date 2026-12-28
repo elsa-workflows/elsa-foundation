@@ -11,9 +11,11 @@ using CShells.AspNetCore.Features;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Http.Connections;
+using Elsa.Activities.Http.Expressions;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Api.AspNetCore;
 using Elsa.Api.Capabilities.Extensions;
+using Elsa.Expressions.Core.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Elsa.Http.Core.Routing;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
@@ -140,6 +142,7 @@ public sealed class ActivitiesHttpFeature : IWebShellFeature, IMiddlewareShellFe
         // features add their own providers.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityTriggerStimulusProvider, HttpEndpointTriggerStimulusProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITestRunTriggerDriver, HttpTestRunDriver>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IVariableTypeDescriptorProvider, HttpVariableTypeDescriptorProvider>());
         services.AddApiCapabilitySource<HttpWorkflowEndpointsCapabilitySource>();
     }
 

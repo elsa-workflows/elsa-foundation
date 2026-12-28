@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Elsa.Workflows.Engine.Durable;
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private const int SelectionBytes = 1 + sizeof(long) * 2;
 

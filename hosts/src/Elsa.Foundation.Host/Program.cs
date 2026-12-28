@@ -1,14 +1,16 @@
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
 using CShells.DependencyInjection;
+using CShells.Hosting;
 using Elsa.Cluster.Hosting;
 using Elsa.Cluster.Readability;
 using Elsa.Foundation.DataProtection;
 using Elsa.Foundation.Hosting;
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Elsa.Modularity.Api.ModuleManagement;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Nuplane.Admin;
+using Nuplane.Loading;
 using Nuplane.Reconciliation;
 using Nuplane.Sources.Directory.Configuration;
 using Microsoft.Extensions.Options;
@@ -54,6 +56,8 @@ if (studioOrigins.Length > 0)
 // Nuplane — the package feed and runtime assembly loader that supplies feature assemblies to CShells.
 // ---------------------------------------------------------------------------------------------------------
 builder.AddFoundationNuplane(imageProfile?.Configure(builder.Configuration));
+builder.Services.AddSingleton<IPackageActivationGate, FoundationPersistencePackageGate>();
+builder.Services.AddSingleton<IShellServiceExclusionProvider>(new FoundationPackageServiceExclusions());
 
 // ---------------------------------------------------------------------------------------------------------
 // Cluster membership — selected once per host, on this container, never per shell (#2143).

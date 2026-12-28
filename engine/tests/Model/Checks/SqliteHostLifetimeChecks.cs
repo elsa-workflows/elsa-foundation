@@ -6,7 +6,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -104,14 +105,14 @@ internal static partial class SqliteHostLifetimeChecks
                     "the shipped host commits the creator and releases the same fence cleanly");
 
                 await replacement.StartAsync(token);
-                Require(await SendAsync("advance") is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Require(await SendAsync("advance") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the replacement accepts a direct continuation of the committed root");
                 await WaitForRootAsync(store, scope.Tenant, slow, 2, token);
                 Require(await ReadRootAsync(slow) is { Status: InstanceStatus.Running, State: AdvancedState, TerminalRevision: null },
                     "a direct turn persists its Running checkpoint and leaves its terminal mark empty");
 
-                Require(await SendAsync("late", new(DueAt: long.MaxValue)) is { Outcome: Contract.AdmissionOutcome.Accepted }
-                    && await SendAsync("complete") is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Require(await SendAsync("late", new(DueAt: long.MaxValue)) is { Outcome: ActorCore.AdmissionOutcome.Accepted }
+                    && await SendAsync("complete") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "a future input and a ready completion are admitted before the terminal checkpoint");
                 await WaitForRootAsync(store, scope.Tenant, slow, 3, token);
                 var (nextOwner, nextEpoch) = await FenceAsync(path, token);
@@ -120,7 +121,7 @@ internal static partial class SqliteHostLifetimeChecks
                     finished is { Status: InstanceStatus.Finished, TerminalRevision: 3 },
                     "the replacement resumes the saved checkpoint and commits its terminal mark under a newer fence");
 
-                Require(await SendAsync("complete") is { Outcome: Contract.AdmissionOutcome.Duplicate }, "the terminal root replays its direct receipt");
+                Require(await SendAsync("complete") is { Outcome: ActorCore.AdmissionOutcome.Duplicate }, "the terminal root replays its direct receipt");
                 await using (var db = OpenDb(path))
                 {
                     var actorId = finished!.Actor.Id;
@@ -159,9 +160,9 @@ internal static partial class SqliteHostLifetimeChecks
             }
             return 0;
 
-            Task<EfStore.RootImage?> ReadRootAsync(Contract.ActorRef actorRef) => store.ReadFirstRootAsync(scope.Tenant, actorRef.Id, token);
-            ValueTask<Contract.Admission> SendAsync(string kind, Contract.AddOptions? options = null) =>
-                ingress.SendAsync(scope, new Contract.Target.Ref(slow), kind, kind, options: options, cancellationToken: token);
+            Task<EfStore.RootImage?> ReadRootAsync(ActorCore.ActorRef actorRef) => store.ReadFirstRootAsync(scope.Tenant, actorRef.Id, token);
+            ValueTask<ActorCore.Admission> SendAsync(string kind, ActorCore.AddOptions? options = null) =>
+                ingress.SendAsync(scope, new ActorCore.Target.Ref(slow), kind, kind, options: options, cancellationToken: token);
         }
         finally { directory.Delete(recursive: true); }
     }
@@ -333,9 +334,9 @@ internal static partial class SqliteHostLifetimeChecks
 
         var scope = EmbeddedTenant.Bind(LifetimeKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
-        var admission = await ingress.SendAsync(scope, new Contract.Target.Start(new(LifetimeKind, "slow")), "slow", Contract.Kinds.Start,
+        var admission = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, "slow")), "slow", ActorCore.Kinds.Start,
             cancellationToken: token);
-        Require(admission.Outcome == (recovering ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted) && admission.Actor is not null,
+        Require(admission.Outcome == (recovering ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted) && admission.Actor is not null,
             "the deadline fixture resolves the admitted Foundation creator");
         var root = admission.Actor!.Value;
         var before = await FenceAsync(path, token);
@@ -499,12 +500,12 @@ internal static partial class SqliteHostLifetimeChecks
         return new EngineDb(builder.Options, publicEventHost);
     }
 
-    private static async Task<Contract.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,
+    private static async Task<ActorCore.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,
         CancellationToken token)
     {
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(LifetimeKind, id)), id, Contract.Kinds.Start,
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, id)), id, ActorCore.Kinds.Start,
             cancellationToken: token);
-        Require(start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the shipped store admits the durable creator");
+        Require(start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the shipped store admits the durable creator");
         return start.Actor!.Value;
     }
 
@@ -530,12 +531,12 @@ internal static partial class SqliteHostLifetimeChecks
         await entered;
     }
 
-    private static async Task WaitForRootAsync(EfStore store, string tenant, Contract.ActorRef actor, long revision, CancellationToken token)
+    private static async Task WaitForRootAsync(EfStore store, string tenant, ActorCore.ActorRef actor, long revision, CancellationToken token)
     {
         while ((await store.ReadFirstRootAsync(tenant, actor.Id, token))?.Revision != revision) await Task.Delay(25, token);
     }
 
-    private sealed class LifetimeActor(bool acceptStart = true, bool blocks = false) : Contract.IActorType
+    private sealed class LifetimeActor(bool acceptStart = true, bool blocks = false) : ActorCore.IActorType
     {
         public string Type { get; init; } = LifetimeKind;
         internal TaskCompletionSource SlowEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -545,11 +546,11 @@ internal static partial class SqliteHostLifetimeChecks
         internal TaskCompletionSource ReleaseSibling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Turns { get; private set; }
 
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             Turns++;
             if (turn.StartSettings is not null)
@@ -573,10 +574,10 @@ internal static partial class SqliteHostLifetimeChecks
             }
             if (turn.State != AdvancedState || turn.Inbox is not [{ Kind: "complete" }])
                 throw new InvalidOperationException("The continuation needs the previous Foundation checkpoint.");
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
     }
 }

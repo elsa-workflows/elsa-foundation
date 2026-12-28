@@ -263,7 +263,7 @@ describe("Decisions Studio journeys", () => {
     const api = stubApi(), navigate = vi.fn(), { host, update } = mount(<DecisionsPage api={api} navigate={navigate} />);
     await vi.waitFor(() => expect(host.textContent).toContain("Purchase approval"));
     type(host.querySelector<HTMLInputElement>('[aria-label="Search decisions"]')!, "unknown");
-    expect(host.textContent).toContain("No matching decisions");
+    expect(host.textContent).toContain("No decisions match your search");
     click(button(host, "Clear search")); expect(host.textContent).toContain("Purchase approval");
     const empty = stubApi(); empty.backend.http.getJson.mockResolvedValue({ items: [] } as never); update(<DecisionsPage api={empty} navigate={navigate} />);
     await vi.waitFor(() => expect(host.textContent).toContain("No decisions yet"));
@@ -364,7 +364,7 @@ describe("Decisions Studio journeys", () => {
     const { host } = mount(<DecisionsPage api={api} navigate={vi.fn()} />);
     await vi.waitFor(() => expect(host.textContent).toContain("Purchase approval"));
     click(button(host, "Recycle bin"));
-    await vi.waitFor(() => expect(host.querySelector('[aria-label="Recycled decisions table"] time')?.getAttribute("datetime")).toBe(recycled.deletedAt));
+    await vi.waitFor(() => expect(host.querySelector("table time")?.getAttribute("datetime")).toBe(recycled.deletedAt));
     click(collectionMenuItem(host, "Approval", "Restore"));
     await vi.waitFor(() => expect(api.backend.http.postJson).toHaveBeenCalledWith(
       expect.stringContaining("/decisions/approval/restore"), expect.objectContaining({ expectedRevision: asset.revision, operationId: expect.any(String) })
@@ -1291,5 +1291,27 @@ describe("Decisions Studio journeys", () => {
       await vi.advanceTimersByTimeAsync(2000);
       expect(secondApi.backend.http.putJson).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("places Import DMN to the left of New decision and hides both for read-only users and in the Recycle bin", async () => {
+    const { host } = mount(<DecisionsPage api={stubApi()} navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(host.textContent).toContain("Approval"));
+
+    const importButton = button(host, "Import DMN");
+    const newButton = button(host, "New decision");
+    expect(Boolean(importButton.compareDocumentPosition(newButton) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+    // Switching to Recycle bin hides both Import DMN and New decision.
+    const recycleTab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(item => item.textContent?.trim() === "Recycle bin")!;
+    click(recycleTab);
+    await vi.waitFor(() => expect(recycleTab.getAttribute("aria-selected")).toBe("true"));
+    expect(Array.from(host.querySelectorAll("button")).some(b => b.textContent?.trim() === "Import DMN")).toBe(false);
+    expect(Array.from(host.querySelectorAll("button")).some(b => b.textContent?.trim() === "New decision")).toBe(false);
+
+    // Read-only users (without decisions:manage) see neither Import DMN nor New decision.
+    const readOnly = mount(<DecisionsPage api={stubApi(["read"])} navigate={vi.fn()} />);
+    await vi.waitFor(() => expect(readOnly.host.textContent).toContain("Approval"));
+    expect(Array.from(readOnly.host.querySelectorAll("button")).some(b => b.textContent?.trim() === "Import DMN")).toBe(false);
+    expect(Array.from(readOnly.host.querySelectorAll("button")).some(b => b.textContent?.trim() === "New decision")).toBe(false);
   });
 });

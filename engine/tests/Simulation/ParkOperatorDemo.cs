@@ -1,6 +1,7 @@
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -17,13 +18,13 @@ internal static class ParkOperatorDemo
             ?? throw new InvalidOperationException("Could not activate the demo partition.");
         var scope = ContractScopes.Bind("approvals");
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
-            (requested, kind) => requested.Tenant == scope.Tenant && kind is Contract.Kinds.Recover or Contract.Kinds.Discard);
+            (requested, kind) => requested.Tenant == scope.Tenant && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard);
         Contract.IActorReads reads = new ActorList(store, 1);
 
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "approval")), "create", Contract.Kinds.Start);
-        Require(started.Outcome == Contract.AdmissionOutcome.Accepted, "Start is accepted through public ingress.");
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "approval")), "create", ActorCore.Kinds.Start);
+        Require(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "Start is accepted through public ingress.");
         var reference = started.Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await DriveAsync();
 
         await ingress.SendAsync(scope, target, "earlier", "update", options: new(KeepFor: TimeSpan.FromMinutes(1)));
@@ -36,7 +37,7 @@ internal static class ParkOperatorDemo
         await DriveAsync();
 
         var listed = await reads.ListAsync(scope, new(Parked: true));
-        Require(listed.Items is [{ Header.Status: Contract.ActorStatus.Faulted, Park: not null, Selection: not null }]
+        Require(listed.Items is [{ Header.Status: ActorCore.ActorStatus.Faulted, Park: not null, Selection: not null }]
             && listed.Items[0].Header.Ref == reference, "The public parked list identifies the faulted actor and its selection.");
         var parked = listed.Items.Single();
         Console.WriteLine($"Parked at {parked.Park!.At} with fault {parked.Header.Fault}");
@@ -54,19 +55,19 @@ internal static class ParkOperatorDemo
         Console.WriteLine($"The operator selected {first.Items[0].Id} from the inbox and left {second.Items[0].Id} to resume normally.");
 
         actor.ServiceReady = true;
-        var retry = new Contract.OperatorCommand(parked.Selection!, Contract.RecoverMode.Retry, [first.Items[0].Handle]);
-        var admitted = await ingress.SendAsync(scope, target, "retry-approval", Contract.Kinds.Recover, Json.Write(retry));
-        Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "Public ingress admits the retry command.");
+        var retry = new ActorCore.OperatorCommand(parked.Selection!, ActorCore.RecoverMode.Retry, [first.Items[0].Handle]);
+        var admitted = await ingress.SendAsync(scope, target, "retry-approval", ActorCore.Kinds.Recover, Json.Write(retry));
+        Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "Public ingress admits the retry command.");
         var recovering = await ReadOpenResolutionAsync();
         var keptDuringRecovery = await reads.InboxAsync(scope, reference);
-        Require(recovering is { Header.Status: Contract.ActorStatus.Running, Park.OpenResolution: "recovering" } &&
+        Require(recovering is { Header.Status: ActorCore.ActorStatus.Running, Park.OpenResolution: "recovering" } &&
             keptDuringRecovery.Items is [{ State: Contract.DeliveryState.Consumed }],
             $"The open recovery shows its remaining kept deliveries ({recovering?.Header.Status}, {recovering?.Park?.OpenResolution}, " +
             $"{string.Join(", ", keptDuringRecovery.Items.Select(item => $"{item.Kind}/{item.State}"))}).");
         await DriveAsync();
 
         var recovered = await reads.GetAsync(scope, reference);
-        Require(recovered is { Header.Status: Contract.ActorStatus.Running, Park: null } &&
+        Require(recovered is { Header.Status: ActorCore.ActorStatus.Running, Park: null } &&
             (await reads.ListAsync(scope, new(Parked: true))).Items.Count == 0 &&
             (await reads.InboxAsync(scope, reference)).Items.Count == 0,
             "The Park and its kept inbox have cleared.");
@@ -89,17 +90,17 @@ internal static class ParkOperatorDemo
         await ingress.SendAsync(scope, target, "new-approval", "approve");
         await DriveAsync();
         var parkedAgain = await reads.GetAsync(scope, reference);
-        Require(parkedAgain is { Header.Status: Contract.ActorStatus.Faulted, Park: not null, Selection: not null },
+        Require(parkedAgain is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null, Selection: not null },
             "The actor parks again when its service is unavailable.");
-        var discard = await ingress.SendAsync(scope, target, "discard-approval", Contract.Kinds.Discard,
-            Json.Write(new Contract.OperatorCommand(parkedAgain!.Selection!)));
-        Require(discard.Outcome == Contract.AdmissionOutcome.Accepted, "Public ingress admits the discard command.");
+        var discard = await ingress.SendAsync(scope, target, "discard-approval", ActorCore.Kinds.Discard,
+            Json.Write(new ActorCore.OperatorCommand(parkedAgain!.Selection!)));
+        Require(discard.Outcome == ActorCore.AdmissionOutcome.Accepted, "Public ingress admits the discard command.");
         var discarding = await ReadOpenResolutionAsync();
-        Require(discarding is { Header.Status: Contract.ActorStatus.Faulted, Park.OpenResolution: "discarding" } &&
+        Require(discarding is { Header.Status: ActorCore.ActorStatus.Faulted, Park.OpenResolution: "discarding" } &&
             (await reads.InboxAsync(scope, reference)).Items is [{ Id: "new-approval", State: Contract.DeliveryState.Consumed }],
             "An open discard is visible with its remaining kept delivery.");
         await DriveAsync();
-        Require((await reads.GetAsync(scope, reference)) is { Header.Status: Contract.ActorStatus.Faulted, Park: null } &&
+        Require((await reads.GetAsync(scope, reference)) is { Header.Status: ActorCore.ActorStatus.Faulted, Park: null } &&
             (await reads.InboxAsync(scope, reference)).Items.Count == 0,
             "Discard clears the retained work and leaves the actor faulted.");
         return 0;
@@ -136,21 +137,21 @@ internal static class ParkOperatorDemo
         Console.WriteLine($"ok {expectation}");
     }
 
-    private sealed class ApprovalActor : Contract.IActorType
+    private sealed class ApprovalActor : ActorCore.IActorType
     {
         public string Type => "operator-approval";
         public bool ServiceReady { get; set; }
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
             {
-                if (input.Kind == Contract.Kinds.Start) continue;
+                if (input.Kind == ActorCore.Kinds.Start) continue;
                 if (input.Kind == "approve" && !ServiceReady) throw new InvalidOperationException("Approval service unavailable");
                 turn.Record("applied " + input.Id);
             }

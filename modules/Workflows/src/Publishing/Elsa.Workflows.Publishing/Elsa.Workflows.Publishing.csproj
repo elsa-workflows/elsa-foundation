@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Contracts\Elsa.Activities.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\..\engine\src\Activities\Core\Elsa.Activities.Core.csproj" />
     <ProjectReference Include="..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\..\Activities\src\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />

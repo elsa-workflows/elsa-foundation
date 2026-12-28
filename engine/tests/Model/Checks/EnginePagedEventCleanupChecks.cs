@@ -1,8 +1,8 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using EventDispatchEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.EventDispatchEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;

@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -7,12 +7,13 @@ internal static class FoundationValueChecks
 {
     internal static async Task Run(Action<bool, string> check)
     {
+        await RecordedContributionChecks.Run(check);
         const long initial = 1_702_725_000_000;
         var now = initial;
         var store = new InMemoryStore(1, () => now) { IngressDeduplicationWindow = TimeSpan.FromMilliseconds(100) };
         var scope = ContractScopes.Bind("values");
         var probe = new Probe();
-        var edge = new InMemoryIngress(store, new Requests("values"), "values", (_, kind) => kind == Contract.Kinds.Delete);
+        var edge = new InMemoryIngress(store, new Requests("values"), "values", (_, kind) => kind == ActorCore.Kinds.Delete);
         var first = Owner("values-first");
         await using var owner = await Activate(first);
         var a = await Start(first, "first", "alpha");
@@ -82,10 +83,10 @@ internal static class FoundationValueChecks
         await store.ReleaseAsync(0, lease.Epoch);
         var later = Owner("values-delete");
         await using var active = await Activate(later);
-        await edge.SendAsync(scope, new Contract.Target.Ref(a), "finish", "finish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(a), "finish", "finish");
         await Step(later, addressA.Id);
         var selection = (await new ActorList(store, 5).GetAsync(scope, a))!.Selection!;
-        await edge.SendAsync(scope, new Contract.Target.Ref(a), "delete", Contract.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(a), "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(later, addressA.Id);
         check(store.Instances[addressA.Id].Retired && store.FoundationValueCount(addressA) == 0 &&
             store.ReadFoundationValue(addressA, value.Reference) is null &&
@@ -99,7 +100,7 @@ internal static class FoundationValueChecks
             store.ReadFoundationValue(next, value.Reference) is null,
             "a new creation under the caller key cannot read the previous run's digest");
 
-        CreationAddress Address(Contract.ActorRef actor)
+        CreationAddress Address(ActorCore.ActorRef actor)
         {
             var birth = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row;
             return new(birth.Id, birth.Creation);
@@ -119,9 +120,9 @@ internal static class FoundationValueChecks
         }
         Worker Owner(string node) => new(node, 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial });
-        async Task<Contract.ActorRef> Start(Worker worker, string operation, string callerKey)
+        async Task<ActorCore.ActorRef> Start(Worker worker, string operation, string callerKey)
         {
-            var started = await edge.SendAsync(scope, new Contract.Target.Key(callerKey, new(probe.Type, "values")), operation, Contract.Kinds.Start);
+            var started = await edge.SendAsync(scope, new ActorCore.Target.Key(callerKey, new(probe.Type, "values")), operation, ActorCore.Kinds.Start);
             var actor = started.Actor!.Value;
             await Step(worker, store.FoundationTarget(scope.Tenant, actor.Id)!.Id);
             return actor;
@@ -139,18 +140,18 @@ internal static class FoundationValueChecks
         await worker.FlushAsync();
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "value-store-witness";
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Inbox.Any(message => message.Kind == "finish")) turn.End(Contract.ActorStatus.Finished);
+            if (turn.Inbox.Any(message => message.Kind == "finish")) turn.End(ActorCore.ActorStatus.Finished);
             return default;
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
     }
 }

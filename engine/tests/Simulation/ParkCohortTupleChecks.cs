@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -25,7 +25,7 @@ internal static class ParkCohortTupleChecks
         var probe = new Probe { HoldHere = false };
         var scope = ContractScopes.Bind("interrupted-suffix");
         var ingress = new InMemoryIngress(store, new Requests("interrupted-suffix"), "interrupted-suffix",
-            (_, kind) => kind == Contract.Kinds.Recover);
+            (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 5);
         var endedWithOlderPending = 0;
         var settledOlder = 0;
@@ -46,9 +46,9 @@ internal static class ParkCohortTupleChecks
             }
         });
         await using var first = await Activate(Owner("before-interruption"));
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(first);
         await ingress.SendAsync(scope, target, "park", "fault");
         await Pump(first);
@@ -137,9 +137,9 @@ internal static class ParkCohortTupleChecks
         async Task Open(string id)
         {
             var selection = (await reads.GetAsync(scope, actor))!.Selection;
-            var result = await ingress.SendAsync(scope, target, id, Contract.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume)));
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            var result = await ingress.SendAsync(scope, target, id, ActorCore.Kinds.Recover,
+                Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume)));
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The recovery fixture could not admit {id}.");
         }
     }
@@ -152,7 +152,7 @@ internal static class ParkCohortTupleChecks
         var store = new InMemoryStore(1, () => now);
         var probe = new Probe();
         var scope = ContractScopes.Bind("tied-cohort");
-        var ingress = new InMemoryIngress(store, new Requests("tied-cohort"), "tied-cohort", (_, kind) => kind == Contract.Kinds.Recover);
+        var ingress = new InMemoryIngress(store, new Requests("tied-cohort"), "tied-cohort", (_, kind) => kind == ActorCore.Kinds.Recover);
         var reads = new ActorList(store, 5);
         var flights = new List<InboxKey[]>();
         int? flightsBeforePark = null;
@@ -164,8 +164,8 @@ internal static class ParkCohortTupleChecks
         });
         var old = Worker("tie-original");
         await using var first = await Activate(old);
-        var actor = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start)).Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var actor = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start)).Actor!.Value;
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(first);
         await ingress.SendAsync(scope, target, "park", "fault");
         await Pump(first);
@@ -174,8 +174,8 @@ internal static class ParkCohortTupleChecks
             await ingress.SendAsync(scope, target, value + "-input", "hold", value);
         await Pump(first);
         var park = (await reads.GetAsync(scope, actor))!.Selection!;
-        await ingress.SendAsync(scope, target, "open", Contract.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(park, Contract.RecoverMode.Resume)));
+        await ingress.SendAsync(scope, target, "open", ActorCore.Kinds.Recover,
+            Json.Write(new ActorCore.OperatorCommand(park, ActorCore.RecoverMode.Resume)));
         for (var pass = 0; pass < 8; pass++)
         {
             now += 20;
@@ -249,8 +249,8 @@ internal static class ParkCohortTupleChecks
         });
         var old = Owner("before-ordinary-tie");
         await using var first = await Activate(old);
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         await Pump(first);
         await ingress.SendAsync(scope, target, "arm", "arm");
         await Pump(first);
@@ -293,13 +293,13 @@ internal static class ParkCohortTupleChecks
         }
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "tied-cohort";
         internal bool HoldHere { get; set; } = true;
         internal int JobEntries { get; private set; }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var order = turn.State is null ? [] : Json.Read<List<string>>(turn.State);
             foreach (var message in turn.Inbox)
@@ -308,7 +308,7 @@ internal static class ParkCohortTupleChecks
                 if (message.Kind == "finish-recovery")
                 {
                     order.Add(message.Id);
-                    turn.End(Contract.ActorStatus.Finished);
+                    turn.End(ActorCore.ActorStatus.Finished);
                 }
                 if (message.Kind == "arm") turn.StartJob("exhausted");
                 if (message.Kind != "hold" || message.Payload is not { } value) continue;
@@ -319,14 +319,14 @@ internal static class ParkCohortTupleChecks
             return default;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             JobEntries++;
             return new((object?)null);
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

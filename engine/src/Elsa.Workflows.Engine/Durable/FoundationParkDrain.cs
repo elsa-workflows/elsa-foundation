@@ -61,7 +61,7 @@ internal sealed record ParkDrainEnvelope(long Creation, long ParkRevision, long 
         message.Kind is Kinds.Drain or Kinds.ParkExpiry or Kinds.Cascade || message.InboxScope == Scope;
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     internal bool AuthorizesDrainingTerminate(InstanceRow row, Message message)
     {

@@ -1,6 +1,6 @@
 using Elsa.AI.Persistence.EntityFrameworkCore;
 using Elsa.AI.Persistence.EntityFrameworkCore.Entities;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 [assembly: EfModule("AI", typeof(AssistantDbContext), HistoryModule = AssistantEfModule.HistoryModuleName,

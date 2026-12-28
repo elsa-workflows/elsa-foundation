@@ -6,7 +6,7 @@ namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 public sealed class StructuredLogsSqlServerDbContext(DbContextOptions<StructuredLogsSqlServerDbContext> options)
     : StructuredLogsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.SqlServer;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.SqlServer;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

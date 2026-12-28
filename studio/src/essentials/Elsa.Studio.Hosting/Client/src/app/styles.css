@@ -69,12 +69,12 @@ button {
 }
 
 .studio-property-switch input:checked {
-  border-color: var(--studio-accent);
-  background: var(--studio-accent);
+  border-color: var(--studio-action-primary-bg);
+  background: var(--studio-action-primary-bg);
 }
 
 .studio-property-switch input:checked::before {
-  background: var(--studio-accent-text);
+  background: var(--studio-action-primary-fg);
   transform: translateX(14px);
 }
 
@@ -738,26 +738,30 @@ select option:disabled {
 }
 
 .studio-dialog-confirm[data-tone="default"] {
-  border-color: var(--studio-accent);
-  background: var(--studio-accent);
-  color: var(--studio-accent-text);
+  border-color: var(--studio-action-primary-bg);
+  background: var(--studio-action-primary-bg);
+  color: var(--studio-action-primary-fg);
+  font-weight: 600;
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
 }
 
 .studio-dialog-confirm[data-tone="default"]:hover {
-  border-color: color-mix(in srgb, var(--studio-accent) 86%, black);
-  background: color-mix(in srgb, var(--studio-accent) 86%, black);
-  color: var(--studio-accent-text);
+  border-color: var(--studio-action-primary-bg-hover);
+  background: var(--studio-action-primary-bg-hover);
+  color: var(--studio-action-primary-fg);
 }
 
 .studio-dialog-confirm[data-tone="danger"] {
   border-color: var(--studio-danger);
   background: var(--studio-danger);
   color: var(--studio-danger-text);
+  font-weight: 600;
+  box-shadow: var(--studio-control-highlight), var(--studio-shadow-sm);
 }
 
 .studio-dialog-confirm[data-tone="danger"]:hover {
-  border-color: color-mix(in srgb, var(--studio-danger) 86%, black);
-  background: color-mix(in srgb, var(--studio-danger) 86%, black);
+  border-color: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
+  background: color-mix(in srgb, var(--studio-danger) 90%, var(--studio-text));
   color: var(--studio-danger-text);
 }
 

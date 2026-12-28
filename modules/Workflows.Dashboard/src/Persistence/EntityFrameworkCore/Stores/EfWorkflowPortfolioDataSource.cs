@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Dashboard;
 using Elsa.Workflows.Design.Core.Models;

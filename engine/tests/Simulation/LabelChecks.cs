@@ -2,7 +2,8 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
 using static Elsa.Workflows.Engine.Model.Wf;
 using static Elsa.Workflows.Engine.Model.TestWf;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -40,9 +41,9 @@ internal static class LabelChecks
         var runtime = new PublicRuntime(driver.Ingress, driver.Reads);
         await driver.TakeAll();
 
-        async Task<Contract.ActorRef> Start(string workflow, JsonObject? input = null) =>
+        async Task<ActorCore.ActorRef> Start(string workflow, JsonObject? input = null) =>
             (await runtime.StartAsync(scope, workflow, NativeExecutionModel.Start(workflow, Modes.Balanced, input))).Actor!.Value;
-        async Task<Contract.ActorHeader> Header(Contract.ActorRef actor) => (await driver.Reads.GetAsync(scope, actor))!.Header;
+        async Task<ActorCore.ActorHeader> Header(ActorCore.ActorRef actor) => (await driver.Reads.GetAsync(scope, actor))!.Header;
 
         var labelled = await Start("labelled", new JsonObject { ["order"] = "order-42" });
         var cleared = await Start("cleared");
@@ -57,15 +58,15 @@ internal static class LabelChecks
             Labels: new Dictionary<string, string> { [NativeLabels.CorrelationId] = "order-42" }));
         check(found.Items is [var only] && only.Header.Ref == labelled, $"a read filters instances by correlation id ({found.Items.Count})");
 
-        var suspend = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(labelled), "suspend", Contract.Kinds.Suspend);
+        var suspend = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(labelled), "suspend", ActorCore.Kinds.Suspend);
         await driver.PassAll(4);
         var suspended = await Header(labelled);
-        check(suspend.Outcome == Contract.AdmissionOutcome.Accepted && suspended.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
+        check(suspend.Outcome == ActorCore.AdmissionOutcome.Accepted && suspended.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
               suspended.TypeData.Contains("\"Suspended\":true", StringComparison.Ordinal),
             $"the actor's own header write (a suspension) keeps the model's labels ({string.Join(", ", suspended.Labels.Keys)})");
 
         var clearedHeader = await Header(cleared);
-        check(clearedHeader.Status == Contract.ActorStatus.Finished && clearedHeader.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "kept" &&
+        check(clearedHeader.Status == ActorCore.ActorStatus.Finished && clearedHeader.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "kept" &&
               !clearedHeader.Labels.ContainsKey(NativeLabels.InstanceName),
             $"a null clears a label, and the labels outlive the run ({clearedHeader.Status}; {string.Join(", ", clearedHeader.Labels.Keys)})");
         var blank = await Start("blank");
@@ -76,9 +77,9 @@ internal static class LabelChecks
         // executable and the answered plan, so a model's still fit the header.
         var plan = await Start("plan");
         await driver.PassAll(4);
-        async Task<Contract.Admission> Migrate(Contract.ActorRef target, string from, string to, string id)
+        async Task<ActorCore.Admission> Migrate(ActorCore.ActorRef target, string from, string to, string id)
         {
-            var admission = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(target), id, Contract.Kinds.Migrate,
+            var admission = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, ActorCore.Kinds.Migrate,
                 System.Text.Json.JsonSerializer.Serialize(new { From = from, To = to, Plan = plan }));
             await driver.PassAll(6);
             return admission;
@@ -88,12 +89,12 @@ internal static class LabelChecks
         var late = await Start("late-labels");
         await driver.PassAll(4);
         await Migrate(late, "other", "plan", "migrate-late");
-        await driver.Ingress.SendAsync(scope, new Contract.Target.Event("event:go-now"), "go", "go", "now");
+        await driver.Ingress.SendAsync(scope, new ActorCore.Target.Event("event:go-now"), "go", "go", "now");
         await driver.PassAll(6);
         var lateHeader = await Header(late);
-        check(answered.Outcome == Contract.AdmissionOutcome.Accepted && afterMigration.Status == Contract.ActorStatus.Running &&
+        check(answered.Outcome == ActorCore.AdmissionOutcome.Accepted && afterMigration.Status == ActorCore.ActorStatus.Running &&
               afterMigration.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
-              lateHeader.Status == Contract.ActorStatus.Running && lateHeader.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Late" && lateHeader.Labels.Count == 5 &&
+              lateHeader.Status == ActorCore.ActorStatus.Running && lateHeader.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Late" && lateHeader.Labels.Count == 5 &&
               lateHeader.Labels.ContainsKey("executable") &&
               lateHeader.Labels.ContainsKey("migration-plan") && afterMigration.Labels.ContainsKey("migration-plan"),
             $"an instance with both labels takes a migration plan, and one that answered a plan sets both labels ({afterMigration.Status}, {lateHeader.Status}, {string.Join(", ", lateHeader.Labels.Keys)})");
@@ -113,7 +114,7 @@ internal static class LabelChecks
             $"a child started on a published version carries its definition as the definition label and the version in its type data ({invoices.Items.Count})");
 
         var refused = await Header(tooLong);
-        check(refused.Status == Contract.ActorStatus.Faulted && refused.TypeData.Contains("workflow.label.refused", StringComparison.Ordinal),
+        check(refused.Status == ActorCore.ActorStatus.Faulted && refused.TypeData.Contains("workflow.label.refused", StringComparison.Ordinal),
             $"a label value over 1,024 bytes faults the run ({refused.Status})");
     }
 

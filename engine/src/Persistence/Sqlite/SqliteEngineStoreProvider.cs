@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.Extensions.Logging;
 
@@ -70,9 +71,10 @@ public sealed class SqliteEngineStoreProvider(string path, Func<string, Cancella
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
+            host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<SqliteEmbeddedHostedService>();
             Foundation.EventStarts.Pressure?.Brake.LogTo(logger);
-            var workers = JobWorkers.Create(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
+            var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, host.ScheduleActorType, (job, actor, schedule, token) =>
                 Foundation.MatchesScheduleAsync(job, actor, schedule, host.ScheduleActorType, token));
             var owner = Foundation.CreateHostedService(settings.Actor, settings.EndProcess, logger: logger,
                 auxiliaryActor: settings.Schedule, protectChildBirths: settings.ProtectChildBirths);

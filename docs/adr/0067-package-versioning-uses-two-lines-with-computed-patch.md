@@ -3,7 +3,7 @@ status: proposed
 date: 2026-08-07
 amended: 2026-12-08
 decision_context: FR-1 discussion on issue #1144, agreed by Joey Barten, Sipke Schoorstra and Frans van Ek
-amendment_context: 2026-09-22, patch derivation changed from commit height to last-published state after the rename hazard was measured; agreed on PR #1948 by Frans van Ek, Joey Barten and Sipke Schoorstra, the same three who agreed the original. 2026-09-24, Line A membership is defined by a rule rather than a heuristic, which settles the six undecided packages; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-24, the last-published record moves out of the generated dependency map into its own committed file that only publishing, or its audited repair workflow, writes, and on 2026-09-25 onto a dedicated publish-state branch so that writing it needs no bypass of main's protection; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-28, Line A sharing corrected: both hosts now share all ten (#2130, #2126); approved by Sipke Schoorstra. 2026-09-29, host-composed shares: every host also shares Elsa.Cluster.Core and Elsa.Persistence.Schema, kept on Line B by the rule; the sharing decided by Sipke Schoorstra on #2093 (2026-09-28), delivered by #2143. 2026-09-29, every Elsa assembly's AssemblyVersion is its line's major, so a host's shared-assembly entries can match; decided by Sipke Schoorstra on #2092 (2026-09-29), delivered by #2150 on Nuplane 0.0.11-preview.94. 2026-09-29, Elsa.Foundation.Host additionally shares Elsa.Persistence.EntityFramework and EF Core, which it now carries for its EF cluster membership provider (ADR 0076, amended 2026-09-29); decided by Sipke Schoorstra on #2093, delivered by #2151.
+amendment_context: 2026-09-22, patch derivation changed from commit height to last-published state after the rename hazard was measured; agreed on PR #1948 by Frans van Ek, Joey Barten and Sipke Schoorstra, the same three who agreed the original. 2026-09-24, Line A membership is defined by a rule rather than a heuristic, which settles the six undecided packages; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-24, the last-published record moves out of the generated dependency map into its own committed file that only publishing, or its audited repair workflow, writes, and on 2026-09-25 onto a dedicated publish-state branch so that writing it needs no bypass of main's protection; proposed by Sipke Schoorstra and, on 2026-09-25, recorded by him as agreed on behalf of Frans van Ek and Joey Barten. 2026-09-28, Line A sharing corrected: both hosts now share all ten (#2130, #2126); approved by Sipke Schoorstra. 2026-09-29, host-composed shares: every host also shares Elsa.Cluster.Core and Elsa.Persistence.Schema, kept on Line B by the rule; the sharing decided by Sipke Schoorstra on #2093 (2026-09-28), delivered by #2143. 2026-09-29, every Elsa assembly's AssemblyVersion is its line's major, so a host's shared-assembly entries can match; decided by Sipke Schoorstra on #2092 (2026-09-29), delivered by #2150 on Nuplane 0.0.11-preview.94. 2026-09-29, Elsa.Foundation.Host additionally shares Elsa.Persistence.EntityFrameworkCore and EF Core, which it now carries for its EF cluster membership provider (ADR 0076, amended 2026-09-29); decided by Sipke Schoorstra on #2093, delivered by #2151.
 superseded_in_part_by: ADR 0080 D4 (2026-10-10), Line A retired until GA; one version line, computed patch kept
 ---
 
@@ -80,7 +80,7 @@ host's types. Cluster membership is selected per host, on the host container
 ([ADR 0078](0078-workflow-executions-are-virtual-actors-and-cluster-membership-is-a-foundation-contract.md), amended
 2026-09-27; spec 183, FR-017), and every EF module's schema finalization gate and every feature that waits for a
 finalized schema version reach it. An EF module arrives as a package that carries its own copy of
-`Elsa.Persistence.EntityFramework` in a load context of its own, so the types it reaches membership through must not
+`Elsa.Persistence.EntityFrameworkCore` in a load context of its own, so the types it reaches membership through must not
 be defined there. The set is:
 
 - `Elsa.Cluster.Core`, the membership contract and the shared dormancy check;
@@ -88,7 +88,7 @@ be defined there. The set is:
   fleet, what a host observed of the finalization records, the registry of a container's gates that the dormancy
   check reads, the finalization record's model and status, and the reflection-only reader of family declarations.
   The assembly declares its own namespaces, `Elsa.Persistence.Schema` and `Elsa.Persistence.Schema.SchemaFinalization`,
-  not those of `Elsa.Persistence.EntityFramework`, so a type's namespace names the assembly that owns it.
+  not those of `Elsa.Persistence.EntityFrameworkCore`, so a type's namespace names the assembly that owns it.
 
 They are not Line A under the rule above. Their types cross the boundary between host and package for the
 persistence and cluster domains, not for every domain, and they change with the cluster-safe schema rollout rather
@@ -106,11 +106,11 @@ share or as an addition to Line A; keeping them off Line A is this rule's answer
 [#2143](https://github.com/elsa-workflows/elsa-foundation/issues/2143).
 
 *Amended 2026-09-29 ([#2151](https://github.com/elsa-workflows/elsa-foundation/issues/2151)).* `Elsa.Foundation.Host`
-also shares `Elsa.Persistence.EntityFramework` and EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions` and
+also shares `Elsa.Persistence.EntityFrameworkCore` and EF Core's `Microsoft.EntityFrameworkCore`, `.Abstractions` and
 `.Relational`, because it now carries them for its EF cluster membership provider
 ([ADR 0076](0076-persistence-tooling-runs-inside-the-host-closure.md), amended 2026-09-29). They are not host-composed
 shares by the rule above, since no package reaches membership through them; they are shared because, once a host
-carries `Elsa.Persistence.EntityFramework`, its copy must be the only one its modules bind, or `dotnet elsa persistence`,
+carries `Elsa.Persistence.EntityFrameworkCore`, its copy must be the only one its modules bind, or `dotnet elsa persistence`,
 which runs through the host's copy, cannot see them. So on that host an EF module binds the host's copy whenever the major
 matches, and one built against another major is refused when it loads. `Elsa.Workbench` carries
 the assembly but does not share it, and keeps the shape the paragraph above describes.

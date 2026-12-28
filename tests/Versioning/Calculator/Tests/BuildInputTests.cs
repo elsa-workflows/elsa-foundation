@@ -5,6 +5,25 @@ namespace Elsa.Versioning.Calculator.Tests;
 /// <summary>Inputs that sit outside every project.</summary>
 public sealed class BuildInputTests : SyntheticHistory
 {
+    [Theory]
+    [InlineData("PublicAPI.Shipped.txt")]
+    [InlineData("PublicAPI.Unshipped.txt")]
+    public void Central_baselines_follow_the_owning_project_and_tools_that_carry_it(string name)
+    {
+        var path = $"eng/public-api/Elsa.Http/{name}";
+        Repo.Write(path, "#nullable enable");
+        Publish(CommitAndCompute("Centralize the baseline"));
+
+        Repo.Write(path, "#nullable enable\nElsa.Http.Request");
+        var change = CommitAndCompute("Update the API");
+        Assert.Equal(["Elsa.Http", "dotnet-elsa"], change.Affected);
+        Assert.Equal([$"{path} (changed)"], change["Elsa.Http"].Reasons);
+        Publish(change);
+
+        Repo.Delete(path);
+        Assert.Equal(["Elsa.Http", "dotnet-elsa"], CommitAndCompute("Delete the baseline").Affected);
+    }
+
     /// <summary>
     /// A third-party bump advances exactly the projects whose nuspec lists it — the one that
     /// references it, and the one that reaches it through that project, whose nuspec transitive pinning writes it into.

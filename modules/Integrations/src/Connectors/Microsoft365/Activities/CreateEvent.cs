@@ -1,6 +1,6 @@
-using System.Text.Json.Nodes;
 using Elsa.Activities;
 using Elsa.Activities.Http.Connections;
+using Microsoft.Graph.Models;
 
 namespace Elsa.Integrations.Connectors.Microsoft365.Activities;
 
@@ -49,37 +49,24 @@ public sealed class CreateEvent(
         try
         {
             var timeZone = GraphPayloads.ResolveTimeZone(TimeZone);
-            var body = new JsonObject
-            {
-                ["subject"] = Subject,
-                ["start"] = GraphPayloads.DateTime(Start, timeZone),
-                ["end"] = GraphPayloads.DateTime(End, timeZone)
-            };
-            if (!string.IsNullOrWhiteSpace(Body))
-            {
-                body["body"] = new JsonObject
-                {
-                    ["contentType"] = "Text",
-                    ["content"] = Body
-                };
-            }
-
-            if (!string.IsNullOrWhiteSpace(Location))
-                body["location"] = new JsonObject { ["displayName"] = Location };
-
             var attendees = GraphPayloads.Attendees(Attendees);
-            if (attendees.Count > 0)
-                body["attendees"] = attendees;
-
-            var root = await CreateClient()
-                .PostJsonAsync(
-                    $"{Microsoft365Paths.UserRoot(UserId)}/events",
-                    body,
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.CalendarsReadWrite)
-                .ConfigureAwait(false);
-            return Complete(GraphPayloads.ReadEvent(root));
+            var body = new Event
+            {
+                Subject = Subject,
+                Start = GraphPayloads.DateTime(Start, timeZone),
+                End = GraphPayloads.DateTime(End, timeZone),
+                Body = string.IsNullOrWhiteSpace(Body) ? null : new ItemBody { ContentType = BodyType.Text, Content = Body },
+                Location = string.IsNullOrWhiteSpace(Location) ? null : new Location { DisplayName = Location },
+                Attendees = attendees.Count == 0 ? null : attendees
+            };
+            var token = context.CancellationToken;
+            var item = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.CalendarsReadWrite, token,
+                graph => string.IsNullOrWhiteSpace(UserId)
+                    ? graph.Me.Events.PostAsync(body, cancellationToken: token)
+                    : graph.Users[UserId.Trim()].Events.PostAsync(body, cancellationToken: token));
+            if (item is null)
+                return Fault(Microsoft365ErrorCodes.InvalidResponse, "Microsoft Graph returned no event.");
+            return Complete(GraphPayloads.ReadEvent(item));
         }
         catch (Microsoft365ApiException exception)
         {

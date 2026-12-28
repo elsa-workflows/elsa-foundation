@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -166,7 +166,7 @@ internal sealed class RootAdmissionPressure
     }
 
     internal static RootAdmissionKind Operator(string kind) => kind is
-        Contract.Kinds.Suspend or Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Discard
+        ActorCore.Kinds.Suspend or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Discard
             ? RootAdmissionKind.ShedLoad : RootAdmissionKind.Input;
 
     private Rate Limits(RootAdmissionKind kind) => kind == RootAdmissionKind.ShedLoad ? _operatorRate : _ordinaryRate;
@@ -182,7 +182,7 @@ internal sealed class RootAdmissionPressure
         Refill(bucket, limits, _time.GetTimestamp());
         var available = bucket.Tokens - bucket.Reserved;
         if (available < 1)
-            throw new RootAdmissionRefused(Contract.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
+            throw new RootAdmissionRefused(ActorCore.RefusalReason.RateLimited, TimeSpan.FromSeconds((1 - available) / limits.PerSecond));
     }
 
     internal sealed class Attempt(RootAdmissionPressure owner, string tenant, RootAdmissionKind kind, SemaphoreSlim? reserved) : IDisposable
@@ -241,7 +241,7 @@ internal sealed class RootAdmissionPressure
         {
             var full = _placement ?? owner._full;
             if (kind != RootAdmissionKind.ShedLoad && (partition is { } one ? full.Contains(one) : partitions!.Any(full.Contains)))
-                throw new RootAdmissionRefused(Contract.RefusalReason.InboxFull, owner.Backlog.SampleInterval);
+                throw new RootAdmissionRefused(ActorCore.RefusalReason.InboxFull, owner.Backlog.SampleInterval);
         }
 
         private void ReserveTenantRate()
@@ -259,7 +259,7 @@ internal sealed class RootAdmissionPressure
         internal void RequireCapacity()
         {
             if (IsBusy)
-                throw new RootAdmissionRefused(Contract.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
+                throw new RootAdmissionRefused(ActorCore.RefusalReason.NodeBusy, TimeSpan.FromSeconds(1));
         }
 
         internal void Committed()
@@ -289,9 +289,9 @@ internal sealed class RootAdmissionPressure
     }
 }
 
-internal sealed class RootAdmissionRefused(Contract.RefusalReason reason, TimeSpan? retryAfter, Contract.ActorRef? actor = null)
+internal sealed class RootAdmissionRefused(ActorCore.RefusalReason reason, TimeSpan? retryAfter, ActorCore.ActorRef? actor = null)
     : Exception(reason.ToString())
 {
-    internal Contract.Admission Admission => new(Contract.AdmissionOutcome.Refused, actor, reason, retryAfter);
-    internal Contract.Reply Reply => new(null, null, Error: Message) { Actor = actor, RefusalReason = reason, RetryAfter = retryAfter };
+    internal ActorCore.Admission Admission => new(ActorCore.AdmissionOutcome.Refused, actor, reason, retryAfter);
+    internal ActorCore.Reply Reply => new(null, null, Error: Message) { Actor = actor, RefusalReason = reason, RetryAfter = retryAfter };
 }

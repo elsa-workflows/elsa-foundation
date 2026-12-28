@@ -6,7 +6,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 public sealed class StudioPreferencesSqliteDbContext(DbContextOptions<StudioPreferencesSqliteDbContext> options)
     : StudioPreferencesDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.Sqlite;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.Sqlite;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

@@ -671,7 +671,7 @@ public sealed class TickerState
 }
 
 /// <summary>Arms one timer (60 s out by default, beyond the poll horizon) and counts it when it fires.</summary>
-public sealed class Ticker(TimeSpan? delay = null) : Model<TickerState>
+internal sealed class Ticker(TimeSpan? delay = null) : Model<TickerState>
 {
     public static readonly StartSpec Spec = new("ticker", "t");
     public override string Key => "ticker";

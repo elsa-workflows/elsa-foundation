@@ -2,7 +2,7 @@ using System.Net;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

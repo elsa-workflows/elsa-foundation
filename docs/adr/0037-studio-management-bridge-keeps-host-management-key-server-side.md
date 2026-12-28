@@ -5,14 +5,14 @@ Free-flow design, sharpened through a grilling pass after diagnosing browser cal
 `Elsa.Studio.Web` to `Elsa.Server` host-control endpoints.)
 
 Browser clients must not carry an [Elsa host management key](../glossary/elsa.md). Host-control
-operations such as module management and Extension Builder remain management-key-protected between
+operations such as module management remain management-key-protected between
 servers, while `Elsa.Studio.Web` exposes a [Studio management bridge](../glossary/elsa.md) that
 authorizes browser requests with user [host-control permissions](../glossary/elsa.md) and attaches
 server-side credentials only when invoking a target Elsa host.
 
 ## Context
 
-`Elsa.Server` protects module-management and Extension Builder endpoints with the configured
+`Elsa.Server` protects module-management endpoints with the configured
 management key. `Elsa.Studio.Web` currently has browser-side endpoint contexts for both the Studio
 host and backend host, so the SPA can call backend host-control endpoints directly. That shape either
 fails when no management key is exposed to the browser, or succeeds only by publishing the key through
@@ -22,19 +22,18 @@ runtime configuration, which makes the key cease to be a server-side secret.
 
 Use a Studio-owned server-side bridge for browser-initiated host-control operations. The browser
 calls Studio with its normal user session or bearer token. Studio checks explicit coarse permissions
-such as `module-management.read`, `module-management.manage`, `extension-builder.read`, and
-`extension-builder.manage`, then calls the backend host with the server-side host management key when
-the target endpoint requires it.
+such as `module-management:read` and `module-management:manage`, then calls the backend host with
+the server-side host management key when the target endpoint requires it.
 
 The bridge is not a path-for-path reverse proxy. Browser-facing routes and DTOs belong to Studio and
-should express Studio concepts such as host registry, host capabilities, and build operations. The
+should express Studio concepts such as host registry, host capabilities, and package management. The
 implementation may reuse backend contract types internally when they are stable shared contracts, but
 frontend code should not be coupled to backend host-control endpoint paths.
 
 Host-control permissions are first-class identity permissions, but their ownership remains with the
 feature/domain that owns the host-control surface. If the current permission catalog cannot accept
 feature-owned permission contributions, add the minimum composition seam instead of hard-coding
-module-management or Extension Builder permissions inside the identity domain.
+module-management permissions inside the identity domain.
 
 The first bridge slice lives in `elsa-foundation-studio`. It may call existing `elsa-foundation`
 backend HTTP contracts where those contracts are already stable, but it should not introduce a new
@@ -63,7 +62,7 @@ flows. Frontend code should stop constructing direct backend host-control reques
 
 When Studio lacks a backend host management key, backend host-control operations fail closed but the
 Studio shell should degrade gracefully. Identity, ordinary backend bearer-token APIs, and local Studio
-host management may continue to work; backend module-management and Extension Builder UI should
+host management may continue to work; the backend module-management UI should
 surface a clear "backend management unavailable" state instead of repeatedly issuing doomed backend
 requests.
 
@@ -76,11 +75,9 @@ The immediate remediation for browser `401` noise is not to publish
 slice should route read-only backend host-control reads through Studio:
 
 - backend module registry
-- backend Extension Builder capabilities
 - backend management availability/status
 
-Mutations such as package upload, reconcile, prune, feed edits, file edits, build, promote, and
-rollback are later slices because they require sharper permission checks and UX failure handling.
+Mutations such as package upload, reconcile, prune, and feed edits are later slices because they require sharper permission checks and UX failure handling.
 
 Read-only backend host-control endpoints remain management-key protected between Studio and Server.
 If Elsa later needs direct browser/API access with bearer-token authorization, that should be a new
@@ -88,8 +85,7 @@ backend contract rather than an exception inside the existing host-control surfa
 
 Implementation should proceed in this order:
 
-1. Add server-side Studio bridge endpoints for backend management status, backend module registry,
-   and backend Extension Builder capabilities.
+1. Add server-side Studio bridge endpoints for backend management status and the backend module registry.
 2. Move frontend reads to those Studio endpoints.
 3. Stop emitting and using browser-visible backend management key configuration.
 4. Add feature-owned host-control permission contributions and bridge authorization checks.

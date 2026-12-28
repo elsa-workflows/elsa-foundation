@@ -82,6 +82,7 @@ export function CopyableIdentifier({ label, value, className, copyLabel = `Copy 
       <button
         type="button"
         className="studio-copyable-identifier__button"
+        data-copied={copyState === "copied" || undefined}
         aria-label={copyLabel}
         title={copyLabel}
         onClick={() => void copy()}

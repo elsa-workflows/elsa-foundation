@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Events.Core.Contracts;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Core.Events;
@@ -35,7 +35,7 @@ using Elsa.Serialization.Core;
 using Elsa.Locking.Core;
 using Elsa.Tasks.Core;
 using Microsoft.Data.Sqlite;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -45,7 +45,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.ProviderFailures;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.ProviderFailures;
 
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Tests;
 
@@ -2701,7 +2701,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         await using (var schema = new WorkflowsDesignSqliteDbContext(options))
             await schema.Database.EnsureCreatedAsync();
         await using var configured = new WorkflowsDesignSqliteDbContext(options);
-        await using var shared = await Elsa.Persistence.EntityFramework.EfSharedTransaction.BeginAsync([configured]);
+        await using var shared = await Elsa.Persistence.EntityFrameworkCore.EfSharedTransaction.BeginAsync([configured]);
         var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
         IDesignAtomicWriter writer = new EfDesignAtomicWriter(
             shared.Context<WorkflowsDesignSqliteDbContext>(), access, transactionFactory: shared.BeginOperationAsync);
@@ -2757,7 +2757,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
         await using (var schema = new WorkflowsDesignSqliteDbContext(options))
             await schema.Database.EnsureCreatedAsync();
         await using var configured = new WorkflowsDesignSqliteDbContext(options);
-        await using var shared = await Elsa.Persistence.EntityFramework.EfSharedTransaction.BeginAsync([configured]);
+        await using var shared = await Elsa.Persistence.EntityFrameworkCore.EfSharedTransaction.BeginAsync([configured]);
         var access = new TestAccessor(PersistenceAccessContext.Scoped(new PersistenceScope("tenant-a")));
         IDesignAtomicWriter writer = new EfDesignAtomicWriter(
             shared.Context<WorkflowsDesignSqliteDbContext>(), access, transactionFactory: shared.BeginOperationAsync);
@@ -2767,7 +2767,7 @@ public sealed partial class EfWorkflowDesignPersistenceTests
             (_, _) => Task.FromResult(DesignAtomicWriteStage<int>.Accepted(1))));
 
         Assert.Equal(DesignPersistenceFailureKind.Provider, failure.FailureKind);
-        Assert.True(Elsa.Persistence.EntityFramework.EfRelationalExceptionClassifier.IsTransientWriteConflict(failure));
+        Assert.True(Elsa.Persistence.EntityFrameworkCore.EfRelationalExceptionClassifier.IsTransientWriteConflict(failure));
         Assert.Equal(1, saves.Attempts);
         Assert.True(shared.IsRollbackOnly);
     }

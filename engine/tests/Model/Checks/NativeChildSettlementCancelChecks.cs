@@ -3,7 +3,8 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -75,7 +76,7 @@ internal static class NativeChildSettlementCancelChecks
         internal Run[] Runs => [Residual, AllSettled, Timed, StartsFirst, StartsLater, SettlesAndStarts, JobResult];
     }
 
-    internal sealed record Run(Contract.ActorRef Parent, long Revision, (Contract.ActorRef Child, Contract.ActorStatus Status, long Revision)[] Children);
+    internal sealed record Run(ActorCore.ActorRef Parent, long Revision, (ActorCore.ActorRef Child, ActorCore.ActorStatus Status, long Revision)[] Children);
 
     /// <summary>On the first owner: each run's child settles, and the turn that takes its final notice cancels the run.</summary>
     internal static async Task<Started> StartAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IIngress ingress,
@@ -90,15 +91,15 @@ internal static class NativeChildSettlementCancelChecks
         var (a, b) = (children[ChildA], children[ChildB]);
         await ResumeAsync(ingress, scope, b, ReleaseB, token);
         await RequireCancelledAsync(open, scope, reads, residual, "a step that cancels as one of two children settles", token);
-        await RequireChildAsync(reads, scope, residual, a, Contract.ActorStatus.Cancelled, "the cascade's Terminate ends the remaining child Cancelled", token);
-        await RequireChildAsync(reads, scope, residual, b, Contract.ActorStatus.Finished, "the settled child stays Finished", token);
+        await RequireChildAsync(reads, scope, residual, a, ActorCore.ActorStatus.Cancelled, "the cascade's Terminate ends the remaining child Cancelled", token);
+        await RequireChildAsync(reads, scope, residual, b, ActorCore.ActorStatus.Finished, "the settled child stays Finished", token);
 
         // The only child finishes in the cancelling turn: the cascade names no child.
         var allSettled = await StartRunAsync(runtime, scope, AllSettled, token);
         var only = (await ChildrenAsync(open, scope, reads, allSettled, 1, token))[ChildB];
         await ResumeAsync(ingress, scope, only, ReleaseB, token);
         await RequireCancelledAsync(open, scope, reads, allSettled, "a step that cancels as the run's only child settles", token);
-        await RequireChildAsync(reads, scope, allSettled, only, Contract.ActorStatus.Finished, "the only child stays Finished", token);
+        await RequireChildAsync(reads, scope, allSettled, only, ActorCore.ActorStatus.Finished, "the only child stays Finished", token);
 
         // The cancelling turn also settles the run's timed job and recalls its timer, in the commit that takes the notice.
         var timed = await StartRunAsync(runtime, scope, Timed, token);
@@ -107,7 +108,7 @@ internal static class NativeChildSettlementCancelChecks
         await ResumeAsync(ingress, scope, timedChild, ReleaseB, token);
         await RequireCancelledAsync(open, scope, reads, timed,
             "a step that cancels as a child settles, beside a running timed job and a pending timer", token);
-        await RequireChildAsync(reads, scope, timed, timedChild, Contract.ActorStatus.Finished, "the timed run's child stays Finished", token);
+        await RequireChildAsync(reads, scope, timed, timedChild, ActorCore.ActorStatus.Finished, "the timed run's child stays Finished", token);
 
         // The cancelling turn starts a child, as the run's first turn and beside a child an earlier turn started.
         var startsFirst = await StartRunAsync(runtime, scope, StartsFirst, token);
@@ -119,7 +120,7 @@ internal static class NativeChildSettlementCancelChecks
         while (await SubscriptionsAsync(open, scope, startsLater, token) != 1) await Task.Delay(25, token);
         await ResumeAsync(ingress, scope, startsLater, StartsGate, token);
         await RequireCancelledAsync(open, scope, reads, startsLater, "a step that cancels in a later turn, which also starts a child", token);
-        await RequireChildAsync(reads, scope, startsLater, earlier, Contract.ActorStatus.Cancelled, "the cascade's Terminate ends the child an earlier turn started", token);
+        await RequireChildAsync(reads, scope, startsLater, earlier, ActorCore.ActorStatus.Cancelled, "the cascade's Terminate ends the child an earlier turn started", token);
         await RequireStartedAsync(open, scope, startsLater, children: 1, detached: 2, token);
 
         // The turn that takes a child's final notice starts the next one.
@@ -134,7 +135,7 @@ internal static class NativeChildSettlementCancelChecks
         var beside = (await ChildrenAsync(open, scope, reads, jobResult, 1, token))[ChildB];
         ReleasedJob.Release.SetResult();
         await RequireCancelledAsync(open, scope, reads, jobResult, "a step that cancels on a job's result, beside a running child and job", token);
-        await RequireChildAsync(reads, scope, jobResult, beside, Contract.ActorStatus.Cancelled, "the cascade's Terminate ends the child beside the job", token);
+        await RequireChildAsync(reads, scope, jobResult, beside, ActorCore.ActorStatus.Cancelled, "the cascade's Terminate ends the child beside the job", token);
 
         RequireNoMarker();
         return new(await SnapshotAsync(open, scope, reads, residual, [a, b], token),
@@ -176,7 +177,7 @@ internal static class NativeChildSettlementCancelChecks
     }
 
     /// <summary>The children stored under the run, and the detached runs that finished so far.</summary>
-    private static async Task RequireStartedAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run, int children,
+    private static async Task RequireStartedAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run, int children,
         int detached, CancellationToken token)
     {
         await using var db = open();
@@ -197,21 +198,21 @@ internal static class NativeChildSettlementCancelChecks
 
     /// <summary>The run and its children: Cancelled with no Park, wait, pending input, registry or open cascade.</summary>
     private static async Task<Run> SnapshotAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
-        Contract.ActorRef parent, Contract.ActorRef[] children, CancellationToken token)
+        ActorCore.ActorRef parent, ActorCore.ActorRef[] children, CancellationToken token)
     {
         // The ended run settles the notice of the child its cascade terminated.
         foreach (var actor in children.Prepend(parent))
             while (await PendingAsync(open, scope, actor, token) != 0) await Task.Delay(25, token);
         var view = await reads.GetAsync(scope, parent, token);
-        if (view is not { Header.Status: Contract.ActorStatus.Cancelled, Park: null } || await RegistryAsync(open, scope, parent, token) is not null ||
+        if (view is not { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null } || await RegistryAsync(open, scope, parent, token) is not null ||
             await OpenCascadesAsync(open, parent, token) != 0 || await PendingAsync(open, scope, parent, token) != 0 ||
             await SubscriptionsAsync(open, scope, parent, token) != 0)
             throw new InvalidOperationException($"Expected the run Cancelled with a cleared registry, got {view?.Header.Status} ({view?.Header.Fault}).");
-        var ended = new List<(Contract.ActorRef, Contract.ActorStatus, long)>();
+        var ended = new List<(ActorCore.ActorRef, ActorCore.ActorStatus, long)>();
         foreach (var child in children)
         {
             var seen = await reads.GetAsync(scope, child, token);
-            if (seen is not { Park: null, Header.Status: Contract.ActorStatus.Cancelled or Contract.ActorStatus.Finished } ||
+            if (seen is not { Park: null, Header.Status: ActorCore.ActorStatus.Cancelled or ActorCore.ActorStatus.Finished } ||
                 seen.Header.Parent != parent || await PendingAsync(open, scope, child, token) != 0)
                 throw new InvalidOperationException($"Expected an ended child with no pending input, got {seen?.Header.Status}.");
             ended.Add((child, seen.Header.Status, await RevisionAsync(open, scope, child, token)));
@@ -226,11 +227,11 @@ internal static class NativeChildSettlementCancelChecks
     }
 
     private static async Task RequireCancelledAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.IActorReads reads,
-        Contract.ActorRef run, string description, CancellationToken token)
+        ActorCore.ActorRef run, string description, CancellationToken token)
     {
-        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not Contract.ActorStatus.Running } ended
+        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, run, token) is { Header.Status: not ActorCore.ActorStatus.Running } ended
             ? ended : null, token);
-        if (view is not { Header.Status: Contract.ActorStatus.Cancelled, Park: null })
+        if (view is not { Header.Status: ActorCore.ActorStatus.Cancelled, Park: null })
             throw new InvalidOperationException(
                 $"Expected {description} to end the run Cancelled, got {view.Header.Status} at revision {await RevisionAsync(open, scope, run, token)} ({view.Header.Fault}).");
         if (await RegistryAsync(open, scope, run, token) is { } registry)
@@ -240,10 +241,10 @@ internal static class NativeChildSettlementCancelChecks
         Console.WriteLine($"ok {description} ends the run Cancelled with no Park, a cleared registry and no later step");
     }
 
-    private static async Task RequireChildAsync(Contract.IActorReads reads, Contract.BoundScope scope, Contract.ActorRef parent,
-        Contract.ActorRef child, Contract.ActorStatus expected, string description, CancellationToken token)
+    private static async Task RequireChildAsync(Contract.IActorReads reads, Contract.BoundScope scope, ActorCore.ActorRef parent,
+        ActorCore.ActorRef child, ActorCore.ActorStatus expected, string description, CancellationToken token)
     {
-        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, child, token) is { Header.Status: not Contract.ActorStatus.Running } ended
+        var view = await EventuallyAsync(async () => await reads.GetAsync(scope, child, token) is { Header.Status: not ActorCore.ActorStatus.Running } ended
             ? ended : null, token);
         if (view is not { Park: null } || view.Header.Status != expected || view.Header.Parent != parent)
             throw new InvalidOperationException($"Expected that {description}, got {view.Header.Status} ({view.Header.Fault}).");
@@ -251,8 +252,8 @@ internal static class NativeChildSettlementCancelChecks
     }
 
     /// <summary>The run's running children by workflow, once it has registered all of them.</summary>
-    private static async Task<Dictionary<string, Contract.ActorRef>> ChildrenAsync(Func<EngineDb> open, Contract.BoundScope scope,
-        Contract.IActorReads reads, Contract.ActorRef parent, int count, CancellationToken token)
+    private static async Task<Dictionary<string, ActorCore.ActorRef>> ChildrenAsync(Func<EngineDb> open, Contract.BoundScope scope,
+        Contract.IActorReads reads, ActorCore.ActorRef parent, int count, CancellationToken token)
     {
         while (true)
         {
@@ -263,11 +264,11 @@ internal static class NativeChildSettlementCancelChecks
                     JOIN "elsa_engine_actor" parent ON child."Parent" = parent."Id" AND child."Tenant" = parent."Tenant"
                     WHERE parent."Reference" = {parent.Id} AND parent."Tenant" = {scope.Tenant}
                     """).ToArrayAsync(token);
-            var children = new Dictionary<string, Contract.ActorRef>();
+            var children = new Dictionary<string, ActorCore.ActorRef>();
             foreach (var reference in references)
             {
-                var child = new Contract.ActorRef(reference);
-                if (await reads.GetAsync(scope, child, token) is not { Header.Status: Contract.ActorStatus.Running } view ||
+                var child = new ActorCore.ActorRef(reference);
+                if (await reads.GetAsync(scope, child, token) is not { Header.Status: ActorCore.ActorStatus.Running } view ||
                     await SubscriptionsAsync(open, scope, child, token) != 1) continue;
                 using var header = JsonDocument.Parse(view.Header.TypeData);
                 children[header.RootElement.GetProperty("Workflow").GetString()!] = child;
@@ -277,25 +278,25 @@ internal static class NativeChildSettlementCancelChecks
         }
     }
 
-    private static async Task<Contract.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
+    private static async Task<ActorCore.ActorRef> StartRunAsync(WorkflowRuntime runtime, Contract.BoundScope scope, string workflow,
         CancellationToken token)
     {
         var admission = await runtime.StartAsync(scope, workflow, NativeExecutionModel.Start(workflow), cancellationToken: token);
-        return admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor }
+        return admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor }
             ? actor
             : throw new InvalidOperationException($"{workflow} was not admitted: {admission}.");
     }
 
-    private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, Contract.ActorRef run, string name,
+    private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, ActorCore.ActorRef run, string name,
         CancellationToken token, bool mayRefuse = false)
     {
-        var sent = await ingress.SendAsync(scope, new Contract.Target.Ref(run), $"resume-{name}-{Interlocked.Increment(ref _signals)}", NativeKinds.Resume,
+        var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(run), $"resume-{name}-{Interlocked.Increment(ref _signals)}", NativeKinds.Resume,
             Json.Write(new ResumeStimulus(name)), cancellationToken: token);
-        if (!mayRefuse && sent.Outcome != Contract.AdmissionOutcome.Accepted)
+        if (!mayRefuse && sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 
-    private static async Task<string?> RegistryAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run, CancellationToken token)
+    private static async Task<string?> RegistryAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run, CancellationToken token)
     {
         await using var db = open();
         return (await db.Database.SqlQuery<string?>($"""
@@ -303,7 +304,7 @@ internal static class NativeChildSettlementCancelChecks
             """).ToListAsync(token)).Single();
     }
 
-    private static async Task<int> OpenCascadesAsync(Func<EngineDb> open, Contract.ActorRef run, CancellationToken token)
+    private static async Task<int> OpenCascadesAsync(Func<EngineDb> open, ActorCore.ActorRef run, CancellationToken token)
     {
         await using var db = open();
         return await db.Database.SqlQuery<int>($"""
@@ -311,7 +312,7 @@ internal static class NativeChildSettlementCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> SubscriptionsAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -323,7 +324,7 @@ internal static class NativeChildSettlementCancelChecks
     }
 
     // The run's unfinished inbox rows: a child's notice, a cascade control, a job ticket and deadline, or a timer.
-    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<int> PendingAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();
@@ -334,7 +335,7 @@ internal static class NativeChildSettlementCancelChecks
             """).SingleAsync(token);
     }
 
-    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, Contract.ActorRef run,
+    private static async Task<long> RevisionAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef run,
         CancellationToken token)
     {
         await using var db = open();

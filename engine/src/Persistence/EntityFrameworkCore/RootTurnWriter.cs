@@ -36,6 +36,7 @@ internal sealed class RootTurnWriter(EngineDb db, EngineDbContext engine, RootTu
         if (!(turn.TimedJob ? await SettleJobAsync(inbox, token) : await SettleDueInputsAsync(inbox, token))) return false;
         if (turn.Recalls is { Length: > 0 }) await RecallAsync(inbox, turn.Recalls, token);
         Update(workflow.Row);
+        StageContributions(db, engine, turn.Contributions, turn.Tenant, turn.Reference, turn.JournalRevision);
         if (!await workflow.TrySaveAsync(token)) return false;
 
         if (before.HasTimers) await inbox.DeleteTimersAsync(token);

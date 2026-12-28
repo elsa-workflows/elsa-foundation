@@ -13,7 +13,8 @@ import { isPermissionDenied } from "../hostControlPermissions";
 export const hostLabels: Record<StudioHostId, string> = { server: "Server", studio: "Studio" };
 /** The hosts inside a sentence. */
 export const hostNames: Record<StudioHostId, string> = { server: "the server", studio: "Studio" };
-export const hostViews = [{ id: "server", label: hostLabels.server }, { id: "studio", label: hostLabels.studio }];
+export const hostViews = [{ id: "studio", label: hostLabels.studio }, { id: "server", label: hostLabels.server }];
+export const backendManagementApiKeySetting = "Studio:BackendModuleManagementApiKey";
 
 /** The host in an address. Server for an address that names none. */
 export const hostIdOf = (text: string | null | undefined): StudioHostId => text === "studio" || text === "server" ? text : defaultStudioHostId;

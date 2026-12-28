@@ -588,7 +588,7 @@ describe("secrets page", () => {
     selectValue(filter(container, "Status"), "active");
     await waitForText(container, "You don't have permission to view this list.");
     expect(container.textContent).not.toContain("Payments API");
-    expect([...filter(container, "Scope").options].map(option => option.value)).toEqual([""]);
+    expect(filter(container, "Scope")).toBeUndefined();
   });
 
   it("keeps an empty search distinct from an empty collection", async () => {
@@ -650,9 +650,7 @@ describe("secrets page", () => {
       })
     });
     await waitForText(container, "No secrets yet");
-    const scope = filter(container, "Scope");
-
-    expect([...scope.options].map(option => option.value)).toEqual([""]);
+    expect(filter(container, "Scope")).toBeUndefined();
   });
 
   it("finds a known later record by name and display name through Search and Enter", async () => {

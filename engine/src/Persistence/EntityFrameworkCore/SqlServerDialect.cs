@@ -46,18 +46,11 @@ internal sealed class SqlServerDialect : EngineDialect
         OUTPUT inserted."SeenAt" AS "Value";
         """;
 
-    internal override string TakePartitions(string ids, string set, string where) => $"""
-        UPDATE "elsa_engine_partition" SET {set}
-        OUTPUT inserted."Id", inserted."Epoch", inserted."Position", {Clock} AS "Now", inserted."Died"
-        WHERE "Id" IN ({ids}) AND ({where})
-        """;
+    // An update lock would let others share the row, and the holder would not see what they add to the workflow. Without FORCESEEK,
+    // SQL Server reads all of a small table, and waits for rows that others hold.
+    internal override string HoldHint => "WITH (XLOCK, ROWLOCK, FORCESEEK)";
 
-    internal override string HadOtherOwner => $"CASE WHEN {base.HadOtherOwner} THEN 1 ELSE 0 END";
-
-    // An update lock would let others share the row, and the holder would not see what they add to the workflow.
-    internal override string HoldHint => "WITH (XLOCK, ROWLOCK)";
-
-    private const string SharedHoldHint = "WITH (REPEATABLEREAD, ROWLOCK)";
+    private const string SharedHoldHint = "WITH (REPEATABLEREAD, ROWLOCK, FORCESEEK)";
 
     // The rows are locked in the order in which the plan reads the tables, and this keeps it the order of the query.
     internal override string ForUpdate(params string[] tables) => "OPTION (FORCE ORDER)";
@@ -113,10 +106,6 @@ internal sealed class SqlServerDialect : EngineDialect
     internal override string AddEventHorizon => """
         INSERT INTO "elsa_engine_event_horizon" ("Tenant", "Through") SELECT {0}, 0
         WHERE NOT EXISTS (SELECT 1 FROM "elsa_engine_event_horizon" WITH (UPDLOCK, HOLDLOCK) WHERE "Tenant" = {0})
-        """;
-
-    internal override string DeleteJobReceipts => """
-        DELETE TOP ({2}) FROM "elsa_engine_worker_assignment" WITH (ROWLOCK, READPAST) WHERE "Tenant" = {0} AND "ReceiptUntil" <= {1}
         """;
 
     internal override string WorkerAssignmentIndexes => """

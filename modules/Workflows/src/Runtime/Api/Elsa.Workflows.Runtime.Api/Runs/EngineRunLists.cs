@@ -1,6 +1,6 @@
 using System.Globalization;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 
 namespace Elsa.Workflows.Runtime.Api;

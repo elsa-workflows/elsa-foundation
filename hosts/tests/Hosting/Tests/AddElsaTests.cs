@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

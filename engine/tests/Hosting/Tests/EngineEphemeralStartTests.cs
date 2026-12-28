@@ -19,8 +19,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -56,7 +57,7 @@ public sealed class EngineEphemeralStartTests
         Assert.Equal(EventReplyStatus.Accepted, reply.Status);
         // Only a fault leaves something behind that shows the run took place.
         while ((await host.ListRunsAsync()).Count == 0) await Task.Delay(20, host.Token);
-        Assert.Equal(Contract.ActorStatus.Faulted, Assert.Single(await host.ListRunsAsync()).Header.Status);
+        Assert.Equal(ActorCore.ActorStatus.Faulted, Assert.Single(await host.ListRunsAsync()).Header.Status);
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public sealed class EngineEphemeralStartTests
 
         Assert.Equal((EventReplyStatus.Ended, EventRunStatus.Faulted), (reply.Status, reply.RunStatus));
         var run = Assert.Single(await host.ListRunsAsync());
-        Assert.Equal((reply.RunId, Contract.ActorStatus.Faulted), (run.Header.Ref.Id, run.Header.Status));
+        Assert.Equal((reply.RunId, ActorCore.ActorStatus.Faulted), (run.Header.Ref.Id, run.Header.Status));
         Assert.Contains("no stock", await host.ReadJournalAsync(run.Header.Ref), StringComparison.Ordinal);
         await host.AssertNothingStoredAsync(Secret);
     }
@@ -116,7 +117,7 @@ public sealed class EngineEphemeralStartTests
         await host.RequestAsync();
 
         var run = Assert.Single(await host.ListRunsAsync());
-        Assert.Equal(Contract.ActorStatus.Faulted, run.Header.Status);
+        Assert.Equal(ActorCore.ActorStatus.Faulted, run.Header.Status);
         await host.AssertNothingStoredAsync(Secret);
     }
 
@@ -247,7 +248,7 @@ public sealed class EngineEphemeralStartTests
         internal async Task<IReadOnlyList<Contract.ActorView>> ListRunsAsync() =>
             (await (await _shell.ReadAsync(Token)).ListAsync(_tenant, new(), cancellationToken: Token)).Items;
 
-        internal async Task<string> ReadJournalAsync(Contract.ActorRef run)
+        internal async Task<string> ReadJournalAsync(ActorCore.ActorRef run)
         {
             var page = await _services.GetRequiredService<EngineRuns>().ReadSequencedJournalAsync(run, 0, null, 64, Token);
             return string.Join('\n', page!.Items.Select(item => item.Entry));

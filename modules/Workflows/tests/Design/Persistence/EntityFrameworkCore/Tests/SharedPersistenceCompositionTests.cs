@@ -1,8 +1,8 @@
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
-using Elsa.Modularity.EntityFramework.Extensions;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;

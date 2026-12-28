@@ -14,7 +14,7 @@
     <ProjectReference Include="..\..\..\..\Diagnostics\src\Persistence\Elsa.Diagnostics.Persistence.csproj" />
     <ProjectReference Include="..\..\Elsa.Diagnostics.StructuredLogs\Elsa.Diagnostics.StructuredLogs.csproj" />
     <ProjectReference Include="..\..\Core\Elsa.Diagnostics.StructuredLogs.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="nuplane.json" Pack="true" PackagePath="/" />

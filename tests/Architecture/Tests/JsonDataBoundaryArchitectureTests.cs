@@ -2,13 +2,30 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using Elsa.Activities;
+using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Engine.Core;
 using Xunit;
 
 namespace Elsa.Architecture.Tests;
 
 public sealed class JsonDataBoundaryArchitectureTests
 {
+    [Theory]
+    [InlineData(typeof(Tuple<WorkflowStart, Tuple<ConnectionReference[], int>>))]
+    [InlineData(typeof(Tuple<ConnectionReference, Tuple<ConnectionReference, WorkflowStart>>))]
+    public void Contract_renames_preserve_stored_type_names_inside_nested_generic_aliases(Type type)
+    {
+        var storedAlias = type.FullName!
+            .Replace("Elsa.Workflows.Engine.Core", "Elsa.Workflows.Engine.Contracts", StringComparison.Ordinal)
+            .Replace(", Elsa.Activities.Core,", ", Elsa.Activities.Contracts,", StringComparison.Ordinal);
+
+        Assert.Equal(storedAlias, TypeAliasConvention.CanonicalAlias(type));
+        Assert.Equal("Elsa.Workflows.Engine.Contracts.WorkflowStart", TypeAliasConvention.CanonicalAlias(typeof(WorkflowStart)));
+        Assert.Equal(typeof(Tuple<string, int>).FullName, TypeAliasConvention.CanonicalAlias(typeof(Tuple<string, int>)));
+    }
+
     [Fact]
     public void Every_shipping_generated_context_is_loaded_and_every_declared_wire_root_can_be_described()
     {

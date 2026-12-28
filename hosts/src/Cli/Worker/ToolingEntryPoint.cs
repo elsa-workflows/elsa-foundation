@@ -6,7 +6,7 @@ namespace Elsa.Cli.Worker;
 
 /// <summary>
 /// The one entry point the worker calls inside the host's closure: <c>Tooling.EfToolingHost.RunAsync(Stream,
-/// Stream)</c> in the host's own <c>Elsa.Persistence.EntityFramework</c>, reached reflectively so
+/// Stream)</c> in the host's own <c>Elsa.Persistence.EntityFrameworkCore</c>, reached reflectively so
 /// this project references no persistence assembly of its own.
 /// </summary>
 /// <remarks>
@@ -22,16 +22,16 @@ public sealed class ToolingEntryPoint
     private const string CandidateResponseTooLargeMessage = "The candidate host response exceeds the supported size limit.";
     private const string CandidateHostUnavailableMessage = "The selected host candidate inspection could not be completed.";
 
-    private const string ToolingHostTypeName = "Elsa.Persistence.EntityFramework.Tooling.EfToolingHost";
-    private const string ProviderBindingTypeName = "Elsa.Persistence.EntityFramework.EfRelationalProviderBinding";
-    private const string RequestTypeName = "Elsa.Persistence.EntityFramework.Tooling.EfToolingRequest";
-    private const string ContextTypeName = "Elsa.Persistence.EntityFramework.Tooling.EfToolingConfigurationContext";
-    private const string ContextContractTypeName = "Elsa.Persistence.EntityFramework.Tooling.EfToolingContextContract";
+    private const string ToolingHostTypeName = "Tooling.EfToolingHost";
+    private const string ProviderBindingTypeName = "EfRelationalProviderBinding";
+    private const string RequestTypeName = "Tooling.EfToolingRequest";
+    private const string ContextTypeName = "Tooling.EfToolingConfigurationContext";
+    private const string ContextContractTypeName = "Tooling.EfToolingContextContract";
     private const string CandidateEnvironmentInspectionMethodName = "RunCandidateEnvironmentInspectionAsync";
     private const string CandidateEnvironmentInspectionContractTypeName =
-        "Elsa.Persistence.EntityFramework.Tooling.EfCandidateEnvironmentInspectionContract";
+        "Tooling.EfCandidateEnvironmentInspectionContract";
     private const string CandidateEnvironmentInputsAttributeTypeName =
-        "Elsa.Persistence.EntityFramework.Tooling.EfCandidateEnvironmentInputsAttribute";
+        "Tooling.EfCandidateEnvironmentInputsAttribute";
     private const string CandidateEnvironmentInputsPolicy = "workbench-json-explicit-environment-v1";
     private const string CapabilitySelectionField = "CapabilitySelection";
     private const string SkewAllowanceField = "SkewAllowance";
@@ -107,9 +107,9 @@ public sealed class ToolingEntryPoint
     /// </remarks>
     public static ToolingEntryPoint Resolve(Assembly persistence, string? pinnedVersion, string toolVersion)
     {
-        var hostType = persistence.GetType(ToolingHostTypeName, throwOnError: false);
+        var hostType = FindPersistenceType(persistence, ToolingHostTypeName);
         var run = hostType?.GetMethod("RunAsync", BindingFlags.Public | BindingFlags.Static, [typeof(Stream), typeof(Stream)]);
-        var binding = persistence.GetType(ProviderBindingTypeName, throwOnError: false);
+        var binding = FindPersistenceType(persistence, ProviderBindingTypeName);
         var packageId = binding?.GetMethod("ProviderPackageId", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
         var describe = binding?.GetMethod("DescribeBindingFailure", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
         var canonical = binding?.GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -118,24 +118,33 @@ public sealed class ToolingEntryPoint
 
         if (run is null || packageId is null || describe is null || canonical is null)
         {
+            var persistenceName = HostClosure.PersistenceNamespace(persistence);
             throw WorkerRefusal.Resolution(
                 "host-tooling-entry-point-missing",
-                $"This host pins {HostClosure.PersistenceAssemblyName} {pinnedVersion ?? "(version unknown)"}, which carries no " +
-                $"{ToolingHostTypeName} entry point for dotnet-elsa to call. The minimum version that carries it is the one " +
+                $"This host pins {persistenceName} {pinnedVersion ?? "(version unknown)"}, which carries no " +
+                $"{persistenceName}.{ToolingHostTypeName} entry point for dotnet-elsa to call. The minimum version that carries it is the one " +
                 $"released beside this tool, {toolVersion}; upgrade the host's {HostClosure.PersistenceAssemblyName} to that version or newer.");
         }
 
-        var requestType = persistence.GetType(RequestTypeName, throwOnError: false);
+        var requestType = FindPersistenceType(persistence, RequestTypeName);
         var capabilitySelection = Declares(requestType, CapabilitySelectionField);
         var skewAllowance = Declares(requestType, SkewAllowanceField);
         var sqliteLockStaleAfter = Declares(requestType, SqliteMigrationLockStaleAfterField);
         var contextApi = BindContextApi(
             hostType!,
-            persistence.GetType(ContextTypeName, throwOnError: false),
-            persistence.GetType(ContextContractTypeName, throwOnError: false));
+            FindPersistenceType(persistence, ContextTypeName),
+            FindPersistenceType(persistence, ContextContractTypeName));
 
         return new(run, packageId, describe, canonical, capabilitySelection, contextApi, skewAllowance, sqliteLockStaleAfter);
     }
+
+    private static Type? FindPersistenceType(Assembly persistence, string relativeName) =>
+        persistence.GetType($"{HostClosure.PersistenceNamespace(persistence)}.{relativeName}", throwOnError: false);
+
+    internal static MethodInfo ResolveCandidateInspection(Assembly persistence) =>
+        BindCandidateInspection(
+            FindPersistenceType(persistence, ToolingHostTypeName),
+            FindPersistenceType(persistence, "Tooling.EfCandidateInspectionContract"));
 
     /// <summary>Binds only the independently versioned candidate API, with no legacy tooling fallback.</summary>
     public static MethodInfo BindCandidateInspection(Type? hostType, Type? operationContract)
@@ -156,8 +165,8 @@ public sealed class ToolingEntryPoint
     {
         ArgumentNullException.ThrowIfNull(persistence);
         return BindCandidateEnvironmentInspection(
-            persistence.GetType(ToolingHostTypeName, throwOnError: false),
-            persistence.GetType(CandidateEnvironmentInspectionContractTypeName, throwOnError: false));
+            FindPersistenceType(persistence, ToolingHostTypeName),
+            FindPersistenceType(persistence, CandidateEnvironmentInspectionContractTypeName));
     }
 
     private static MethodInfo BindCandidateOperation(
@@ -199,7 +208,7 @@ public sealed class ToolingEntryPoint
             ArgumentNullException.ThrowIfNull(hostAssembly);
             ArgumentNullException.ThrowIfNull(persistenceAssembly);
 
-            var attributeType = persistenceAssembly.GetType(CandidateEnvironmentInputsAttributeTypeName, throwOnError: false);
+            var attributeType = FindPersistenceType(persistenceAssembly, CandidateEnvironmentInputsAttributeTypeName);
             if (attributeType is null || attributeType.Assembly != persistenceAssembly ||
                 !typeof(Attribute).IsAssignableFrom(attributeType) || !HasCandidateAttributeShape(attributeType))
                 throw CandidateEnvironmentHostUnenrolled();
@@ -742,12 +751,13 @@ public sealed class ToolingEntryPoint
     /// build that predates the check. Loud on purpose: the quiet alternative is an artifact generated for a
     /// provider the host's closure never agreed to.
     /// </summary>
-    public static WorkerRefusal CapabilitySelectionUnsupported(IReadOnlyList<string> options, string? pinnedVersion, string toolVersion) =>
+    public static WorkerRefusal CapabilitySelectionUnsupported(
+        IReadOnlyList<string> options, string? pinnedVersion, string toolVersion, string persistenceAssemblyName) =>
         WorkerRefusal.Resolution(
             "host-tooling-capability-unaware",
             $"This host selects its provider engine with '{HostCapabilitySelection.Key}' " +
             $"({string.Join(", ", options.Select(option => $"'{option}'"))}), and the " +
-            $"{HostClosure.PersistenceAssemblyName} {pinnedVersion ?? "(version unknown)"} it pins predates the check " +
+            $"{persistenceAssemblyName} {pinnedVersion ?? "(version unknown)"} it pins predates the check " +
             "that keeps --provider authoritative against that selection. Nothing is scripted from a selection this " +
             $"host's own build cannot compare: upgrade its {HostClosure.PersistenceAssemblyName} to {toolVersion} or " +
             "newer, or remove the key and name the engine as an explicit root in the host's package closure.");

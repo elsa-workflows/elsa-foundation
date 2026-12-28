@@ -1,10 +1,10 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -39,7 +39,7 @@ internal static class ServerShippedHistoryChecks
         // A root of the real store path: started, finished, then retired by a selected Delete.
         var tenant = EmbeddedTenant.Bind("compose");
         var cursor = await admission.OpenJournalCursorAsync(stop);
-        var reads = new RootReads(cold, cursor, 12);
+        var reads = cold.OpenRootReads(cursor, 12);
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,
             (scope, _) => ReferenceEquals(scope, tenant), (scope, _) => ReferenceEquals(scope, tenant));
         var runtime = new WorkflowRuntime(ingress, reads);
@@ -63,8 +63,8 @@ internal static class ServerShippedHistoryChecks
             """).SingleAsync(stop), "a run that finishes writes its terminal clock, journal and list row in one transaction");
 
         var selection = (await reads.GetAsync(tenant, target, stop))!.Selection;
-        Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", Contract.Kinds.Delete,
-            JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
+        Check((await ingress.SendAsync(tenant, new ActorCore.Target.Ref(target), "delete-retired", ActorCore.Kinds.Delete,
+            JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)), cancellationToken: stop)).Outcome == ActorCore.AdmissionOutcome.Accepted,
             "a selected Delete of the finished root is admitted");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
         await using (var owner = await Own("second"))
@@ -122,7 +122,7 @@ internal static class ServerShippedHistoryChecks
         async Task<string[]> Listed() => [.. (await cold.ReadRootActorListAsync(tenant.Tenant, new(type), default, 10, stop)).Items
             .Select(item => item.Reference).Order(StringComparer.Ordinal)];
 
-        Task<long> StoredRows(Contract.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
+        Task<long> StoredRows(ActorCore.ActorRef root) => StoredRunData.CountAsync(db, tenant.Tenant, root.Id, stop);
 
         async Task<IScopeActivation> Own(string node)
         {
@@ -133,7 +133,7 @@ internal static class ServerShippedHistoryChecks
             return await host.ActivateAsync(0, stop) ?? throw new InvalidOperationException("The fixture owner could not take its partition.");
         }
 
-        async Task<EfStore.RootImage> Drive(IScopeActivation owner, Contract.ActorRef reference)
+        async Task<EfStore.RootImage> Drive(IScopeActivation owner, ActorCore.ActorRef reference)
         {
             for (var turn = 0; turn < 50; turn++)
             {

@@ -1,5 +1,5 @@
 using Elsa.Agent.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 [assembly: EfModule("Agent", typeof(AgentDbContext), HistoryModule = AgentEfModule.HistoryModuleName,

@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Migration.SqliteFixture;
 
@@ -136,21 +137,21 @@ internal static class SqlitePlanProjectionChecks
         Console.WriteLine($"projected {Environment.ProcessId} {plan.Id} {digest}");
         return 0;
 
-        async Task<Contract.ActorRef> StartAsync(string id)
+        async Task<ActorCore.ActorRef> StartAsync(string id)
         {
-            var birth = await ingress.SendAsync(Scope, new Contract.Target.Start(new(publisher.Type, id)), id,
-                Contract.Kinds.Start, cancellationToken: stop);
+            var birth = await ingress.SendAsync(Scope, new ActorCore.Target.Start(new(publisher.Type, id)), id,
+                ActorCore.Kinds.Start, cancellationToken: stop);
             return birth.Actor ?? throw new InvalidOperationException("No actor reference was issued.");
         }
 
         Task RecordAsync<T>(string operation, T entry) => SendAsync(plan, operation, "record", Json.Write(entry));
-        Task AnswerAsync(Contract.ActorRef actor, string operation, MigrationPlanOutcome outcome) =>
+        Task AnswerAsync(ActorCore.ActorRef actor, string operation, MigrationPlanOutcome outcome) =>
             SendAsync(actor, operation, "send-answer", Json.Write(new AnswerInput(plan, outcome)));
 
-        async Task SendAsync(Contract.ActorRef actor, string operation, string kind, string input)
+        async Task SendAsync(ActorCore.ActorRef actor, string operation, string kind, string input)
         {
-            var sent = await ingress.SendAsync(Scope, new Contract.Target.Ref(actor), operation, kind, input, cancellationToken: stop);
-            Check(sent.Outcome == Contract.AdmissionOutcome.Accepted, "The fixture must admit the journal input.");
+            var sent = await ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), operation, kind, input, cancellationToken: stop);
+            Check(sent.Outcome == ActorCore.AdmissionOutcome.Accepted, "The fixture must admit the journal input.");
             for (var pass = 0; pass < 6; pass++)
             {
                 await owner.WokenAsync(null, stop);
@@ -158,7 +159,7 @@ internal static class SqlitePlanProjectionChecks
             }
         }
 
-        async Task CheckCancelledReadAsync(SqlitePlanProjection view, Contract.ActorRef actor, Contract.IActorReads reads, bool expectEmpty)
+        async Task CheckCancelledReadAsync(SqlitePlanProjection view, ActorCore.ActorRef actor, Contract.IActorReads reads, bool expectEmpty)
         {
             var before = await view.BookmarkAsync(stop);
             var snapshot = await view.ReadPageAsync(null, 4, stop);
@@ -180,7 +181,7 @@ internal static class SqlitePlanProjectionChecks
                 snapshot.Rows.SequenceEqual(after.Rows), "Cancellation after a journal read must leave its entire SQLite page unchanged.");
         }
 
-        async Task<long> PersistedRowCountAsync(Contract.ActorRef actor)
+        async Task<long> PersistedRowCountAsync(ActorCore.ActorRef actor)
         {
             await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadOnly }.ConnectionString);
             await connection.OpenAsync(stop);
@@ -194,7 +195,7 @@ internal static class SqlitePlanProjectionChecks
             return (long)(await command.ExecuteScalarAsync(stop))!;
         }
 
-        async Task AddNeighborAsync(string tenant, string planRef, Contract.ActorRef actor)
+        async Task AddNeighborAsync(string tenant, string planRef, ActorCore.ActorRef actor)
         {
             await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Mode = SqliteOpenMode.ReadWrite }.ConnectionString);
             await connection.OpenAsync(stop);
@@ -223,13 +224,13 @@ internal static class SqlitePlanProjectionChecks
     internal static async Task<int> InspectAsync(string file, string reference, string expectedDigest)
     {
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var plan = new Contract.ActorRef(reference);
+        var plan = new ActorCore.ActorRef(reference);
         await VerifyAsync(file, plan, expectedDigest, timer.Token);
         Console.WriteLine($"inspected {Environment.ProcessId} {plan.Id} migrated 1 refused 1 no-answer 1");
         return 0;
     }
 
-    private static string Digest(Contract.ActorRef plan, bool closed, long asOf, Contract.PageToken bookmark,
+    private static string Digest(ActorCore.ActorRef plan, bool closed, long asOf, Contract.PageToken bookmark,
         IEnumerable<SqlitePlanProjection.Outcome> rows)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
@@ -240,7 +241,7 @@ internal static class SqlitePlanProjectionChecks
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static async Task VerifyAsync(string file, Contract.ActorRef plan, string expectedDigest, CancellationToken stop)
+    private static async Task VerifyAsync(string file, ActorCore.ActorRef plan, string expectedDigest, CancellationToken stop)
     {
         var projection = new SqlitePlanProjection(file, Scope, plan);
         var first = await projection.ReadPageAsync(null, 1, stop);
@@ -268,7 +269,7 @@ internal static class SqlitePlanProjectionChecks
             "The persisted actors, outcomes, closed state, catch-up time and bookmark must match the producer receipt.");
     }
 
-    private static async Task VerifyNeighborProcessAsync(string file, Contract.ActorRef plan, Contract.ActorRef actor,
+    private static async Task VerifyNeighborProcessAsync(string file, ActorCore.ActorRef plan, ActorCore.ActorRef actor,
         CancellationToken stop, Contract.PageToken? token = null)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
@@ -292,7 +293,7 @@ internal static class SqlitePlanProjectionChecks
     {
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var scope = EmbeddedTenant.Bind("other");
-        var reference = new Contract.ActorRef(plan);
+        var reference = new ActorCore.ActorRef(plan);
         var page = await new SqlitePlanProjection(file, scope, reference).ReadPageAsync(null, 2, timer.Token);
         Check(page is { After: null, Rows: [{ Result: null }], Closed: false } && page.Rows[0].Actor.Id == actor,
             "The other tenant must see its exact fixture row.");
@@ -328,8 +329,8 @@ internal static class SqlitePlanProjectionChecks
         return 0;
     }
 
-    private static async Task VerifyOperatorAsync(string file, Contract.ActorRef plan,
-        IReadOnlyDictionary<Contract.ActorRef, MigrationPlanOutcome?> expected, long asOf, CancellationToken stop)
+    private static async Task VerifyOperatorAsync(string file, ActorCore.ActorRef plan,
+        IReadOnlyDictionary<ActorCore.ActorRef, MigrationPlanOutcome?> expected, long asOf, CancellationToken stop)
     {
         IMigrationPlanReads original = await SqliteMigrationPlanReads.OpenAsync(file, stop);
         var first = await original.ListAsync(Scope, plan, 1, cancellationToken: stop);
@@ -352,7 +353,7 @@ internal static class SqlitePlanProjectionChecks
         await RefusesAsync(reopened, Scope, plan, 2, firstToken, "another page size", stop);
         await RefusesAsync(reopened, Scope, plan, 1, new("invalid-page-token"), "an invalid token", stop);
 
-        var opaque = new Contract.ActorRef(OpaqueReferencePlan);
+        var opaque = new ActorCore.ActorRef(OpaqueReferencePlan);
         var unicodeRef = await reopened.ListAsync(Scope, opaque, 1, cancellationToken: stop);
         var shortRef = await reopened.ListAsync(Scope, opaque, 1, unicodeRef.Results.Next, stop);
         Check(unicodeRef.Results.Items is [{ Actor.Id: "résumé-店" }] && unicodeRef.Results.Next is not null &&
@@ -361,7 +362,7 @@ internal static class SqlitePlanProjectionChecks
 
     }
 
-    private static async Task RefusesAsync(IMigrationPlanReads reads, Contract.BoundScope scope, Contract.ActorRef plan,
+    private static async Task RefusesAsync(IMigrationPlanReads reads, Contract.BoundScope scope, ActorCore.ActorRef plan,
         int size, Contract.PageToken from, string context, CancellationToken stop)
     {
         try { await reads.ListAsync(scope, plan, size, from, stop); }
@@ -383,7 +384,7 @@ internal static class SqlitePlanProjectionChecks
         internal Contract.PageToken? LastNext { get; private set; }
         internal Contract.PageToken? First { get; private set; }
 
-        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default)
         {
             var page = await inner.TailAsync(scope, actor, from, cancellationToken);
@@ -403,25 +404,25 @@ internal static class SqlitePlanProjectionChecks
             return page;
         }
 
-        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             inner.GetAsync(scope, actor, cancellationToken);
 
         public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(scope, query, from, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.InboxAsync(scope, actor, from, cancellationToken);
     }
 
-    private sealed record AnswerInput(Contract.ActorRef Plan, MigrationPlanOutcome Outcome);
+    private sealed record AnswerInput(ActorCore.ActorRef Plan, MigrationPlanOutcome Outcome);
 
-    private sealed class Publisher : Contract.IActorType
+    private sealed class Publisher : ActorCore.IActorType
     {
         public string Type => "plan-projection-fixture";
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
             {
@@ -437,10 +438,10 @@ internal static class SqlitePlanProjectionChecks
             return ValueTask.CompletedTask;
         }
 
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string? state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string? state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string? state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string? state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string? state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string? state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
     }
 }

@@ -6,19 +6,19 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 
 /// <summary>
 /// The feeds the host loads from: the fixture, packed by the SDK from the build this test assembly was built with, in
-/// <see cref="Directory"/>, the same with the fixture carrying its own copies of two shared assemblies, in
+/// <see cref="Directory"/>, the same with the fixture carrying its own copies of shared assemblies, in
 /// <see cref="CarryingDirectory"/>; its releases before and after, packed under the same package id by
 /// <see cref="PackReleaseAsync"/>, the release before, which reads only version 1 of its family, in
 /// <see cref="PreviousDirectory"/>, and the release after, which adds one migration, as <see cref="NextPackage"/>; and, in
 /// <see cref="ClosureDirectory"/>, everything they and the EF provider engine depend on -
-/// <c>Elsa.Persistence.EntityFramework</c>'s restore closure, EF Core, the Sqlite engine and what they need - copied from
+/// <c>Elsa.Persistence.EntityFrameworkCore</c>'s restore closure, EF Core, the Sqlite engine and what they need - copied from
 /// the package cache this project's restore filled.
 /// </summary>
 /// <remarks>
-/// The host carries EF Core, the engines and <c>Elsa.Persistence.EntityFramework</c> for its cluster membership (#2151), so
+/// The host carries EF Core, the engines and <c>Elsa.Persistence.EntityFrameworkCore</c> for its cluster membership (#2151), so
 /// Nuplane must acquire none of what the closure feed offers but the engine package the <c>ef-provider</c> selection names:
 /// the closure is there so that acquiring any of it is possible, and a test that finds one acquired has found a second copy.
-/// No feed offers <c>Elsa.Persistence.EntityFramework</c> itself, or any other Elsa project: a host that did not provide one
+/// No feed offers <c>Elsa.Persistence.EntityFrameworkCore</c> itself, or any other Elsa project: a host that did not provide one
 /// would fail its reconciliation loudly rather than load a copy.
 /// </remarks>
 public sealed class FoundationHostFeed : IAsyncLifetime
@@ -32,7 +32,7 @@ public sealed class FoundationHostFeed : IAsyncLifetime
     private static readonly string Fixture = Path.Join(FoundationHostProcess.RepoRoot, "foundation", "Cluster", "tests", "Fixtures", "FeedModule", $"{FixturePackageId}.csproj");
 
     /// <summary>The EF persistence project's restore: every package it needs, which the packed package declares.</summary>
-    private static readonly string PersistenceAssets = Path.Join(FoundationHostProcess.RepoRoot, "foundation", "Persistence", "src", "EntityFramework", "obj", "project.assets.json");
+    private static readonly string PersistenceAssets = Path.Join(FoundationHostProcess.RepoRoot, "foundation", "Persistence", "src", "EntityFrameworkCore", "obj", "project.assets.json");
 
     /// <summary>
     /// The restore of the test project this is compiled into (<c>Tests</c>, or <c>ProviderTests</c>, which links this file),
@@ -49,7 +49,8 @@ public sealed class FoundationHostFeed : IAsyncLifetime
     private readonly DirectoryInfo _root = System.IO.Directory.CreateTempSubdirectory("elsa-foundation-host-feeds-");
 
     /// <summary>The shares whose own copies the fixture's package in <see cref="CarryingDirectory"/> carries.</summary>
-    public static readonly string[] CarriedShares = ["Elsa.Cluster.Core", "Elsa.Persistence.Schema"];
+    public static readonly string[] CarriedShares =
+        ["Elsa.Cluster.Core", "Elsa.Persistence.Schema", "Elsa.Persistence.EntityFrameworkCore"];
 
     /// <summary>The fixture's package, at the version that reads and writes version 2 of its family.</summary>
     public string Directory => Path.Join(_root.FullName, "packed");

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Elsa.Activities;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 
 namespace Elsa.Workflows.Engine.Hosting;

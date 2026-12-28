@@ -64,7 +64,7 @@ That policy is configuration, not code: set `Elsa:Persistence:EntityFramework:Mi
 variable `Elsa__Persistence__EntityFramework__Migrate__Policy`) to `Validate` in the deployment a pipeline
 migrates, and leave it unset everywhere else. A value that names neither policy fails the host rather than
 falling back to auto-migrate. See
-[foundation/Persistence/src/EntityFramework/README.md](../../foundation/Persistence/src/EntityFramework/README.md#choosing-the-policy-operator-setting).
+[foundation/Persistence/src/EntityFrameworkCore/README.md](../../foundation/Persistence/src/EntityFrameworkCore/README.md#choosing-the-policy-operator-setting).
 
 ## Reviewable SQL scripts (`script` / `script-check`)
 
@@ -156,7 +156,7 @@ model generates.
   `ModuleDesignTimeFactory` line per provider-derived context, the provider PackageReferences, and
   `Microsoft.EntityFrameworkCore.Design`. One project for every module; #1878 retired the last
   module-owned one (Secrets').
-- **Policy package** (`foundation/Persistence/src/EntityFramework/`): history table name, provider guard,
+- **Policy package** (`foundation/Persistence/src/EntityFrameworkCore/`): history table name, provider guard,
   AutoMigrate vs Validate. No provider engines.
 
 ## Command shape

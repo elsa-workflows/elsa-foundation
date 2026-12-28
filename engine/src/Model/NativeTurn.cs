@@ -1,6 +1,7 @@
-using Models = Elsa.Workflows.Engine.Contracts;
+using Models = Elsa.Workflows.Engine.Core;
 using System.Text.Json.Nodes;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 
@@ -20,7 +21,7 @@ internal readonly record struct ChildWorkflowTarget(string Id, string? Definitio
 
 internal interface INativeTurn
 {
-    Contract.ActorRef Actor { get; }
+    ActorCore.ActorRef Actor { get; }
     string Workflow { get; }
     bool HasExactIdentity { get; }
     bool IsAttachedChild => false;
@@ -39,15 +40,15 @@ internal interface INativeTurn
     /// <summary>What this process keeps of the run until its next turn, and never stores.</summary>
     object? Memory { get; set; }
     object? Ambient { get; }
-    IReadOnlyList<Contract.Message> Items { get; }
-    string? TimerWait(Contract.Message message);
-    bool TargetsCurrentLife(Contract.Message message);
-    string? EventWait(Contract.Message message);
-    Contract.ChildFinished ChildFinished(Contract.Message message);
+    IReadOnlyList<ActorCore.Message> Items { get; }
+    string? TimerWait(ActorCore.Message message);
+    bool TargetsCurrentLife(ActorCore.Message message);
+    string? EventWait(ActorCore.Message message);
+    ActorCore.ChildFinished ChildFinished(ActorCore.Message message);
     bool MayHaveRun();
     string SendToSelf(string kind, object? payload = null, long? dueAt = null);
     WaitEntry StartChild(string frame, ChildWorkflowTarget workflow, string mode, JsonObject? input);
-    Contract.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input);
+    ActorCore.ActorRef StartDetached(ChildWorkflowTarget workflow, string mode, JsonObject? input);
     void StartDetachedWork(DetachedRegisteredWorkRequest request) =>
         throw new NotSupportedException("The turn does not carry detached activity work.");
     void CancelChild(WaitEntry child);
@@ -61,7 +62,7 @@ internal interface INativeTurn
     void Publish(string key, string? payload, TimeSpan keep);
     void Emit(string channel, object? item);
     void Record(string entry);
-    void RecordValue(Contract.ActorValueRecord value) { }
+    void RecordValue(Contract.ActorValueRecord value);
     void RecordFrameScheduled(string frame, int attempt) => Record($"a:{frame}:{attempt}");
     void RecordFrameStart(Frame frame) { }
     void RecordFrameOutcome(NativeJournalKind kind, Frame frame, IReadOnlyList<string>? outcomeNames = null) => Record($"{OutcomeCode(kind)}:{frame.Id}:{frame.Node}");
@@ -77,7 +78,7 @@ internal interface INativeTurn
         NativeJournalKind.Incident => 'i',
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
-    void SetStatus(Contract.ActorStatus status, string? subStatus, JsonNode? output);
+    void SetStatus(ActorCore.ActorStatus status, string? subStatus, JsonNode? output);
     void SetChildNoticeMetadata(string metadata) { }
     /// <summary>Replaces the output the run's own record keeps, without the values that must not be stored there.</summary>
     void RecordOutput(JsonNode output);

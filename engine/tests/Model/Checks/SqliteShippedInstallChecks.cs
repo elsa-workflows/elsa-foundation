@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.TestSupport;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Workflows.Engine.Testing;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;

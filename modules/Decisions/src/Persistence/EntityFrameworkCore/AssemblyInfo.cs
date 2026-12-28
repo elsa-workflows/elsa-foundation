@@ -1,5 +1,5 @@
 using Elsa.Decisions.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 
 [assembly: EfModule(DecisionsEfModule.Name, typeof(DecisionsDbContext),

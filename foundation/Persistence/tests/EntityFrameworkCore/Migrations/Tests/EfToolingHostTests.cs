@@ -2,8 +2,8 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using CShells.Configuration;
 using Elsa.Api.Capabilities;
 using Elsa.Events;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Secrets.Persistence.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Publishing;
@@ -58,7 +58,7 @@ public sealed class EfToolingHostTests : IDisposable
 
     /// <summary>
     /// Clears the connection pools of this fixture's databases before removing the directory, for the reasons
-    /// recorded on <c>TemporarySqliteDatabase</c> in <c>foundation/Persistence/tests/EntityFramework/Tests</c>
+    /// recorded on <c>TemporarySqliteDatabase</c> in <c>foundation/Persistence/tests/EntityFrameworkCore/Tests</c>
     /// (#1884, #2185): Microsoft.Data.Sqlite pools connections, so a bare delete can still find the file handle
     /// held — harmless on macOS/Linux, an <see cref="IOException"/> on Windows — and clearing every pool instead
     /// can dispose the handle of a connection another test is opening. This fixture owns a whole temp

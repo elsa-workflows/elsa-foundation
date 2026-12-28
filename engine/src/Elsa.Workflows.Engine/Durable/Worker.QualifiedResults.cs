@@ -5,7 +5,7 @@ internal enum WorkerResultDisposition { Refused, Accepted, AlreadyAccepted }
 internal readonly record struct QualifiedWorkerResult(WorkerResultDisposition Disposition,
     Committed? Commit = null, Message? Recorded = null, long Deadline = 0, bool FenceRefused = false);
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     private readonly record struct QualifiedResultOwner(long Epoch, long Generation);
     private sealed record WorkerResultRequest(int Partition, QualifiedResultOwner Owner,

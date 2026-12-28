@@ -73,7 +73,7 @@ public sealed partial class EfRuntimeArtifactScopeTests
         var exception = await ReadTamperedAsync(binding => binding["selection"] = new JsonObject
         {
             ["schemaVersion"] = 1,
-            ["segments"] = new JsonArray(Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("customerId")),
+            ["segments"] = new JsonArray(Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("customerId")),
             ["mode"] = "DeferredFit"
         });
 

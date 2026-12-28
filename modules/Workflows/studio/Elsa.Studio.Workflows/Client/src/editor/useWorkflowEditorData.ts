@@ -19,10 +19,15 @@ interface WorkflowEditorDataParams {
   documentAdapter?: WorkflowEditorDocumentAdapter;
   // Re-seed undo history and load the draft into the document reducer for a freshly fetched definition.
   resetHistory(draft: WorkflowDraft | null): void;
-  loadDraft(draft: WorkflowDraft | null): void;
+  loadDraft(draft: WorkflowDraft | null, preserveViewWith?: ActivityCatalogItem[]): void;
   // Seed the persistence baseline so a just-loaded draft doesn't immediately autosave.
   markSaved(draft: WorkflowDraft | null): void;
   setError(value: WorkflowErrorInput): void;
+}
+
+export interface WorkflowEditorReloadOptions {
+  shouldLoadDraft(stored: WorkflowDraft | null): boolean;
+  preserveView?: boolean;
 }
 
 // Loads (and reloads, after a promote) everything the editor renders around the draft: the definition
@@ -135,7 +140,10 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
             .catch(() => null);
           versions.set(publication.versionId, version);
         }
-        return { slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision };
+        return {
+          slotName: slot.slotName, versionId: publication.versionId, version: await version, revision: slot.revision,
+          artifactId: publication.artifactId, sourceReferenceId: publication.sourceReferenceId
+        };
       }));
       update({ status: "active", slots, formerSlotNames });
     } catch (error) {
@@ -154,7 +162,7 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     ]);
   }, [context, definitionId, reloadPublicationStatus, rememberDraftEqualToLive]);
 
-  const reload = useCallback(async (options?: { shouldLoadDraft(stored: WorkflowDraft | null): boolean }) => {
+  const reload = useCallback(async (options?: WorkflowEditorReloadOptions) => {
     setError("");
     if (!documentAdapter) void reloadPublicationStatus();
     const [nextDetails, nextCatalog, nextRecommendedDefinitions] = await Promise.all([
@@ -177,7 +185,8 @@ export function useWorkflowEditorData({ context, definitionId, documentAdapter, 
     if (!options || options.shouldLoadDraft(nextDraft)) {
       markSaved(nextDraft);
       resetHistory(nextDraft);
-      loadDraft(nextDraft);
+      if (options?.preserveView) loadDraft(nextDraft, nextCatalog.activities ?? []);
+      else loadDraft(nextDraft);
     }
     applyCatalog(nextCatalog.activities ?? [], nextRecommendedDefinitions);
   }, [context, definitionId, documentAdapter, resetHistory, loadDraft, markSaved, reloadExpressionDescriptors, setError, applyCatalog, reloadPublicationStatus, rememberDraftEqualToLive]);

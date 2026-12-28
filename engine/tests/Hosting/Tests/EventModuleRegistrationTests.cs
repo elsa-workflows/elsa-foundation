@@ -6,9 +6,9 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Publisher = Elsa.Activities.Primitives.Activities.PublishEvent;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using EventActivity = Elsa.Activities.Primitives.Activities.Event;
 using Native = Elsa.Workflows.Engine.Model;
 

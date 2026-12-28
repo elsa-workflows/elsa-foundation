@@ -1,7 +1,8 @@
-import { StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
+import { StudioChoiceCardGroup, StudioDetailPage, StudioField, StudioPageSection } from "@elsa-workflows/studio-ui";
 import React from "react";
 import { formatStudioDate, resolveStudioTimeZone, setStudioTimeZonePreference, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { appearanceModeLabels, appearanceModes, setAppearanceMode, useAppearanceMode, type AppearanceMode } from "../appearance";
+import "./settings.css";
 
 const modeDescriptions: Record<AppearanceMode, string> = {
   system: "Follows your operating system.",
@@ -9,6 +10,38 @@ const modeDescriptions: Record<AppearanceMode, string> = {
   dark: "Light text on dark gray.",
   "high-contrast": "White on black with clear borders."
 };
+
+function ThemePreviewSwatch({ theme }: { theme: "light" | "dark" | "high-contrast" }) {
+  return (
+    <span className="settings-theme-preview-pane" data-studio-theme-preview={theme}>
+      <span className="settings-theme-preview-rail" />
+      <span className="settings-theme-preview-canvas">
+        <span className="settings-theme-preview-bar">
+          <span className="settings-theme-preview-pill" />
+        </span>
+        <span className="settings-theme-preview-card">
+          <span className="settings-theme-preview-line" />
+          <span className="settings-theme-preview-line settings-theme-preview-line--short" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function ThemeModePreview({ mode }: { mode: AppearanceMode }) {
+  return (
+    <span className="settings-theme-preview" data-mode={mode} aria-hidden="true">
+      {mode === "system" ? (
+        <span className="settings-theme-preview-split">
+          <ThemePreviewSwatch theme="light" />
+          <ThemePreviewSwatch theme="dark" />
+        </span>
+      ) : (
+        <ThemePreviewSwatch theme={mode} />
+      )}
+    </span>
+  );
+}
 
 export function AppearancePage() {
   const mode = useAppearanceMode();
@@ -19,17 +52,18 @@ export function AppearancePage() {
   return (
     <StudioDetailPage title="Appearance" subject="appearance" description="These choices are kept in this browser.">
       <StudioPageSection title="Mode">
-        <div className="settings-mode-list" role="radiogroup" aria-label="Mode">
-          {appearanceModes.map(option => (
-            <label key={option} className="settings-mode">
-              <input type="radio" name="studio-appearance-mode" value={option} checked={mode === option} onChange={() => setAppearanceMode(option)} />
-              <span>
-                <strong>{appearanceModeLabels[option]}</strong>
-                <small>{modeDescriptions[option]}</small>
-              </span>
-            </label>
-          ))}
-        </div>
+        <StudioChoiceCardGroup
+          label="Mode"
+          value={mode}
+          onChange={setAppearanceMode}
+          columns={4}
+          options={appearanceModes.map(option => ({
+            value: option,
+            title: appearanceModeLabels[option],
+            description: modeDescriptions[option],
+            preview: <ThemeModePreview mode={option} />
+          }))}
+        />
       </StudioPageSection>
 
       <StudioPageSection title="Dates and times" description="Studio shows and reads dates in this zone. Elsa stores them in UTC.">

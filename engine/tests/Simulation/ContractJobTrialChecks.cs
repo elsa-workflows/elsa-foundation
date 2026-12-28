@@ -1,4 +1,5 @@
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -53,7 +54,7 @@ internal static partial class ContractActorWorkload
         await schedule.Start(cold);
         var trial = schedule.Attempts[1];
         var denied = await schedule.Terminate("wrong-selection", "unissued");
-        Require(denied is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+        Require(denied is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
             "a forged selection could request withdrawal");
         await schedule.Pass();
         Require(!trial.Token.IsCancellationRequested && before == 0, "a refused control interrupted an isolated job");
@@ -63,7 +64,7 @@ internal static partial class ContractActorWorkload
         var holds = schedule.ControlReads;
         await schedule.Pass();
         Require(trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted && before == 0 && schedule.ControlReads == holds &&
-            (await schedule.Target()).Header.Status == Contract.ActorStatus.Running,
+            (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Running,
             "the control or trial clear passed the job before physical exit");
         trial.Complete("withdrawn");
         await schedule.Pass(20);
@@ -72,15 +73,15 @@ internal static partial class ContractActorWorkload
         var target = await schedule.Target();
         var pending = (await schedule.Driver.Reads.InboxAsync(schedule.Scope, schedule.Job)).Items;
         var targetInbox = (await schedule.Driver.Reads.InboxAsync(schedule.Scope, schedule.ControlTarget)).Items
-            .Where(item => item.Kind == Contract.Kinds.Terminate).ToArray();
+            .Where(item => item.Kind == ActorCore.Kinds.Terminate).ToArray();
         Require(pending is [{ Attempts: 0 }] && (await schedule.Journal()).Count == 0,
             $"the trial clear charged an owner loss or applied the withdrawn result ({loss})");
         var replacement = schedule.Attempts.Last();
         Require(schedule.Attempts.Count == 3 && replacement.Job.AttemptId != trial.Job.AttemptId &&
             !replacement.Token.IsCancellationRequested, "the job did not retry with a fresh physical attempt after the control settled");
         Require(hold
-            ? target.Header.Status == Contract.ActorStatus.Running && targetInbox is [{ State: Contract.DeliveryState.Held }]
-            : target.Header.Status == Contract.ActorStatus.Cancelled && targetInbox.Length == 0,
+            ? target.Header.Status == ActorCore.ActorStatus.Running && targetInbox is [{ State: Contract.DeliveryState.Held }]
+            : target.Header.Status == ActorCore.ActorStatus.Cancelled && targetInbox.Length == 0,
             $"the qualified control did not settle after the lost-clear boundary ({loss}, held={hold})");
         if (cold) Require(schedule.ControlReads > holds, "the cold checkpoint's deferred predicate was not reevaluated after yield");
         if (predecessor)
@@ -107,7 +108,7 @@ internal static partial class ContractActorWorkload
         await schedule.Pass();
         Require(clears == 0 &&
             (await schedule.Journal()).SequenceEqual([new("result", "observed")]) &&
-            (await schedule.Target()).Header.Status == Contract.ActorStatus.Cancelled,
+            (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Cancelled,
             "withdrawal discarded a result already published by the isolated job");
     }
 
@@ -127,14 +128,14 @@ internal static partial class ContractActorWorkload
         armed = true;
         await schedule.Pass(20);
         Require(lost && isolated.Token.IsCancellationRequested && !isolated.Result.Task.IsCompleted &&
-            schedule.Attempts.Count == 2 && (await schedule.Target()).Header.Status == Contract.ActorStatus.Running,
+            schedule.Attempts.Count == 2 && (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Running,
             "a lost first Seen mark opened the local physical trial gate before the driver exited");
         isolated.Complete("old generation");
         await schedule.Pass(20);
         var pending = (await schedule.Driver.Reads.InboxAsync(schedule.Scope, schedule.Job)).Items;
         Require(schedule.Attempts.Count == 3 && schedule.Attempts[2].Job.AttemptId != isolated.Job.AttemptId &&
             pending is [{ Attempts: 0 }] && (await schedule.Journal()).Count == 0 &&
-            (await schedule.Target()).Header.Status == Contract.ActorStatus.Cancelled &&
+            (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Cancelled &&
             (await schedule.Journal(schedule.ControlTarget)).SequenceEqual([new("terminate", "2")]),
             "local recovery did not dispatch the terminate before a fresh job attempt without charging a death");
     }
@@ -164,14 +165,14 @@ internal static partial class ContractActorWorkload
         schedule.Driver.Advance(34);
         await schedule.Pass(16);
         Require(trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted && cleared == 0 &&
-            (await schedule.Target()).Header.Status == Contract.ActorStatus.Running && (!loseAnswer || lost),
+            (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Running && (!loseAnswer || lost),
             "the logical timeout released physical isolation before callback exit");
         if (!loseAnswer)
             Require((await schedule.Journal()).SequenceEqual([new("result", "timeout")]),
                 "the physical gate withheld the timed job's own logical settlement");
         trial.Complete("late timeout result");
         await schedule.Pass(20);
-        Require((await schedule.Target()).Header.Status == Contract.ActorStatus.Cancelled && cleared == 0 &&
+        Require((await schedule.Target()).Header.Status == ActorCore.ActorStatus.Cancelled && cleared == 0 &&
             (await schedule.Journal()).SequenceEqual([new("result", "timeout")]),
             "deadline settlement lost its one timeout or kept the unrelated control gated after exit");
     }
@@ -188,7 +189,7 @@ internal static partial class ContractActorWorkload
         var trial = schedule.Attempts[1];
         var view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
         var accepted = await schedule.Terminate(schedule.Job, "end-timed-actor", view!.Selection!, dueAt: schedule.Driver.Now);
-        Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the earlier same-target terminate was refused");
+        Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the earlier same-target terminate was refused");
         schedule.Driver.Advance(34);
         await schedule.Pass(16);
         Require(cleared == 0 && trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted &&
@@ -197,7 +198,7 @@ internal static partial class ContractActorWorkload
         trial.Complete("too late");
         await schedule.Pass(20);
         view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
-        Require(cleared == 1 && view?.Header.Status == Contract.ActorStatus.Cancelled &&
+        Require(cleared == 1 && view?.Header.Status == ActorCore.ActorStatus.Cancelled &&
             (await schedule.Journal()).SequenceEqual([new("terminate", "2")]) &&
             (await schedule.Driver.Reads.InboxAsync(schedule.Scope, schedule.Job)).Items.Count == 0,
             "the later deadline held the earlier terminate after the driver exited");
@@ -208,21 +209,21 @@ internal static partial class ContractActorWorkload
         await using var schedule = new WithdrawalSchedule(partitions, flaws, hold: false, (_, _) => { });
         await schedule.Start();
         var trial = schedule.Attempts[1];
-        var accepted = await schedule.Driver.Ingress.SendAsync(schedule.Scope, new Contract.Target.Ref(schedule.Job), "finish", "finish");
-        Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the job actor's normal finish was refused");
+        var accepted = await schedule.Driver.Ingress.SendAsync(schedule.Scope, new ActorCore.Target.Ref(schedule.Job), "finish", "finish");
+        Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the job actor's normal finish was refused");
         await schedule.Pass();
         var view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
-        Require(view?.Header.Status == Contract.ActorStatus.Finished && !trial.Token.IsCancellationRequested,
+        Require(view?.Header.Status == ActorCore.ActorStatus.Finished && !trial.Token.IsCancellationRequested,
             "the finished actor must still have an outstanding job attempt");
         var terminated = await schedule.Terminate(schedule.Job, "settle-finished-actor", view!.Selection!);
-        Require(terminated.Outcome == Contract.AdmissionOutcome.Accepted, "the finished actor's exact operator terminate was refused");
+        Require(terminated.Outcome == ActorCore.AdmissionOutcome.Accepted, "the finished actor's exact operator terminate was refused");
         await schedule.Pass();
         Require(trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted,
             "the operator could not withdraw the active job of a finished actor");
         trial.Complete("withdrawn");
         await schedule.Pass();
         view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
-        Require(view?.Header.Status == Contract.ActorStatus.Finished &&
+        Require(view?.Header.Status == ActorCore.ActorStatus.Finished &&
             (await schedule.Journal()).SequenceEqual([new("terminate", "2")]) &&
             (await schedule.Driver.Reads.InboxAsync(schedule.Scope, schedule.Job)).Items.Count == 0,
             "the operator failed to settle the finished actor's job or changed its terminal status");
@@ -262,20 +263,20 @@ internal static partial class ContractActorWorkload
         await schedule.SendOrdinary(child);
         var selected = await driver.Reads.GetAsync(scope, root);
         var admission = await schedule.Terminate(root, "terminate-root", selected!.Selection!);
-        Require(admission.Outcome == Contract.AdmissionOutcome.Accepted, "the family terminate was refused");
+        Require(admission.Outcome == ActorCore.AdmissionOutcome.Accepted, "the family terminate was refused");
         await schedule.Pass();
         if (pendingBirth) Require(await driver.Reads.GetAsync(scope, child) is null &&
             await driver.StartElsewhere([(scope, child)]) == 1, "the committed creator was expected on the still-unowned scope");
         await schedule.Pass();
         Require(current.Token.IsCancellationRequested && !current.Result.Task.IsCompleted &&
-            (await driver.Reads.GetAsync(scope, root))?.Header.Status == Contract.ActorStatus.Cancelled &&
+            (await driver.Reads.GetAsync(scope, root))?.Header.Status == ActorCore.ActorStatus.Cancelled &&
             (await driver.Reads.GetAsync(scope, child))?.Header.Status ==
-                (pendingBirth ? null : Contract.ActorStatus.Running),
+                (pendingBirth ? null : ActorCore.ActorStatus.Running),
             "the authenticated cascade did not signal withdrawal while preserving the pending child work");
         current.Complete("withdrawn");
         await schedule.Pass(20);
         var terminal = await driver.Reads.GetAsync(scope, child);
-        Require(terminal?.Header is { Status: Contract.ActorStatus.Cancelled, Parent: var parent } && parent == root &&
+        Require(terminal?.Header is { Status: ActorCore.ActorStatus.Cancelled, Parent: var parent } && parent == root &&
             (await schedule.Journal(child)).SequenceEqual([new("born"), new("ordinary", "2"), new("terminate", "2")]),
             "the child creator, ordinary input and terminate did not run in order before job retry");
         return true;
@@ -335,11 +336,11 @@ internal static partial class ContractActorWorkload
             "the blocked terminate did not signal both selected job bodies");
         recovered[0].Complete("withdrawing first");
         await schedule.Pass();
-        Require(clears.Count == 0 && (await schedule.Target()).Header.Status == Contract.ActorStatus.Running,
+        Require(clears.Count == 0 && (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Running,
             "the first exit released a trial despite its running sibling");
         recovered[1].Complete("withdrawing second");
         await schedule.Pass();
-        Require(clears.SequenceEqual([2]) && (await schedule.Target()).Header.Status == Contract.ActorStatus.Cancelled,
+        Require(clears.SequenceEqual([2]) && (await schedule.Target()).Header.Status == ActorCore.ActorStatus.Cancelled,
             "both callbacks exited without the one counted clear and terminate");
     }
 
@@ -349,19 +350,19 @@ internal static partial class ContractActorWorkload
         private readonly int _jobs;
         internal ContractWorkload.InMemoryDriver Driver { get; }
         internal Contract.BoundScope Scope { get; } = ContractScopes.Bind("job-trial");
-        internal Contract.ActorRef Job { get; private set; }
-        internal Contract.ActorRef ControlTarget { get; private set; }
+        internal ActorCore.ActorRef Job { get; private set; }
+        internal ActorCore.ActorRef ControlTarget { get; private set; }
         internal List<WorkAttempt> Attempts => _type.Attempts;
         internal int ControlReads => _type.ControlReads;
         internal TimeSpan? Timeout { get => _type.Timeout; set => _type.Timeout = value; }
-        internal Contract.ActorRef? Child => _type.Child;
+        internal ActorCore.ActorRef? Child => _type.Child;
 
         internal WithdrawalSchedule(int partitions, Flaw flaws, bool hold, Action<CommitBatch, bool> observe, int jobs = 1)
         {
             _jobs = jobs;
             _type = new WithdrawalActor(hold, jobs);
             Driver = new(partitions, flaws, _type,
-                authorizeOperator: (scope, kind) => scope.Tenant == Scope.Tenant && kind == Contract.Kinds.Terminate,
+                authorizeOperator: (scope, kind) => scope.Tenant == Scope.Tenant && kind == ActorCore.Kinds.Terminate,
                 observeCommit: observe, trialGroup: jobs, mixedTypes: true);
 }
         internal Task Start() => Start(cold: false);
@@ -376,9 +377,9 @@ internal static partial class ContractActorWorkload
             // A future input loads the target's checkpoint on the new owner before the recovered job enters.
             if (!cold)
             {
-                var accepted = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(ControlTarget), "observe", "observe",
-                    options: new Contract.AddOptions(DueAt: Driver.Now + 1_000));
-                Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the control target's future input was refused");
+                var accepted = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(ControlTarget), "observe", "observe",
+                    options: new ActorCore.AddOptions(DueAt: Driver.Now + 1_000));
+                Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the control target's future input was refused");
             }
             await Driver.TakeOver();
             await Pass();
@@ -390,14 +391,14 @@ internal static partial class ContractActorWorkload
 
         internal Task Pass(int count = 8) => Driver.Pass(count);
         public ValueTask DisposeAsync() => Driver.DisposeAsync();
-        internal Task<List<WorkEntry>> Journal(Contract.ActorRef? actor = null) => Entries<WorkEntry>(Driver, Scope, actor ?? Job, nameof(WorkEntry.Action));
+        internal Task<List<WorkEntry>> Journal(ActorCore.ActorRef? actor = null) => Entries<WorkEntry>(Driver, Scope, actor ?? Job, nameof(WorkEntry.Action));
         internal async Task<Contract.ActorView> Target() =>
             await Driver.Reads.GetAsync(Scope, ControlTarget) ?? throw new InvalidOperationException("control target unavailable");
 
-        internal async Task<Contract.ActorRef> Begin(string name, string? key = null)
+        internal async Task<ActorCore.ActorRef> Begin(string name, string? key = null)
         {
-            var accept = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Key(key ?? name, new(_type.Type, name)), name, Contract.Kinds.Start);
-            Require(accept is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "job-trial creator was refused");
+            var accept = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Key(key ?? name, new(_type.Type, name)), name, ActorCore.Kinds.Start);
+            Require(accept is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "job-trial creator was refused");
             return accept.Actor!.Value;
         }
 
@@ -405,69 +406,69 @@ internal static partial class ContractActorWorkload
         {
             var target = await Target();
             var admission = await Terminate("terminate", target.Selection!);
-            Require(admission.Outcome == Contract.AdmissionOutcome.Accepted, "the valid terminate was refused");
+            Require(admission.Outcome == ActorCore.AdmissionOutcome.Accepted, "the valid terminate was refused");
         }
 
-        internal ValueTask<Contract.Admission> Terminate(string id, string selection) =>
+        internal ValueTask<ActorCore.Admission> Terminate(string id, string selection) =>
             Terminate(ControlTarget, id, selection);
 
-        internal ValueTask<Contract.Admission> Terminate(Contract.ActorRef actor, string id, string selection, long? dueAt = null) =>
-            Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(actor), id, Contract.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(selection)), new Contract.AddOptions(DueAt: dueAt));
+        internal ValueTask<ActorCore.Admission> Terminate(ActorCore.ActorRef actor, string id, string selection, long? dueAt = null) =>
+            Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), id, ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(selection)), new ActorCore.AddOptions(DueAt: dueAt));
 
-        internal async Task SendOrdinary(Contract.ActorRef actor)
+        internal async Task SendOrdinary(ActorCore.ActorRef actor)
         {
-            var admitted = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(actor), "ordinary", "ordinary");
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary predecessor was refused");
+            var admitted = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), "ordinary", "ordinary");
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary predecessor was refused");
         }
     }
 
-    private sealed class WithdrawalActor(bool hold, int jobs) : Contract.IActorType
+    private sealed class WithdrawalActor(bool hold, int jobs) : ActorCore.IActorType
     {
         public string Type => "job-trial";
         internal List<WorkAttempt> Attempts { get; } = [];
         internal TimeSpan? Timeout { get; set; }
-        internal Contract.ActorRef? Child { get; private set; }
+        internal ActorCore.ActorRef? Child { get; private set; }
         internal int ControlReads { get; private set; }
-        public bool Withholds(Contract.ActorHeader header)
+        public bool Withholds(ActorCore.ActorHeader header)
         {
             if (header.TypeData == "control") ControlReads++;
             return false;
         }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             var attempt = new WorkAttempt(job, cancellationToken);
             Attempts.Add(attempt);
             return new(attempt.Result.Task);
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start && turn.Header.TypeData == "work")
+                if (message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == "work")
                     for (var i = 0; i < jobs; i++) turn.StartJob($"hold-{i}", timeout: Timeout);
-                if (message.Kind == Contract.Kinds.Start && turn.Header.TypeData == "root")
-                    Child = turn.Start(new(Type, "child"), Contract.Placement.Spread);
-                if (message.Kind == Contract.Kinds.Start && turn.Header.TypeData == "child")
+                if (message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == "root")
+                    Child = turn.Start(new(Type, "child"), ActorCore.Placement.Spread);
+                if (message.Kind == ActorCore.Kinds.Start && turn.Header.TypeData == "child")
                     turn.Record(new WorkEntry("born"));
                 if (message.Kind == "ordinary")
                     turn.Record(new WorkEntry("ordinary", Attempts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                 if (message.Kind == "finish")
-                    turn.End(Contract.ActorStatus.Finished);
-                if (message.Kind == Contract.Kinds.Terminate)
+                    turn.End(ActorCore.ActorStatus.Finished);
+                if (message.Kind == ActorCore.Kinds.Terminate)
                 {
                     turn.Record(new WorkEntry("terminate", Attempts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
                     if (hold) turn.Hold(message);
-                    else if (turn.Header.Status == Contract.ActorStatus.Running) turn.End(Contract.ActorStatus.Cancelled);
+                    else if (turn.Header.Status == ActorCore.ActorStatus.Running) turn.End(ActorCore.ActorStatus.Cancelled);
                 }
-                if (message.Kind == Contract.Kinds.JobFinished)
+                if (message.Kind == ActorCore.Kinds.JobFinished)
                 {
-                    var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                    var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                     turn.Record(new WorkEntry("result", result.Result is { } payload ? Json.Read<string>(payload) : result.Error));
                 }
             }

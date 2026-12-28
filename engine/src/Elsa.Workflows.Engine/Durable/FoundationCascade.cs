@@ -100,7 +100,7 @@ internal static class CascadeProtocol
         new(FormattableString.Invariant($"{CreationProtocol.Origin(row.Id, row.Creation)}#cascade:{serial}"), ParkDrainEnvelope.Scope);
 }
 
-public sealed partial class InMemoryStore
+internal sealed partial class InMemoryStore
 {
     private sealed record CascadeInputs(IReadOnlyList<InboxKey> Pending, IReadOnlyList<InboxKey> Kept)
     {

@@ -1,14 +1,14 @@
 <Solution>
   <Folder Name="/engine/" />
   <Folder Name="/engine/src/">
-    <Project Path="engine/src/Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <Project Path="engine/src/Core/Elsa.Workflows.Engine.Core.csproj" />
     <Project Path="engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
     <Project Path="engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj" />
     <Project Path="engine/src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <Project Path="engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
   </Folder>
   <Folder Name="/engine/src/Activities/">
-    <Project Path="engine/src/Activities/Contracts/Elsa.Activities.Contracts.csproj" />
+    <Project Path="engine/src/Activities/Core/Elsa.Activities.Core.csproj" />
   </Folder>
   <Folder Name="/engine/src/Persistence/">
     <Project Path="engine/src/Persistence/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.csproj" />
@@ -21,9 +21,8 @@
   <Folder Name="/engine/src/Runtime/">
     <Project Path="engine/src/Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <Project Path="engine/src/Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
-    <Project Path="engine/src/Runtime/JavaScript/Elsa.Workflows.Runtime.JavaScript.csproj" />
-    <Project Path="engine/src/Runtime/PreparedSchedules/Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
     <Project Path="engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
+    <Project Path="engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
   </Folder>
   <Folder Name="/engine/src/Runtime/Inspection/">
     <Project Path="engine/src/Runtime/Inspection/Core/Elsa.Workflows.Runtime.Inspection.Core.csproj" />
@@ -43,15 +42,15 @@
   <Folder Name="/engine/tests/">
     <Project Path="engine/tests/SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
     <Project Path="engine/tests/Simulation/Elsa.Workflows.Engine.Simulation.csproj" />
-    <Project Path="engine/tests/TestSupport/Elsa.Workflows.Engine.TestSupport.csproj" />
+    <Project Path="engine/tests/Testing/Elsa.Workflows.Engine.Testing.csproj" />
     <Project Path="engine/tests/Tests/Elsa.Workflows.Engine.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Activities/" />
-  <Folder Name="/engine/tests/Activities/Contracts/">
-    <Project Path="engine/tests/Activities/Contracts/Tests/Elsa.Activities.Contracts.Tests.csproj" />
+  <Folder Name="/engine/tests/Activities/Core/">
+    <Project Path="engine/tests/Activities/Core/Tests/Elsa.Activities.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Hosting/">
-    <Project Path="engine/tests/Hosting/TestSupport/Elsa.Workflows.Engine.Hosting.TestSupport.csproj" />
+    <Project Path="engine/tests/Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
     <Project Path="engine/tests/Hosting/Tests/Elsa.Workflows.Engine.Hosting.Tests.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Model/">
@@ -72,7 +71,7 @@
   <Folder Name="/engine/tests/Persistence/">
     <Project Path="engine/tests/Persistence/Conformance/Elsa.Workflows.Engine.Persistence.Conformance.csproj" />
     <Project Path="engine/tests/Persistence/InMemory.Checks/Elsa.Workflows.Engine.Persistence.InMemory.Checks.csproj" />
-    <Project Path="engine/tests/Persistence/InMemory/Elsa.Workflows.Engine.Persistence.InMemory.csproj" />
+    <Project Path="engine/tests/Persistence/InMemory.Testing/Elsa.Workflows.Engine.Persistence.InMemory.Testing.csproj" />
   </Folder>
   <Folder Name="/engine/tests/Persistence/EntityFrameworkCore/">
     <Project Path="engine/tests/Persistence/EntityFrameworkCore/Conformance/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.csproj" />
@@ -113,6 +112,13 @@
   <Folder Name="/foundation/Api/tests/Compatibility/">
     <Project Path="foundation/Api/tests/Compatibility/Testing/Elsa.Api.Compatibility.Testing.csproj" />
     <Project Path="foundation/Api/tests/Compatibility/Tests/Elsa.Api.Compatibility.Testing.Tests.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/" />
+  <Folder Name="/foundation/Actors/src/">
+    <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
+  </Folder>
+  <Folder Name="/foundation/Actors/tests/">
+    <Project Path="foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />
   </Folder>
   <Folder Name="/foundation/Cluster/" />
   <Folder Name="/foundation/Cluster/src/">
@@ -218,15 +224,15 @@
   <Folder Name="/foundation/Modularity/src/">
     <Project Path="foundation/Modularity/src/Api/Elsa.Modularity.Api.csproj" />
     <Project Path="foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
-    <Project Path="foundation/Modularity/src/EntityFramework/Elsa.Modularity.EntityFramework.csproj" />
+    <Project Path="foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Modularity/src/Nuplane/Elsa.Modularity.Nuplane.csproj" />
     <Project Path="foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj" />
   </Folder>
   <Folder Name="/foundation/Modularity/tests/">
     <Project Path="foundation/Modularity/tests/Tests/Elsa.Modularity.Tests.csproj" />
   </Folder>
-  <Folder Name="/foundation/Modularity/tests/EntityFramework/">
-    <Project Path="foundation/Modularity/tests/EntityFramework/Tests/Elsa.Modularity.EntityFramework.Tests.csproj" />
+  <Folder Name="/foundation/Modularity/tests/EntityFrameworkCore/">
+    <Project Path="foundation/Modularity/tests/EntityFrameworkCore/Tests/Elsa.Modularity.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/foundation/Modularity/tests/Planning/">
     <Project Path="foundation/Modularity/tests/Planning/Tests/Elsa.Modularity.Planning.Tests.csproj" />
@@ -234,15 +240,14 @@
   <Folder Name="/foundation/Persistence/" />
   <Folder Name="/foundation/Persistence/src/">
     <Project Path="foundation/Persistence/src/Core/Elsa.Persistence.Core.csproj" />
-    <Project Path="foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <Project Path="foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <Project Path="foundation/Persistence/src/Schema/Elsa.Persistence.Schema.csproj" />
   </Folder>
   <Folder Name="/foundation/Persistence/tests/" />
-  <Folder Name="/foundation/Persistence/tests/EntityFramework/">
-    <Project Path="foundation/Persistence/tests/EntityFramework/BindingDriftTests/Elsa.Persistence.EntityFramework.BindingDriftTests.csproj" />
-    <Project Path="foundation/Persistence/tests/EntityFramework/Tests/Elsa.Persistence.EntityFramework.Tests.csproj" />
+  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/">
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/BindingDriftTests/Elsa.Persistence.EntityFrameworkCore.BindingDriftTests.csproj" />
+    <Project Path="foundation/Persistence/tests/EntityFrameworkCore/Tests/Elsa.Persistence.EntityFrameworkCore.Tests.csproj" />
   </Folder>
-  <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/" />
   <Folder Name="/foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/">
     <Project Path="foundation/Persistence/tests/EntityFrameworkCore/CliAcceptance/ProviderTests/Elsa.Persistence.EntityFrameworkCore.CliAcceptance.ProviderTests.csproj" />
   </Folder>
@@ -639,14 +644,6 @@
   <Folder Name="/modules/Examples/tests/">
     <Project Path="modules/Examples/tests/Acme.Processing.Tests/Acme.Processing.Tests.csproj" />
   </Folder>
-  <Folder Name="/modules/ExtensionBuilder/" />
-  <Folder Name="/modules/ExtensionBuilder/src/">
-    <Project Path="modules/ExtensionBuilder/src/Api/Elsa.ExtensionBuilder.Api.csproj" />
-  </Folder>
-  <Folder Name="/modules/ExtensionBuilder/tests/" />
-  <Folder Name="/modules/ExtensionBuilder/tests/Api/">
-    <Project Path="modules/ExtensionBuilder/tests/Api/Tests/Elsa.ExtensionBuilder.Api.Tests.csproj" />
-  </Folder>
   <Folder Name="/modules/Git/" />
   <Folder Name="/modules/Git/src/">
     <Project Path="modules/Git/src/Elsa.Git/Elsa.Git.csproj" />
@@ -848,6 +845,7 @@
   </Folder>
   <Folder Name="/modules/Workflows/src/Runtime/Api/">
     <Project Path="modules/Workflows/src/Runtime/Api/Elsa.Workflows.Runtime.Api/Elsa.Workflows.Runtime.Api.csproj" />
+    <Project Path="modules/Workflows/src/Runtime/Api/JavaScript/Elsa.Workflows.Runtime.Api.JavaScript.csproj" />
     <Project Path="modules/Workflows/src/Runtime/Api/StandaloneTriggers/Elsa.Workflows.Runtime.Api.StandaloneTriggers.csproj" />
   </Folder>
   <Folder Name="/modules/Workflows/tests/" />

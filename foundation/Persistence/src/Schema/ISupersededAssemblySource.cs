@@ -18,7 +18,7 @@ namespace Elsa.Persistence.Schema;
 /// </para>
 /// <para>
 /// It lives in <c>Elsa.Persistence.Schema</c>, beside the declaration reader it narrows, because both the readability
-/// report (<c>Elsa.Cluster.Readability</c>) and the EF activation guard (<c>Elsa.Modularity.EntityFramework</c>) read
+/// report (<c>Elsa.Cluster.Readability</c>) and the EF activation guard (<c>Elsa.Modularity.EntityFrameworkCore</c>) read
 /// through it, and neither references the other. Both read through <see cref="LoadedAssemblies"/>.
 /// </para>
 /// </remarks>

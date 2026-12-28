@@ -1,8 +1,9 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -23,14 +24,14 @@ internal static class EventIdentityChecks
         await CheckAuthoredStep(loseAfter: true, check, paged: true);
         await CheckAuthoredStep(loseAfter: null, check);
         await CheckAuthoredStep(loseAfter: null, check, endPublisher: true);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.Resume, check);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.Resume, check, takeover: true);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.RetryAll, check);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.Retry, check, selectPublication: true);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.Retry, check);
-        await CheckPartialPublicationRecovery(Contract.RecoverMode.Resume, check, endBeforeTicket: true);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Resume, check);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Resume, check, takeover: true);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.RetryAll, check);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Retry, check, selectPublication: true);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Retry, check);
+        await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Resume, check, endBeforeTicket: true);
         foreach (var resolution in Enum.GetValues<ParkClearKind>())
-            await CheckPartialPublicationRecovery(Contract.RecoverMode.Resume, check, clear: resolution);
+            await CheckPartialPublicationRecovery(ActorCore.RecoverMode.Resume, check, clear: resolution);
         await CheckRestoredWait(RestoreAt.BeforeAuthor, check);
         await CheckRestoredWait(RestoreAt.BeforeMatch, check);
         await CheckRestoredWait(RestoreAt.AfterMatch, check);
@@ -70,7 +71,7 @@ internal static class EventIdentityChecks
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         var reads = new ActorList(store, 10);
         var runtime = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime(edge, reads);
-        var subscriber = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "wait")), "wait", Contract.Kinds.Start)).Actor!.Value;
+        var subscriber = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "wait")), "wait", ActorCore.Kinds.Start)).Actor!.Value;
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
 
@@ -89,7 +90,7 @@ internal static class EventIdentityChecks
         check(observations.Count == 3 && observations[1].Payload is null && observations[2].Payload == "\"\"",
             "Native publication preserves a missing payload and a serialized empty string distinctly");
 
-        async Task<Contract.ActorRef> Publish(string definition)
+        async Task<ActorCore.ActorRef> Publish(string definition)
         {
             var started = await runtime.StartAsync(scope, definition, NativeExecutionModel.Start(definition));
             await Pump(owner);
@@ -109,22 +110,22 @@ internal static class EventIdentityChecks
         var probe = new Probe([(name, name), (name, otherWait), (secondKey, name)], nearLimit);
         var worker = Owner("at-limits", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
-        var start = await edge.SendAsync(scope, new Contract.Target.Key(name, new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Key(name, new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = start.Actor!.Value;
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(active);
 
         var payload = nearLimit ?? "\"<\\\u0001:";
         var payloadBytes = Encoding.UTF8.GetByteCount(payload);
-        var accepted = await edge.SendAsync(scope, new Contract.Target.Event(name), name, Contract.Kinds.Event, payload,
+        var accepted = await edge.SendAsync(scope, new ActorCore.Target.Event(name), name, ActorCore.Kinds.Event, payload,
             new(KeepFor: TimeSpan.FromMinutes(1)));
-        var acceptedOther = await edge.SendAsync(scope, new Contract.Target.Event(secondKey), name, Contract.Kinds.Event, "",
+        var acceptedOther = await edge.SendAsync(scope, new ActorCore.Target.Event(secondKey), name, ActorCore.Kinds.Event, "",
             new(KeepFor: TimeSpan.FromMinutes(1)));
         await MatchPending(worker);
         var deliveries = store.Messages.Values.Where(row => row.Message.Kind == Kinds.Event).Select(row => row.Message).ToArray();
         var first = deliveries.Where(message => EventRouting.MatchFor(message)?.Key == scope.Tenant + "_" + name).ToArray();
         var label = $"U+{(int)fill:x4}";
-        check(accepted.Outcome == Contract.AdmissionOutcome.Accepted && acceptedOther.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && acceptedOther.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             first.Length == 2 && deliveries.Length == 3 && deliveries.Select(message => message.Id).Distinct().Count() == 3 &&
             first[0].EventMatch == first[1].EventMatch && deliveries.Select(message => message.EventMatch).Distinct().Count() == 2 &&
             deliveries.All(message => message.Id.Length == 67 && message.EventMatch?.Length == 64 &&
@@ -146,7 +147,7 @@ internal static class EventIdentityChecks
             $"{label}: the real actor receives exact event ids, waits and original payloads");
         if (nearLimit is null) return;
 
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await edge.SendAsync(scope, target, "author-exact", "publish-sized");
         await worker.PollAsync();
         await worker.LoadAsync();
@@ -180,27 +181,27 @@ internal static class EventIdentityChecks
         var probe = new Probe(folds ? [("Order-7", "wait"), ("ORDER-7", "WAIT")] : [("Order-7", "wait")]);
         var worker = Owner("first", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = start.Actor!.Value;
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(active);
 
-        var options = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
+        var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
         if (!folds)
         {
-            await edge.SendAsync(scope, new Contract.Target.Event("order-7"), "E", Contract.Kinds.Event, "unmatched", options);
+            await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E", ActorCore.Kinds.Event, "unmatched", options);
             await MatchPending(worker);
             check(!store.Messages.Values.Any(row => row.Message.Kind == Kinds.Event),
                 $"{label}: equivalent-looking correlation spellings remain distinct");
         }
 
         var firstKey = folds ? "order-7" : "Order-7";
-        var first = await edge.SendAsync(scope, new Contract.Target.Event(firstKey), "E", Contract.Kinds.Event, null, options);
-        var retry = await edge.SendAsync(scope, new Contract.Target.Event("Order-7"), folds ? "e" : "E", Contract.Kinds.Event, "retry", options);
+        var first = await edge.SendAsync(scope, new ActorCore.Target.Event(firstKey), "E", ActorCore.Kinds.Event, null, options);
+        var retry = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), folds ? "e" : "E", ActorCore.Kinds.Event, "retry", options);
         await MatchPending(worker);
         var original = store.FoundationEvents[("events_" + firstKey, "E")];
         var rows = store.Messages.Values.Where(row => row.Message.Kind == Kinds.Event).ToArray();
-        check(first.Outcome == Contract.AdmissionOutcome.Accepted && retry.Outcome == Contract.AdmissionOutcome.Duplicate &&
+        check(first.Outcome == ActorCore.AdmissionOutcome.Accepted && retry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             rows is [{ }] && original is { FoundationIncarnation: not null, Payload: null },
             $"{label}: an in-window retry retains the stored spelling, incarnation and payload");
         if (rows.Length != 1) return;
@@ -219,9 +220,9 @@ internal static class EventIdentityChecks
             $"{label}: catch-up uses the publication's stored spelling when deriving its digest");
         if (!slowConsumer) await Pump(active);
         now += 21;
-        var beforeSweep = await edge.SendAsync(scope, new Contract.Target.Event("Order-7"), folds ? "e" : "E",
-            Contract.Kinds.Event, "premature replacement", options);
-        check(beforeSweep.Outcome == Contract.AdmissionOutcome.Duplicate &&
+        var beforeSweep = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), folds ? "e" : "E",
+            ActorCore.Kinds.Event, "premature replacement", options);
+        check(beforeSweep.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             store.FoundationEvents[("events_" + firstKey, "E")] == original &&
             store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == 1,
             $"{label}: an unswept publication remains the receipt after the keep window");
@@ -231,11 +232,11 @@ internal static class EventIdentityChecks
             $"{label}: the sweep preserves the old delivery while it removes its expired publication");
 
         var nextKey = folds ? "Order-7" : firstKey;
-        var next = await edge.SendAsync(scope, new Contract.Target.Event(nextKey), "E", Contract.Kinds.Event, "", options);
+        var next = await edge.SendAsync(scope, new ActorCore.Target.Event(nextKey), "E", ActorCore.Kinds.Event, "", options);
         await MatchPending(worker);
         var renewed = store.FoundationEvents[("events_" + nextKey, "E")];
         var pending = store.Messages.Values.Where(row => row.Message.Kind == Kinds.Event && !row.Done && row.Message.InboxKey != oldKey).ToArray();
-        check(next.Outcome == Contract.AdmissionOutcome.Accepted && renewed.FoundationIncarnation != original.FoundationIncarnation &&
+        check(next.Outcome == ActorCore.AdmissionOutcome.Accepted && renewed.FoundationIncarnation != original.FoundationIncarnation &&
             pending is [var row] && row.Message.EventMatch != oldKey.Match && row.Message.Id != oldKey.Id,
             $"{label}: a new publication has a fresh delivery key while the old delivery remains");
         await store.SweepAsync();
@@ -252,7 +253,7 @@ internal static class EventIdentityChecks
             $"{label}: a successor sees the continuing wait apply each incarnation once and preserves null versus empty");
         if (folds)
         {
-            await edge.SendAsync(scope, new Contract.Target.Ref(actor), "remove", "unsubscribe");
+            await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "remove", "unsubscribe");
             await Pump(replacement);
             check(store.Subscriptions.Count == 0 &&
                 store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row.Status == InstanceStatus.Running,
@@ -271,14 +272,14 @@ internal static class EventIdentityChecks
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await edge.SetStartAsync(scope, "Order-7", "wait", new(probe.Type, "first"));
         await edge.SetStartAsync(scope, "order-7", "WAIT", new(probe.Type, "replacement"));
-        await edge.SendAsync(scope, new Contract.Target.Event("ORDER-7"), "E1", Contract.Kinds.Event, "content");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("ORDER-7"), "E1", ActorCore.Kinds.Event, "content");
         await Pump(active);
         check(store.Subscriptions.ToArray() is [{ Key: "events_Order-7", Wait: "wait", Start.Definition: "replacement" }] &&
             store.ReadFoundationActors(scope.Tenant).Actors is [{ Header.TypeData: "replacement" }],
             "folded start registration replaces one binding, keeps its identity and starts the replacement");
 
         await edge.SetStartAsync(scope, "ORDER-7", "Wait", null);
-        await edge.SendAsync(scope, new Contract.Target.Event("order-7"), "E2", Contract.Kinds.Event, "later");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E2", ActorCore.Kinds.Event, "later");
         await Pump(active);
         check(store.Subscriptions.Count == 0 && store.ReadFoundationActors(scope.Tenant).Actors.Count == 1,
             "folded start removal takes effect for subsequent publications with an equivalent spelling");
@@ -292,7 +293,7 @@ internal static class EventIdentityChecks
             store.Subscriptions.Single(wait => wait.Tenant == scope.Tenant).Start?.Definition == "after shadow",
             "a raw exact alias cannot shadow replacement of an equivalent scoped wait");
         await edge.SetStartAsync(scope, "ORDER-7", "wait", null);
-        await edge.SendAsync(scope, new Contract.Target.Event("order-7"), "E3", Contract.Kinds.Event, "after removal");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("order-7"), "E3", ActorCore.Kinds.Event, "after removal");
         await Pump(active);
         check(store.Subscriptions.ToArray() is [var remaining] && remaining == raw &&
             store.ReadFoundationActors(scope.Tenant).Actors.Count == 1,
@@ -316,12 +317,12 @@ internal static class EventIdentityChecks
         var probe = new Probe([("Order-7", "wait")]);
         var worker = Owner("legacy-first", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = start.Actor!.Value;
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(active);
         var id = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.Id;
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "emit", "publish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "emit", "publish");
         await SelectAndFlush(worker);
 
         // This is the old durable intermediate state after matching and before the ticket was consumed.
@@ -375,12 +376,12 @@ internal static class EventIdentityChecks
         var probe = new Probe([("Order-7", "wait")]);
         var worker = Owner("publisher", store, probe);
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = start.Actor!.Value;
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(active);
 
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "emit", "publish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "emit", "publish");
         await worker.PollAsync();
         await worker.LoadAsync();
         await worker.FlushAsync();
@@ -438,13 +439,13 @@ internal static class EventIdentityChecks
         Worker NewOwner() => new("authored-step", 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, MaxAttempts = 2 });
         var first = NewOwner();
-        var edge = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, kind) => kind == Contract.Kinds.Recover);
-        var admitted = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", Contract.Kinds.Start);
+        var edge = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
+        var admitted = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = admitted.Actor!.Value;
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
         await Pump(active);
         var address = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.Id;
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "emit", endPublisher ? "publish-and-end" : "publish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "emit", endPublisher ? "publish-and-end" : "publish");
         await first.PollAsync();
         await first.LoadAsync();
         await first.FlushAsync();
@@ -456,8 +457,8 @@ internal static class EventIdentityChecks
         initialSequence = original.Seq;
         check(original.Message.FoundationPublish is { Authored.AcceptedAt: initial + 5 } && store.FoundationEvents.Count == 0,
             "the author commit stamps the framed ticket while the event row is still absent");
-        var outside = await edge.SendAsync(scope, new Contract.Target.Event("Order-7"), "~" + key.Id, Contract.Kinds.Event);
-        check(outside is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId, Publication: null } &&
+        var outside = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "~" + key.Id, ActorCore.Kinds.Event);
+        check(outside is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InvalidEventId, Publication: null } &&
             store.FoundationEvents.Count == 0 && store.Messages[key] == original,
             "outside admission refuses the authored event id before the insert-only phase");
         now += 7;
@@ -481,8 +482,8 @@ internal static class EventIdentityChecks
             if (parked.Park is null) return;
             var selection = (await new ActorList(store, 10).GetAsync(scope, actor))!.Selection!;
             failSteps = false;
-            await edge.SendAsync(scope, new Contract.Target.Ref(actor), "recover-publish", Contract.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(selection, Mode: Contract.RecoverMode.RetryAll)));
+            await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "recover-publish", ActorCore.Kinds.Recover,
+                Json.Write(new ActorCore.OperatorCommand(selection, Mode: ActorCore.RecoverMode.RetryAll)));
             await Pump(active);
             check(store.ReadFoundationActor(scope.Tenant, actor.Id).Actor is { Park: null } &&
                 !store.Messages.ContainsKey(key) && Observed(store, scope, actor) is [{ Payload: "from turn" }],
@@ -517,7 +518,7 @@ internal static class EventIdentityChecks
             "the successor finishes matching once and keeps the original author commit's retention deadline");
     }
 
-    private static async Task CheckPartialPublicationRecovery(Contract.RecoverMode mode, Action<bool, string> check,
+    private static async Task CheckPartialPublicationRecovery(ActorCore.RecoverMode mode, Action<bool, string> check,
         bool takeover = false, bool selectPublication = false, bool endBeforeTicket = false, ParkClearKind? clear = null)
     {
         const long initial = 1_701_400_097_000;
@@ -541,13 +542,13 @@ internal static class EventIdentityChecks
             }
         });
         var worker = Owner("partial-publication-first");
-        var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Discard or Contract.Kinds.Terminate or Contract.Kinds.Delete);
+        var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         await using var first = await Activate(worker);
         var subscriber = await Start("subscriber");
         var publisher = await Start("publisher");
         await Pump(first);
         var address = store.FoundationTarget(scope.Tenant, publisher.Id)!.Id;
-        var target = new Contract.Target.Ref(publisher);
+        var target = new ActorCore.Target.Ref(publisher);
         await edge.SendAsync(scope, target, "emit", "publish");
         await Step(worker);
         if (endBeforeTicket)
@@ -581,13 +582,13 @@ internal static class EventIdentityChecks
             var selected = (await new ActorList(store, 5).GetAsync(scope, publisher))!.Selection!;
             var commandKind = disposition switch
             {
-                ParkClearKind.Discard => Contract.Kinds.Discard,
-                ParkClearKind.Terminate => Contract.Kinds.Terminate,
-                ParkClearKind.Delete => Contract.Kinds.Delete,
+                ParkClearKind.Discard => ActorCore.Kinds.Discard,
+                ParkClearKind.Terminate => ActorCore.Kinds.Terminate,
+                ParkClearKind.Delete => ActorCore.Kinds.Delete,
                 _ => null
             };
             if (commandKind is null) now++;
-            else await edge.SendAsync(scope, target, "clear-park", commandKind, Json.Write(new Contract.OperatorCommand(selected)));
+            else await edge.SendAsync(scope, target, "clear-park", commandKind, Json.Write(new ActorCore.OperatorCommand(selected)));
 
             fail = false;
             await Pump(first);
@@ -601,7 +602,7 @@ internal static class EventIdentityChecks
         if (endBeforeTicket) await Step(worker);
 
         IReadOnlyList<string>? handles = null;
-        if (mode == Contract.RecoverMode.Retry)
+        if (mode == ActorCore.RecoverMode.Retry)
         {
             var selected = key;
             if (!selectPublication)
@@ -618,8 +619,8 @@ internal static class EventIdentityChecks
             handles = [handle];
         }
         var selection = (await new ActorList(store, 5).GetAsync(scope, publisher))!.Selection!;
-        var accepted = await edge.SendAsync(scope, target, "remove-park", Contract.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(selection, mode, handles)));
+        var accepted = await edge.SendAsync(scope, target, "remove-park", ActorCore.Kinds.Recover,
+            Json.Write(new ActorCore.OperatorCommand(selection, mode, handles)));
         fail = false;
         var reachedEndFirst = false;
         for (var pass = 0; pass < 18 && store.Messages[key].Done; pass++)
@@ -631,7 +632,7 @@ internal static class EventIdentityChecks
         }
         if (endBeforeTicket)
             check(reachedEndFirst, "KP-1 the restored first page ends the publisher before the retained ticket opens");
-        var restored = (!endBeforeTicket || reachedEndFirst) && accepted.Outcome == Contract.AdmissionOutcome.Accepted && !store.Messages[key].Done &&
+        var restored = (!endBeforeTicket || reachedEndFirst) && accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && !store.Messages[key].Done &&
             store.Messages[key].KeptBy is null && store.Messages[key].Message.FoundationPublish == page;
         check(restored, $"KP-1 {label}: the fenced Recover page restores the exact publish ticket without resetting its match cursor");
         if (!restored) return;
@@ -663,9 +664,9 @@ internal static class EventIdentityChecks
         check(finished, $"KP-1 {label}: all 341 waits receive the original publication once through the real subscriber" +
             (finished ? "" : $" (observed {delivered.Count}, publisher {resolved.Status}, drain {resolved.ParkRecovery}, ticket {store.Messages.ContainsKey(key)})"));
 
-        async Task<Contract.ActorRef> Start(string definition)
+        async Task<ActorCore.ActorRef> Start(string definition)
         {
-            var start = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, definition)), definition, Contract.Kinds.Start);
+            var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, definition)), definition, ActorCore.Kinds.Start);
             return start.Actor!.Value;
         }
         async Task Step(Worker owner)
@@ -706,14 +707,14 @@ internal static class EventIdentityChecks
         });
         var worker = new Worker("restored-wait", 0, observedStore, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => 0 });
-        var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == Contract.Kinds.Recover);
+        var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         var publisher = await Begin("publisher");
         var restored = await Begin("restored");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(restored), "fault", "fault");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(restored), "fault", "fault");
         await Pump(owner);
-        var target = new Contract.Target.Ref(restored);
+        var target = new ActorCore.Target.Ref(restored);
         var selection = (await new ActorList(store, 10).GetAsync(scope, restored))!.Selection!;
 
         if (point == RestoreAt.BeforeAuthor)
@@ -721,7 +722,7 @@ internal static class EventIdentityChecks
             await Restore();
             now -= 30_000;
         }
-        await ingress.SendAsync(scope, new Contract.Target.Ref(publisher), "authored-publish", "publish");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(publisher), "authored-publish", "publish");
         await Step(publisher);
         if (point == RestoreAt.BeforeInsert) await Restore();
         await Match();
@@ -742,10 +743,10 @@ internal static class EventIdentityChecks
             Observed(store, scope, restored).Count == expected,
             $"restoring a {(keep ? "keeping" : "non-keeping")} wait at {point}{shift} gets {expected} authored deliveries");
 
-        async Task<Contract.ActorRef> Begin(string id) =>
-            (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, id)), id, Contract.Kinds.Start)).Actor!.Value;
+        async Task<ActorCore.ActorRef> Begin(string id) =>
+            (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, id)), id, ActorCore.Kinds.Start)).Actor!.Value;
 
-        async Task Step(Contract.ActorRef actor)
+        async Task Step(ActorCore.ActorRef actor)
         {
             var id = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.Id;
             await worker.PollAsync();
@@ -763,7 +764,7 @@ internal static class EventIdentityChecks
 
         async Task Restore()
         {
-            await ingress.SendAsync(scope, target, "recover", Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+            await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
             await Step(restored);
         }
     }
@@ -807,7 +808,7 @@ internal static class EventIdentityChecks
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         var host = new DurableHost([worker]);
         await using var owner = (await host.ActivateAsync(0))!;
-        var subscribers = new List<Contract.ActorRef>();
+        var subscribers = new List<ActorCore.ActorRef>();
         for (var i = 0; i < actors; i++)
             subscribers.Add(await Start($"sub-{i}", "subscriber"));
         var publisher = await Start("publisher", "publisher");
@@ -823,14 +824,14 @@ internal static class EventIdentityChecks
             smallestSlack = long.MaxValue;
             allOnFirstAttempt = true;
             var payload = authored ? "from turn" : "from outside";
-            Contract.Admission admitted;
-            if (authored) admitted = await edge.SendAsync(scope, new Contract.Target.Ref(publisher), "emit", "publish");
-            else admitted = await edge.SendAsync(scope, new Contract.Target.Event("Order-7"), "outside", Contract.Kinds.Event, payload);
+            ActorCore.Admission admitted;
+            if (authored) admitted = await edge.SendAsync(scope, new ActorCore.Target.Ref(publisher), "emit", "publish");
+            else admitted = await edge.SendAsync(scope, new ActorCore.Target.Event("Order-7"), "outside", ActorCore.Kinds.Event, payload);
             int[] expected = authored ? [0, .. Enumerable.Repeat(170, 588), 40] : [.. Enumerable.Repeat(170, 588), 40];
             await AdvanceUntil(() => sizes.Count >= expected.Length &&
                 !store.Messages.Values.Any(row => !row.Done && row.Message.Kind is Kinds.Publish or Kinds.Event));
             var name = authored ? "authored" : "outside";
-            check(admitted.Outcome == Contract.AdmissionOutcome.Accepted && sizes.SequenceEqual(expected) && allOnFirstAttempt && failures == 0 && smallestSlack > 0,
+            check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && sizes.SequenceEqual(expected) && allOnFirstAttempt && failures == 0 && smallestSlack > 0,
                 $"SB-7 {name} broadcast lands {expected.Length} steps with a short final page and no failed attempts (actual {sizes.Count}, failures {failures}, minimum deadline margin {smallestSlack} ms)");
             var complete = subscribers.All(subscriber =>
                 Observed(store, scope, subscriber).Where(item => item.Payload == payload).Select(item => item.Wait)
@@ -840,9 +841,9 @@ internal static class EventIdentityChecks
                 $"SB-7 {name} broadcast reaches every registered wait exactly once and leaves its publisher running");
         }
 
-        async Task<Contract.ActorRef> Start(string operation, string definition)
+        async Task<ActorCore.ActorRef> Start(string operation, string definition)
         {
-            var admission = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, definition)), operation, Contract.Kinds.Start);
+            var admission = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, definition)), operation, ActorCore.Kinds.Start);
             return admission.Actor!.Value;
         }
         async Task AdvanceUntil(Func<bool> done)
@@ -865,7 +866,7 @@ internal static class EventIdentityChecks
     private static Worker Owner(string node, InMemoryStore store, Probe probe) =>
         new(node, 0, store, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => 0 });
 
-    private static List<Observation> Observed(InMemoryStore store, Contract.BoundScope scope, Contract.ActorRef actor) =>
+    private static List<Observation> Observed(InMemoryStore store, Contract.BoundScope scope, ActorCore.ActorRef actor) =>
         Json.Read<List<Observation>>(store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row.State);
 
     private static async Task Pump(IScopeActivation activation)
@@ -880,11 +881,11 @@ internal static class EventIdentityChecks
     private sealed record Observation(string Key, string Id, string Wait, string? Payload);
 
     private sealed class Probe((string Key, string Wait)[] waits, string? limitPayload = null, bool? restoreKeep = null,
-        bool separatePublisher = false) : Contract.IActorType
+        bool separatePublisher = false) : ActorCore.IActorType
     {
         public string Type => "event-identity";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var observed = turn.State is { } previous ? Json.Read<List<Observation>>(previous) : [];
             foreach (var message in turn.Inbox)
@@ -892,14 +893,14 @@ internal static class EventIdentityChecks
                 if (message.Kind is "publish" or "publish-and-end")
                 {
                     turn.Publish("Order-7", "from turn", TimeSpan.FromMilliseconds(20));
-                    if (message.Kind == "publish-and-end") turn.End(Contract.ActorStatus.Finished);
+                    if (message.Kind == "publish-and-end") turn.End(ActorCore.ActorStatus.Finished);
                 }
                 if (message.Kind == "publish-sized")
                     turn.Publish(waits[0].Key, message.Payload is null ? limitPayload : limitPayload + "<", TimeSpan.FromMinutes(1));
                 if (message.Kind == "fault") throw new InvalidOperationException("The fixture parks the wait.");
-                if (message.Kind == "end-model") turn.End(Contract.ActorStatus.Finished);
+                if (message.Kind == "end-model") turn.End(ActorCore.ActorStatus.Finished);
                 if (message.Kind == "unsubscribe") turn.Unsubscribe("order-7", "WAIT");
-                if (message.Kind == Contract.Kinds.Start && (!separatePublisher || turn.Header.TypeData == "subscriber"))
+                if (message.Kind == ActorCore.Kinds.Start && (!separatePublisher || turn.Header.TypeData == "subscriber"))
                     foreach (var (key, wait) in waits) turn.Subscribe(key, wait, keep: restoreKeep ?? true);
                 if (message.Event is { } delivery)
                     observed.Add(new(delivery.Key, delivery.Id, delivery.Wait,
@@ -908,10 +909,10 @@ internal static class EventIdentityChecks
             turn.State = Json.Write(observed);
             return default;
         }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
-            new([], [], (!separatePublisher || header.TypeData == "subscriber") && restoreKeep is { } keep ? waits.Select(wait => new Contract.SubscriptionSpec(wait.Key, wait.Wait, keep)).ToArray() : []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
+            new([], [], (!separatePublisher || header.TypeData == "subscriber") && restoreKeep is { } keep ? waits.Select(wait => new ActorCore.SubscriptionSpec(wait.Key, wait.Wait, keep)).ToArray() : []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

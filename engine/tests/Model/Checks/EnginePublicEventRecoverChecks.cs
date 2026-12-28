@@ -1,9 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -20,13 +21,13 @@ internal static partial class EngineAuthoredEventChecks
         {
             var (open, ingress, reads, host, _, restart) = await OpenAsync(model, provider,
                 Path.Combine(directory.FullName, "store.db"), token,
-                authorizeOperator: (called, _, kind) => called == scope && kind == Contract.Kinds.Recover);
+                authorizeOperator: (called, _, kind) => called == scope && kind == ActorCore.Kinds.Recover);
             await using var owner = host;
-            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "recover-fixture", null)),
-                "start", Contract.Kinds.Start, null, cancellationToken: token);
+            var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "recover-fixture", null)),
+                "start", ActorCore.Kinds.Start, null, cancellationToken: token);
             var actor = started.Actor ?? throw new InvalidOperationException($"Fixture start was refused: {started}");
-            var exact = new Contract.Target.Ref(actor);
-            var topic = new Contract.Target.Event(KeepingRecoverActor.Topic);
+            var exact = new ActorCore.Target.Ref(actor);
+            var topic = new ActorCore.Target.Event(KeepingRecoverActor.Topic);
             var qualified = scope.Tenant + "_" + KeepingRecoverActor.Topic;
 
             await UntilAsync(async () =>
@@ -35,12 +36,12 @@ internal static partial class EngineAuthoredEventChecks
                 return await db.Subscriptions.CountAsync(wait => wait.Key == qualified, token) == 2;
             });
             Check((await ingress.SendAsync(scope, exact, "fault", "fault", null, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "the actor receives a deliberate failing turn");
+                ActorCore.AdmissionOutcome.Accepted, "the actor receives a deliberate failing turn");
             Contract.ActorView? parked = null;
             await UntilAsync(async () =>
             {
                 parked = await reads.GetAsync(scope, actor, token);
-                return parked is { Header.Status: Contract.ActorStatus.Faulted, Park: not null };
+                return parked is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null };
             });
             await using (var db = open())
                 Check(!await db.Subscriptions.AnyAsync(wait => wait.Key == qualified, token), "Park removes both waits");
@@ -49,36 +50,36 @@ internal static partial class EngineAuthoredEventChecks
             for (var index = 0; index <= InMemoryStore.ParkPageLimit; index++)
             {
                 var expired = await ingress.SendAsync(scope, topic, "expired-" + index, "ignored", null, cancellationToken: token);
-                if (expired.Outcome != Contract.AdmissionOutcome.Accepted)
+                if (expired.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Zero-window event {index} was refused: {expired}");
             }
 
             const int retainedCount = 2 * InMemoryStore.ParkPageLimit + 1;
-            var retain = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
+            var retain = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
             for (var index = 0; index < retainedCount; index++)
             {
                 var admission = await ingress.SendAsync(scope, topic, KeepingRecoverActor.RetainedPrefix + index, "ignored",
                     KeepingRecoverActor.RetainedPayload(index), retain, token);
-                if (admission.Outcome != Contract.AdmissionOutcome.Accepted)
+                if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Retained event {index} was refused: {admission}");
             }
 
             // A reopened wait may still receive an event whose matching is outstanding, so every publication settles first.
             await MatchedAsync(open, token);
-            var command = JsonSerializer.Serialize(new Contract.OperatorCommand(parked!.Selection, ExpectedTarget: actor));
-            Check((await ingress.SendAsync(scope, exact, "recover", Contract.Kinds.Recover, command, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "Recover accepts the exact Park selection");
+            var command = JsonSerializer.Serialize(new ActorCore.OperatorCommand(parked!.Selection, ExpectedTarget: actor));
+            Check((await ingress.SendAsync(scope, exact, "recover", ActorCore.Kinds.Recover, command, cancellationToken: token)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "Recover accepts the exact Park selection");
             await UntilAsync(async () =>
             {
                 var view = await reads.GetAsync(scope, actor, token);
-                if (view?.Header.Status == Contract.ActorStatus.Faulted &&
+                if (view?.Header.Status == ActorCore.ActorStatus.Faulted &&
                     (await reads.TailAsync(scope, actor, cancellationToken: token)).Items.Any(item =>
                         item.Entry.Contains("recover", StringComparison.Ordinal) && item.Entry.Contains("refused", StringComparison.Ordinal)))
                     throw new InvalidOperationException("The provider refused a valid keeping Recover plan.");
-                return view is { Header.Status: Contract.ActorStatus.Running, Park: null };
+                return view is { Header.Status: ActorCore.ActorStatus.Running, Park: null };
             });
             Check((await ingress.SendAsync(scope, topic, "after-open", "ignored", null, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "the live event joins both restored waits after Recover");
+                ActorCore.AdmissionOutcome.Accepted, "the live event joins both restored waits after Recover");
 
             await UntilAsync(async () =>
             {
@@ -127,7 +128,7 @@ internal static partial class EngineAuthoredEventChecks
         finally { directory.Delete(recursive: true); }
     }
 
-    private sealed class KeepingRecoverActor : Contract.IActorType
+    private sealed class KeepingRecoverActor : ActorCore.IActorType
     {
         internal const string Topic = "recover-events";
         internal const string Keeping = "keeping";
@@ -136,13 +137,13 @@ internal static partial class EngineAuthoredEventChecks
         private const string Ordinary = "ordinary";
 
         public string Type => "kept-recover-check";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     turn.State = "[]";
                     turn.Subscribe(Topic, Keeping, keep: true);
@@ -167,10 +168,10 @@ internal static partial class EngineAuthoredEventChecks
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], [], [new(Topic, Keeping, Keep: true), new(Topic, Ordinary, Keep: false)]);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

@@ -2,8 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Simulation.Native;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -12,7 +13,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// <summary>Replays the simulation's original Native definitions through the public actor and workflow contracts.</summary>
 internal static class ContractNativeWorkload
 {
-    private sealed record Started(string Workflow, string Key, int Signals, Contract.ActorRef Ref);
+    private sealed record Started(string Workflow, string Key, int Signals, ActorCore.ActorRef Ref);
     private static readonly Dictionary<string, (string Node, int Count)[]> Completions = new(StringComparer.Ordinal)
     {
         ["n-seq"] = [("http", 1), ("mail", 1), ("then", 1), ("else", 0)],
@@ -94,17 +95,17 @@ internal static class ContractNativeWorkload
         for (var round = 0; round < 64; round++)
         {
             var views = await Views();
-            if (views.All(view => view?.Header.Status == Contract.ActorStatus.Finished)) break;
+            if (views.All(view => view?.Header.Status == ActorCore.ActorStatus.Finished)) break;
             var signals = started.Zip(views)
-                .Where(pair => pair.First.Workflow != "n-flow" && pair.Second?.Header.Status == Contract.ActorStatus.Running)
+                .Where(pair => pair.First.Workflow != "n-flow" && pair.Second?.Header.Status == ActorCore.ActorStatus.Running)
                 .SelectMany(pair => Enumerable.Range(1, pair.First.Signals).Select(slot => $"{pair.First.Key}-{slot}")).ToArray();
             random.Shuffle(signals);
             for (var i = 0; i < signals.Length; i++)
             {
                 var signal = signals[i];
-                var target = new Contract.Target.Event($"event:{signal}");
-                var result = await driver.Ingress.SendAsync(scope, target, $"signal-{round}-{i}", Contract.Kinds.Event);
-                Require(result.Outcome == Contract.AdmissionOutcome.Accepted, $"outside publication of {signal} was refused");
+                var target = new ActorCore.Target.Event($"event:{signal}");
+                var result = await driver.Ingress.SendAsync(scope, target, $"signal-{round}-{i}", ActorCore.Kinds.Event);
+                Require(result.Outcome == ActorCore.AdmissionOutcome.Accepted, $"outside publication of {signal} was refused");
             }
 
             trace.Add($"round {round} at {driver.Now} signals [{string.Join(", ", signals)}]");
@@ -120,7 +121,7 @@ internal static class ContractNativeWorkload
             var view = await driver.Reads.GetAsync(scope, run.Ref);
             trace.Add($"check {run.Workflow} at {view?.Header.Status} ({view?.Header.Fault})");
             CheckJournal(run.Workflow, entries);
-            Require(view is { Header.Status: Contract.ActorStatus.Finished, Park: null },
+            Require(view is { Header.Status: ActorCore.ActorStatus.Finished, Park: null },
                 $"{run.Workflow} status was {view?.Header.Status} ({view?.Header.Fault})");
             if (run.Workflow == "n-dispatch") await CheckChildren(driver, scope, run.Ref, entries);
         }
@@ -134,7 +135,7 @@ internal static class ContractNativeWorkload
             var input = new JsonObject { ["key"] = key, ["target"] = publishTo };
             var plan = NativeExecutionModel.Start(workflow, mode, input);
             var receipt = await runtime.StartAsync(scope, "start", plan, callerKey: key);
-            Require(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"{workflow} start was refused");
+            Require(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"{workflow} start was refused");
             var result = new Started(workflow, key, NativeWorkflows.Mix.Single(item => item.Workflow == workflow).Events, receipt.Actor!.Value);
             started.Add(result);
             trace.Add($"start {workflow} in {mode} at {driver.Now}");
@@ -180,7 +181,7 @@ internal static class ContractNativeWorkload
         }
     }
 
-    private static async Task CheckChildren(ContractWorkload.IDriver driver, Contract.BoundScope scope, Contract.ActorRef parent, List<string> entries)
+    private static async Task CheckChildren(ContractWorkload.IDriver driver, Contract.BoundScope scope, ActorCore.ActorRef parent, List<string> entries)
     {
         var attached = entries.Where(entry => entry.StartsWith("s:", StringComparison.Ordinal)).Select(entry => entry.Split(':', 3)[2]).ToArray();
         var detached = entries.Where(entry => entry.StartsWith("d:", StringComparison.Ordinal)).Select(entry => entry.Split(':', 3)[2]).ToArray();
@@ -194,13 +195,13 @@ internal static class ContractNativeWorkload
             var child = await driver.Reads.GetAsync(scope, new(id));
             var isAttached = attached.Contains(id);
             // The detached child finishes independently of the parent's final turn.
-            for (var wait = 0; !isAttached && (child is null or { Header.Status: Contract.ActorStatus.Running }) && wait < 20; wait++)
+            for (var wait = 0; !isAttached && (child is null or { Header.Status: ActorCore.ActorStatus.Running }) && wait < 20; wait++)
             {
                 driver.Advance(30);
                 await driver.Pass(8);
                 child = await driver.Reads.GetAsync(scope, new(id));
             }
-            if (child is not { Header.Status: Contract.ActorStatus.Finished } || child.Header.Parent != (isAttached ? parent : null))
+            if (child is not { Header.Status: ActorCore.ActorStatus.Finished } || child.Header.Parent != (isAttached ? parent : null))
             {
                 var inbox = await driver.Reads.InboxAsync(scope, new(id));
                 var journal = await ReadJournal(driver.Reads, scope, new(id));
@@ -231,7 +232,7 @@ internal static class ContractNativeWorkload
                 $"{run.Workflow} {node} did not use {count} stable effect key(s)");
     }
 
-    private static async Task<List<string>> ReadJournal(Contract.IActorReads reads, Contract.BoundScope scope, Contract.ActorRef actor)
+    private static async Task<List<string>> ReadJournal(Contract.IActorReads reads, Contract.BoundScope scope, ActorCore.ActorRef actor)
     {
         var entries = new List<string>();
         Contract.PageToken? token = null;

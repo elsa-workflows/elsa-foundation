@@ -17,6 +17,10 @@
 .studio-editor-body > .studio-alert { margin: var(--studio-space-2) var(--studio-space-4); }
 
 /* The save status changes after every edit, so no length of it may move the buttons or the page: the title gives way first. */
+.studio-editor-page > .studio-breadcrumbs {
+  padding: var(--studio-space-2) var(--studio-space-4) 0;
+  background: var(--studio-surface);
+}
 .studio-editor-header {
   display: flex;
   align-items: center;
@@ -49,13 +53,18 @@
 .studio-editor-state {
   display: flex;
   align-items: center;
-  gap: var(--studio-space-3);
+  gap: var(--studio-space-2);
   min-width: 0;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   white-space: nowrap;
 }
 .studio-editor-state > * { flex: none; }
+.studio-editor-state-sep {
+  color: var(--studio-text-subtle);
+  font-weight: 600;
+  user-select: none;
+}
 .studio-editor-state > [data-state] { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
 /* The save state is what people look for, so the live text gives way first. */
 .studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1000 auto; text-overflow: ellipsis; }

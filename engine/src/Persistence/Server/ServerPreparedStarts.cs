@@ -1,6 +1,7 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -24,7 +25,7 @@ public static partial class ServerHosting
 
     /// <summary>Confirms the exact protected held start against the stored births.</summary>
     public static Task<RootStartProof> ConfirmPreparedStartAsync(Func<EngineDb> open, Contract.BoundScope scope,
-        Contract.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
+        ActorCore.ActorRef actor, string issuance, CancellationToken cancellationToken = default) =>
         Proofs(open, scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>

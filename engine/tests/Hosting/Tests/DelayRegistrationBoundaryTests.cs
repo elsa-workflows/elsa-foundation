@@ -5,9 +5,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Activities.Scheduling;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using DelayActivity = Elsa.Activities.Scheduling.Activities.Delay;
 using Native = Elsa.Workflows.Engine.Model;
 

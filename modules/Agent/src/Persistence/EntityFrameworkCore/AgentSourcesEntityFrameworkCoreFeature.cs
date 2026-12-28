@@ -1,6 +1,6 @@
 using CShells.Features;
 using Elsa.Agent.Persistence.EntityFrameworkCore.DependencyInjection;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Microsoft.Extensions.DependencyInjection;
 

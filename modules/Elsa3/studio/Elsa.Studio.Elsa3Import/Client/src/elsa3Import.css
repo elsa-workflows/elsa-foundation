@@ -75,22 +75,6 @@
   max-inline-size: 36rem;
 }
 
-.elsa3-import-files input::file-selector-button {
-  margin-inline-end: 0.6rem;
-  border: 0;
-  border-radius: var(--studio-radius-sm);
-  background: var(--studio-surface-raised);
-  color: var(--studio-text);
-  font: inherit;
-  font-weight: 600;
-  padding: 0.35rem 0.55rem;
-  cursor: pointer;
-}
-
-.elsa3-import-files input:disabled::file-selector-button {
-  cursor: default;
-}
-
 .elsa3-import-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));

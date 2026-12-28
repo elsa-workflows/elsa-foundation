@@ -1254,13 +1254,14 @@ describe("workflows module", () => {
     await waitForText(container, "Hello World");
     await click(buttonByText(container, "New workflow"));
     await vi.waitFor(() => expect(dialog(container).querySelector("h2")?.textContent).toBe("New workflow"));
-    const rootCards = dialog(container).querySelectorAll(".wf-root-card");
+    const rootCards = dialog(container).querySelectorAll<HTMLElement>("[role='radio']");
     expect(rootCards).toHaveLength(3);
-    expect(Array.from(rootCards).map(card => card.querySelector(".wf-root-card-title")?.textContent)).toEqual(["Flowchart", "Sequence", "BPMN"]);
+    expect(Array.from(rootCards).map(card => card.querySelector(".studio-choice-card-title")?.textContent)).toEqual(["Flowchart", "Sequence", "BPMN"]);
 
     await fill(inputByLabel(dialog(container), "Display name"), "Customer onboarding");
     await fill(textareaByLabel(dialog(container), "Description"), "Creates the first customer workflow.");
-    await click(inputByLabel(dialog(container), "Sequence"));
+    const sequenceCard = Array.from(rootCards).find(card => card.querySelector(".studio-choice-card-title")?.textContent === "Sequence") ?? null;
+    await click(sequenceCard);
     await click(buttonByText(dialog(container), "Create"));
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(

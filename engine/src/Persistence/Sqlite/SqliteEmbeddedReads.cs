@@ -1,14 +1,15 @@
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
 public static partial class SqliteEmbeddedHosting
 {
     internal static async ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(string path,
-        Contract.BoundScope scope, Contract.ActorRef child, string issuance, CancellationToken token)
+        Contract.BoundScope scope, ActorCore.ActorRef child, string issuance, CancellationToken token)
     {
         using var file = AcquireFile(path);
         EngineDb Open() => new EngineDb(file.Options);
@@ -47,57 +48,57 @@ public static partial class SqliteEmbeddedHosting
           Contract.IActorCommittedStateReads, Contract.IActorCommittedRetirementReads
     {
         ValueTask<bool> Contract.IActorCommittedRetirementReads.HasCommittedRetirementAsync(Contract.BoundScope scope,
-            Contract.ActorRef actor, CancellationToken cancellationToken) =>
+            ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
         ValueTask<Contract.CommittedActorCheckpoint?> Contract.IActorCommittedStateReads.ReadCommittedStateAsync(Contract.BoundScope scope,
-            Contract.ActorRef actor, CancellationToken cancellationToken) =>
+            ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.ReadInspectedStateAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
-        public ValueTask<bool> CanRetryParkDeliveryAsync(Contract.BoundScope scope, Contract.ActorRef actor, string selection,
+        public ValueTask<bool> CanRetryParkDeliveryAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string selection,
             CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
 
         public ValueTask<Contract.Page<Contract.ParkInboxEntry>?> ReadParkInboxAsync(Contract.BoundScope scope,
-            Contract.ActorRef actor, string selection, Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+            ActorCore.ActorRef actor, string selection, Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadParkInboxAsync(scope, actor, selection, from, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
 
-        public ValueTask<Contract.ActorPlaybackPage?> ReadPlaybackAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.ActorPlaybackPage?> ReadPlaybackAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.ActorPlaybackQuery query, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadPlaybackAsync(scope, actor, query, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
         public ValueTask<Contract.ActorSequencedJournalPage?> ReadSequencedJournalAsync(Contract.BoundScope scope,
-            Contract.ActorRef actor, long afterSequence, long? upperSequence, int limit, CancellationToken cancellationToken = default) =>
+            ActorCore.ActorRef actor, long afterSequence, long? upperSequence, int limit, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadSequencedJournalAsync(scope, actor, afterSequence, upperSequence, limit, cancellationToken),
                 cancellationToken, normalizeLockTimeout: true);
 
-        public ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> ListRecordedValuesAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             string activityExecution, CancellationToken token) =>
             ReadAsync(reads => reads.ListRecordedValuesAsync(scope, actor, activityExecution, token), token, normalizeLockTimeout: true);
 
-        public ValueTask<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.ActorRecordedValuePayload?> ReadRecordedValueAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             string activityExecution, long revision, int ordinal, string subject, string correlation, CancellationToken token) =>
             ReadAsync(reads => reads.ReadRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, subject, correlation, token),
                 token, normalizeLockTimeout: true);
 
-        public ValueTask<bool> EraseRecordedValueAsync(Contract.BoundScope scope, Contract.ActorRef actor, string activityExecution, long revision,
+        public ValueTask<bool> EraseRecordedValueAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string activityExecution, long revision,
             int ordinal, CancellationToken token) =>
             ReadAsync(reads => reads.EraseRecordedValueAsync(scope, actor, activityExecution, revision, ordinal, token), token, normalizeLockTimeout: true);
 
         public ValueTask<int> ExpireRecordedValuesAsync(Contract.BoundScope scope, CancellationToken token) =>
             ReadAsync(reads => reads.ExpireRecordedValuesAsync(scope, token), token, normalizeLockTimeout: true);
 
-        public ValueTask<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.ActorTerminalOutput?> ReadTerminalOutputAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             long endedAt, bool includeValues, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken), cancellationToken);
 
-        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<Contract.ActorView?> GetAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.GetAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);
 
-        public async ValueTask<(string TypeData, string? State, Contract.ActorStatus Status)?> ReadCommittedStateAsync(
-            Contract.BoundScope scope, Contract.ActorRef actor, CancellationToken cancellationToken)
+        public async ValueTask<(string TypeData, string? State, ActorCore.ActorStatus Status)?> ReadCommittedStateAsync(
+            Contract.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(scope);
             if (!scope.IsHostIsolated) return null;
@@ -105,7 +106,7 @@ public static partial class SqliteEmbeddedHosting
                 cancellationToken, normalizeLockTimeout: true);
         }
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.InboxAsync(scope, actor, from, cancellationToken), cancellationToken);
 
@@ -114,7 +115,7 @@ public static partial class SqliteEmbeddedHosting
             ReadAsync(reads => reads.ListAsync(scope, query, from, cancellationToken), cancellationToken,
                 normalizeLockTimeout: true);
 
-        public ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, Contract.ActorRef actor,
+        public ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
             Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
             ReadAsync(reads => reads.TailAsync(scope, actor, from, cancellationToken), cancellationToken);
 
@@ -128,7 +129,7 @@ public static partial class SqliteEmbeddedHosting
                 EngineDb Open() => new EngineDb(file.Options);
                 var cursor = await new RootAdmission(Open, TimeSpan.Zero).OpenJournalCursorAsync(token);
                 var store = new EfStore(Open);
-                return await read(new RootReads(store, cursor, pageSize));
+                return await read(store.OpenRootReads(cursor, pageSize));
             }
             catch (SqliteException error) when (normalizeLockTimeout && error.SqliteErrorCode is 5 or 6)
             {

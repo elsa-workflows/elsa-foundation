@@ -1,4 +1,4 @@
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Specifications.PackageManifest.Generator.Hints;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Entities;
@@ -29,6 +29,6 @@ using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Entities;
 // version they read; that holds by review until #2606 restores a compiled check.
 [assembly: EfSchemaFamily(Elsa3ImportEfModule.SchemaFamily, "Elsa3.Activities.Design.Import", Elsa3ImportEfModule.SchemaVersion)]
 
-// Content and integrity columns: see foundation/Persistence/src/EntityFramework/EXTENSION_POINTS.md, "Content and integrity columns".
+// Content and integrity columns: see foundation/Persistence/src/EntityFrameworkCore/EXTENSION_POINTS.md, "Content and integrity columns".
 [assembly: EfSchemaContent(Elsa3ImportEfModule.SchemaFamily, typeof(Elsa3ImportCollectionRecord), nameof(Elsa3ImportCollectionRecord.ContentJson))]
 [assembly: EfSchemaContent(Elsa3ImportEfModule.SchemaFamily, typeof(Elsa3ImportReceiptRecord), nameof(Elsa3ImportReceiptRecord.ContentJson))]

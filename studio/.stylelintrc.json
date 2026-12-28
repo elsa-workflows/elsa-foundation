@@ -15,7 +15,6 @@
         "../modules/Elsa3/studio/**/*.css",
         "../modules/ExpressionEditors.JavaScript/studio/**/*.css",
         "../modules/ExpressionEditors.Liquid/studio/**/*.css",
-        "../modules/ExtensionBuilder/studio/**/*.css",
         "../modules/FeatureManagement/studio/**/*.css",
         "../modules/UserTasks/studio/**/*.css",
         "../modules/Workflows/studio/**/*.css",

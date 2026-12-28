@@ -1,5 +1,5 @@
 using System.Text;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -7,7 +7,8 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -123,7 +124,7 @@ internal static class RetainedRootResponseChecks
         {
             var first = await WaitForResponseAsync(handoff, response);
             Require(first.Present && Encoding.UTF8.GetString(first.Payload ?? []) == First &&
-                (await reads.GetAsync(Scope, response.Actor, token))?.Header.Status == Contract.ActorStatus.Running,
+                (await reads.GetAsync(Scope, response.Actor, token))?.Header.Status == ActorCore.ActorStatus.Running,
                 "the first response is committed while its actor is still running");
             Require(await handoff.ReadResponseAsync(response.Actor, response.Issuance, new string('b', 64), token) is null &&
                 await handoff.ReadResponseAsync(response.Actor, missing.Issuance, ResponseKey, token) is null &&
@@ -133,9 +134,9 @@ internal static class RetainedRootResponseChecks
             Require(!absent.Present && absent.Payload is null, "a terminal turn without an authored response records committed absence");
             var oversized = await WaitForResponseAsync(handoff, large);
             Require(oversized is { Present: true, Payload: null }, "an oversized first response yields a bounded durable marker");
-            var passed = await ingress.SendAsync(Scope, new Contract.Target.Ref(response.Actor), "finish-response", "finish", cancellationToken: token);
-            Require(passed.Outcome == Contract.AdmissionOutcome.Accepted, "a second response runs in a later turn");
-            while ((await reads.GetAsync(Scope, response.Actor, token))?.Header.Status != Contract.ActorStatus.Finished)
+            var passed = await ingress.SendAsync(Scope, new ActorCore.Target.Ref(response.Actor), "finish-response", "finish", cancellationToken: token);
+            Require(passed.Outcome == ActorCore.AdmissionOutcome.Accepted, "a second response runs in a later turn");
+            while ((await reads.GetAsync(Scope, response.Actor, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                 await Task.Delay(20, token);
             Require(await retention.Policies.TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.Zero),
                 long.MaxValue, cancellationToken: token) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
@@ -171,7 +172,7 @@ internal static class RetainedRootResponseChecks
                 observed = offer;
                 return ValueTask.FromResult(true);
             }, token);
-            return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } started } && observed is { } pending && started == pending.Actor
+            return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } started } && observed is { } pending && started == pending.Actor
                 ? pending : throw new InvalidOperationException("The prepared root has no accepted physical birth.");
         }
 
@@ -194,34 +195,34 @@ internal static class RetainedRootResponseChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class ResponseActor : Contract.IActorType
+    private sealed class ResponseActor : ActorCore.IActorType
     {
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             turn.State = "{}";
-            if (turn.Inbox.Single().Kind == Contract.Kinds.Start) turn.SetHeader(turn.Header.TypeData, turn.Header.Labels);
-            var response = (Contract.IRetainedRootResponseTurn)turn;
+            if (turn.Inbox.Single().Kind == ActorCore.Kinds.Start) turn.SetHeader(turn.Header.TypeData, turn.Header.Labels);
+            var response = (ActorCore.IRetainedRootResponseTurn)turn;
             if (turn.Inbox.Single().Kind == "finish")
             {
                 response.RetainFirstResponse(ResponseKey, Second);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else if (turn.Header.TypeData == "missing")
             {
                 response.RetainFirstResponse(ResponseKey, null);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else if (turn.Header.TypeData == "large")
             {
                 response.RetainFirstResponse(ResponseKey, new string('x', Elsa.Workflows.Engine.Durable.FoundationMetadataLimits.MessageContentBytes + 1));
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else response.RetainFirstResponse(ResponseKey, First);
             return ValueTask.CompletedTask;

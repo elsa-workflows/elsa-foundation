@@ -22,7 +22,7 @@ import { copyText, DisclosureFold, StudioAlert, StudioButton, StudioDialog, Stud
 import type { WorkflowEditorDocumentAdapter } from "./WorkflowEditorDocumentAdapter";
 import { activityPaletteNotice, getActivityPaletteContext, isActivityOfferedInContext } from "../canvas/activityPaletteContext";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Boxes, Copy, Download, Flag, PackageOpen, Plus, Send, Sparkles, Upload } from "lucide-react";
+import { ArrowLeft, Boxes, Copy, Download, Flag, PackageOpen, Play, Plus, Send, Sparkles, Upload } from "lucide-react";
 import { authSessionEndedEvent, authSessionStartedEvent, expressionEditorSessionEndedEvent, useMay, useStudioWorkspaceTitle, type StudioActivityPropertyEditorContribution, type StudioAssistantRegistry, type StudioEndpointContext, type StudioExpressionEditorContribution, type StudioExpressionToolingClient, type StudioWorkflowDesignerPanelContribution, type StudioWorkflowRunInputEditorContribution, type StudioTestStimulusEditorContribution } from "@elsa-workflows/studio-sdk";
 import type { ActivityCatalogItem, ActivityExecutionStateSummary, ActivityNode, ValidationError, WorkflowDraft, WorkflowInput } from "../workflow-model/workflowTypes";
 import {
@@ -166,6 +166,7 @@ import { PublicationReviewDialog } from "../publishing/PublicationReviewDialog";
 import { useAiProviderAvailability } from "../assistant/useAiProviderAvailability";
 import { useActivityAuthoringCapabilities, useFullActivityDefinitionVersion } from "../activity-definitions/activityDesignApi";
 import { isHttpEndpointType } from "../test-runs/http/httpTestRequest";
+import { PublishedHttpEndpointUrl } from "../activity-properties/PublishedHttpEndpointUrl";
 import { useWorkflowEditorSaveCommands } from "./useWorkflowEditorSaveCommands";
 import { createLazyExpressionToolingClient } from "../expressions/lazyExpressionToolingClient";
 import type { ExpressionToolingCacheIdentity } from "../expressions/expressionToolingClient";
@@ -1461,6 +1462,15 @@ export function WorkflowEditor({
   // A panel that loads its data when it opens has to be mounted again when it is opened again.
   const whileOpen = (id: string, panel: React.ReactNode) => activeRightPanelId === id ? panel : null;
   const activityTabs = inspectedNode ? activityInspectorTabs({
+    publishedHttpUrls: inspectedIsHttpEndpoint && !editorDoc.pinned && !documentAdapter && publicationStatus.status === "active"
+      ? publicationStatus.slots.map(slot => <PublishedHttpEndpointUrl
+          key={JSON.stringify([context.baseUrl, inspectedNode.nodeId, slot.slotName, slot.artifactId, slot.revision])}
+          context={context}
+          publication={slot}
+          activityId={inspectedNode.nodeId}
+          showChannel={publicationStatus.slots.length > 1 || slot.slotName !== "default"}
+        />)
+      : undefined,
     bpmnRoutingPanel: bpmnInspectorProps && selectedNode ? <BpmnElementConfiguration {...bpmnInspectorProps} showElementName={false} /> : undefined,
     bpmnDetailsPanel: bpmnInspectorProps && selectedNode ? <BpmnElementNameField element={bpmnInspectorProps.element} onChangeElement={bpmnInspectorProps.onChangeElement} readOnly={bpmnInspectorProps.readOnly} label="BPMN element name" /> : undefined,
     context,
@@ -1644,7 +1654,7 @@ export function WorkflowEditor({
   const pinnedReason = editorDoc.pinned ? "Go back to editing first." : undefined;
   const runLive = () => { void runPublishedWorkflow(); };
   const runLiveAction = !mayRunLive ? undefined : {
-    label: "Run live version", busyLabel: "Starting…", busy: !!publishedRun.runningArtifactId, disabledReason: canRunPublished ? undefined : runPublishedTitle, onAction: runLive
+    label: "Run live version", icon: <Play size={14} aria-hidden="true" />, busyLabel: "Starting…", busy: !!publishedRun.runningArtifactId, disabledReason: canRunPublished ? undefined : runPublishedTitle, onAction: runLive
   };
   const publishing = operation === "publicationPreflight" || operation === "promoting" || operation === "publishing";
   const startingTestRun = operation === "testRunPreparing" || operation === "testRunStarting";
@@ -1888,6 +1898,7 @@ export function WorkflowEditor({
         history={!mayEdit ? undefined : { canUndo: canUndoNow && !editorDoc.readOnly, canRedo: canRedoNow && !editorDoc.readOnly, onUndo: undo, onRedo: redo }}
         secondaryAction={documentAdapter ? undefined : !mayManagePublications ? runLiveAction : {
           label: "Test run",
+          icon: <Play size={14} aria-hidden="true" />,
           busyLabel: "Starting…",
           busy: startingTestRun,
           disabledReason: operations?.testRuns.state === "unavailable" ? operations.testRuns.reason ?? "Test runs are unavailable on this server."

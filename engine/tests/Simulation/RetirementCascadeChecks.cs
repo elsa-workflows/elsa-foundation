@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -24,7 +24,7 @@ internal static class RetirementCascadeChecks
         var scope = ContractScopes.Bind("retirement-cascade");
         var probe = new Probe();
         var ingress = new InMemoryIngress(store, new Requests("retirement-cascade"), "retirement-cascade",
-            (_, kind) => kind is Contract.Kinds.Delete or Contract.Kinds.Terminate);
+            (_, kind) => kind is ActorCore.Kinds.Delete or ActorCore.Kinds.Terminate);
         var reads = new ActorList(store, 10);
         var cascades = new List<Message>();
         var refused = 0;
@@ -42,7 +42,7 @@ internal static class RetirementCascadeChecks
             new WorkerOptions { Monotonic = () => 0 });
         var worker = NewWorker();
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")), "parent", Contract.Kinds.Start);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start);
         var parent = started.Actor!.Value;
         await Step(parent);
         var child = await Spawn(parent, "spawn-child");
@@ -104,12 +104,12 @@ internal static class RetirementCascadeChecks
         }
 
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
-        var operation = Json.Write(new Contract.OperatorCommand(selection));
-        var delete = await Send(child, "delete-child", Contract.Kinds.Delete, operation);
-        var terminate = await Send(child, "terminate-child", Contract.Kinds.Terminate, operation);
+        var operation = Json.Write(new ActorCore.OperatorCommand(selection));
+        var delete = await Send(child, "delete-child", ActorCore.Kinds.Delete, operation);
+        var terminate = await Send(child, "terminate-child", ActorCore.Kinds.Terminate, operation);
         await Step(child);
         var marker = store.Instances[finished.Id];
-        check(delete.Outcome == Contract.AdmissionOutcome.Accepted && terminate.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(delete.Outcome == ActorCore.AdmissionOutcome.Accepted && terminate.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             marker is { Retired: true, HeldCascade: { } } && marker.Parent == Row(parent).Id &&
             marker.ParentCreation == Row(parent).Creation &&
             obligation.Count == total && marker.HeldCascade.Children.SequenceEqual(obligation) &&
@@ -168,21 +168,21 @@ internal static class RetirementCascadeChecks
             obligation.All(address => store.Instances.GetValueOrDefault(address.Id)?.Status == InstanceStatus.Cancelled) &&
             Row(last).Status == InstanceStatus.Cancelled;
 
-        async Task<Contract.ActorRef> Spawn(Contract.ActorRef from, string id)
+        async Task<ActorCore.ActorRef> Spawn(ActorCore.ActorRef from, string id)
         {
             await Send(from, id, "spawn");
             await Step(from);
-            var next = new Contract.ActorRef(Row(from).State);
+            var next = new ActorCore.ActorRef(Row(from).State);
             await Step(next);
             return next;
         }
 
-        ValueTask<Contract.Admission> Send(Contract.ActorRef to, string id, string kind, string? payload = null) =>
-            ingress.SendAsync(scope, new Contract.Target.Ref(to), id, kind, payload);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef to, string id, string kind, string? payload = null) =>
+            ingress.SendAsync(scope, new ActorCore.Target.Ref(to), id, kind, payload);
 
-        InstanceRow Row(Contract.ActorRef actor) => store.Instances[store.FoundationTarget(scope.Tenant, actor.Id)!.Id];
+        InstanceRow Row(ActorCore.ActorRef actor) => store.Instances[store.FoundationTarget(scope.Tenant, actor.Id)!.Id];
 
-        async Task Step(Contract.ActorRef actor)
+        async Task Step(ActorCore.ActorRef actor)
         {
             var address = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
             await worker.PollAsync();
@@ -237,12 +237,12 @@ internal static class RetirementCascadeChecks
                 [new(before.Id, after, before.Revision, [], [], [], [], [], "[]", Delete: true)], [], []));
     }
 
-    private sealed class Probe : Contract.IActorType
+    private sealed class Probe : ActorCore.IActorType
     {
         public string Type => "retirement-cascade";
         public TaskCompletionSource<CancellationToken> JobEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
                 switch (message.Kind)
@@ -253,24 +253,24 @@ internal static class RetirementCascadeChecks
                         for (var child = 0; child < int.Parse(message.Payload!, System.Globalization.CultureInfo.InvariantCulture); child++)
                             turn.Start(new(Type, "child"));
                         break;
-                    case "finish": turn.End(Contract.ActorStatus.Finished); break;
-                    case "cancel": turn.End(Contract.ActorStatus.Cancelled); break;
-                    case Contract.Kinds.ChildFinished when turn.Header.TypeData == "parent": turn.Hold(message); break;
-                    case Contract.Kinds.Terminate: turn.End(Contract.ActorStatus.Cancelled); break;
+                    case "finish": turn.End(ActorCore.ActorStatus.Finished); break;
+                    case "cancel": turn.End(ActorCore.ActorStatus.Cancelled); break;
+                    case ActorCore.Kinds.ChildFinished when turn.Header.TypeData == "parent": turn.Hold(message); break;
+                    case ActorCore.Kinds.Terminate: turn.End(ActorCore.ActorStatus.Cancelled); break;
                 }
             return default;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             using var cleanup = cancellationToken.Register(static () => throw new InvalidOperationException("Test job cleanup failed."));
             JobEntered.TrySetResult(cancellationToken);
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return null;
         }
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
     }
 }

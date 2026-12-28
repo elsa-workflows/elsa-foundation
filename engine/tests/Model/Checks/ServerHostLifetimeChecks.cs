@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -30,13 +30,13 @@ internal static class ServerHostLifetimeChecks
         var scope = EmbeddedTenant.Bind("host-lifetime");
         var ingress = new ServerRootIngress(new(Open, TimeSpan.FromHours(1)), WaitingActor.Name);
         var reads = await ProductStore.OpenReadsAsync(store, Open, token);
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-            "start", Contract.Kinds.Start, cancellationToken: token);
-        Require(start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the first root is admitted");
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+            "start", ActorCore.Kinds.Start, cancellationToken: token);
+        Require(start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the first root is admitted");
         var reference = start.Actor!.Value;
-        var sibling = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "sibling")),
-            "sibling-start", Contract.Kinds.Start, cancellationToken: token);
-        Require(sibling is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "an independent sibling root is admitted");
+        var sibling = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "sibling")),
+            "sibling-start", ActorCore.Kinds.Start, cancellationToken: token);
+        Require(sibling is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "an independent sibling root is admitted");
         var siblingReference = sibling.Actor!.Value;
         var initial = new WaitingActor();
         using (var host = Build("lifetime-first", initial))
@@ -88,8 +88,8 @@ internal static class ServerHostLifetimeChecks
         {
             await replacement.StartAsync(token);
             var resumed = await SendCompleteAsync();
-            Require(resumed.Outcome == Contract.AdmissionOutcome.Accepted, "the replacement accepts a continuation");
-            while (await reads.GetAsync(scope, reference, token) is not { Header.Status: Contract.ActorStatus.Finished })
+            Require(resumed.Outcome == ActorCore.AdmissionOutcome.Accepted, "the replacement accepts a continuation");
+            while (await reads.GetAsync(scope, reference, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
                 await Task.Delay(25, token);
             var finished = await store.ReadFirstRootAsync(scope.Tenant, reference.Id, token);
             var fence = await ReadFenceAsync();
@@ -100,7 +100,7 @@ internal static class ServerHostLifetimeChecks
             Require(prefix.Items is [{ Revision: 1 }, ..] && prefix.Next is not null &&
                 suffix.Items is [{ Revision: 2 }, ..] && suffix.Items.All(entry => entry.Revision == 2),
                 "the original journal bookmark returns the resumed revision");
-            Require((await SendCompleteAsync()).Outcome == Contract.AdmissionOutcome.Duplicate &&
+            Require((await SendCompleteAsync()).Outcome == ActorCore.AdmissionOutcome.Duplicate &&
                 (await reads.TailAsync(scope, reference, suffix.Next, token)).Items.Count == 0,
                 "replaying the continuation adds no journal entry");
             await replacement.StopAsync(token);
@@ -169,9 +169,9 @@ internal static class ServerHostLifetimeChecks
         async Task CheckJoinedStopNoEscalationAsync()
         {
             const string name = "joined-stop-no-escalation";
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                name + "-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                name + "-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var escalations = 0;
             var service = new ServerHostedService(Open, name, held, _ => Interlocked.Increment(ref escalations),
@@ -367,9 +367,9 @@ internal static class ServerHostLifetimeChecks
         async Task CheckJoinedStopWarningAsync()
         {
             const string name = "joined-stop-warning";
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                name + "-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                name + "-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var log = new RecordingLogger();
             var service = new ServerHostedService(Open, name, held, _ => { },
@@ -429,9 +429,9 @@ internal static class ServerHostLifetimeChecks
         async Task CheckDisposeReportsOnceAsync()
         {
             const string name = "dispose-report";
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                name + "-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                name + "-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var log = new RecordingLogger();
             var service = new ServerHostedService(Open, name, held, Environment.FailFast,
@@ -463,9 +463,9 @@ internal static class ServerHostLifetimeChecks
         async Task CheckJoinedDisposeKillsAsync()
         {
             const string name = "dispose-joins";
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                name + "-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                name + "-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var escalation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var service = new ServerHostedService(Open, name, held, reason => escalation.TrySetResult(reason),
@@ -529,9 +529,9 @@ internal static class ServerHostLifetimeChecks
                 catch (Exception) when (!token.IsCancellationRequested) { }
                 return;
             }
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                name + "-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                name + "-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {name} probe admits an independent root");
             var held = new WaitingActor();
             var log = new RecordingLogger();
             var prompt = new ServerHostedService(Open, name, held, reason => escalation.TrySetResult(reason), loop, log, requests: Requests(name));
@@ -550,9 +550,9 @@ internal static class ServerHostLifetimeChecks
 
         async Task CheckTurnDeadlineAsync()
         {
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(WaitingActor.Name, "fixture")),
-                "deadline-start", Contract.Kinds.Start, cancellationToken: token);
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the deadline probe admits an independent root");
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),
+                "deadline-start", ActorCore.Kinds.Start, cancellationToken: token);
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the deadline probe admits an independent root");
             var held = new WaitingActor();
             var escalation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var host = Build("lifetime-deadline", held, reason => escalation.TrySetResult(reason));
@@ -656,8 +656,8 @@ internal static class ServerHostLifetimeChecks
         }
 
         Task<PartitionEntity> ReadFenceAsync() => observer.Partitions.AsNoTracking().SingleAsync(token);
-        ValueTask<Contract.Admission> SendCompleteAsync() =>
-            ingress.SendAsync(scope, new Contract.Target.Ref(reference), "complete", "complete", cancellationToken: token);
+        ValueTask<ActorCore.Admission> SendCompleteAsync() =>
+            ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "complete", "complete", cancellationToken: token);
     }
 
     /// <summary>A logger that keeps the exceptions of its Error entries.</summary>
@@ -670,27 +670,27 @@ internal static class ServerHostLifetimeChecks
 
     private static async Task StartInMemoryActorAsync(Elsa.Workflows.Engine.Durable.InMemoryStore store, RuntimeNode node, string type)
     {
-        var ingress = new Elsa.Workflows.Engine.Persistence.InMemory.InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(node.Node), node.Node);
-        var receipt = await ingress.SendAsync(Elsa.Workflows.Engine.TestSupport.ContractScopes.Bind(node.Node),
-            new Contract.Target.Start(new(type, "held", History: Contract.History.Full)), "start", Contract.Kinds.Start);
-        if (receipt.Outcome != Contract.AdmissionOutcome.Accepted) throw new InvalidOperationException("The held job actor must start.");
+        var ingress = new Elsa.Workflows.Engine.Persistence.InMemory.Testing.InMemoryIngress(store, new Elsa.Workflows.Engine.Durable.Requests(node.Node), node.Node);
+        var receipt = await ingress.SendAsync(Elsa.Workflows.Engine.Testing.ContractScopes.Bind(node.Node),
+            new ActorCore.Target.Start(new(type, "held", History: ActorCore.History.Full)), "start", ActorCore.Kinds.Start);
+        if (receipt.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException("The held job actor must start.");
     }
 
     /// <summary>An actor whose start issues one job that waits for <see cref="Finish"/>, ignoring cancellation.</summary>
-    private sealed class HeldJobActor : Contract.IActorType
+    private sealed class HeldJobActor : ActorCore.IActorType
     {
         internal const string Name = "held-job-actor";
         public string Type => Name;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
-            if (turn.Inbox.Any(message => message.Kind == Contract.Kinds.Start))
+            if (turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.Start))
             {
                 turn.State = Elsa.Workflows.Engine.Durable.Json.Write("waiting");
                 turn.StartJob("held");
@@ -698,7 +698,7 @@ internal static class ServerHostLifetimeChecks
             return default;
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             Entered.TrySetResult();
             await Finish.Task;
@@ -764,7 +764,7 @@ internal static class ServerHostLifetimeChecks
         Console.WriteLine($"ok {message}");
     }
 
-    private sealed class WaitingActor(bool acceptStart = true) : Contract.IActorType
+    private sealed class WaitingActor(bool acceptStart = true) : ActorCore.IActorType
     {
         internal const string Name = "lifetime-actor";
         public string Type => Name;
@@ -774,9 +774,9 @@ internal static class ServerHostLifetimeChecks
         internal TaskCompletionSource ReleaseSibling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Turns { get; private set; }
 
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             Turns++;
             if (turn.StartSettings is not null)
@@ -790,12 +790,12 @@ internal static class ServerHostLifetimeChecks
             }
             if (turn.State != WaitingState || turn.Inbox is not [{ Kind: "complete" }])
                 throw new InvalidOperationException("The continuation requires the previous host's checkpoint.");
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

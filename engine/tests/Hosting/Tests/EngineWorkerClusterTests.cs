@@ -499,7 +499,7 @@ public sealed class EngineWorkerClusterTests(ITestOutputHelper output)
         {
             // The root row stays until retention removes it.
             await using var engine = OpenEngine();
-            while (await engine.Set<ActorListItemEntity>().CountAsync(run => run.Status == (int)Elsa.Workflows.Engine.Contracts.ActorStatus.Finished, Token) < workflows)
+            while (await engine.Set<ActorListItemEntity>().CountAsync(run => run.Status == (int)Elsa.Actors.Core.ActorStatus.Finished, Token) < workflows)
                 await Task.Delay(50, Token);
         }
 

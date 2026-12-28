@@ -27,7 +27,7 @@ test("views and filters combine, and every filter can be removed", async ({ page
 test("More filters finds a run by its correlation and time, once the value is complete", async ({ page }) => {
   await openRuns(page);
   const requests = () => page.evaluate(() => (window as Window & { __goldenRunRequests?: string[] }).__goldenRunRequests!);
-  await page.getByRole("button", { name: /More filters/ }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   const before = (await requests()).length;
   await page.getByLabel("Correlation ID", { exact: true }).pressSequentially("corr-08");
   expect(await requests()).toHaveLength(before);

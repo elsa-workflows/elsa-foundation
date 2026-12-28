@@ -11,6 +11,12 @@ function makeActivity(nodeId: string): ActivityNode {
   return { nodeId, activityVersionId: `${nodeId}-v1`, inputs: [], outputs: [] };
 }
 
+function sequence(nodeId: string, ...activities: ActivityNode[]): ActivityNode {
+  return { ...makeActivity(nodeId), structure: {
+    kind: "elsa.sequence.structure", schemaVersion: "1.0.0", payload: { activities }
+  } };
+}
+
 function makeDraft(id: string, rootNodeId = "root"): WorkflowDraft {
   return {
     id,
@@ -52,8 +58,50 @@ describe("workflowDocumentReducer", () => {
     expect(next.draft).toBe(draft);
     expect(next.frames).toEqual([]);
     expect(next.selectedNodeId).toBeNull();
-    // Preserved through a post-promote reload; a stale run self-invalidates.
+    // A stale run self-invalidates against the loaded draft.
     expect(next.testRun).toBe(testRun);
+  });
+
+  it("keeps the activity selected in its nested scope when publication loads the new draft", () => {
+    const start = dirtyState();
+    const frames = [{ ownerNodeId: "owner", slotId: "elsa.sequence.structure:activities", label: "Owner / Activities" }];
+    const root = sequence("root", sequence("owner", makeActivity("node-1")));
+    const draft = { ...makeDraft("draft-b"), state: { rootActivity: root } };
+    const next = workflowDocumentReducer({ ...start, frames }, { type: "draftLoaded", draft, preserveViewWith: [] });
+
+    expect(next.draft).toBe(draft);
+    expect(next.frames).toEqual(frames);
+    expect(next.selectedNodeId).toBe("node-1");
+    expect(next.testRun).toBe(testRun);
+  });
+
+  it("falls back to the closest surviving scope and clears a removed selection", () => {
+    const outer = { ownerNodeId: "outer", slotId: "elsa.sequence.structure:activities", label: "Outer / Activities" };
+    const inner = { ownerNodeId: "owner", slotId: "elsa.sequence.structure:activities", label: "Owner / Activities" };
+    const start = { ...dirtyState(), frames: [outer, inner] };
+    const draft = { ...makeDraft("draft-b"), state: { rootActivity: sequence("root", sequence("outer", makeActivity("other"))) } };
+    const next = workflowDocumentReducer(start, { type: "draftLoaded", draft, preserveViewWith: [] });
+
+    expect(next.frames).toEqual([outer]);
+    expect(next.selectedNodeId).toBeNull();
+  });
+
+  it("keeps a selected BPMN element by its canvas ID", () => {
+    const root = { ...makeActivity("process"), structure: {
+      kind: "elsa.bpmn.structure", schemaVersion: "1.0.0",
+      payload: { activities: [], elements: [{ elementId: "gateway", elementType: "bpmn:exclusiveGateway" }] }
+    } };
+    const draft = { ...makeDraft("draft-b"), state: { rootActivity: root } };
+    const state = { ...dirtyState(), frames: [], selectedNodeId: "gateway" };
+
+    expect(workflowDocumentReducer(state, { type: "draftLoaded", draft, preserveViewWith: [] }).selectedNodeId).toBe("gateway");
+  });
+
+  it("clears the selection when a refresh loads a different definition", () => {
+    const draft = { ...makeDraft("draft-b"), definitionId: "def-2", state: { rootActivity: sequence("root", makeActivity("node-1")) } };
+    const next = workflowDocumentReducer({ ...dirtyState(), frames: [] }, { type: "draftLoaded", draft, preserveViewWith: [] });
+
+    expect(next.selectedNodeId).toBeNull();
   });
 
   it("draftLoaded can clear the draft", () => {

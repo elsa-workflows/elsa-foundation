@@ -21,7 +21,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj" />
-    <ProjectReference Include="../../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../../Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
   </ItemGroup>
   <ItemGroup>

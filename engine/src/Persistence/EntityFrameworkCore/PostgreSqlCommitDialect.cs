@@ -18,8 +18,8 @@ internal sealed class PostgreSqlCommitDialect() : ReturningDialect(EfStore.RootC
     public override string DeleteJoin(string table, string source, string on) => $"""DELETE FROM "{table}" AS t USING {source} WHERE {on}""";
 
     /// <summary>Rows that another transaction holds are left for the next call, so no node waits for another.</summary>
-    public override string DeleteExpired(string table, string until, int count, string and = "") => $"""
+    protected override string DeletePage(string table, string until, int count, string where) => $"""
         DELETE FROM "{table}" WHERE ctid = ANY(ARRAY(
-            SELECT ctid FROM "{table}" {Expired(until, and)} ORDER BY "{until}" LIMIT {count} FOR UPDATE SKIP LOCKED))
+            SELECT ctid FROM "{table}" {where} ORDER BY "{until}" LIMIT {count} FOR UPDATE SKIP LOCKED))
         """;
 }

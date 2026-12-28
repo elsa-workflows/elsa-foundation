@@ -1,9 +1,10 @@
-using Elsa.Workflows.Engine.Hosting.TestSupport;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Hosting.Testing;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
@@ -388,7 +389,7 @@ internal static class StructuredMigrationChecks
         Wf.Workflow(id, TestWf.Sequence("sequence", children), ("output", null));
 
     private sealed class WaitingActor(InMemoryStore store, InMemoryActorFixture foundation, Contract.BoundScope scope, Contract.IIngress ingress,
-        Contract.ActorRef actor, IScopeActivation owner) : IAsyncDisposable
+        ActorCore.ActorRef actor, IScopeActivation owner) : IAsyncDisposable
     {
         internal static async Task<WaitingActor> StartAsync(Workflow source, string mode, string? trigger = null, bool singleTurn = false)
         {
@@ -426,7 +427,7 @@ internal static class StructuredMigrationChecks
 
         internal async Task PublishAsync(string key = "ready")
         {
-            await ingress.SendAsync(scope, new Contract.Target.Event("event:" + key), key, "published", "yes");
+            await ingress.SendAsync(scope, new ActorCore.Target.Event("event:" + key), key, "published", "yes");
             await PumpAsync();
         }
 
