@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -95,7 +96,7 @@ internal static class ServerShippedFormatChecks
             Require(fetched is { Status: InstanceStatus.Finished } && Variable(fetched, "outcome") == "200" && partner.Calls("/ok") == 1,
                 "its SendHttpRequest job runs after the answer, settles, and the root commits Finished");
             var fetchedActor = fetched!.Actor.Id;
-            await RetentionPolicyChecks.CheckAsync(foundation, scope, ContractScopes.Bind("other-retention-tenant"), Open, fetched.TerminalAt!.Value, stop);
+            await RetentionPolicyChecks.CheckAsync(foundation.RetentionPolicies, scope, ContractScopes.Bind("other-retention-tenant"), Open, fetched.TerminalAt!.Value, stop);
             // A timed job that passes its deadline settles on the Timeout outcome.
             var stuck = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("stuck")), "stuck-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
@@ -375,8 +376,9 @@ internal static class ServerShippedFormatChecks
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
             await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
             await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", new(), default, 1, token));
-            await RefusesFormatAsync(() => store.ReadRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", token));
-            await RefusesFormatAsync(() => store.TryApplyRootRetentionPolicyAsync(ContractScopes.Bind("tenant"), "workflow", 0, new(), 0, confirmation: null, token));
+            var policies = new RootRetention(new DeliveryStore(open), "workflow");
+            await RefusesFormatAsync(() => policies.ReadRetentionPolicyAsync(ContractScopes.Bind("tenant"), token).AsTask());
+            await RefusesFormatAsync(() => policies.TryApplyRetentionPolicyAsync(ContractScopes.Bind("tenant"), 0, new(), 0, cancellationToken: token).AsTask());
             await RefusesFormatAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));
             await RefusesFormatAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, 1, token));
             Require(true, "the owner and all shipped snapshot readers refuse a store of another format");

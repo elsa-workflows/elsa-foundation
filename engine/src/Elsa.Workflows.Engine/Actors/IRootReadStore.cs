@@ -5,8 +5,7 @@ namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
 /// What <see cref="RootReads"/> asks of a store. Each read is one consistent snapshot, and its <c>AsOf</c> is the store's clock in that
-/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor. Retention operations here run independently
-/// of an actor's owner.
+/// snapshot. A tenant's reads see only that tenant's actors. An empty reference matches no actor.
 /// </summary>
 internal interface IRootReadStore
 {
@@ -30,14 +29,6 @@ internal interface IRootReadStore
     Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after,
         int limit, CancellationToken token);
     Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
-
-    Task<ActorCore.ActorRetentionPolicy> ReadRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, CancellationToken token);
-    Task<ActorCore.ActorRetentionPolicyChange> TryApplyRootRetentionPolicyAsync(ActorCore.BoundScope scope, string actorType, long expectedRevision,
-        ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token);
-    Task<ActorCore.ActorRetentionPage> DeleteExpiredRootsAsync(ActorCore.BoundScope scope, string actorType, ActorCore.IActorType actor, int limit,
-        ActorCore.ActorRetentionCursor? from, CancellationToken token);
-
-
 }
 
 /// <summary>An actor's state as its last commit left it.</summary>

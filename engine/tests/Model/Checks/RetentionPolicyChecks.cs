@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -83,8 +84,8 @@ internal static class RetentionPolicyChecks
             "provider policy reads and writes refuse an unauthenticated committed row without changing the policy");
 
         var millisecond = TimeSpan.FromMilliseconds(1);
-        Require(RetentionPolicyStore.Cutoff(TimeSpan.Zero, 10) == 10 && RetentionPolicyStore.Cutoff(TimeSpan.FromTicks(1), 10) == 9 &&
-            RetentionPolicyStore.Cutoff(millisecond, 10) == 9 && RetentionPolicyStore.Cutoff(millisecond + TimeSpan.FromTicks(1), 10) == 8,
+        Require(RootRetention.Cutoff(TimeSpan.Zero, 10) == 10 && RootRetention.Cutoff(TimeSpan.FromTicks(1), 10) == 9 &&
+            RootRetention.Cutoff(millisecond, 10) == 9 && RootRetention.Cutoff(millisecond + TimeSpan.FromTicks(1), 10) == 8,
             "a part of a millisecond in a window counts as a whole one");
         Require(await ApplyAsync(2, keep with { Finished = TimeSpan.MaxValue }, 0) is
             { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied, Quote.NewlyEligible: 0 }, "nothing expires under the longest window");

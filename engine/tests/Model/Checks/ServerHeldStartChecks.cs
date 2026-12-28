@@ -219,7 +219,7 @@ internal static class ServerHeldStartChecks
                     await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer!, stop);
                 Require(await ServerHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
-                var policies = (ActorCore.IActorRetentionPolicies)foundation;
+                var policies = foundation.RetentionPolicies;
                 Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero),
                         long.MaxValue, cancellationToken: stop) is { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied },
                     "the host enables terminal retention");

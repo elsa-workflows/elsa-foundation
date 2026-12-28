@@ -15,6 +15,7 @@ Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.OpenIngressWit
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.PrepareStoreAsync(System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! migrate, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.PrunePreparedStartsAsync(Elsa.Actors.Core.BoundScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.ReadClockAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<long>
+Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.RetentionPolicies.get -> Elsa.Actors.Core.IActorRetentionPolicies!
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedFoundation.SqliteEmbeddedFoundation(string! databasePath, string! node, string! actorType) -> void
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedHostedService
 Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEmbeddedHostedService.DisposeAsync() -> System.Threading.Tasks.ValueTask

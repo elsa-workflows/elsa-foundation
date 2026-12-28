@@ -30,7 +30,7 @@ from `Elsa.Actors`. The same provider handles membership, ownership and the fenc
 `RootReads` implements the [actor reads](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core` for both providers.
 It supplies `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
 `IActorCommittedRetirementReads` and `IActorSequencedJournalReads`. It delegates named outputs,
-playback and recorded values to the workflow read store.
+playback and recorded values to the workflow read store. `RootRetention` implements `IActorRetentionPolicies` for both providers.
 
 `ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response)
 from `Elsa.Actors.Core`. It stages a persisted root's first response with its checkpoint.

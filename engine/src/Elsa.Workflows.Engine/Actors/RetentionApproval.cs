@@ -2,9 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Core;
 
-namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
 /// Seals the receipt with which a manager confirms a change of one tenant's retention windows. It confirms the windows,
