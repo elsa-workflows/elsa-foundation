@@ -11,11 +11,11 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
 /// </summary>
 public abstract class PublishingSnapshotReviewDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<PublicationSnapshotReviewEntity> SnapshotReviews => Set<PublicationSnapshotReviewEntity>();
-    public DbSet<PublicationPolicyEntity> Policies => Set<PublicationPolicyEntity>();
-    public DbSet<PublicationRecordEntity> PublicationRecords => Set<PublicationRecordEntity>();
-    public DbSet<ActivityPublicationReceiptEntity> ActivityPublicationReceipts => Set<ActivityPublicationReceiptEntity>();
-    public DbSet<ActivityDraftTestRunEntity> ActivityDraftTestRuns => Set<ActivityDraftTestRunEntity>();
+    internal DbSet<PublicationSnapshotReviewEntity> SnapshotReviews => Set<PublicationSnapshotReviewEntity>();
+    internal DbSet<PublicationPolicyEntity> Policies => Set<PublicationPolicyEntity>();
+    internal DbSet<PublicationRecordEntity> PublicationRecords => Set<PublicationRecordEntity>();
+    internal DbSet<ActivityPublicationReceiptEntity> ActivityPublicationReceipts => Set<ActivityPublicationReceiptEntity>();
+    internal DbSet<ActivityDraftTestRunEntity> ActivityDraftTestRuns => Set<ActivityDraftTestRunEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

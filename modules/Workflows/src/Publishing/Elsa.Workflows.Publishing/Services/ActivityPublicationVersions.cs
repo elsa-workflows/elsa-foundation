@@ -5,7 +5,7 @@ using Elsa.Primitives.Versioning;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>The existing activity publication release choices, shared by draft and typed source publishers.</summary>
-public sealed class ActivityPublicationVersions : IActivityPublicationVersionPolicy
+internal sealed class ActivityPublicationVersions : IActivityPublicationVersionPolicy
 {
     public IReadOnlyList<string> Choices(string? headVersion, ActivityVersionBump requiredBump)
     {

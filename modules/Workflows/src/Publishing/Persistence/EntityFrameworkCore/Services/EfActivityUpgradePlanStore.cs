@@ -40,7 +40,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Services;
 /// reference rewriter.
 /// </para>
 /// </remarks>
-public sealed class EfActivityUpgradePlanStore(
+internal sealed class EfActivityUpgradePlanStore(
     ActivitiesDesignDbContext activitiesDb,
     WorkflowsDesignDbContext workflowsDb,
     IPersistenceAccessContextAccessor accessContextAccessor,
