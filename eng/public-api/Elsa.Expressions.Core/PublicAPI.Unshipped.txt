@@ -624,7 +624,6 @@ Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.Equals(El
 Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.MemberKey.get -> string!
 Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.Path.get -> string?
 Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.WorkflowRequestExpressionParameterBinding(string! memberKey, string? path = null) -> void
-Elsa.Expressions.Core.Services.ExpressionToolingSymbolResolver
 abstract Elsa.Expressions.Core.Models.ExpressionParameterBinding.<Clone>$() -> Elsa.Expressions.Core.Models.ExpressionParameterBinding!
 const Elsa.Expressions.Core.Constants.WellKnownExpressionDescriptorTypes.Object = "Object" -> string!
 const Elsa.Expressions.Core.Constants.WellKnownExpressionDescriptorTypes.Variable = "Variable" -> string!
@@ -856,8 +855,6 @@ static Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding.o
 static Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding.operator ==(Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding? left, Elsa.Expressions.Core.Models.WorkflowInstanceExpressionParameterBinding? right) -> bool
 static Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.operator !=(Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding? left, Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding? right) -> bool
 static Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding.operator ==(Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding? left, Elsa.Expressions.Core.Models.WorkflowRequestExpressionParameterBinding? right) -> bool
-static Elsa.Expressions.Core.Services.ExpressionToolingSymbolResolver.Complete(Elsa.Expressions.Core.Models.ExpressionAuthoringContext! context, string! source, Elsa.Expressions.Core.Models.ExpressionToolingPosition position) -> System.Collections.Generic.IReadOnlyList<Elsa.Expressions.Core.Models.ExpressionToolingItem!>!
-static Elsa.Expressions.Core.Services.ExpressionToolingSymbolResolver.Resolve(Elsa.Expressions.Core.Models.ExpressionAuthoringContext! context, string! source, Elsa.Expressions.Core.Models.ExpressionToolingPosition position) -> Elsa.Expressions.Core.Models.ExpressionToolingItem?
 static readonly Elsa.Expressions.Core.Models.ExpressionToolingContractVersion.V1 -> Elsa.Expressions.Core.Models.ExpressionToolingContractVersion
 virtual Elsa.Expressions.Core.Models.ExpressionParameterBinding.EqualityContract.get -> System.Type!
 virtual Elsa.Expressions.Core.Models.ExpressionParameterBinding.Equals(Elsa.Expressions.Core.Models.ExpressionParameterBinding? other) -> bool

@@ -17,7 +17,6 @@
     <ProjectReference Include="..\..\..\..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\foundation\Identity\src\Elsa.Foundation.Identity\Elsa.Foundation.Identity.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
     <ProjectReference Include="..\..\..\..\Models\Elsa3.Models.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
     <!-- The recurring sweep that deletes expired collection uploads, visiting every persistence scope. -->
@@ -29,6 +28,13 @@
 
   <ItemGroup>
     <PackageReference Include="ValenceWorks.MinimalEndpoints" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Integration.Tests" />
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa3.Mapping.Tests" />
   </ItemGroup>
 
 </Project>

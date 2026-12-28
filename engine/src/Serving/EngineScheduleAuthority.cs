@@ -54,8 +54,7 @@ internal static class EngineScheduleAuthority
             activityRegistry: activityRegistry);
         var schedule = selectSchedules(workflow).SingleOrDefault(item => item.Workflow == owner.Executable.ArtifactId &&
             item.Definition == control.DefinitionId && item.Node == control.TriggerNode && item.Key == control.ScheduleKey);
-        if (schedule is null || owner.Continuity is { } continuity &&
-            continuity.Stimulus != EngineScheduleClaim.Stimulus(schedule)) return null;
+        if (schedule is null || owner.Continuity.Stimulus != EngineScheduleClaim.Stimulus(schedule)) return null;
 
         // An Ephemeral workflow cannot be published with a schedule. One that was published before the host's default became
         // Ephemeral keeps its schedule, and runs as Balanced.
@@ -71,8 +70,8 @@ internal static class EngineScheduleAuthority
         var header = new ScheduleHeader(new(schedule.Kind, schedule.Value), schedule.StartKey, control.Revision)
         {
             Authority = JsonSerializer.Serialize(authority),
-            Continuity = owner.Continuity?.Stamp,
-            Cutover = owner.Continuity?.FoundationActivatedAt.ToUnixTimeMilliseconds() ?? 0
+            Continuity = owner.Continuity.Stamp,
+            Cutover = owner.Continuity.FoundationActivatedAt.ToUnixTimeMilliseconds()
         };
         if (!FitsTypeData(JsonSerializer.Serialize(header)))
             throw new MetadataLimitExceeded(nameof(ScheduleHeader.Authority), MaxTypeDataBytes);
@@ -83,9 +82,9 @@ internal static class EngineScheduleAuthority
         ReadOffer(offer, scope, actors, out _, out _);
 
     internal static RuntimeScheduleOccurrence? ReadOffer(ScheduleOccurrence offer, TriggerScope scope, BoundScope actors,
-        out string? continuity, out WorkflowExecutableIdentity? material)
+        out string continuity, out WorkflowExecutableIdentity? material)
     {
-        continuity = null;
+        continuity = "";
         material = null;
         if (offer.Tenant != actors.Tenant || !IsReference(offer.Schedule.Id) ||
             offer.TimerDeliveryId is not { Length: 65 } timer || timer[0] != '~' || timer.AsSpan(1).IndexOfAnyExcept("0123456789ABCDEF") >= 0 ||
@@ -105,12 +104,11 @@ internal static class EngineScheduleAuthority
                 (authority.Version == AuthorityVersion) != (material is not null))
                 return null;
 
-            if (owner.Continuity is { } span)
-            {
-                if (!IsReference(span.Stamp) || !IsReference(span.Stimulus) || span.FoundationActivatedAt <= DateTimeOffset.UnixEpoch)
-                    return null;
-                continuity = span.Stamp;
-            }
+            // The payload is read from stored JSON, where a missing member is null whatever its type says.
+            if (owner.Continuity is not { } span || !IsReference(span.Stamp) || !IsReference(span.Stimulus) ||
+                span.FoundationActivatedAt <= DateTimeOffset.UnixEpoch)
+                return null;
+            continuity = span.Stamp;
             return new(exactScope, authority.ScheduleKey, offer.Schedule.Id, owner.SlotName, owner.ActivationId,
                 owner.PublicationRevision, offer.ArmGeneration, timer, DateTimeOffset.FromUnixTimeMilliseconds(offer.DueAtUnixMilliseconds),
                 DateTimeOffset.FromUnixTimeMilliseconds(offer.OfferUntilUnixMilliseconds), executable, authority.TriggerNode, authority.PinnedStart);
@@ -218,7 +216,7 @@ internal sealed class EngineScheduleOccurrenceAcceptor : IScheduleOccurrenceAcce
             return false;
         var deadline = DateTimeOffset.FromUnixTimeMilliseconds(attemptDeadline);
         var outcome = await _accept(offer, material, deadline, ReadClockAsync, cancellationToken);
-        if (outcome == RuntimeScheduleAttemptOutcome.Refused && continuity is not null && _handoff is not null)
+        if (outcome == RuntimeScheduleAttemptOutcome.Refused && _handoff is not null)
             outcome = await _handoff(occurrence, offer, continuity, deadline, ReadClockAsync, cancellationToken);
         return outcome switch
         {

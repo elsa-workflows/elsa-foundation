@@ -8,7 +8,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Typed source capture/read adapter; graph mutation remains in the Workflow commands.</summary>
-public sealed class WorkflowSourceRevisions(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IPayloadSerializer serializer)
+internal sealed class WorkflowSourceRevisions(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access, IPayloadSerializer serializer)
 {
     public const string Profile = "elsa.workflow-source/1";
     internal static SourceScope Scope(string? tenantId) => new("authoring", tenantId, "workflow", "workflow-design");

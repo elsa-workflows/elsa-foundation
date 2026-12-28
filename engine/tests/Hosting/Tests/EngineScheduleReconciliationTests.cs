@@ -54,7 +54,8 @@ public sealed class EngineScheduleReconciliationTests
             executable.Identity.DefinitionVersionId, "1", Now, Now, WorkflowExecutableReferenceScope.Published,
             ActivationId: "publication", SlotId: slotId, TenantId: Named.TenantId));
         var active = new RuntimeScheduleControl(Named, Key, "definition", "trigger", 4,
-            new(slotId, "Green", "publication", 1, sourceId, executable.Identity));
+            new(slotId, "Green", "publication", 1, sourceId, executable.Identity,
+                new(new string('C', 64), EngineScheduleClaim.Stimulus(new("artifact", "trigger", Native.NativeSchedule.Interval, "PT1S")), Now)));
         var stop = active with { Scope = Unqualified, Owner = null, Revision = 3 };
         var foreign = stop with { Scope = new(new("foreign"), "foreign") };
         // Existing persisted deliveries keep their original token-less start.

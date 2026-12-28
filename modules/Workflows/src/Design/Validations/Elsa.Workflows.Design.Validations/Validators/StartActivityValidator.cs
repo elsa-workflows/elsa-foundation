@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// Baseline validator. Detects workflows without a root activity. Composite activity start
 /// semantics are owned by the composite activity, not by workflow-level start flags.
 /// </summary>
-public sealed class StartActivityValidator : IDraftValidator
+internal sealed class StartActivityValidator : IDraftValidator
 {
     public ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken)
     {

@@ -15,4 +15,8 @@
     <ProjectReference Include="..\..\Validations\Core\Elsa.Workflows.Design.Validations.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Tests" />
+  </ItemGroup>
+
 </Project>

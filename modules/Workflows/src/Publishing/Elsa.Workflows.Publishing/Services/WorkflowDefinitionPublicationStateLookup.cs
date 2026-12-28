@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// Retired is journal-only, and only when the record store can answer by definition id. Providers
 /// without that capability leave no-slot definitions unresolved rather than guessing Draft.
 /// </remarks>
-public sealed class WorkflowDefinitionPublicationStateLookup(
+internal sealed class WorkflowDefinitionPublicationStateLookup(
     IWorkflowActivationAuthority activationAuthority,
     IPublicationRecordStore publicationStore,
     IPublicationPolicyStore? policyStore = null) : IWorkflowDefinitionPublicationStateLookup

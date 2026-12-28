@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>Computes the trigger projection diff and cross-slot cardinality conflicts before activation.</summary>
-public sealed class PublicationPreflightService : IPublicationPreflightService
+internal sealed class PublicationPreflightService : IPublicationPreflightService
 {
     public PublicationPreflightResult Evaluate(
         IReadOnlyCollection<PublicationTriggerClaim> candidateClaims,

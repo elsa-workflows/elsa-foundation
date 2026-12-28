@@ -78,7 +78,6 @@ public sealed partial class ArchitectureGuardTests
         ["Elsa.Workflows.Design.Persistence.Core"] =
         [
             "Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition",
-            "Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine",
             "Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask",
             "Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionDraftFactory",
             "Elsa.Workflows.Design.Persistence.Core.Services.WorkflowDefinitionFactory",

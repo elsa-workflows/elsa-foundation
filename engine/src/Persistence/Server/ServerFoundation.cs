@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// </summary>
 public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads, Contract.IActorTerminalOutputReads,
     ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    ActorCore.IActorRetentionPolicies, ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+    ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
     ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
 {
     ValueTask<IReadOnlyList<PendingRootStartHeader>> IPendingRootStartReads.ReadPendingStartsAsync(ActorCore.BoundScope scope,
@@ -26,10 +26,12 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
     private readonly Func<ActorCore.BoundScope, ActorCore.ActorRef, string, bool>? authorizeExactOperator;
     private readonly ServerDirectRequests? directRequests;
     private readonly ServerRootIngress ingress;
-    private readonly string actorType;
 
     /// <summary>The held requests of this Foundation, and the transport its owner answers through: null without held replies.</summary>
     public ServerDirectRequests? Requests => directRequests;
+
+    /// <summary>How long the tenants of this store keep their ended actors.</summary>
+    public ActorCore.IActorRetentionPolicies RetentionPolicies { get; }
 
     internal ServerFoundation(RootAdmission admission, RootReads reads, string actorType,
         Func<ActorCore.BoundScope, string, bool>? authorizeOperator = null, ServerDirectRequests? directRequests = null,
@@ -37,7 +39,7 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
     {
         (this.admission, this.reads, this.authorizeOperator, this.directRequests) = (admission, reads, authorizeOperator, directRequests);
         this.authorizeExactOperator = authorizeExactOperator;
-        this.actorType = actorType;
+        RetentionPolicies = new RootRetention(admission.Store, actorType);
         ingress = new(admission, actorType,
             (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, ActorCore.Kinds.Terminate) == true,
             (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, ActorCore.Kinds.Delete) == true,
@@ -71,19 +73,6 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
         }
         return await ingress.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }
-
-    ValueTask<ActorCore.ActorRetentionPolicy> ActorCore.IActorRetentionPolicies.ReadRetentionPolicyAsync(
-        ActorCore.BoundScope scope, CancellationToken cancellationToken) =>
-        reads.ReadRetentionPolicyAsync(scope, actorType, cancellationToken);
-
-    ValueTask<ActorCore.ActorRetentionPolicyChange> ActorCore.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
-        ActorCore.BoundScope scope, long expectedRevision, ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
-        string? confirmation, CancellationToken cancellationToken) =>
-        reads.TryApplyRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken);
-
-    ValueTask<ActorCore.ActorRetentionPage> ActorCore.IActorRetentionPolicies.DeleteExpiredAsync(ActorCore.BoundScope scope,
-        ActorCore.IActorType actor, int limit, ActorCore.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
-        reads.DeleteExpiredAsync(scope, actorType, actor, limit, from, cancellationToken);
 
     ValueTask<IReadOnlyList<Contract.ActorRecordedValue>> Contract.IActorRecordedValues.ListRecordedValuesAsync(ActorCore.BoundScope scope,
         ActorCore.ActorRef actor, string activityExecution, CancellationToken token) =>

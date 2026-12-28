@@ -22,7 +22,7 @@ namespace Elsa.Workflows.Design.Reconciliation.Handlers;
 /// The task runs on every node without a lock; the clone's operation key is the same on each node
 /// (<see cref="WorkflowReconciliationOperationKeys.DraftClone"/>), so they converge on one draft.
 /// </remarks>
-public sealed class CloneDraftsOfReconciledWorkflows(
+internal sealed class CloneDraftsOfReconciledWorkflows(
     IWorkflowDefinitionDraftStore draftStore,
     IWorkflowDefinitionVersionStore versionStore,
     ICloneDraftFromVersionCommand cloneDraft,

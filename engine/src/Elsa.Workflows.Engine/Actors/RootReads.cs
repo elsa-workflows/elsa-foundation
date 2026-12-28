@@ -4,7 +4,6 @@ using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 using Bookmark = Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Bookmark;
-using IActorType = Elsa.Actors.Core.IActorType;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -119,17 +118,6 @@ internal sealed class RootReads(IRootReadStore store, IWorkflowReadStore workflo
         var read = await store.ReadCommittedRootAsync(scope.Tenant, actor.Id, cancellationToken);
         return read is { } found ? new(found.State, (ActorStatus)found.Status, found.Parked) : null;
     }
-
-    internal ValueTask<ActorRetentionPolicy> ReadRetentionPolicyAsync(BoundScope scope, string actorType, CancellationToken token) =>
-        new(store.ReadRootRetentionPolicyAsync(scope, actorType, token));
-
-    internal ValueTask<ActorRetentionPolicyChange> TryApplyRetentionPolicyAsync(BoundScope scope, string actorType, long expectedRevision,
-        ActorRetentionWindows proposed, long automaticNewlyEligibleLimit, string? confirmation, CancellationToken token) =>
-        new(store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, token));
-
-    internal ValueTask<ActorRetentionPage> DeleteExpiredAsync(BoundScope scope, string actorType, IActorType actor, int limit,
-        ActorRetentionCursor? from, CancellationToken token) =>
-        new(store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, token));
 
     public async ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
         bool includeValues, CancellationToken cancellationToken = default)

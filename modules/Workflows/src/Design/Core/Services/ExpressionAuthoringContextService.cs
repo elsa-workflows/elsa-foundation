@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Design.Core.Services;
 /// Coordinates Design-owned context contributors. The service accepts only a location and always
 /// filters the contributor result again, preventing arbitrary client symbol catalog injection.
 /// </summary>
-public sealed class ExpressionAuthoringContextService(IEnumerable<IExpressionAuthoringContextSource> sources)
+internal sealed class ExpressionAuthoringContextService(IEnumerable<IExpressionAuthoringContextSource> sources)
     : IExpressionAuthoringContextService
 {
     private const int MaximumPageSize = 500;

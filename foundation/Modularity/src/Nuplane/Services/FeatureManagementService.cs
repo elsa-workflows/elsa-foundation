@@ -4,7 +4,7 @@ using Elsa.Modularity.Core.Models;
 
 namespace Elsa.Modularity.Nuplane.Services;
 
-public sealed class FeatureManagementService(
+internal sealed class FeatureManagementService(
     IShellFeatureConfigurationStore shellStore,
     IEnumerable<IFeatureCatalogContributor> contributors,
     IEnumerable<IFeatureActivationGuard> activationGuards,

@@ -1,7 +1,7 @@
 namespace Elsa3.Mapping.Services;
 
 /// <summary>What an Elsa 3 typed value was inside an Elsa 3 script (spec 1223 FR-016, FR-032; data-model §3.1).</summary>
-public enum Elsa3ScriptValueKind
+internal enum Elsa3ScriptValueKind
 {
     /// <summary>Converted to a JavaScript value (string, number, boolean, JSON object or array): nothing to watch.</summary>
     Json,

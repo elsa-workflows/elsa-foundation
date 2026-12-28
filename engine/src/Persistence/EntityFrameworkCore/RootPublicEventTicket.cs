@@ -36,12 +36,8 @@ internal sealed record RootPublicEventTicket(string Id, InstanceRef Target, stri
         };
     }
 
-    internal static RootPublicEventTicket Outside(EventRow publication, Guid incarnation, string occurrence, int partitions, long receiptUntil)
-    {
-        var id = FoundationEventIdentity.PublishId(publication, incarnation);
-        return new(id, InstanceRef.In(InstanceRef.Spread(id, partitions), "publisher"), publication.Key, publication.Id,
-            incarnation, occurrence, receiptUntil);
-    }
+    internal static RootPublicEventTicket Outside(NewEvent published, InstanceRef publisher) => new(EventAdmission.TicketOf(published), publisher,
+        published.Key, published.Id, published.Incarnation, published.Occurrence, published.ReceiptUntil);
 
     internal static bool IsStored(long scope, string? kind) => scope == Scope && kind == Kinds.Publish;
 

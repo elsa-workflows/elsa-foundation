@@ -59,7 +59,7 @@ namespace Elsa.Cluster.Readability;
 /// is active.
 /// </para>
 /// </remarks>
-public sealed class EfSchemaReadabilitySource(
+internal sealed class EfSchemaReadabilitySource(
     ILogger<EfSchemaReadabilitySource>? logger = null,
     EfSchemaFinalizationObservations? observations = null,
     ISupersededAssemblySource? superseded = null) : IMemberReportSource<ReadabilitySection>

@@ -40,7 +40,7 @@ internal static class SqliteStartBrakeChecks
         var foundation = SqliteEmbeddedFoundation.WithRootStartProtection(path, Node, actor.Type, Allow, RootAdmissionPressure.DefaultTenantRequestsPerSecond);
         await foundation.InstallAsync(token);
         EngineDb Open() => OpenDatabase(path);
-        var pressure = foundation.EventStarts.Pressure ?? throw new InvalidOperationException("A SQLite host has an admission pressure.");
+        var pressure = foundation.Requests.Pressure ?? throw new InvalidOperationException("A SQLite host has an admission pressure.");
         var store = new EfStore(Open) { AdmissionPressure = pressure };
         int[] partitions;
         await using (var db = Open()) partitions = await db.Partitions.Select(row => row.Id).ToArrayAsync(token);

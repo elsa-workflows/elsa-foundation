@@ -1,4 +1,5 @@
 using Elsa.Actors.Hosting;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text.Json;
@@ -522,7 +523,7 @@ public sealed class WorkflowActivationStrategyTests
         internal async Task WaitForEventStartsAsync()
         {
             var starts = _services.GetRequiredService<EngineShellStorage>().BindEventStarts(EmbeddedActorTenant.Bind(Scope.Value));
-            while ((await starts.ListAsync(null, _deadline.Token)).Count > 0) await Task.Delay(20, _deadline.Token);
+            while ((await starts.ListPendingAsync(_deadline.Token)).Count > 0) await Task.Delay(20, _deadline.Token);
         }
 
         internal async Task<IReadOnlyList<(string Id, string? Run, bool Skipped)>> WaitForOccurrencesAsync(

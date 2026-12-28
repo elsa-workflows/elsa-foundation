@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Cluster.EntityFrameworkCore.Configuration;
 
-public sealed class ClusterMemberEntityConfiguration : IEntityTypeConfiguration<ClusterMemberEntity>
+internal sealed class ClusterMemberEntityConfiguration : IEntityTypeConfiguration<ClusterMemberEntity>
 {
     /// <summary>Wide enough for an opaque incarnation from any provider version; this one writes 32 characters.</summary>
     public const int IncarnationMaxLength = 64;

@@ -49,8 +49,6 @@ public class WorkflowsPublishingFeature : IShellFeature
 {
     public virtual void ConfigureServices(IServiceCollection services)
     {
-        var assembly = GetType().Assembly;
-
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IActivityContractStorageDriverProvider, RuntimeActivityContractStorageDriverProvider>());
         WorkflowPublicationDefaults.Add(services);
         PublishingPersistenceFamilyBackend.TryAddInMemory<IPublicationRecordStore, InMemoryPublicationRecordStore>(
@@ -153,6 +151,6 @@ public class WorkflowsPublishingFeature : IShellFeature
         // event. Only acts on claims whose source opted in (PublishOnReconcile); never throws.
         services.AddEventHandler<WorkflowVersionsReconciled, PublishReconciledWorkflowVersions>();
         services.TryAddScoped<IWorkflowExecutableCompiler, WorkflowExecutableCompiler>();
-        services.AddRequestHandlersFrom(assembly);
+        services.AddRequestHandlersFrom(typeof(WorkflowsPublishingFeature).Assembly);
     }
 }

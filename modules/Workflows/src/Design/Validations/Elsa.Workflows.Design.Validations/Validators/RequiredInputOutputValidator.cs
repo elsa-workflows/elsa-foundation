@@ -31,7 +31,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// the workflow-level binding surface. Activity-level coverage is complete.
 /// </para>
 /// </remarks>
-public sealed class RequiredInputOutputValidator(
+internal sealed class RequiredInputOutputValidator(
     CatalogVersionResolver catalogResolver,
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker

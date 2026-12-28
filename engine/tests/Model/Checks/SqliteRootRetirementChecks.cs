@@ -28,7 +28,7 @@ internal static partial class SqliteHostLifetimeChecks
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, cancellationToken: token);
             var reader = new EfStore(() => OpenDb(file));
             var executor = new RetirementActor();
-            var sweeps = new RetentionSweepChecks(foundation, executor, scope, () => OpenDb(file), token);
+            var sweeps = new RetentionSweepChecks(foundation.RetentionPolicies, executor, scope, () => OpenDb(file), token);
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var finished = await AdmitAsync("finished");

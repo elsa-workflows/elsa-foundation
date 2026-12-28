@@ -198,7 +198,7 @@ public sealed class EfClusterMembershipConformanceFixture(EfClusterMembershipTes
     }
 
     /// <summary>Reads the membership table directly, bypassing every provider judgement.</summary>
-    public async Task<IReadOnlyList<ClusterMemberEntity>> ReadRowsAsync(CancellationToken cancellationToken = default)
+    internal async Task<IReadOnlyList<ClusterMemberEntity>> ReadRowsAsync(CancellationToken cancellationToken = default)
     {
         await EnsureReadyAsync(cancellationToken);
         return await WithContextAsync<IReadOnlyList<ClusterMemberEntity>>(async context =>
@@ -307,7 +307,7 @@ public sealed class EfClusterMembershipConformanceFixture(EfClusterMembershipTes
     /// <summary>One member of the fleet: one process, with its own clock and its own reach to the store.</summary>
     public sealed class Member(FakeTimeProvider clock, ConformanceReadabilitySource? readability, ConformanceRunnabilitySource? runnability) : IConformanceMember
     {
-        public EfClusterMembership Membership { get; internal set; } = null!;
+        internal EfClusterMembership Membership { get; set; } = null!;
 
         IClusterMembership IConformanceMember.Membership => Membership;
 

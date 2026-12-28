@@ -14,4 +14,8 @@
     <ProjectReference Include="..\..\..\..\..\..\foundation\Expressions\src\JavaScript\Core\Elsa.Expressions.JavaScript.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Tests" />
+  </ItemGroup>
+
 </Project>

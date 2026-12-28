@@ -7,10 +7,8 @@ namespace Elsa.Workflows.Design.Persistence.Core.Entities;
 
 /// <summary>
 /// Mutable sibling of <see cref="WorkflowDefinitionDraft"/>. Owns the Draft's designer-layout
-/// records keyed by <c>NodeId</c>. FK to the owning Draft (1:0..1). Mirrors the Draft's
-/// mutability: it mutates whenever an <c>ActivityMovedInDraft</c> event
-/// fires (the layout event folds into the Draft event stream). Cascade-deletes
-/// atomically with the Draft.
+/// records keyed by <c>NodeId</c>. FK to the owning Draft (1:0..1). Saved with
+/// every update of the Draft, and deleted atomically with it.
 /// </summary>
 public sealed class WorkflowDefinitionDraftLayout : TenantEntity, IWorkflowDefinitionLayout
 {

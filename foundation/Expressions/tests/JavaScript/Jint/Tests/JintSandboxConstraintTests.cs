@@ -105,16 +105,6 @@ public class JintSandboxConstraintTests
         Assert.Equal(1, result!.Value.GetInt32());
     }
 
-    // A host that composes the evaluator outside a shell gets no options validation: an unknown profile fails at Create.
-    [Fact]
-    public void AnUnknownMemoryProfileFailsWhenAHostComposesTheEvaluator()
-    {
-        var exception = Assert.Throws<ArgumentException>(() =>
-            JintScriptEvaluators.Create(new FeatureOptions { MaxMemoryProfile = (MemoryProfile)4096 }));
-
-        Assert.Contains("memory profile", exception.Message, StringComparison.Ordinal);
-    }
-
     // The budget counts bytes allocated, garbage included, so the profile alone decides where the same script stops.
     [Theory]
     [InlineData(MemoryProfile.Low, true)]

@@ -67,25 +67,33 @@ public enum EventRegistrationResult { Applied, Duplicate, Stale, Conflict }
 public sealed record EventStartTarget(string Tenant, string Id, string Slot, long Revision, string EventId, string Key,
     string? Payload, EventStartRegistration Registration);
 
-/// <summary>A pending target and its position in the physical insertion order.</summary>
+/// <summary>A pending target and its position in the order in which events asked for the starts.</summary>
 public sealed record EventStartScanItem(long Ordinal, EventStartTarget Target);
 
 /// <summary>Trusted Event registration and selected-target relay bound to one physical store and tenant.</summary>
 public interface IEventStartAdmissions
 {
+    /// <summary>Replaces the event keys that start a slot, unless the slot already has this revision or a later one.</summary>
     Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken);
-    Task<IReadOnlyList<EventStartTarget>> ListAsync(string? after, CancellationToken cancellationToken);
+
+    /// <summary>The ordinal of the newest pending target, or 0. A scan up to it ends, however many events arrive meanwhile.</summary>
+    Task<long> ReadPendingTailAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The first pending targets after <paramref name="after"/> up to <paramref name="through"/>: at most <paramref name="limit"/>, which cannot be more
+    /// than 64.
+    /// </summary>
+    Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts the workflow of a target. A target whose workflow is refused because another one with the same exclusive key is active is gone.
+    /// </summary>
     Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
         CancellationToken cancellationToken);
+
+    /// <summary>Whether a revision that the slot has moved past has no start left to make.</summary>
     Task<bool> ConfirmDrainedAsync(string slot, long revision, CancellationToken cancellationToken);
 
     /// <summary>Prunes one bounded page of settled receipts past the supported replay window.</summary>
-    Task<int> PruneSettledAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-}
-
-/// <summary>Bounded sweeps of accepted targets under a fixed provider insertion ceiling.</summary>
-public interface IOrderedEventStartAdmissions : IEventStartAdmissions
-{
-    Task<long> ReadPendingTailAsync(CancellationToken cancellationToken);
-    Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken);
+    Task<int> PruneSettledAsync(CancellationToken cancellationToken);
 }

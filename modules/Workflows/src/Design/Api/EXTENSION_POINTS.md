@@ -10,9 +10,9 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 
 - **Overridable contracts** — interfaces with a default implementation you can *replace* (`services.Replace(...)` / register-your-own). Bring one implementation and the built-in one steps aside.
 - **Implementable contributor interfaces** — *add-don't-replace* seams aggregated by a single handler (framework §2.6.1, §2.24.2).
-- **Events** — the FR-018/FR-018a mutation + lifecycle events this domain publishes.
+- **Events** — the draft lifecycle events this domain publishes.
 
-> **Domain spans several projects.** Contracts live in `Elsa.Workflows.Design.Core` and `Elsa.Workflows.Design.Persistence.Core`; the provider-neutral default services (`WorkflowDefinitionLookup`, `DraftStateDiffEngine`) also live in `Elsa.Workflows.Design.Persistence.Core`, while the concrete store/command provider implementations are in `Elsa.Workflows.Design.Persistence.EntityFrameworkCore`. Per three-layer rule (framework §2.1): contracts in `.Core`, defaults in the persistence layer, composition in this Api feature. The EF Core provider persists design records through provider-neutral read/write ports (no EF `EntitySaving` / `EntityLoading` hydration seams); see [`Elsa.Workflows.Design.Persistence.EntityFrameworkCore/EXTENSION_POINTS.md`](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md).
+> **Domain spans several projects.** Contracts live in `Elsa.Workflows.Design.Core` and `Elsa.Workflows.Design.Persistence.Core`; the provider-neutral default services (`WorkflowDefinitionLookup`) also live in `Elsa.Workflows.Design.Persistence.Core`, while the concrete store/command provider implementations are in `Elsa.Workflows.Design.Persistence.EntityFrameworkCore`. Per three-layer rule (framework §2.1): contracts in `.Core`, defaults in the persistence layer, composition in this Api feature. The EF Core provider persists design records through provider-neutral read/write ports (no EF `EntitySaving` / `EntityLoading` hydration seams); see [`Elsa.Workflows.Design.Persistence.EntityFrameworkCore/EXTENSION_POINTS.md`](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md).
 
 ---
 
@@ -23,7 +23,6 @@ The per-domain catalog (framework §2.22.1) of everything you can implement or o
 | `IWorkflowDefinitionLookup` | Core — `Elsa.Workflows.Design.Core` | `WorkflowDefinitionLookup` (`.Persistence.Core`) | You want a different read strategy (caching, projection store) while keeping the write path. |
 | `IWorkflowDefinitionAuthorizer` | Core — `Elsa.Workflows.Design.Core` | `HttpWorkflowDefinitionAuthorizer` (`.Api`) | A host replaces current per-definition read/manage authority. Select one scoped implementation; duplicates fail startup and missing/ambiguous authority refuses resource access. |
 | Command interfaces (`IUpdateDraftCommand` + 5 lifecycle) | Core — `Elsa.Workflows.Design.Persistence.Core` | EF Core command implementations (`.Persistence.EntityFrameworkCore`) | You want different mutation/lifecycle behaviour while keeping the built-in `IWorkflowDefinitionLookup`. |
-| `IDraftStateDiffEngine` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `DraftStateDiffEngine` (`.Persistence.Core`) | You want to change which mutation events are emitted or the match-key semantics. |
 | `IWorkflowDefinitionPublicationStateLookup` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `NullWorkflowDefinitionPublicationStateLookup` (`Elsa.Workflows.Design.Api.Services`); Publishing replaces with `WorkflowDefinitionPublicationStateLookup` | Publishing is composed and definition list/detail views should distinguish Retracted and Retired from Published. Design-only hosts keep the null-object and leave `publicationState` unset. |
 | `IWorkflowVersionDeletionGuard` | Contract — `Elsa.Workflows.Design.Persistence.Core` | None here; Publishing adds `WorkflowVersionDeletionGuard` | Something else can use a workflow version. Call the built-in check too, because only one guard is asked. Without a guard, deleting a version answers 501. |
 | `IWorkflowLibraryStore` | Contract — `Elsa.Workflows.Design.Persistence.Core` | `EfWorkflowLibraryStore` (`Elsa.Workflows.Design.Persistence.EntityFrameworkCore`) | A host replaces the durable, tenant-scoped organization and bounded workflow-library read/write backend. |
@@ -229,10 +228,6 @@ Summary: `IUpdateDraftCommand`, `ICreateDraftCommand`, `ICloneDraftFromVersionCo
 
 A replacement `IAddWorkflowDefinitionCommand` returns the definition's committed creation timestamps in `WorkflowDefinitionCreated` at the store's precision, and returns those same timestamps when replaying the operation. The create endpoint uses this result, not a read of the definition's later state.
 
-### `IDraftStateDiffEngine` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
-- **Signature:** `IReadOnlyList<IEvent> Evaluate(string draftId, WorkflowDefinitionState stored, IReadOnlyCollection<DesignMetadataRecord> storedLayout, WorkflowDefinitionState desired, IReadOnlyCollection<DesignMetadataRecord> desiredLayout)`
-- **Default impl:** `DraftStateDiffEngine`. Override to change emission / matching.
-
 ### `IWorkflowDefinitionPublicationStateLookup` *(Contract — `Elsa.Workflows.Design.Persistence.Core`)*
 - **Signature:** `ListByDefinitionIdsAsync(workflowDefinitionIds)` returns a dictionary of `WorkflowDefinitionPublicationSummary` values: `State` (`Draft`, `Published`, `Retracted`, `Retired`) and optional `PublishedVersionId`, the active publication's immutable source version ID. An absent entry means the provider cannot establish publication state.
 - **Default impl:** `NullWorkflowDefinitionPublicationStateLookup` in `Elsa.Workflows.Design.Api.Services`, so MinimalEndpoints `GetRequiredService` succeeds on a design-only host and list/detail views leave `publicationState` unset. Publishing `Replace`s it with `WorkflowDefinitionPublicationStateLookup`. Live and empty slots cover Published and Retracted on every store. The source version comes from the active configured primary slot, or a unique version shared by all valid active publications when no primary is active. Conflicting or unavailable records leave the source version unset. Without a slot, Retired needs journal evidence and Draft needs a complete definition-keyed journal lookup; unsupported lookup leaves the state unset. The in-memory journal supports this lookup; the EF ledger lacks a definition-id hash — tracked by [#2801](https://github.com/elsa-workflows/elsa-foundation/issues/2801).
@@ -344,127 +339,22 @@ Heading convention: `### <EventClassName>`. Every published `IEvent` type of the
 
 ### DraftCreated
 
-**Semantic.** A freshly-created `WorkflowDefinitionDraft` has been persisted — the single origination marker regardless of how the Draft was born. A cloned Draft emits this same event; `SourceVersionId` distinguishes the two origins.
+**Semantic.** A freshly-created `WorkflowDefinitionDraft` has been persisted, fresh or cloned from a version; `SourceVersionId` distinguishes the two. Adding or submitting a definition and applying an activity upgrade create Drafts without this event.
 **Payload.** `DraftId : string`, `WorkflowDefinitionId : string`, `SourceVersionId : string?` — the `WorkflowDefinitionVersion` the Draft was cloned from, or `null` for a fresh Draft.
-**Publication site.** `ICreateDraftCommand` implementation, after the draft is committed + lock release. `ICloneDraftFromVersionCommand` reaches it by delegation.
+**Publication site.** The `ICreateDraftCommand` and `ICloneDraftFromVersionCommand` implementations, after the draft is committed and before its lock is released.
 
 ### DraftDiscarded
 
-**Semantic.** A `WorkflowDefinitionDraft` was atomically deleted along with its layout sibling. Terminal entry on the Draft's event stream.
+**Semantic.** A `WorkflowDefinitionDraft` was atomically deleted along with its layout sibling. The last event of a Draft.
 **Payload.** `DraftId : string`, `WorkflowDefinitionId : string`.
 **Publication site.** `IDiscardDraftCommand`.
-
-**Mutation events — declared as tested contract; publication currently retired pending an event-sourcing consumer.** The event types below are the per-diff mutation-event surface computed by `IDraftStateDiffEngine` from the desired `WorkflowDefinitionState` (+ layout sibling) versus the stored snapshot. They have no subscriber today, so `IUpdateDraftCommand` no longer computes or publishes them and the diff engine is no longer registered in DI; the event records and the engine remain in place as the tested contract, to be re-wired when the FR-017/FR-018 event-sourcing consumer is built. The "Publication site" notes below describe the *intended* per-diff emission for that future wiring. Match keys: activities by `NodeId`, I/O by (`NodeId`,`ReferenceKey`), variables/inputs/outputs by `ReferenceKey`, layout by `NodeId`. Flowchart graph connection events belong to the future Flowchart activity module, not to Workflows.Design Core.
-
-**Activities.**
-
-### ActivityAddedToDraft
-
-**Payload.** `DraftId : string`, `Activity : ActivityNode` (with derived `NodeId`, `ActivityVersionId` projections).
-**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when a desired activity `NodeId` is absent from stored state.
-
-### ActivityRemovedFromDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when a stored activity `NodeId` is absent from desired state.
-
-### ActivityMovedInDraft
-
-**Semantic.** Layout-position / size change for a placed activity.
-**Payload.** `DraftId : string`, `NodeId : string`, `NewX : double`, `NewY : double`, `NewWidth : double?`, `NewHeight : double?`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — emitted when desired layout differs from stored.
-
-**Per-activity inputs — full CRUD.**
-
-### ActivityInputAddedToDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `Input : ArgumentState`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) input absent from stored.
-
-### ActivityInputUpdatedInDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `InputReferenceKey : string`, `OldValue : ArgumentState`, `NewValue : ArgumentState`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — matched input payload changed.
-
-### ActivityInputRemovedFromDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `InputReferenceKey : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) input absent from desired.
-
-**Per-activity outputs — full CRUD.**
-
-### ActivityOutputAddedToDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `Output : ArgumentState`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — desired (`NodeId`,`ReferenceKey`) output absent from stored.
-
-### ActivityOutputUpdatedInDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `OutputReferenceKey : string`, `OldValue : ArgumentState`, `NewValue : ArgumentState`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — matched output payload changed.
-
-### ActivityOutputRemovedFromDraft
-
-**Payload.** `DraftId : string`, `NodeId : string`, `OutputReferenceKey : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — stored (`NodeId`,`ReferenceKey`) output absent from desired.
-
-**Variables — full CRUD.**
-
-### VariableDeclaredInDraft
-
-**Payload.** `DraftId : string`, `Variable : VariableDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — desired variable `ReferenceKey` absent from stored.
-
-### VariableUpdatedInDraft
-
-**Payload.** `DraftId : string`, `VariableReferenceKey : string`, `OldValue : VariableDefinition`, `NewValue : VariableDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — matched variable payload changed.
-
-### VariableRemovedFromDraft
-
-**Payload.** `DraftId : string`, `VariableReferenceKey : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — stored variable `ReferenceKey` absent from desired.
-
-**Workflow inputs — full CRUD.**
-
-### WorkflowInputAddedToDraft
-
-**Payload.** `DraftId : string`, `Input : InputDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — desired workflow-input `ReferenceKey` absent from stored.
-
-### WorkflowInputUpdatedInDraft
-
-**Payload.** `DraftId : string`, `InputReferenceKey : string`, `OldValue : InputDefinition`, `NewValue : InputDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — matched workflow-input payload changed.
-
-### WorkflowInputRemovedFromDraft
-
-**Payload.** `DraftId : string`, `InputReferenceKey : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — stored workflow-input `ReferenceKey` absent from desired.
-
-**Workflow outputs — full CRUD.**
-
-### WorkflowOutputAddedToDraft
-
-**Payload.** `DraftId : string`, `Output : OutputDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — desired workflow-output `ReferenceKey` absent from stored.
-
-### WorkflowOutputUpdatedInDraft
-
-**Payload.** `DraftId : string`, `OutputReferenceKey : string`, `OldValue : OutputDefinition`, `NewValue : OutputDefinition`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — matched workflow-output payload changed.
-
-### WorkflowOutputRemovedFromDraft
-
-**Payload.** `DraftId : string`, `OutputReferenceKey : string`.
-**Intended publication site (not published).** `IUpdateDraftCommand` — stored workflow-output `ReferenceKey` absent from desired.
 
 ---
 
 ## Cross-references
 
 - Validation events (`DraftValidating` Sequential gate + `DraftValidated` Background outcome): [`Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](../Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md).
-- Command + diff-engine overridables: [`Elsa.Workflows.Design.Persistence.EntityFrameworkCore/EXTENSION_POINTS.md`](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md).
+- Command overridables: [`Elsa.Workflows.Design.Persistence.EntityFrameworkCore/EXTENSION_POINTS.md`](../Persistence/EntityFrameworkCore/EXTENSION_POINTS.md).
 - Repo-wide index: [`../../../../../EXTENSION_POINTS.md`](../../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.1 + §2.6.6 + §2.22.1.
 

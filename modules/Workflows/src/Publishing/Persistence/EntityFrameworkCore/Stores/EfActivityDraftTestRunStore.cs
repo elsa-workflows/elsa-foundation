@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 /// EF adapter for activity draft test-run receipts: create-only by test-run id, revision compare-and-swap on
 /// update, and bounded, deterministic cleanup of expired receipts within the caller's persistence scope.
 /// </summary>
-public sealed class EfActivityDraftTestRunStore(
+internal sealed class EfActivityDraftTestRunStore(
     PublishingSnapshotReviewDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor) : IActivityDraftTestRunStore
 {

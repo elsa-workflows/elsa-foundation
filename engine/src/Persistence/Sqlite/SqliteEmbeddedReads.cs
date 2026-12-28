@@ -25,23 +25,6 @@ public static partial class SqliteEmbeddedHosting
         return new SqliteEmbeddedReads(file.Path, pageSize);
     }
 
-    internal static async ValueTask<T> RunRetentionPolicyAsync<T>(string path,
-        Func<EfStore, Task<T>> operation, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        try
-        {
-            using var file = AcquireFile(path);
-            EngineDb Open() => new EngineDb(file.Options);
-            return await operation(new EfStore(Open));
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-        {
-            token.ThrowIfCancellationRequested();
-            throw new TimeoutException("The SQLite retention policy could not acquire a store lock.", error);
-        }
-    }
-
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : ActorCore.IActorReads, Contract.IActorTerminalOutputReads, ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,

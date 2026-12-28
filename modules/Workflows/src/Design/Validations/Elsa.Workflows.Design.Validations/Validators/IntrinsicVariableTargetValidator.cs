@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// <c>ExecutableNodeCompiler.ValidateIntrinsicVariableTargets</c> mirrors this check (PR #971 two-guard
 /// pattern) so a draft that bypasses validation still fails closed at publication.
 /// </summary>
-public sealed class IntrinsicVariableTargetValidator(
+internal sealed class IntrinsicVariableTargetValidator(
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker,
     ScopedVariableResolver scopedVariableResolver

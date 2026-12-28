@@ -31,7 +31,7 @@ namespace Elsa3.Mapping.Services;
 /// whose member name is that global, <c>lookupCustomer()</c> to <c>acme.lookupCustomer()</c> (#5664). No declaration maps
 /// them: the name after the namespace prefix is the match.
 /// </param>
-public sealed class Elsa3ExpressionRewriter(
+internal sealed class Elsa3ExpressionRewriter(
     IJavaScriptDotNetUsageAnalyzer dotNetUsage,
     Elsa3ConversionOptions? options = null,
     IEnumerable<JavaScriptHostFunctionDeclaration>? hostFunctions = null)
@@ -4877,7 +4877,7 @@ public sealed class Elsa3ExpressionRewriter(
 }
 
 /// <summary>How an Elsa 3 JavaScript source is evaluated in Elsa 4.</summary>
-public enum Elsa3JavaScriptMode
+internal enum Elsa3JavaScriptMode
 {
     /// <summary>An expression bound to an input: Elsa 4 evaluates one parenthesized expression.</summary>
     Expression,
@@ -4886,7 +4886,7 @@ public enum Elsa3JavaScriptMode
     Script,
 }
 
-public enum Elsa3AmbientReferenceKind
+internal enum Elsa3AmbientReferenceKind
 {
     WorkflowRequest,
     Variable,
@@ -4912,9 +4912,9 @@ public enum Elsa3AmbientReferenceKind
     EvaluatorArgument,
 }
 
-public sealed record Elsa3AmbientReference(Elsa3AmbientReferenceKind Kind, string Name);
+internal sealed record Elsa3AmbientReference(Elsa3AmbientReferenceKind Kind, string Name);
 
-public sealed class Elsa3ExpressionParameterResolution
+internal sealed class Elsa3ExpressionParameterResolution
 {
     private Elsa3ExpressionParameterResolution(ExpressionParameterBinding? binding, Elsa3ExpressionRewriteIssue? issue, string? variableName = null)
     {
@@ -4979,7 +4979,7 @@ public sealed class Elsa3ExpressionParameterResolution
 /// component issue, its metadata (<see cref="Elsa3MigrationDiagnosticMetadataKeys.ComponentName"/>), which the diagnostic
 /// built from it carries.
 /// </summary>
-public sealed record Elsa3ExpressionRewriteIssue(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string>? Metadata = null)
+internal sealed record Elsa3ExpressionRewriteIssue(string Code, string Message, string Guidance, IReadOnlyDictionary<string, string>? Metadata = null)
 {
     /// <summary>
     /// A call or value reference of a global a registered host function could provide (spec 1237 FR-016a): an undeclared
@@ -5010,7 +5010,7 @@ internal enum Elsa3ScriptWriteKind
     Computed
 }
 
-public sealed class Elsa3ExpressionRewriteResult
+internal sealed class Elsa3ExpressionRewriteResult
 {
     private Elsa3ExpressionRewriteResult(ExpressionDefinition? definition, IReadOnlyList<Elsa3ExpressionRewriteIssue> issues)
     {
@@ -5074,13 +5074,13 @@ public sealed class Elsa3ExpressionRewriteResult
 /// The RunJavaScript node's Elsa 3 possible outcomes, for converting <c>setOutcome</c> / <c>setOutcomes</c>.
 /// <paramref name="PossibleOutcomes"/> is null when an expression decides them.
 /// </summary>
-public sealed record Elsa3ScriptOutcomeContext(IReadOnlyList<string>? PossibleOutcomes);
+internal sealed record Elsa3ScriptOutcomeContext(IReadOnlyList<string>? PossibleOutcomes);
 
 /// <summary>
 /// The outcomes a converted script selects that the node must declare: the literal names its setters pass, and the
 /// catch-all it selects for a computed name outside the known set, when it has one (spec 1208 FR-027).
 /// </summary>
-public sealed record Elsa3ScriptOutcomeConversion(IReadOnlyList<string> LiteralOutcomes, string? CatchAll)
+internal sealed record Elsa3ScriptOutcomeConversion(IReadOnlyList<string> LiteralOutcomes, string? CatchAll)
 {
     // Scope-specific fidelity analysis uses groups, not the union of alternative singleton selections.
     internal bool HasInvalidLiteralSelection { get; init; }

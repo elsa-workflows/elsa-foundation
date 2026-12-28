@@ -20,7 +20,7 @@ namespace Elsa3.Mapping.Services;
 /// source; when the import asks for it, also a workflow that runs the activity (<see cref="Elsa3WorkflowOfReusable"/>).
 /// Exact reusable references are rewritten to the deterministic activity-version identities from the plan.
 /// </summary>
-public sealed class Elsa3ReusableActivityImportMaterializer(
+internal sealed class Elsa3ReusableActivityImportMaterializer(
     IElsa3DefinitionConverter converter,
     Elsa3ArgumentDefinitionToInputOutput argumentMapper,
     IActivityDefinitionLookup activityLookup) : IReusableActivityImportMaterializer, IReusableActivityImportBlockedItemAnalyzer

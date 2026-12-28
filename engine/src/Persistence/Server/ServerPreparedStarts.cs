@@ -35,6 +35,6 @@ public static partial class ServerHosting
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(scope);
-        return new(new AdmissionStore(open), scope);
+        return new(new DeliveryStore(open), scope);
     }
 }

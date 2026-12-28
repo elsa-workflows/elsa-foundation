@@ -267,7 +267,7 @@ public sealed class RecordedValuesTests : IAsyncLifetime
         Assert.NotNull((await run.Values.ReadRecordedValueAsync(other, run.Actor, value.ActivityExecution,
             value.Revision, value.Ordinal, "ada", "other"))!.Payload);
 
-        IActorRetentionPolicies policies = _store;
+        var policies = _store.RetentionPolicies;
         var change = await policies.TryApplyRetentionPolicyAsync(Tenant, 0, new(Finished: TimeSpan.Zero), long.MaxValue);
         Assert.Equal(ActorRetentionPolicyChangeOutcome.Applied, change.Outcome);
         var error = await Assert.ThrowsAsync<SqliteException>(() => policies.DeleteExpiredAsync(Tenant, run.Type, 1).AsTask());

@@ -4,7 +4,7 @@ namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Entities;
 /// One activity draft test-run receipt: its lossless JSON material, the expiry projection cleanup orders by,
 /// and the receipt revision that every update compares and swaps.
 /// </summary>
-public sealed class ActivityDraftTestRunEntity
+internal sealed class ActivityDraftTestRunEntity
 {
     public string Id { get; set; } = null!;
     public string TestRunId { get; set; } = null!;

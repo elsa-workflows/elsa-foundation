@@ -23,10 +23,9 @@ internal sealed record ProtectedStart(string Tenant, string Operation, StartSpec
 
 /// <summary>
 /// The rules of a start whose executable the host protects first. The host may keep that protection in another database, so the start
-/// takes two transactions: the first records a preparation, and the second replaces it with the workflow's birth. They are the same
-/// for every <see cref="IProtectedStartStore"/>.
+/// takes two transactions: the first records a preparation, and the second replaces it with the workflow's birth.
 /// </summary>
-internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class ProtectedRootAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     private sealed class Expired : Exception;
 
@@ -47,24 +46,22 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         try
         {
             // A busy attempt can only find an earlier start, so it does not wait for the right to write.
-            var (started, prepared) = attempt?.IsBusy == true
-                ? await store.ReadAsync(PrepareAsync, token)
-                : await store.WriteAsync(PrepareAsync, token, caller);
+            var (started, prepared) = await store.RunAsync(PrepareAsync, token, readOnly: attempt?.IsBusy == true, caller);
             if (prepared is null) return Duplicate(started!);
 
             // No transaction is open here.
             var isProtected = await PreparedStartRules.ProtectAsync(protect, prepared.Offer, token);
             if (!isProtected)
             {
-                (started, var late) = await store.WriteAsync((transaction, ct) => WithdrawAsync(transaction, prepared, ct), token, caller);
+                (started, var late) = await store.RunAsync((transaction, ct) => WithdrawAsync(transaction, prepared, ct), token, caller: caller);
                 if (late) return null;
                 if (started is not null) return Duplicate(started);
                 throw new RootAdmissionRefused(ActorCore.RefusalReason.TargetMismatch, TimeSpan.Zero);
             }
-            try { started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller); }
+            try { started = await store.RunAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller: caller); }
             catch (RootAdmissionRefused refused)
             {
-                await store.WriteAsync((transaction, ct) => CleanUpAsync(transaction, prepared, refused, ct), token, caller);
+                await store.RunAsync((transaction, ct) => CleanUpAsync(transaction, prepared, refused, ct), token, caller: caller);
                 throw;
             }
             if (started is not null) return Duplicate(started);
@@ -78,7 +75,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         static ActorCore.Admission Duplicate(string reference) => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
 
         Task<string?> FindStartedAsync(IProtectedStartTransaction transaction, bool settling, CancellationToken ct) => start.EventTarget is { } target
-            ? transaction.FindEventStartedAsync(start.Tenant, target, start.Spec, settling, ct)
+            ? EventStartRules.FindStartedAsync(transaction, start.Tenant, target, start.Spec, settling, ct)
             : transaction.FindStartedAsync(start.Tenant, digest, ct);
 
         async Task<(string? Started, Prepared? Prepared)> PrepareAsync(IProtectedStartTransaction transaction, CancellationToken ct)
@@ -117,7 +114,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
             if (start.EventTarget is { } target)
             {
                 if (winner is not null) throw new StoreFormatException("An event start receipt has no settled target.");
-                await transaction.SettleEventAsync(start.Tenant, target, start.Spec, prepared.Stage, ct);
+                await EventStartRules.SettleAsync(transaction, start.Tenant, target, start.Spec, prepared.Stage, ct);
             }
             // Expiry rolls everything back, so the preparation stays for cleanup and the host releases its protection.
             await RequireOpenAsync(transaction, prepared, ct);
@@ -129,7 +126,7 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         {
             // Left behind, the target would start its workflow as soon as the active one ends, however old the Event is by then.
             if (start.EventTarget is { } target && refused.Admission.Reason == ActorCore.RefusalReason.AlreadyRunning)
-                await transaction.DropEventAsync(start.Tenant, target, ct);
+                await transaction.DropEventStartAsync(start.Tenant, target, ct);
             return await transaction.TryRemovePreparationAsync(prepared.Stage, ct);
         }
 
@@ -146,33 +143,5 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
     private static async Task RequireOpenAsync(IProtectedStartTransaction transaction, Prepared prepared, CancellationToken token)
     {
         if (await transaction.ReadClockAsync(token) >= prepared.Stage.Deadline) throw new Expired();
-    }
-
-    /// <summary>
-    /// Starts the workflow that an Event target asks for, within the budget of a one-way start. <paramref name="read"/> returns the
-    /// target while it waits, or the workflow it already started. A target that is refused because of a workflow that is active is gone.
-    /// </summary>
-    internal async Task<ActorCore.Admission> AdmitEventAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
-        Func<CancellationToken, Task<(EventStartTarget? Pending, string? Settled)>> read, ProtectRootStartAsync protect, CancellationToken caller,
-        Action<InstanceRef>? wake = null)
-    {
-        if (!FoundationRootCreator.IsGeneratedReference(target)) return new(ActorCore.AdmissionOutcome.Refused);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(caller);
-        budget.CancelAfter(ProtectedStartRules.OneWayBudget);
-        try
-        {
-            var (pending, settled) = await read(budget.Token);
-            if (settled is not null) return new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(settled));
-            var selected = start(pending ?? throw new StoreFormatException("The event start target neither waits nor is settled."));
-            var spec = new StartSpec(selected.Type, selected.TypeData, selected.Input, Ephemeral: selected.Ephemeral,
-                History: (History)selected.History) { ExclusiveKey = selected.ExclusiveKey };
-            return await AdmitAsync(new(tenant, target, spec, EventTarget: target), protect, budget.Token, caller, wake) ?? Unavailable();
-        }
-        catch (OperationCanceledException) when (budget.IsCancellationRequested && !caller.IsCancellationRequested) { return Unavailable(); }
-        catch (RootAdmissionRefused refusal) { return refusal.Admission; }
-        catch (MetadataLimitExceeded) { return new(ActorCore.AdmissionOutcome.Refused); }
-
-        static ActorCore.Admission Unavailable() => new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy,
-            RetryAfter: TimeSpan.FromSeconds(1));
     }
 }

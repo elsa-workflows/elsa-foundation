@@ -9,7 +9,7 @@ namespace Elsa.Modularity.Api.Endpoints.Features.Apply;
 
 [Post("modularity/features/apply")]
 [RequirePermission(ModuleManagementPermissionKeys.Manage)]
-public sealed class Endpoint(IFeatureManagementService service) : ApiEndpoint<FeatureApplyRequest, FeatureApplyResult>
+internal sealed class Endpoint(IFeatureManagementService service) : ApiEndpoint<FeatureApplyRequest, FeatureApplyResult>
 {
     public override void Configure(ApiEndpointOptions options)
     {

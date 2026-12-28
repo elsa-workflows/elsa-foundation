@@ -13,7 +13,7 @@ namespace Elsa3.Activities.Design.Import.Services;
 /// The converter revision the plan's versions are numbered and identified at (<c>{n}.{R}.0</c>, #3921). Without it,
 /// revision 0: the identities every import before revisions existed used.
 /// </param>
-public sealed class ReusableActivityCollectionAnalyzer(
+internal sealed class ReusableActivityCollectionAnalyzer(
     IReusableActivityTriggerClassifier? triggers = null,
     IElsa3ConverterRevision? converterRevision = null) : IReusableActivityCollectionAnalyzer
 {

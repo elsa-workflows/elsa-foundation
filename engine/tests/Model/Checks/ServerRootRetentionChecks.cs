@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -42,8 +43,7 @@ internal static class ServerRootRetentionChecks
             .Add(Wf.Workflow(Wait, TestWf.Node<Gate>("receive")));
         ActorCore.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedRun)]);
-        var policies = (ActorCore.IActorRetentionPolicies)new ServerFoundation(
-            new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
+        var policies = new RootRetention(new DeliveryStore(Open), PublicActor.ActorType);
         var sweeps = new RetentionSweepChecks(policies, actor, blue, Open, stop);
 
         await using var owner = await OwnAsync();
@@ -147,8 +147,8 @@ internal static class ServerRootRetentionChecks
 
         async Task<int> ExpireAllAsync()
         {
-            var (total, values) = (0, (Contract.IActorRecordedValues)policies);
-            while (await values.ExpireRecordedValuesAsync(blue, stop) is > 0 and var page) total += page;
+            var total = 0;
+            while (await reads.ExpireRecordedValuesAsync(blue, stop) is > 0 and var page) total += page;
             return total;
         }
 

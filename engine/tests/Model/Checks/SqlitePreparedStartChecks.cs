@@ -211,7 +211,7 @@ internal static class SqlitePreparedStartChecks
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
                     $"a non-retired root keeps its executable present ({kind})");
-            var policies = (ActorCore.IActorRetentionPolicies)foundation;
+            var policies = foundation.RetentionPolicies;
             Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token) is
                 { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied }, "the host configures eligibility for terminal retirement");
             await new RetentionSweepChecks(policies, new TerminalActor(), scope, () => Open(path), token).SweepAsync();
@@ -346,7 +346,7 @@ internal static class SqlitePreparedStartChecks
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         PendingRootStart? offered = null;
-        var starts = new ProtectedRootAdmission(admission.ProtectedStarts, TimeSpan.FromHours(1), pressure: null);
+        var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
             Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");

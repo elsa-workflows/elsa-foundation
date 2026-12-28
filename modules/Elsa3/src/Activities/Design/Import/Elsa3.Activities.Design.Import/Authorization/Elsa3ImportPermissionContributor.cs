@@ -3,7 +3,7 @@ using Elsa3.Activities.Design.Import.Endpoints;
 
 namespace Elsa3.Activities.Design.Import.Authorization;
 
-public sealed class Elsa3ImportPermissionContributor : IPermissionContributor
+internal sealed class Elsa3ImportPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa3.Activities.Design.Import";
 
