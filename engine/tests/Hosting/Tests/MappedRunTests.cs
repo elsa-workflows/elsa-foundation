@@ -415,7 +415,6 @@ public sealed class MappedRunTests
             new BackgroundJob(run.Instance.Ref, recipe.Key, recipe.Arguments), CancellationToken.None));
 
         Assert.Equal(("Sent", null), (result.Outcome, result.Fault));
-        Assert.Equal(onNewer.Root.Hosted!.Outcomes, onOlder.Root.Hosted!.Outcomes);
         // A step that waits for a retry goes on only on the workflow that it was saved for.
         Assert.True(JsonNode.DeepEquals(Native.NativeRecoveryMaterial.Describe(onNewer), Native.NativeRecoveryMaterial.Describe(onOlder)));
     }

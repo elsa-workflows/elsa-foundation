@@ -134,7 +134,10 @@ release:
   workflow must be able to choose, gets a new optional input, or a new major version.
 - **Inputs.** An added input accepts null or declares a default, and with that value the activity does what it did before.
 - **State.** A new `StateVersion` is written by one release only after an earlier release could read it: the engine also
-  calls `MigrateState` for state of a later version. Without that, a run that goes back to an older host faults.
+  calls `MigrateState` for state of a later version. Without that, a run that goes back to an older host faults. The same
+  holds for what else a running activity saves: a new kind of job (`Wait.ForJob`), its arguments and the payload of an event.
+- **Kind.** The activity stays a leaf, a waiting activity or a composite, with or without `[Background]`, because a saved run
+  waits in the way that belongs to its kind.
 - **Use.** Workflows use added activities, inputs and outputs only after every host has the release. A run that needs one
   on an older host is set aside as faulted, with nothing lost, and an operator resumes it once the hosts are upgraded.
 

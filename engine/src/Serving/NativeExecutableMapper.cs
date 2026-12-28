@@ -727,8 +727,7 @@ public static partial class NativeExecutableMapper
 
             return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
-                // A background job can run on a host with a later release and end with an outcome that this host's class lacks.
-                Outcomes = [.. ResolveOutcomes(source, registration).Union(source.ActivityContract?.Outcomes ?? []).Order(StringComparer.Ordinal)],
+                Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
                 ResultRequired = source.ActivityContract?.Result.IsRequired == true,
                 RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                     .OrderBy(output => output.Key, StringComparer.Ordinal)
