@@ -6,7 +6,7 @@ using Elsa.Primitives.Models;
 namespace Elsa.Workflows.Runtime.Services.Executables;
 
 /// <summary>Default provider-neutral runtime requirement checker.</summary>
-public sealed class RuntimeRequirementChecker(
+internal sealed class RuntimeRequirementChecker(
     IEnumerable<IRuntimeActivityConsumerCapability> activityConsumers,
     IRuntimeDurableValueStorageDriverRegistry storageDrivers,
     IActivityRegistry? activityRegistry = null) : IRuntimeRequirementChecker

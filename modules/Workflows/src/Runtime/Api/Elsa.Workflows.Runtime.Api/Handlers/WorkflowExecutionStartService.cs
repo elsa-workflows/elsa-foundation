@@ -93,7 +93,6 @@ internal sealed class WorkflowExecutionStartService : IWorkflowExecutionStartSer
                 sourceSelection: request.SourceReferenceId is null
                     ? null
                     : new WorkflowExecutableSourceSelection(sourceReferenceId: request.SourceReferenceId),
-                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                 parentWorkflowExecutionId: null,
                 correlationId: request.CorrelationId,
                 tenantId: tenantId,

@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 /// inside one.
 /// </para>
 /// </summary>
-public sealed class ReachabilityJoinFlowchartPolicy()
+internal sealed class ReachabilityJoinFlowchartPolicy()
     : MatchingOutboundFlowchartPolicyBase(FlowchartPolicyKinds.ReachabilityJoin, "Reachability Join"), IFlowchartJoinPolicy
 {
     public bool PropagatesDeadPaths => false;

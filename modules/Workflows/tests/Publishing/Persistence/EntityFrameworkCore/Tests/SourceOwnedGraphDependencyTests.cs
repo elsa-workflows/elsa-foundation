@@ -120,7 +120,7 @@ public sealed class SourceOwnedGraphDependencyTests : IAsyncLifetime
         Assert.Contains("no-such-version", diagnostic.Message, StringComparison.Ordinal);
         Assert.Empty(await scope.Design.ActivityDefinitionVersionPublications.AsNoTracking().ToListAsync());
         Assert.Empty(await scope.Design.ActivityDependencyEdges.AsNoTracking().ToListAsync());
-        Assert.Empty(await scope.Runtime.ExecutableActivityTemplates.AsNoTracking().ToListAsync());
+        Assert.Empty(await scope.Runtime.ReadTemplatesAsync());
     }
 
     [Fact]

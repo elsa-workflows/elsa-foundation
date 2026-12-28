@@ -24,7 +24,8 @@ public sealed class StandaloneScheduleSourcesTests
     private static ServiceProvider Services(IStandaloneTriggerIngressFactory? factory = null, IRecurringScheduleCalculator? calculator = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRecurringScheduleCalculator>(calculator ?? new RecurringScheduleCalculator());
+        if (calculator is not null) services.AddSingleton(calculator);
+        new WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
         services.AddSingleton<IPersistenceAccessContextAccessor>(new Access());
         services.AddSingleton<TimeProvider>(new Clock());
         services.AddSingleton<IRuntimeIngressDeliveryStore, UnsupportedDelivery>();

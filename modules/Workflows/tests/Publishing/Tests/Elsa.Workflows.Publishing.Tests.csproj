@@ -35,4 +35,7 @@
     <ProjectReference Include="..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Api/Tests/Support/RuntimeDefaults.cs" Link="RuntimeDefaults.cs" />
+  </ItemGroup>
 </Project>

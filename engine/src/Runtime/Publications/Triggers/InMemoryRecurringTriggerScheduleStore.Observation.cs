@@ -2,7 +2,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Runtime.Services.Triggers;
 
-public sealed partial class InMemoryRecurringTriggerScheduleStore
+internal sealed partial class InMemoryRecurringTriggerScheduleStore
 {
     public ValueTask<RecurringTriggerScheduleObservation?> ObserveAsync(string scheduleId, CancellationToken cancellationToken = default)
     {

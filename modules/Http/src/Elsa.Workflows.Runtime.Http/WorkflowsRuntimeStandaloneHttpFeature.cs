@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Runtime.Http;
     Description = "Provides standalone HTTP route projection and fault handling without the workflow runner.",
     DependsOn = new object[] { "Http", "Tasks" }
 )]
-public sealed class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
+public class WorkflowsRuntimeStandaloneHttpFeature : IShellFeature
 {
     [ManifestSetting(DisplayName = "Fault handler type", Description = "CLR type name of the HTTP endpoint fault handler implementation.", Category = "Services", Advanced = true)]
     public string FaultHandlerType { get; set; } = typeof(HttpEndpointFaultHandler).GetSimpleAssemblyQualifiedName();

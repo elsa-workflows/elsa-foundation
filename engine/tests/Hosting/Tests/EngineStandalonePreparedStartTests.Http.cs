@@ -29,7 +29,6 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Http;
-using Elsa.Workflows.Runtime.Http.Routes;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -503,7 +502,9 @@ public sealed partial class EngineStandalonePreparedStartTests
 
             async Task ServeAsync(WebApplication host)
             {
-                await host.Services.GetRequiredService<IHttpEndpointRouteTableSynchronizer>().ConvergeAsync(token);
+                await using (var scope = host.Services.CreateAsyncScope())
+                    foreach (var task in scope.ServiceProvider.GetServices<Elsa.Tasks.Core.IStartupTask>())
+                        await task.ExecuteAsync(token);
                 await host.StartAsync(token);
             }
 

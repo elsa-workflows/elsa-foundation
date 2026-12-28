@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal.Policies;
 /// built-in that does not share this body is <see cref="ParallelForkFlowchartPolicy"/> (schedule <b>all</b>
 /// outbound).
 /// </summary>
-public abstract class MatchingOutboundFlowchartPolicyBase(string policyKind, string displayName) : IFlowchartPolicy
+internal abstract class MatchingOutboundFlowchartPolicyBase(string policyKind, string displayName) : IFlowchartPolicy
 {
     public string PolicyKind { get; } = policyKind;
     public string DisplayName { get; } = displayName;

@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Http.Routes;
 /// Only the shell stopping ends a check as cancellation. Any other <see cref="OperationCanceledException"/>, such as a
 /// provider command timeout, is a failed check: it is logged and widens the interval.
 /// </remarks>
-public sealed class HttpEndpointRouteTableConvergencePumpTask(
+internal sealed class HttpEndpointRouteTableConvergencePumpTask(
     IHttpEndpointRouteTableSynchronizer synchronizer,
     IOptions<HttpEndpointRouteTableConvergenceOptions> options,
     ILogger<HttpEndpointRouteTableConvergencePumpTask> logger) : BackoffSweepWorkerTask(logger)

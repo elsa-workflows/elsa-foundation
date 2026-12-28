@@ -157,7 +157,6 @@ internal static class EngineWorkerClusterNode
             workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null,
             stimulusInput: null, triggerNodeId: null, runKind: WorkflowRunKind.TestRun,
             sourceSelection: new(sourceReferenceId: source.SourceReferenceId),
-            provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
             parentWorkflowExecutionId: null, correlationId: null, tenantId: Scope.Value, partition: test.Partition,
             authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                 new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),

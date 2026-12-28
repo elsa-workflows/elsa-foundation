@@ -218,7 +218,7 @@ public sealed partial class AgentPublicationTests
         var stale = await Assert.ThrowsAsync<ActivityPublicationRejectedException>(() => fixture.Publisher.PublishReviewedAsync(new("draft", 1, null, "1.0.0", review.ReviewToken, "stale-publish")));
         Assert.Equal("activity.draft.stale-revision", stale.ErrorCode);
         Assert.False(await fixture.Design.ActivityDefinitionVersionPublications.AnyAsync());
-        Assert.False(await fixture.Runtime.ExecutableActivityTemplates.AnyAsync());
+        Assert.Empty((await fixture.Templates.ListPageAsync(new())).Items);
     }
 
     [Theory]
@@ -232,7 +232,7 @@ public sealed partial class AgentPublicationTests
         Assert.False(review.IsPublishable);
         Assert.Contains(review.Diagnostics, x => x.Code == code);
         Assert.False(await fixture.Design.ActivityDefinitionVersionPublications.AnyAsync());
-        Assert.False(await fixture.Runtime.ExecutableActivityTemplates.AnyAsync());
+        Assert.Empty((await fixture.Templates.ListPageAsync(new())).Items);
     }
 
     private sealed class Fixture(string directory, ActivitiesDesignSqliteDbContext design, RuntimeSqliteDbContext runtime,

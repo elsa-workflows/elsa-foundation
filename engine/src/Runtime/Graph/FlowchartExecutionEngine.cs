@@ -1,11 +1,12 @@
 using Elsa.Workflows.Runtime.Graph.Contracts;
 using Elsa.Workflows.Runtime.Graph.Exceptions;
+using Elsa.Workflows.Runtime.Graph.Internal;
 using Elsa.Workflows.Runtime.Graph.Models;
 using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartScheduler;
 using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartScopeResolver;
 using static Elsa.Workflows.Runtime.Graph.Internal.FlowchartStateMutator;
 
-namespace Elsa.Workflows.Runtime.Graph.Internal;
+namespace Elsa.Workflows.Runtime.Graph;
 
 /// <summary>
 /// Orchestrates Flowchart composite execution across its three entry points (<see cref="Start"/>,
@@ -19,19 +20,28 @@ namespace Elsa.Workflows.Runtime.Graph.Internal;
 /// <see cref="FlowchartDiagnosticAccumulator"/> helpers. All record ids remain a pure function of
 /// <see cref="FlowchartExecutionState.Sequence"/>, whose only mutation home is <see cref="FlowchartStateMutator"/>.
 /// </summary>
-public sealed class FlowchartExecutionEngine(
-    FlowchartReachabilityAnalyzer reachabilityAnalyzer,
-    IFlowchartPolicyRegistry policyRegistry,
-    FlowchartJoinCoordinator joinCoordinator,
-    FlowchartPolicyApplier policyApplier,
-    FlowchartStatePersister persister)
+public sealed class FlowchartExecutionEngine
 {
+    private readonly IFlowchartPolicyRegistry _policyRegistry;
+    private readonly FlowchartJoinCoordinator _joinCoordinator;
+    private readonly FlowchartPolicyApplier _policyApplier;
+    private readonly FlowchartStatePersister _persister;
+
+    internal FlowchartExecutionEngine(IFlowchartPolicyRegistry policyRegistry, FlowchartJoinCoordinator joinCoordinator,
+        FlowchartPolicyApplier policyApplier, FlowchartStatePersister persister)
+    {
+        _policyRegistry = policyRegistry;
+        _joinCoordinator = joinCoordinator;
+        _policyApplier = policyApplier;
+        _persister = persister;
+    }
+
     public FlowchartStep Start(FlowchartGraph graph, FlowchartRun context, FlowchartExecutionState? state = null)
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(context);
 
-        reachabilityAnalyzer.ValidateLoopJoins(graph);
+        graph.ValidateLoopJoins();
         var startNode = graph.SelectEntryNode(context.TriggerNodeId);
 
         if (startNode is null)
@@ -43,7 +53,7 @@ public sealed class FlowchartExecutionEngine(
         var rootPath = state.ExecutionPaths.SingleOrDefault(path => path.ExecutionPathId == "path:root")
             ?? throw new InvalidOperationException($"Root execution path 'path:root' not found. ActivityExecutionId='{context.ContainerExecutionId}'.");
         state = ScheduleNode(context, state, startNode.NodeId, rootPath.ExecutionPathId, rootPath.ExecutionScopeId, rootPath.IterationKey, context.ContainerExecutionId, "start");
-        return persister.StageState(context, FlowchartStepKind.Defer, state);
+        return _persister.StageState(context, FlowchartStepKind.Defer, state);
     }
 
     public FlowchartStep OnChildCompleted(FlowchartGraph graph, FlowchartRun context, FlowchartExecutionState? state, FlowchartChildCompletion completionContext)
@@ -84,11 +94,11 @@ public sealed class FlowchartExecutionEngine(
                 LastOutcomeNames = completionContext.OutcomeNames
             });
             state = CancelPendingPathsForBreak(state, path, completionContext.CompletedChildExecutableNodeId);
-            return persister.StageState(context, FlowchartStepKind.Complete, state, FlowchartOutcomes.Break);
+            return _persister.StageState(context, FlowchartStepKind.Complete, state, FlowchartOutcomes.Break);
         }
 
         if (scope.Kind == ExecutionScopeKind.Race && scope.Status == ExecutionScopeStatus.Active)
-            state = joinCoordinator.Options.Flaws.HasFlag(FlowchartFlaws.CancelLeavesPaths)     // MUTATION: CancelLeavesPaths
+            state = _joinCoordinator.Options.Flaws.HasFlag(FlowchartFlaws.CancelLeavesPaths)     // MUTATION: CancelLeavesPaths
                 ? UpdateScope(state, scope with { Status = ExecutionScopeStatus.Completed })
                 : CompleteRaceScope(state, scope, path);
         var continuationScope = ResolveContinuationScope(state, scope);
@@ -98,7 +108,7 @@ public sealed class FlowchartExecutionEngine(
         // dead and waiting joins released below, as for a node with no matching connection.
         if (sourceMetadata.PolicyKind is { } policyKind && !IsJoinPolicy(policyKind) && !completionContext.SelectsNone)
         {
-            var policy = policyRegistry.GetRequired(policyKind);
+            var policy = _policyRegistry.GetRequired(policyKind);
             var policyContext = new FlowchartPolicyContext(
                 FlowchartPolicyTrigger.ChildCompleted,
                 state,
@@ -110,12 +120,12 @@ public sealed class FlowchartExecutionEngine(
             {
                 decision = policy.Execute(policyContext);
                 var defaultScheduleScopeId = StringComparer.Ordinal.Equals(continuationScope.ExecutionScopeId, path.ExecutionScopeId) ? null : continuationScope.ExecutionScopeId;
-                state = policyApplier.ApplyDecision(context, state, graph, decision, path, completionContext.CompletedChildActivityExecutionId, policyKind, defaultScheduleScopeId);
+                state = _policyApplier.ApplyDecision(context, state, graph, decision, path, completionContext.CompletedChildActivityExecutionId, policyKind, defaultScheduleScopeId);
             }
             catch (FlowchartExecutionException exception)
             {
                 state = FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.PolicyFailure, completionContext.CompletedChildExecutableNodeId, null, path.ExecutionPathId, path.ExecutionScopeId, exception.Message);
-                return persister.StageState(context, FlowchartStepKind.Fault, state, fault: new FlowchartFault("flowchart.policy.failed", exception.Message));
+                return _persister.StageState(context, FlowchartStepKind.Fault, state, fault: new FlowchartFault("flowchart.policy.failed", exception.Message));
             }
 
             var currentPath = state.ExecutionPaths.FirstOrDefault(item => StringComparer.Ordinal.Equals(item.ExecutionPathId, path.ExecutionPathId))
@@ -150,7 +160,7 @@ public sealed class FlowchartExecutionEngine(
             // A node whose outcome matched no connection is still a completion that took none of the ones it
             // has, so its outbound edges are dead even though nothing was scheduled from it.
             state = RouteUntakenOutbound(context, state, graph, completionContext, continuationScope, new FlowchartSelectedRoutes());
-            state = joinCoordinator.ReleaseReadyWaitingJoins(context, state, graph);
+            state = _joinCoordinator.ReleaseReadyWaitingJoins(context, state, graph);
 
             return PersistAndMaybeComplete(context, state);
         }
@@ -172,7 +182,7 @@ public sealed class FlowchartExecutionEngine(
                 continue;
 
             var connectionId = graph.GetConnectionId(connection);
-            var targetScope = ResolveTargetScope(reachabilityAnalyzer, state, graph, continuationScope, connection);
+            var targetScope = ResolveTargetScope(_joinCoordinator.Options.Flaws, state, graph, continuationScope, connection);
             if (state.Scopes.All(existing => !StringComparer.Ordinal.Equals(existing.ExecutionScopeId, targetScope.ExecutionScopeId)))
                 state = AddScope(state, targetScope);
             var targetIterationKey = ResolveIterationKey(state, targetScope.ExecutionScopeId);
@@ -197,7 +207,7 @@ public sealed class FlowchartExecutionEngine(
                 continue;
             }
 
-            if (!loopsBack && joinCoordinator.ShouldWaitForTarget(state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey))
+            if (!loopsBack && _joinCoordinator.ShouldWaitForTarget(state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey))
             {
                 state = UpdatePath(state, arrivalPath with { Status = ExecutionPathStatus.Waiting });
                 state = FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.Waiting, connection.Target.NodeId, connectionId, arrivalPath.ExecutionPathId, targetScope.ExecutionScopeId, $"Flowchart path '{arrivalPath.ExecutionPathId}' is waiting at implicit join '{connection.Target.NodeId}'.");
@@ -205,7 +215,7 @@ public sealed class FlowchartExecutionEngine(
             }
 
             if (scheduledTargets.Add(connection.Target.NodeId))
-                state = joinCoordinator.FireJoinOrContinuation(context, state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey, completionContext.CompletedChildActivityExecutionId, connectionId);
+                state = _joinCoordinator.FireJoinOrContinuation(context, state, graph, connection.Target.NodeId, targetScope.ExecutionScopeId, targetIterationKey, completionContext.CompletedChildActivityExecutionId, connectionId);
         }
 
         // The taken edges are routed above; the rest of the completion is the edges it did not take. Routed
@@ -218,7 +228,7 @@ public sealed class FlowchartExecutionEngine(
             CurrentNodeId = completionContext.CompletedChildExecutableNodeId,
             LastOutcomeNames = completionContext.OutcomeNames
         });
-        state = joinCoordinator.ReleaseReadyWaitingJoins(context, state, graph);
+        state = _joinCoordinator.ReleaseReadyWaitingJoins(context, state, graph);
 
         return PersistAndMaybeComplete(context, state);
     }
@@ -248,7 +258,7 @@ public sealed class FlowchartExecutionEngine(
 
         var message = $"Flowchart faulted because child node '{faultedNodeId}' faulted: a faulted child cannot complete, so its execution path — and any downstream join that requires it (a Flowchart join needs every inbound branch) — can no longer proceed.";
         state = FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.Faulted, faultedNodeId, null, faultedChild?.ExecutionPathId, faultedChild?.ExecutionScopeId, message);
-        return persister.StageState(context, FlowchartStepKind.Fault, state, fault: new FlowchartFault("flowchart.child.faulted", message));
+        return _persister.StageState(context, FlowchartStepKind.Fault, state, fault: new FlowchartFault("flowchart.child.faulted", message));
     }
 
     /// <summary>
@@ -262,7 +272,7 @@ public sealed class FlowchartExecutionEngine(
         FlowchartChildCompletion completionContext,
         ExecutionScope continuationScope,
         FlowchartSelectedRoutes selectedRoutes) =>
-        joinCoordinator.RouteUntakenConnections(
+        _joinCoordinator.RouteUntakenConnections(
             context,
             state,
             graph,
@@ -277,10 +287,10 @@ public sealed class FlowchartExecutionEngine(
         if (state.ActiveChildren.Count == 0 && state.ExecutionPaths.All(path => path.Status != ExecutionPathStatus.Waiting && path.Status != ExecutionPathStatus.Active))
         {
             state = FlowchartDiagnosticAccumulator.Add(state, FlowchartDiagnosticKind.Completed, null, null, null, state.RootExecutionScopeId, "Flowchart completed because no active or waiting execution paths remain.");
-            return persister.StageState(context, FlowchartStepKind.Complete, state, FlowchartOutcomes.Done);
+            return _persister.StageState(context, FlowchartStepKind.Complete, state, FlowchartOutcomes.Done);
         }
 
-        return persister.StageState(context, FlowchartStepKind.Defer, state);
+        return _persister.StageState(context, FlowchartStepKind.Defer, state);
     }
 
     // A completed child that is itself a Flowchart (directly or under a graph boundary) can arrive with ITS OWN path id
@@ -323,7 +333,7 @@ public sealed class FlowchartExecutionEngine(
     }
 
     private static bool IsJoinPolicy(string policyKind) =>
-        StringComparer.Ordinal.Equals(policyKind, Internal.Policies.FlowchartPolicyKinds.ImplicitActivationJoin) ||
-        StringComparer.Ordinal.Equals(policyKind, Internal.Policies.FlowchartPolicyKinds.ParallelJoin) ||
-        StringComparer.Ordinal.Equals(policyKind, Internal.Policies.FlowchartPolicyKinds.InclusiveJoin);
+        StringComparer.Ordinal.Equals(policyKind, FlowchartPolicyKinds.ImplicitActivationJoin) ||
+        StringComparer.Ordinal.Equals(policyKind, FlowchartPolicyKinds.ParallelJoin) ||
+        StringComparer.Ordinal.Equals(policyKind, FlowchartPolicyKinds.InclusiveJoin);
 }

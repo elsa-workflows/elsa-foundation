@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Runtime.Graph.Models;
 
-public sealed record FlowchartPolicyDecision
+internal sealed record FlowchartPolicyDecision
 {
     [JsonConstructor]
     public FlowchartPolicyDecision(

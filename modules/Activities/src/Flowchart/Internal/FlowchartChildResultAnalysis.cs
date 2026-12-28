@@ -1,6 +1,6 @@
 using Elsa.Activities.Flowchart.Models;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Runtime.Graph.Internal.Policies;
+using Elsa.Workflows.Runtime.Graph;
 
 namespace Elsa.Activities.Flowchart.Internal;
 

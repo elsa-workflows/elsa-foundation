@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class RecurringTriggerScheduleEntityConfiguration : IEntityTypeConfiguration<RecurringTriggerScheduleEntity>
+internal sealed class RecurringTriggerScheduleEntityConfiguration : IEntityTypeConfiguration<RecurringTriggerScheduleEntity>
 {
     public void Configure(EntityTypeBuilder<RecurringTriggerScheduleEntity> b)
     {
@@ -41,7 +41,7 @@ public sealed class RecurringTriggerScheduleEntityConfiguration : IEntityTypeCon
     }
 }
 
-public sealed class RecurringTriggerScheduleProjectionStateEntityConfiguration : IEntityTypeConfiguration<RecurringTriggerScheduleProjectionStateEntity>
+internal sealed class RecurringTriggerScheduleProjectionStateEntityConfiguration : IEntityTypeConfiguration<RecurringTriggerScheduleProjectionStateEntity>
 {
     public void Configure(EntityTypeBuilder<RecurringTriggerScheduleProjectionStateEntity> b)
     {

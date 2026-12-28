@@ -2,12 +2,12 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Workflows.Runtime.Api.JavaScript.Authorization;
 
-public static class JavaScriptExecutionPermissions
+internal static class JavaScriptExecutionPermissions
 {
     public const string Execute = "workflows/runtime/javascript:execute";
 }
 
-public sealed class JavaScriptExecutionPermissionContributor : IPermissionContributor
+internal sealed class JavaScriptExecutionPermissionContributor : IPermissionContributor
 {
     public string OwnerId => JavaScriptExecutionApi.OwnerId;
 

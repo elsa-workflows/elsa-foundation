@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Services.Incidents;
 
 /// <summary>Scoped implementation resolver; discovery remains descriptor-only through <see cref="IIncidentStrategyCatalog"/>.</summary>
-public sealed class IncidentStrategyResolver : IIncidentStrategyResolver
+internal sealed class IncidentStrategyResolver : IIncidentStrategyResolver
 {
     private readonly IIncidentStrategyRegistrationLookup _registrations;
     private readonly IServiceProvider _serviceProvider;

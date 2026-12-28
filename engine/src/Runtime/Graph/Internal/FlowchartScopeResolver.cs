@@ -100,12 +100,12 @@ internal static class FlowchartScopeResolver
         return UpdateScope(state, raceScope with { Status = ExecutionScopeStatus.Completed });
     }
 
-    public static ExecutionScope ResolveTargetScope(FlowchartReachabilityAnalyzer reachabilityAnalyzer, FlowchartExecutionState state, FlowchartGraph graph, ExecutionScope currentScope, FlowchartConnection connection)
+    public static ExecutionScope ResolveTargetScope(FlowchartFlaws flaws, FlowchartExecutionState state, FlowchartGraph graph, ExecutionScope currentScope, FlowchartConnection connection)
     {
-        if (!reachabilityAnalyzer.IsBackwardEdge(graph, connection.Source.NodeId, connection.Target.NodeId))
+        if (!graph.IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId))
             return currentScope;
 
-        if (reachabilityAnalyzer.Flaws.HasFlag(FlowchartFlaws.NoRoundReset))     // MUTATION: NoRoundReset
+        if (flaws.HasFlag(FlowchartFlaws.NoRoundReset))     // MUTATION: NoRoundReset
             return currentScope;
 
         // Iteration numbering derives from the explicit monotonic per-owner counter, not the live scope

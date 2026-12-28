@@ -51,7 +51,7 @@ about than BPMN, that is the wrong shape of answer.
 4. **Scopes absorb.** Dead arrivals are absorbed at loop-iteration and scope boundaries, so a dead path from
    iteration *n* can never satisfy a join in iteration *n+1*.
 5. **Reachability moves off the hot path.** The forward projection of the graph (edges minus those
-   `FlowchartReachabilityAnalyzer.IsBackwardEdge` classifies as backward) remains available for authoring-time
+   `FlowchartGraph.IsBackwardEdge` classifies as backward) remains available for authoring-time
    validation and diagnostics. The join decision no longer consults it.
 6. **Iteration identity has one home.** The iteration key is derived from the nearest enclosing `LoopIteration`
    ancestor in the scope tree rather than copied onto every `ExecutionPath`, so the scope tree and the key cannot

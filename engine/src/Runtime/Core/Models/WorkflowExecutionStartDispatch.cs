@@ -17,7 +17,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
         string? triggerNodeId = null,
         WorkflowRunKind runKind = WorkflowRunKind.Unknown,
         WorkflowExecutableSourceSelection? sourceSelection = null,
-        WorkflowExecutableProvenanceRequirement provenanceRequirement = WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy,
         string? parentWorkflowExecutionId = null,
         string? correlationId = null,
         string? tenantId = null,
@@ -60,7 +59,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
         TriggerMetadata = RuntimeModelMetadata.Snapshot(triggerMetadata);
         RunKind = runKind;
         SourceSelection = sourceSelection;
-        ProvenanceRequirement = provenanceRequirement;
         ParentWorkflowExecutionId = parentWorkflowExecutionId;
         CorrelationId = correlationId;
         TenantId = tenantId;
@@ -127,12 +125,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
     /// </summary>
     public WorkflowExecutableSourceSelection? SourceSelection { get; }
 
-    /// <summary>
-    /// Controls whether a stored artifact without any source-reference history may use the internal seeded/direct
-    /// compatibility path. Public execution surfaces require authoritative live provenance; internal callers that
-    /// seed content-addressed artifacts directly retain the legacy null-provenance behavior explicitly.
-    /// </summary>
-    public WorkflowExecutableProvenanceRequirement ProvenanceRequirement { get; }
     public string? ParentWorkflowExecutionId { get; }
     public string? CorrelationId { get; }
     public string? TenantId { get; }
@@ -184,12 +176,6 @@ public sealed class WorkflowExecutionStartDispatchRequest
         if (partition is not null && !Equals(partition, testScope.Partition))
             throw new ArgumentException("The workflow test scope partition must match the start partition.", nameof(testScope));
     }
-}
-
-public enum WorkflowExecutableProvenanceRequirement
-{
-    AllowReferenceLessLegacy,
-    RequireLiveReference
 }
 
 /// <summary>Identifies the authoritative route by which an executable may be selected for a new start.</summary>

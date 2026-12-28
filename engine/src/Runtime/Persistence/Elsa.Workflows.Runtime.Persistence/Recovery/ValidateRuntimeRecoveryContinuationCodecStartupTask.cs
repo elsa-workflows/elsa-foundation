@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Runtime.Services.Recovery;
 /// is a background sweep: without this guard the misconfiguration only surfaces as a repeating resumption-sweep
 /// failure that backs off to its maximum interval while no execution is ever recovered.
 /// </summary>
-public sealed class ValidateRuntimeRecoveryContinuationCodecStartupTask : IStartupTask
+internal sealed class ValidateRuntimeRecoveryContinuationCodecStartupTask : IStartupTask
 {
     public ValidateRuntimeRecoveryContinuationCodecStartupTask(IRuntimeRecoveryContinuationCodec _)
     {

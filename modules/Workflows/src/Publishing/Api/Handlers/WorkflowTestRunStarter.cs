@@ -767,7 +767,6 @@ internal sealed class WorkflowTestRunStarter(
                     triggerNodeId: null,
                     runKind: WorkflowRunKind.TestRun,
                     sourceSelection: new WorkflowExecutableSourceSelection(sourceReferenceId: reference.SourceReferenceId),
-                    provenanceRequirement: WorkflowExecutableProvenanceRequirement.AllowReferenceLessLegacy,
                     parentWorkflowExecutionId: null,
                     correlationId: null,
                     tenantId: tenantId,

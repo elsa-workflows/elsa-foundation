@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Relational envelope and unique-owner projections for one workflow activation slot.</summary>
-public sealed class WorkflowActivationSlotEntity
+internal sealed class WorkflowActivationSlotEntity
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;

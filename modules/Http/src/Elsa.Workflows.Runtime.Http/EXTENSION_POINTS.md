@@ -41,7 +41,7 @@ replaces the table when the routes differ from the loaded ones. Request admissio
 ### `IHttpEndpointRouteTableSynchronizer` *(internal seam — `Elsa.Workflows.Runtime.Http`; default impl `HttpEndpointRouteTableSynchronizer`)*
 - **Kind:** Registered `TryAddSingleton`; owns a `SemaphoreSlim(1,1)`.
 - **Signature:** `ValueTask<bool> ConvergeAsync(CancellationToken ct = default)`; true when it replaced the table.
-- **Usage:** serializes startup, post-commit notifications and convergence. Each call resolves `IHttpEndpointRoutesResolver` in a fresh scope and replaces the table while holding the lock. It remembers the routes it loaded, not those that were refused, so the next check tries refused routes again. Replacements must preserve this ordering and retry behavior.
+- **Usage:** serializes startup, post-commit notifications and convergence. Each call resolves `IHttpEndpointRoutesResolver` in a fresh scope and replaces the table while holding the lock. It remembers the routes it loaded, not those that were refused, so the next check tries refused routes again.
 
 ---
 

@@ -13,10 +13,8 @@ using Elsa.Primitives.Persistence;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Values;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
@@ -296,17 +294,6 @@ internal static class TestRuntimeStorePages
             .ToHashSet(StringComparer.Ordinal);
         return candidates.ArtifactIds.Where(artifactId => !liveArtifactIds.Contains(artifactId)).ToArray();
     }
-}
-
-internal static class TestRootWriteLeases
-{
-    public static IWorkflowExecutableRootWriteLeaseManager Create(
-        IWorkflowExecutableStore executableStore,
-        TimeProvider? timeProvider = null) =>
-        new WorkflowExecutableRootWriteLeaseManager(
-            executableStore,
-            Options.Create(new WorkflowExecutableGarbageCollectionOptions()),
-            timeProvider ?? TimeProvider.System);
 }
 
 /// <summary>Reusable immutable executable/dependency builders for compiler and publication tests.</summary>
