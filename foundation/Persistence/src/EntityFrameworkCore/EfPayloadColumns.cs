@@ -154,7 +154,7 @@ public static class EfPayloadColumns
 /// <see cref="ValueConverter{TModel,TProvider}"/> so a test can tell a payload column from a column some other part
 /// of the model converts for its own reasons.
 /// </summary>
-public sealed class EfPayloadValueConverter(EfPayloadCompression codec, int minimumLength)
+internal sealed class EfPayloadValueConverter(EfPayloadCompression codec, int minimumLength)
     : ValueConverter<string, string>(
         plaintext => EfPayloadCodec.Encode(plaintext, codec, minimumLength)!,
         stored => EfPayloadCodec.Decode(stored)!);

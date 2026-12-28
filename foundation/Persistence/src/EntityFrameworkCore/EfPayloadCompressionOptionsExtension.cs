@@ -22,7 +22,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// <c>Pooling</c>, and a pool is keyed by options.
 /// </para>
 /// </remarks>
-public sealed class EfPayloadCompressionOptionsExtension(EfPayloadCompressionOptions options) : IDbContextOptionsExtension
+internal sealed class EfPayloadCompressionOptionsExtension(EfPayloadCompressionOptions options) : IDbContextOptionsExtension
 {
     private DbContextOptionsExtensionInfo? info;
 
@@ -71,16 +71,11 @@ public sealed class EfPayloadCompressionOptionsExtension(EfPayloadCompressionOpt
     }
 }
 
-public static class EfPayloadCompressionOptionsBuilderExtensions
+internal static class EfPayloadCompressionOptionsBuilderExtensions
 {
     /// <summary>
     /// Binds one module context to a payload encoding.
     /// </summary>
-    /// <remarks>
-    /// Deliberately not reachable from configuration yet. The decoder has to ship, and be deployed, before any host
-    /// can enable an encoder: a database written with compression on cannot be read by a build that predates the
-    /// decoder. Wiring this to a module feature option and a host-wide configuration key is the next unit of work.
-    /// </remarks>
     public static DbContextOptionsBuilder UseElsaPayloadCompression(
         this DbContextOptionsBuilder builder,
         EfPayloadCompressionOptions options)

@@ -151,27 +151,7 @@ Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<TContext>.InitializeAsync(
 Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<TContext>.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<TContext>.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCodec
 Elsa.Persistence.EntityFrameworkCore.EfPayloadColumns
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression.GZip = 1 -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression.None = 0 -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.Codec.get -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.Codec.init -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.EfPayloadCompressionOptions() -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.MinimumLength.get -> int
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.MinimumLength.init -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsBuilderExtensions
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.ApplyServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.EfPayloadCompressionOptionsExtension(Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions! options) -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.Info.get -> Microsoft.EntityFrameworkCore.Infrastructure.DbContextOptionsExtensionInfo!
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.Options.get -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions!
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.Validate(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptions! options) -> void
-Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings
-Elsa.Persistence.EntityFrameworkCore.EfPayloadValueConverter
-Elsa.Persistence.EntityFrameworkCore.EfPayloadValueConverter.EfPayloadValueConverter(Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression codec, int minimumLength) -> void
 Elsa.Persistence.EntityFrameworkCore.EfPendingMigrationsException
 Elsa.Persistence.EntityFrameworkCore.EfPendingMigrationsException.Command.get -> string?
 Elsa.Persistence.EntityFrameworkCore.EfPendingMigrationsException.EfPendingMigrationsException(string! message) -> void
@@ -188,17 +168,6 @@ Elsa.Persistence.EntityFrameworkCore.EfPostMigrationRequiredException.Command.ge
 Elsa.Persistence.EntityFrameworkCore.EfPostMigrationRequiredException.EfPostMigrationRequiredException(string! module, System.Collections.Generic.IReadOnlyList<string!>! actionIds, string! command) -> void
 Elsa.Persistence.EntityFrameworkCore.EfPostMigrationRequiredException.Module.get -> string!
 Elsa.Persistence.EntityFrameworkCore.EfPostgresConnectionDefaults
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingRequirements
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingRequirements.All.get -> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>!
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingRequirements.EfProviderBindingRequirements() -> void
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingRequirements.Set(string! module, string! provider) -> void
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidationServiceCollectionExtensions
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator.EfProviderBindingValidator(Elsa.Persistence.EntityFrameworkCore.EfProviderBindingRequirements! requirements) -> void
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator.StopAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
-Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidator.Validate() -> void
 Elsa.Persistence.EntityFrameworkCore.EfProviderGuard
 Elsa.Persistence.EntityFrameworkCore.EfProviderNames
 Elsa.Persistence.EntityFrameworkCore.EfRelationalExceptionClassifier
@@ -247,8 +216,6 @@ Elsa.Persistence.EntityFrameworkCore.EfSchemaIntegrityAttribute.EfSchemaIntegrit
 Elsa.Persistence.EntityFrameworkCore.EfSchemaIntegrityAttribute.Entity.get -> System.Type!
 Elsa.Persistence.EntityFrameworkCore.EfSchemaIntegrityAttribute.Family.get -> string!
 Elsa.Persistence.EntityFrameworkCore.EfSchemaIntegrityAttribute.Reason.get -> string!
-Elsa.Persistence.EntityFrameworkCore.EfSchemaMigrationsAssembly
-Elsa.Persistence.EntityFrameworkCore.EfSchemaMigrationsAssembly.EfSchemaMigrationsAssembly(Microsoft.EntityFrameworkCore.Infrastructure.ICurrentDbContext! currentContext, Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptions! options, Microsoft.EntityFrameworkCore.Migrations.IMigrationsIdGenerator! idGenerator, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Migrations!>! logger) -> void
 Elsa.Persistence.EntityFrameworkCore.EfSchemaModelBuilderExtensions
 Elsa.Persistence.EntityFrameworkCore.EfSchemaOptionsExtension
 Elsa.Persistence.EntityFrameworkCore.EfSchemaOptionsExtension.ApplyServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
@@ -312,7 +279,6 @@ Elsa.Persistence.EntityFrameworkCore.EfSourceRevisions.ListSourcesAsync(string? 
 Elsa.Persistence.EntityFrameworkCore.EfSourceRevisions.PinAsync(string! sourceId, string! copyId, string! snapshotId, string! owner, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.Persistence.EntityFrameworkCore.EfSourceRevisions.SaveAsync(string! sourceId, string! copyId, long expectedRevision, string! name, string! profile, string! content, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Persistence.Core.SourceWorkingCopy!>!
 Elsa.Persistence.EntityFrameworkCore.EfSourceRevisions.UnpinAsync(string! sourceId, string! copyId, string! snapshotId, string! owner, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Persistence.EntityFrameworkCore.EfSqliteMigrationLock
 Elsa.Persistence.EntityFrameworkCore.EfWriteAttempt<T>
 Elsa.Persistence.EntityFrameworkCore.EfWriteAttempt<T>.EfWriteAttempt() -> void
 Elsa.Persistence.EntityFrameworkCore.EfWriteConflict
@@ -570,21 +536,10 @@ Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaModuleGate.RunAs
 Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaModuleGate.StateOf(string! family) -> Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaFamilyWriteState?
 Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaModuleGate.UseContexts(System.Func<System.Func<Microsoft.EntityFrameworkCore.DbContext!, System.Threading.Tasks.Task!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>! withContext) -> void
 Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaWriteGateInterceptor
-Elsa.Persistence.EntityFrameworkCore.StopEfModuleMigratorTerminator<TContext>
-Elsa.Persistence.EntityFrameworkCore.StopEfModuleMigratorTerminator<TContext>.StopEfModuleMigratorTerminator(Elsa.Persistence.EntityFrameworkCore.EfModuleMigrator<TContext!>! migrator) -> void
-Elsa.Persistence.EntityFrameworkCore.StopEfModuleMigratorTerminator<TContext>.TerminateAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInputsAttribute
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInputsAttribute.EfCandidateEnvironmentInputsAttribute(int version, string! policy) -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInputsAttribute.Policy.get -> string!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInputsAttribute.Version.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionContract
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionOperation
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionOperation.EfCandidateEnvironmentInspectionOperation(System.Func<System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>!>! assemblyDiscovery) -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionOperation.RunAsync(System.IO.Stream! request, System.IO.Stream! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionContract
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionOperation
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionOperation.EfCandidateInspectionOperation(System.Func<System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>!>! assemblyDiscovery) -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionOperation.RunAsync(System.IO.Stream! request, System.IO.Stream! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCapabilitySelectionDisagreement
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCapabilitySelectionDisagreement.<Clone>$() -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfCapabilitySelectionDisagreement!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfCapabilitySelectionDisagreement.Deconstruct(out System.Collections.Generic.IReadOnlyList<string!>! Options) -> void
@@ -620,49 +575,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.Modules.get 
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.Modules.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.Shell.get -> string!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.Shell.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Applied.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Applied.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Context.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Context.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.EfToolingApplyEntry() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.HistoryTable.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.HistoryTable.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Order.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry.Order.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.EfToolingApplyPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Modules.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyEntry!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Modules.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Provider.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Provider.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Schema.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload.Schema.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.EfToolingBackfillRun() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.ExpiresAt.get -> System.DateTimeOffset
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.ExpiresAt.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.Member.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.Member.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.TargetVersion.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun.TargetVersion.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Availability.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Availability.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.EfToolingCluster() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.JudgedAt.get -> System.DateTimeOffset?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.JudgedAt.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Members.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterMember!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Members.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Note.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.Note.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.SkewAllowance.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster.SkewAllowance.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterMember
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterMember.Displaced.get -> bool
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterMember.Displaced.init -> void
@@ -687,20 +599,8 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterReads.Family.get ->
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterReads.Family.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterReads.Versions.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterReads.Versions.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.At.get -> System.DateTimeOffset
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.At.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.EfToolingCompletionWithdrawal() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.Reason.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.Reason.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.Version.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.WithdrawnBy.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal.WithdrawnBy.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext.Dispose() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingContract
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.EfToolingEngineFacts() -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.Package.get -> string?
@@ -709,14 +609,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.Source.get -> 
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.Source.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.Version.get -> string?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingEngineFacts.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Code.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Code.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Details.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Details.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.EfToolingErrorPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Message.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload.Message.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.DatabaseIdentity.get -> string?
@@ -727,58 +619,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.EfToolingFa
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.Equals(Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase other) -> bool
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.Family.get -> string!
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.Family.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.BackfillRun.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingBackfillRun?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.BackfillRun.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.CompletionVersion.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.CompletionVersion.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.CompletionWithdrawn.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCompletionWithdrawal?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.CompletionWithdrawn.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.DatabaseIdentity.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.DatabaseIdentity.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.EfToolingFinalizationFamily() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Family.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Family.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.FinalizedVersion.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.FinalizedVersion.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Holds.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Holds.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Intent.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Intent.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Pending.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.Pending.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.ReadableVersions.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily.ReadableVersions.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.EfToolingFinalizationHold() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.PlacedAt.get -> System.DateTimeOffset
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.PlacedAt.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.PlacedBy.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.PlacedBy.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.Reason.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.Reason.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.Version.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationHold.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.At.get -> System.DateTimeOffset
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.At.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.EfToolingFinalizationIntent() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.Member.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.Member.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.Version.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationIntent.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Cluster.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCluster?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Cluster.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.EfToolingFinalizationPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Families.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationFamily!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Families.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Provider.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Provider.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Schema.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload.Schema.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationRequest
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationRequest.EfToolingFinalizationRequest() -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationRequest.Family.get -> string?
@@ -806,25 +646,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHostFacts.ProviderAgreemen
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHostFacts.ProviderAgreement.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHostFacts.Shell.get -> string?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHostFacts.Shell.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingLineEndings
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingListPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingListPayload.EfToolingListPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingListPayload.Modules.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingListPayload.Modules.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Assembly.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Assembly.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Context.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Context.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.DependsOn.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.DependsOn.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.EfToolingModuleListing() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.HistoryTable.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.HistoryTable.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Providers.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingModuleListing.Providers.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Assembly.get -> string?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Assembly.init -> void
@@ -835,68 +656,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Source.get ->
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Source.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Version.get -> string?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageFacts.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageSource
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.EfToolingPendingVersion() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.HeldBy.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.HeldBy.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.State.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.State.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.Version.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.WaitsFor.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingWaitingOn!>?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPendingVersion.WaitsFor.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Assembly.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Assembly.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Context.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Context.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Count.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Count.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.DependsOn.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.DependsOn.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.EfToolingPlanEntry() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.From.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.From.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.HistoryTable.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.HistoryTable.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Ids.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Ids.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Order.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.Order.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.To.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry.To.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.EfToolingPlanPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Modules.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanEntry!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Modules.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Provider.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Provider.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Schema.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload.Schema.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Context.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Context.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Declared.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Declared.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.EfToolingPostMigrateEntry() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Order.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Order.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Ran.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry.Ran.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.EfToolingPostMigratePayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Modules.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigrateEntry!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Modules.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Provider.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Provider.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Schema.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload.Schema.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingProviderAgreement
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRedaction
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest.CapabilitySelection.get -> System.Collections.Generic.IReadOnlyList<string!>?
@@ -930,51 +689,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest.SqliteMigrationLoc
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest.SqliteMigrationLockStaleAfter.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest.Version.get -> int?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRequest.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Apply.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingApplyPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Apply.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Command.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Command.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.EfToolingResponse() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Error.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingErrorPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Error.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.ExitCode.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.ExitCode.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Finalization.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFinalizationPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Finalization.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.List.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingListPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.List.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Plan.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPlanPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Plan.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.PostMigrate.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPostMigratePayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.PostMigrate.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Script.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Script.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Skipped.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Status.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Status.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Validate.get -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Validate.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Version.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingResponse.Version.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.EfToolingScriptFile() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.File.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.File.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Order.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Order.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Sha256.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile.Sha256.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.EfToolingScriptPayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.Files.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptFile!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.Files.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.Manifest.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.Manifest.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.ManifestSha256.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingScriptPayload.ManifestSha256.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection.EfToolingSelection() -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection.Kind.get -> string?
@@ -995,24 +709,6 @@ Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellFeature.Provider.get 
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellFeature.Provider.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellFeature.Shell.get -> string?
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellFeature.Shell.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Context.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Context.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.EfToolingValidateEntry() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.HistoryTable.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.HistoryTable.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Module.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Module.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Order.get -> int
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry.Order.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.EfToolingValidatePayload() -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Modules.get -> System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidateEntry!>!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Modules.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Provider.get -> string!
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Provider.init -> void
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Schema.get -> string?
-Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingValidatePayload.Schema.init -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingWaitingOn
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingWaitingOn.EfToolingWaitingOn() -> void
 Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingWaitingOn.HostId.get -> string!
@@ -1043,10 +739,6 @@ const Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.MySql = "utf8mb4_0
 const Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.PostgreSql = "C" -> string!
 const Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.SqlServer = "Latin1_General_100_BIN2" -> string!
 const Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.Sqlite = null -> string?
-const Elsa.Persistence.EntityFrameworkCore.EfPayloadCodec.FramePrefix = "elsaz1." -> string!
-const Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.DefaultMinimumLength = 512 -> int
-const Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings.ConfigurationKey = "Elsa:Persistence:EntityFramework:PayloadCompression" -> string!
-const Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings.MinimumLengthConfigurationKey = "Elsa:Persistence:EntityFramework:PayloadCompressionMinimumLength" -> string!
 const Elsa.Persistence.EntityFrameworkCore.EfPersistenceCommand.ConnectionVariable = "ELSA_EF_CONNECTION" -> string!
 const Elsa.Persistence.EntityFrameworkCore.EfPostMigrationActions.Command = "dotnet elsa persistence post-migrate" -> string!
 const Elsa.Persistence.EntityFrameworkCore.EfPostgresConnectionDefaults.AutoPrepareMinUsages = 2 -> int
@@ -1073,39 +765,17 @@ const Elsa.Persistence.EntityFrameworkCore.EfWriteRetry.DefaultMaxAttempts = 16 
 const Elsa.Persistence.EntityFrameworkCore.SchemaBackfill.EfSchemaBackfillOptions.SectionName = "Elsa:Persistence:EntityFramework:Backfill" -> string!
 const Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfContractingMigrationCheck.MigratorHostIdPrefix = "migrator:" -> string!
 const Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaFinalizationOptions.SectionName = "Elsa:Persistence:EntityFramework:Finalization" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateEnvironmentInspectionContract.Version = 1 -> int
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfCandidateInspectionContract.Version = 1 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderAgreement.CapabilityKey = "Nuplane:Capabilities:ef-provider" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderAgreement.UnsetProvider = "Sqlite" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability.NoMembershipProvider = "no-membership-provider" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability.NoProviderContext = "no-provider-context" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability.NotMigrated = "not-migrated" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability.Read = "read" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterAvailability.Unreadable = "unreadable" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingClusterMember.UnknownStatus = "unknown" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Apply = "apply" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Hold = "hold" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.List = "list" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Plan = "plan" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.PostMigrate = "post-migrate" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Release = "release" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Script = "script" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Status = "status" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.Validate = "validate" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext.Version = 1 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext.WorkbenchJson = "workbench-json-v1" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext.WorkbenchJsonEnvironment = "workbench-json-environment-v1" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingContract.Version = 1 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode.DatabaseFailure = 4 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode.NegativeResult = 1 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode.Refusal = 2 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode.ResolutionFailure = 3 -> int
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingExitCode.Success = 0 -> int
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageSource.HostDepsFile = "host-deps-file" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageSource.ResolvedNupkg = "resolved-nupkg" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingProviderAgreement.Checked = "checked" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingProviderAgreement.NotChecked = "not-checked" -> string!
-const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingProviderAgreement.Note = "providerAgreement reflects shells.json plus its shells.<environment>.json overlay only. A running host's own environment-variable configuration overrides are invisible to this check, so its effective provider can differ from the one verified here." -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection.AllKind = "all" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection.FromHostKind = "from-host" -> string!
 const Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingSelection.ModulesKind = "modules" -> string!
@@ -1119,7 +789,6 @@ override Elsa.Persistence.EntityFrameworkCore.EfModuleDescriptor.ToString() -> s
 override Elsa.Persistence.EntityFrameworkCore.EfModuleMigration<TContext>.Equals(object? obj) -> bool
 override Elsa.Persistence.EntityFrameworkCore.EfModuleMigration<TContext>.GetHashCode() -> int
 override Elsa.Persistence.EntityFrameworkCore.EfModuleMigration<TContext>.ToString() -> string!
-override Elsa.Persistence.EntityFrameworkCore.EfSchemaMigrationsAssembly.CreateMigration(System.Reflection.TypeInfo! migrationClass, string! activeProvider) -> Microsoft.EntityFrameworkCore.Migrations.Migration!
 override Elsa.Persistence.EntityFrameworkCore.EfSessionResetInterceptor.TransactionStarted(System.Data.Common.DbConnection! connection, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData! eventData, System.Data.Common.DbTransaction! result) -> System.Data.Common.DbTransaction!
 override Elsa.Persistence.EntityFrameworkCore.EfSessionResetInterceptor.TransactionStartedAsync(System.Data.Common.DbConnection! connection, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData! eventData, System.Data.Common.DbTransaction! result, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Data.Common.DbTransaction!>
 override Elsa.Persistence.EntityFrameworkCore.ExpandOnlyMigrationFamilies.Equals(object? obj) -> bool
@@ -1187,20 +856,9 @@ static Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.Apply(Microsoft.E
 static Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.ApplyToEntities(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! providerName, System.Collections.Generic.IReadOnlyCollection<System.Type!>! entityTypes, params string![]! alsoCompared) -> void
 static Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.ComparedProperties(Microsoft.EntityFrameworkCore.Metadata.IMutableModel! model, params string![]! alsoCompared) -> System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IMutableProperty!>!
 static Elsa.Persistence.EntityFrameworkCore.EfOrdinalCollation.ForProvider(string! providerName) -> string?
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCodec.Decode(string? stored) -> string?
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCodec.Encode(string? value, Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression codec, int minimumLength) -> string?
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCodec.IsFrame(string? stored) -> bool
 static Elsa.Persistence.EntityFrameworkCore.EfPayloadColumns.IsPayloadColumn(Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty! property) -> bool
 static Elsa.Persistence.EntityFrameworkCore.EfPayloadColumns.PayloadProperties(Microsoft.EntityFrameworkCore.Metadata.IMutableModel! model, params string![]! payloadProperties) -> System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IMutableProperty!>!
 static Elsa.Persistence.EntityFrameworkCore.EfPayloadColumns.UseElsaPayloadColumns(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, Microsoft.EntityFrameworkCore.DbContext! context, params string![]! payloadProperties) -> Microsoft.EntityFrameworkCore.ModelBuilder!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions.Plaintext.get -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsBuilderExtensions.UseElsaPayloadCompression(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions! options) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsBuilderExtensions.UseElsaPayloadCompression<TContext>(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>! builder, Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions! options) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.Find(Microsoft.EntityFrameworkCore.DbContext! context) -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptionsExtension.Find(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptions! options) -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings.ModuleConfigurationKey(string! owner) -> string!
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings.Parse(string! owner, string? codec) -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompression
-static Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionSettings.Resolve(System.IServiceProvider! services, string! owner) -> Elsa.Persistence.EntityFrameworkCore.EfPayloadCompressionOptions?
 static Elsa.Persistence.EntityFrameworkCore.EfPersistenceCommand.Apply(string? host, string! module, string! provider, string? schema = null) -> string!
 static Elsa.Persistence.EntityFrameworkCore.EfPersistenceCommand.Script(string? host, string! module, string! provider) -> string!
 static Elsa.Persistence.EntityFrameworkCore.EfPostMigrationActions.CommandFor(string! module, string! provider) -> string!
@@ -1209,7 +867,6 @@ static Elsa.Persistence.EntityFrameworkCore.EfPostMigrationActions.EnsureNotRequ
 static Elsa.Persistence.EntityFrameworkCore.EfPostMigrationActions.RequiredAsync(Microsoft.EntityFrameworkCore.DbContext! context, System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.IEfPostMigrationAction!>! actions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.IEfPostMigrationAction!>!>!
 static Elsa.Persistence.EntityFrameworkCore.EfPostMigrationActions.TryCreate(string! module, System.Collections.Generic.IReadOnlyList<System.Type!>! declared, out System.Collections.Generic.IReadOnlyList<Elsa.Persistence.EntityFrameworkCore.IEfPostMigrationAction!>! actions, out System.Collections.Generic.IReadOnlyList<string!>! faults) -> bool
 static Elsa.Persistence.EntityFrameworkCore.EfPostgresConnectionDefaults.Apply(string! connectionString) -> string!
-static Elsa.Persistence.EntityFrameworkCore.EfProviderBindingValidationServiceCollectionExtensions.AddEfProviderBindingValidation<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! provider) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Persistence.EntityFrameworkCore.EfProviderGuard.Ensure(Microsoft.EntityFrameworkCore.DbContext! context, string! expectedProviderName) -> void
 static Elsa.Persistence.EntityFrameworkCore.EfProviderGuard.Ensure(string? actualProviderName, string! expectedProviderName, string! owner) -> void
 static Elsa.Persistence.EntityFrameworkCore.EfRelationalExceptionClassifier.FindSaveFailure(System.Exception! exception) -> Microsoft.EntityFrameworkCore.DbUpdateException?
@@ -1247,7 +904,6 @@ static Elsa.Persistence.EntityFrameworkCore.EfSchemaFinalization.DatabaseIdentit
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaFinalization.MapSchemaFinalization(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! module) -> Microsoft.EntityFrameworkCore.ModelBuilder!
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaFinalization.Maps(System.Type! clrType) -> bool
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaFinalization.RecordTableName(string! module) -> string!
-static Elsa.Persistence.EntityFrameworkCore.EfSchemaMigrationsAssembly.Qualify(System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation!>! operations, string! schema, string! migrationName) -> void
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaModelBuilderExtensions.HasElsaDefaultSchema(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, Microsoft.EntityFrameworkCore.DbContext! context) -> Microsoft.EntityFrameworkCore.ModelBuilder!
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaOptionsExtension.Find(Microsoft.EntityFrameworkCore.DbContext! context) -> string?
 static Elsa.Persistence.EntityFrameworkCore.EfSchemaOptionsExtension.Find(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptions! options) -> string?
@@ -1320,7 +976,6 @@ static Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderAgreement.Discover
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderAgreement.FeatureName(System.Type! featureType) -> string!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.operator !=(Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement? left, Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement? right) -> bool
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement.operator ==(Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement? left, Elsa.Persistence.EntityFrameworkCore.Tooling.EfProviderDisagreement? right) -> bool
-static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.IsFinalization(string! command) -> bool
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.operator !=(Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase left, Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase right) -> bool
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase.operator ==(Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase left, Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingFamilyDatabase right) -> bool
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost.CreateConfigurationContext(System.IO.Stream! request, System.Threading.CancellationToken cancellationToken) -> Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext!
@@ -1329,7 +984,6 @@ static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost.RunAsync(Syste
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost.RunAsync(System.IO.Stream! request, System.IO.Stream! response, System.Collections.Generic.IEnumerable<System.Reflection.Assembly!>! assemblies, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost.RunCandidateEnvironmentInspectionAsync(System.IO.Stream! request, System.IO.Stream! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingHost.RunCandidateInspectionAsync(System.IO.Stream! request, System.IO.Stream! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<int>!
-static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingLineEndings.Utf8Lf(string! content) -> byte[]!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingRedaction.Redact(string! text, string! connection) -> string!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellDefaultsDeclaration.Construct(System.Type! composerType) -> Elsa.Persistence.EntityFrameworkCore.Tooling.IEfToolingShellDefaults!
 static Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingShellDefaultsDeclaration.ResolveComposerType(System.Reflection.Assembly! hostAssembly, bool required) -> System.Type?
@@ -1338,10 +992,6 @@ static Elsa.Persistence.EntityFrameworkCore.UnicodeOrdinalCasingTable.SimpleUppe
 static Elsa.Persistence.EntityFrameworkCore.UnicodeOrdinalCasingTable.ToSimpleUppercase(int scalar) -> int
 static readonly Elsa.Persistence.EntityFrameworkCore.EfSchemaFinalization.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
 static readonly Elsa.Persistence.EntityFrameworkCore.EfSourceModel.Chain -> Elsa.Persistence.EntityFrameworkCore.EfSchemaChain!
-static readonly Elsa.Persistence.EntityFrameworkCore.EfSqliteMigrationLock.DefaultStaleAfter -> System.TimeSpan
-static readonly Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingCommands.All -> string![]!
-static readonly Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingPackageSource.All -> string![]!
-static readonly Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingProviderAgreement.All -> string![]!
 virtual Elsa.Persistence.EntityFrameworkCore.EfPendingMigrationsException.Code.get -> string!
 virtual Elsa.Persistence.EntityFrameworkCore.SchemaBackfill.EfSchemaBackfillScopeRunner.Invoke(System.Func<Elsa.Persistence.EntityFrameworkCore.SchemaBackfill.EfSchemaBackfillScope!, System.Threading.Tasks.Task!>! action, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 ~Elsa.Persistence.EntityFrameworkCore.EfModuleMigration<TContext>.<Clone>$() -> Elsa.Persistence.EntityFrameworkCore.EfModuleMigration<TContext>!

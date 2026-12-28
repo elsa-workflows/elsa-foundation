@@ -19,7 +19,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// quietly replaced them would defeat that.
 /// </para>
 /// </summary>
-public static class EfPayloadCodec
+internal static class EfPayloadCodec
 {
     /// <summary>
     /// What marks a stored value as a frame. Versioned, so a later format can coexist rather than having to be

@@ -34,7 +34,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// that is running, so no watchdog can stop a legitimate one.
 /// </para>
 /// </remarks>
-public static class EfSqliteMigrationLock
+internal static class EfSqliteMigrationLock
 {
     /// <summary>How long a lock may be held before a start that waits for it reports it as stale.</summary>
     public static readonly TimeSpan DefaultStaleAfter = TimeSpan.FromMinutes(10);
