@@ -35,4 +35,9 @@
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Foundation.DataProtection.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.DataProtection.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
 </Project>

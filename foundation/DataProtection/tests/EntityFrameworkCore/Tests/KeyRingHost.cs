@@ -69,7 +69,7 @@ internal sealed class KeyRingHost : IAsyncDisposable
     public string Unprotect(string payload) => Protector.Unprotect(payload);
 
     /// <summary>The key ring's rows, read as the module reads them, in the database this host's key store reaches.</summary>
-    public async Task<IReadOnlyList<DataProtectionKeyEntity>> StoredKeysAsync()
+    internal async Task<IReadOnlyList<DataProtectionKeyEntity>> StoredKeysAsync()
     {
         await using var scope = Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<DataProtectionKeysDbContext>().Keys.AsNoTracking().ToListAsync();

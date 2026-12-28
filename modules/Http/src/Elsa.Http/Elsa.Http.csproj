@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\..\..\foundation\Serialization\src\Core\Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Activities.Http.Tests" />
+    <InternalsVisibleTo Include="Elsa.Http.Tests" />
+  </ItemGroup>
+
 </Project>

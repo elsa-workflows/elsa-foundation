@@ -20,4 +20,9 @@
     <ProjectReference Include="../../../Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Api.Compatibility.Testing" />
+    <InternalsVisibleTo Include="Elsa.Api.Compatibility.Testing.Tests" />
+  </ItemGroup>
+
 </Project>

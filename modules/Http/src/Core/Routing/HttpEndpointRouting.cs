@@ -20,7 +20,7 @@ public static class HttpEndpointRouting
 
     /// <summary>
     /// Trigger-binding metadata key carrying the endpoint's authorization flag (value <c>"true"</c>). NON-IDENTITY:
-    /// options ride the binding metadata but do not participate in <c>HttpEndpointStimulus.Hash</c>. Omitted from
+    /// options ride the binding metadata but are not part of the route's identity hash. Omitted from
     /// metadata when the endpoint does not require authorization (default false), keeping bindings lean.
     /// </summary>
     public const string AuthorizeMetadataKey = "http:authorize";
@@ -58,7 +58,7 @@ public static class HttpEndpointRouting
     /// <summary>
     /// Trigger-binding metadata key carrying the endpoint's response mode (the <c>Enum.ToString()</c>
     /// name, e.g. <c>"Sync"</c>). NON-IDENTITY: the mode rides the binding metadata but
-    /// does not participate in <c>HttpEndpointStimulus.Hash</c>. Async may be omitted for legacy compatibility;
+    /// is not part of the route's identity hash. Async may be omitted for legacy compatibility;
     /// new publications stamp their selected mode explicitly.
     /// </summary>
     public const string ResponseModeMetadataKey = "http:responseMode";

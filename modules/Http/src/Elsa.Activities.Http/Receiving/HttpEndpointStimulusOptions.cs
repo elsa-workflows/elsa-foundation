@@ -18,7 +18,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// compatibility with existing persisted triggers and bookmarks. Thus <c>FromMetadata(ToMetadata()) == this</c>
 /// round-trips.
 /// </remarks>
-public sealed record HttpEndpointStimulusOptions(
+internal sealed record HttpEndpointStimulusOptions(
     bool Authorize = false,
     string? Policy = null,
     TimeSpan? RequestTimeout = null,

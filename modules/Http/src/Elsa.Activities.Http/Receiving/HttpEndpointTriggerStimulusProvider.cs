@@ -20,7 +20,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// is unauthored or empty the endpoint defaults to <c>GET</c> (elsa-core parity — this is BREAKING for the earlier
 /// any-method behavior, and is called out in the PR body).
 /// </remarks>
-public sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimulusProvider
+internal sealed class HttpEndpointTriggerStimulusProvider : IActivityTriggerStimulusProvider
 {
     public string ProviderId => "Elsa.HttpEndpoint";
     public TriggerCardinality Cardinality => TriggerCardinality.Exclusive;

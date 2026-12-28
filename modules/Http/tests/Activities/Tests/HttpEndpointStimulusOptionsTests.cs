@@ -12,8 +12,8 @@ namespace Elsa.Activities.Http.Tests;
 /// </summary>
 public sealed class HttpEndpointStimulusOptionsTests
 {
-    public static TheoryData<HttpEndpointStimulusOptions> RoundTripCases() => new()
-    {
+    private static readonly HttpEndpointStimulusOptions[] RoundTripCases =
+    [
         HttpEndpointStimulusOptions.None,
         new HttpEndpointStimulusOptions(Authorize: true),
         new HttpEndpointStimulusOptions(Authorize: true, Policy: "admins"),
@@ -26,16 +26,11 @@ public sealed class HttpEndpointStimulusOptionsTests
             RequestTimeout: TimeSpan.FromMinutes(2) + TimeSpan.FromMilliseconds(500),
             RequestSizeLimit: 4096,
             ResponseMode: ResponseMode.Sync)
-    };
+    ];
 
-    [Theory]
-    [MemberData(nameof(RoundTripCases))]
-    public void FromMetadata_InvertsToMetadata(HttpEndpointStimulusOptions original)
-    {
-        var roundTripped = HttpEndpointStimulusOptions.FromMetadata(original.ToMetadata());
-
-        Assert.Equal(original, roundTripped);
-    }
+    [Fact]
+    public void FromMetadata_InvertsToMetadata() =>
+        Assert.All(RoundTripCases, original => Assert.Equal(original, HttpEndpointStimulusOptions.FromMetadata(original.ToMetadata())));
 
     [Fact]
     public void Defaults_StampResponseModeOnly()

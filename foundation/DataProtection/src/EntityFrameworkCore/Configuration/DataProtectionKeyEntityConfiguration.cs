@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration;
 
-public sealed class DataProtectionKeyEntityConfiguration : IEntityTypeConfiguration<DataProtectionKeyEntity>
+internal sealed class DataProtectionKeyEntityConfiguration : IEntityTypeConfiguration<DataProtectionKeyEntity>
 {
     /// <summary>A GUID's 32 hex digits.</summary>
     public const int IdLength = 32;

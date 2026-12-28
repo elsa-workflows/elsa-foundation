@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>Module-owned producer identity and detached HTTP payload schema.</summary>
-public sealed class StandaloneHttpTriggerSource
+internal sealed class StandaloneHttpTriggerSource
 {
     private static readonly StandaloneTriggerResponseRequirement ResponseRequirement =
         new("http-response-owner-required", "target-http-response-unsupported");

@@ -2,6 +2,7 @@ using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Activities;
 using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
@@ -27,6 +28,7 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Scheduling;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Triggers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Cron = Elsa.Activities.Scheduling.Activities.Cron;
@@ -119,17 +121,26 @@ public sealed class PublishWorkflowTriggerIndexingTests
 
     public static TheoryData<IActivityTriggerStimulusProvider, string, string> SecretReadBackstops => new()
     {
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.Path) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.SupportedMethods) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.CanStartWorkflow) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.Authorize) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.Policy) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.RequestTimeout) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.RequestSizeLimit) },
-        { new HttpEndpointTriggerStimulusProvider(), HttpEndpoint.ActivityType, nameof(HttpEndpoint.ResponseMode) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.Path) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.SupportedMethods) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.CanStartWorkflow) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.Authorize) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.Policy) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.RequestTimeout) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.RequestSizeLimit) },
+        { HttpEndpointProvider, HttpEndpoint.ActivityType, nameof(HttpEndpoint.ResponseMode) },
         { new CronTriggerStimulusProvider(), Cron.ActivityType, nameof(Cron.Expression) },
         { new TimerTriggerStimulusProvider(), Timer.ActivityType, nameof(Timer.Interval) }
     };
+
+    private static readonly IActivityTriggerStimulusProvider HttpEndpointProvider = CreateHttpEndpointProvider();
+
+    private static IActivityTriggerStimulusProvider CreateHttpEndpointProvider()
+    {
+        var services = new ServiceCollection();
+        new ActivitiesHttpFeature().ConfigureServices(services);
+        return services.BuildServiceProvider().GetServices<IActivityTriggerStimulusProvider>().Single(provider => provider.ProviderId == "Elsa.HttpEndpoint");
+    }
 
     /// <summary>
     /// Publication refuses a secret reference on these inputs before any reader runs (their activities declare them);

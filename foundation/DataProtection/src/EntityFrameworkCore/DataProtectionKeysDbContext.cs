@@ -11,7 +11,7 @@ namespace Elsa.Foundation.DataProtection.EntityFrameworkCore;
 /// </summary>
 public abstract class DataProtectionKeysDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<DataProtectionKeyEntity> Keys => Set<DataProtectionKeyEntity>();
+    internal DbSet<DataProtectionKeyEntity> Keys => Set<DataProtectionKeyEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
