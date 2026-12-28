@@ -9,7 +9,7 @@ namespace Elsa.Activities.If.Models;
 /// <c>Else</c> branch so the runtime can schedule the matching one without re-reading the design
 /// document.
 /// </summary>
-public sealed class IfExecutableStructure
+internal sealed class IfExecutableStructure
 {
     [JsonConstructor]
     public IfExecutableStructure(string? then = null, string? @else = null)

@@ -4,12 +4,6 @@ Elsa.Activities.Flowchart.Activities.Flowchart.Flowchart() -> void
 Elsa.Activities.Flowchart.ActivitiesFlowchartFeature
 Elsa.Activities.Flowchart.ActivitiesFlowchartFeature.ActivitiesFlowchartFeature() -> void
 Elsa.Activities.Flowchart.ActivitiesFlowchartFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.FlowchartStartEntryProvider() -> void
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.FlowchartStartEntryProvider(System.Collections.Generic.IEnumerable<Elsa.Activities.ITriggerIndex!>! requestStarts, System.Collections.Generic.IEnumerable<Elsa.Activities.ITriggerIndex!>! recurringStarts) -> void
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.Prepare(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite) -> Elsa.Workflows.Runtime.Core.Contracts.StructuralPreparation!
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.SelectStartChild(Elsa.Workflows.Runtime.Core.Models.ExecutableNode! composite, string! triggerNodeId) -> Elsa.Workflows.Runtime.Core.Models.ExecutableNode?
-Elsa.Activities.Flowchart.Internal.FlowchartStartEntryProvider.StructureKind.get -> string!
 Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure
 Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.Activities.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Core.Models.ActivityNode!>!
 Elsa.Activities.Flowchart.Models.FlowchartAuthoredStructure.ConnectionMetadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Elsa.Workflows.Runtime.Graph.Models.FlowchartConnectionMetadata!>!

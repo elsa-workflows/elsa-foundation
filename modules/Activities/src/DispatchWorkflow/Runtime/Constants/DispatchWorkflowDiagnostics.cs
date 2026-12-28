@@ -1,7 +1,7 @@
 namespace Elsa.Activities.DispatchWorkflow.Runtime.Constants;
 
 /// <summary>The author-facing texts for a target given by an expression.</summary>
-public static class DispatchWorkflowDiagnostics
+internal static class DispatchWorkflowDiagnostics
 {
     /// <summary>The draft-validation finding for a target given by an expression (spec 1255 FR-017).</summary>
     public const string ComputedTargetFindingType = "DispatchWorkflow/ComputedTarget";

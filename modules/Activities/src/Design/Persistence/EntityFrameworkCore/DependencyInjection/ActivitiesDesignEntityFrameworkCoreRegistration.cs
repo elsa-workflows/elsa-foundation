@@ -1,7 +1,6 @@
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Stores;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
-using Elsa.Activities.Design.Persistence.Core.Composition;
 using Elsa.Activities.Design.Persistence.Core.Services;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Persistence.EntityFrameworkCore.Stores;
@@ -9,7 +8,6 @@ using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Primitives.Contracts;
 using Elsa.Primitives.Identity;
 using Elsa.Persistence.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,13 +34,6 @@ public static class ActivitiesDesignEntityFrameworkCoreRegistration
             AddContext<ActivitiesDesignMySqlDbContext>);
         var configuration = ActivitiesDesignPersistenceBackend.Fingerprint(provider, options.ConnectionString, options.ConnectionName, options.Schema, options.Pooling.ToString());
         var snapshot = services.ToArray();
-        // A replaced backend may keep declarations outside the service collection, such as a shared
-        // storage catalog. Snapshotting them through the neutral seam keeps a failed switch all-or-nothing.
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
 
         try
         {
@@ -52,22 +43,13 @@ public static class ActivitiesDesignEntityFrameworkCoreRegistration
                 existingBackend.EnsureOwnsRegisteredDescriptors(services);
                 EnsureAtomicWriterComposition(services);
 
-                if (existingBackend.Name == ActivitiesDesignPersistenceBackend.EntityFramework)
-                {
-                    EnsureEfArtifactsAreOwned(existingBackend, services);
-                    if (!existingBackend.HasConfiguration(ActivitiesDesignPersistenceBackend.EntityFramework, configuration))
-                        throw new InvalidOperationException("Activities Design EF persistence is already registered with different provider options.");
-                    return services;
-                }
-
-                existingBackend.RemoveOwnedDescriptors(services);
-                EnsureNoUnownedActivitiesDesignRegistrations(services);
-            }
-            else
-            {
-                EnsureNoUnownedActivitiesDesignRegistrations(services);
+                EnsureEfArtifactsAreOwned(existingBackend, services);
+                if (existingBackend.ConfigurationFingerprint != configuration)
+                    throw new InvalidOperationException("Activities Design EF persistence is already registered with different provider options.");
+                return services;
             }
 
+            EnsureNoUnownedActivitiesDesignRegistrations(services);
             ActivitiesDesignPersistenceBackend.RemoveFrameworkDefaults(services);
             services.AddPersistenceCore();
             // Identity generation is a host-wide seam shared with workflow design, so it is supplied
@@ -93,8 +75,7 @@ public static class ActivitiesDesignEntityFrameworkCoreRegistration
                 provider.GetRequiredService<ActivitiesDesignDbContext>(),
                 provider.GetRequiredService<IPersistenceAccessContextAccessor>()));
             // This is a replacement contract: one deliberate host implementation wins; otherwise
-            // the EF backend supplies its default. A host implementation is intentionally not part
-            // of the owned descriptor set, so switching backends never removes it.
+            // the EF backend supplies its default.
             services.TryAddScoped<IDesignAtomicWriter, EfDesignAtomicWrite>();
             Alias<IActivityDefinitionStore>(services);
             Alias<IActivityDefinitionVersionStore>(services);
@@ -137,7 +118,6 @@ public static class ActivitiesDesignEntityFrameworkCoreRegistration
             services.AddScoped<IActivityDefinitionVersionFactory, ActivityDefinitionVersionFactory>();
 
             ActivitiesDesignPersistenceBackend.Register(services, new ActivitiesDesignPersistenceBackend(
-                ActivitiesDesignPersistenceBackend.EntityFramework,
                 configuration,
                 services.Skip(registrationStart).ToArray()));
             return services;
@@ -147,8 +127,6 @@ public static class ActivitiesDesignEntityFrameworkCoreRegistration
             services.Clear();
             foreach (var descriptor in snapshot)
                 services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots)
-                registrationSnapshot.Rollback();
             throw;
         }
     }

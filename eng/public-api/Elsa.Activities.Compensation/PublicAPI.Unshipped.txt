@@ -36,14 +36,6 @@ Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep.Name.get -> st
 Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure
 Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure.CompensationScopeAuthoredStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep!>? steps = null) -> void
 Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStructure.Steps.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeAuthoredStep!>!
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Activity.get -> string?
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Compensation.get -> string?
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.CompensationScopeExecutableStep(string! name, string? activity = null, string? compensation = null) -> void
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep.Name.get -> string!
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure.CompensationScopeExecutableStructure(System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep!>? steps = null) -> void
-Elsa.Activities.Compensation.Models.CompensationScopeExecutableStructure.Steps.get -> System.Collections.Generic.IReadOnlyCollection<Elsa.Activities.Compensation.Models.CompensationScopeExecutableStep!>!
 const Elsa.Activities.Compensation.Activities.Compensate.TargetUIHint = "compensation-compensate-target" -> string!
 const Elsa.Activities.Compensation.Activities.CompensationScope.CompensatedOutcome = "Compensated" -> string!
 const Elsa.Activities.Compensation.Activities.CompensationScope.CompensationSlotPrefix = "CompensationScope.Compensation" -> string!

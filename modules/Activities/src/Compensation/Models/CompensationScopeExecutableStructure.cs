@@ -7,7 +7,7 @@ namespace Elsa.Activities.Compensation.Models;
 /// ids of their forward activity and optional handler. The activities themselves are carried in named child slots;
 /// this structure records which slot child belongs to which step.
 /// </summary>
-public sealed class CompensationScopeExecutableStructure
+internal sealed class CompensationScopeExecutableStructure
 {
     [JsonConstructor]
     public CompensationScopeExecutableStructure(IReadOnlyCollection<CompensationScopeExecutableStep>? steps = null)
@@ -20,7 +20,7 @@ public sealed class CompensationScopeExecutableStructure
 }
 
 /// <summary>One compiled step: its name and the executable node ids of its forward activity and optional handler.</summary>
-public sealed class CompensationScopeExecutableStep
+internal sealed class CompensationScopeExecutableStep
 {
     [JsonConstructor]
     public CompensationScopeExecutableStep(string name, string? activity = null, string? compensation = null)

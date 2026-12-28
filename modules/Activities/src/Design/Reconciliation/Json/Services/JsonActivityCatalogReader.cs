@@ -18,7 +18,7 @@ namespace Elsa.Activities.Design.Reconciliation.Json.Services;
 /// design domain never deserializes it. The JSON file may therefore carry arbitrary provider payload;
 /// the identity fields and <c>descriptor</c> are the structurally meaningful runtime bridge here.
 /// </remarks>
-public sealed class JsonActivityCatalogReader(
+internal sealed class JsonActivityCatalogReader(
     IPayloadSerializer payloadSerializer,
     ILogger<JsonActivityCatalogReader> logger) : IJsonActivityCatalogReader
 {

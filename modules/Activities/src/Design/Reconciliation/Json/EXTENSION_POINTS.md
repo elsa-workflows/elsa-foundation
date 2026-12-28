@@ -17,8 +17,7 @@ lifecycle anchored at `Elsa.Activities.Design.Reconciliation`; it owns no catalo
   (e.g. plain activities first, workflow-backed activities that reference them second). An entry whose input declares
   `isCredential` is refused with `InvalidActivityCatalogJsonException` after the reader returns, so a replacement
   `IJsonActivityCatalogReader` cannot let one through (spec 188, research R5).
-- **Register:** `services.AddScoped<IActivityReconciliationSource, JsonActivityReconciliationSource>()`
-  (done by `JsonActivityReconciliationFeature`).
+- **Register:** enable `JsonActivityReconciliationFeature`.
 - **Consumed by:** `CollectActivityVersions` in `Elsa.Activities.Design.Reconciliation`,
   which injects every `IActivityReconciliationSource` and reconciles the returned versions.
 - **Catalog:** [`Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](../Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md).

@@ -13,15 +13,6 @@ Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationLifetime.ge
 Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationLifetime.set -> void
 Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationRetention.get -> System.TimeSpan
 Elsa.Activities.Design.Api.ActivitiesDesignApiFeature.ForkReservationRetention.set -> void
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.<Clone>$() -> Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource!
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ActivityProviderAuthorizationResource(string! ProviderKey, string? TenantId) -> void
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Deconstruct(out string! ProviderKey, out string? TenantId) -> void
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Equals(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? other) -> bool
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ProviderKey.get -> string!
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ProviderKey.init -> void
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.TenantId.get -> string?
-Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.TenantId.init -> void
 Elsa.Activities.Design.Api.Contracts.IActivityAuthoringCatalogReader
 Elsa.Activities.Design.Api.Contracts.IActivityAuthoringCatalogReader.ListAsync(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView!>!
 Elsa.Activities.Design.Api.Contracts.IActivityAuthoringContextAsync
@@ -246,9 +237,6 @@ Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Deconstruct(out
 Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Equals(Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog? other) -> bool
 Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.ListActivityAuthoringCatalog(Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability Availability = Elsa.Activities.Design.Api.Requests.ActivityCatalogAvailability.Addable) -> void
 MinimalEndpoints.Generated.ElsaActivitiesDesignApiEndpoints
-override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.GetHashCode() -> int
-override Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.ToString() -> string!
 override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.GetHashCode() -> int
 override Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.ToString() -> string!
@@ -282,8 +270,6 @@ override Elsa.Activities.Design.Api.Models.ActivityTypeReferenceView.ToString() 
 override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.GetHashCode() -> int
 override Elsa.Activities.Design.Api.Requests.ListActivityAuthoringCatalog.ToString() -> string!
-static Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.operator !=(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? left, Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? right) -> bool
-static Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource.operator ==(Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? left, Elsa.Activities.Design.Api.Contracts.ActivityProviderAuthorizationResource? right) -> bool
 static Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? right) -> bool
 static Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView.operator ==(Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringCatalogView? right) -> bool
 static Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView.operator !=(Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? left, Elsa.Activities.Design.Api.Models.ActivityAuthoringDescriptorView? right) -> bool

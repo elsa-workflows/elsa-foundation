@@ -1,13 +1,4 @@
 #nullable enable
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ActivitiesDesignPersistenceBackend(string! name, string! configurationFingerprint, System.Collections.Generic.IEnumerable<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>! descriptors, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? withdrawExternalDeclarations = null) -> void
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ConfigurationFingerprint.get -> string!
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Descriptors.get -> System.Collections.Generic.IReadOnlyList<Microsoft.Extensions.DependencyInjection.ServiceDescriptor!>!
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.EnsureOwnsRegisteredDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.HasConfiguration(string! name, string! configurationFingerprint) -> bool
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Name.get -> string!
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Owns(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.RemoveOwnedDescriptors(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys
 Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated
 Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.<Clone>$() -> Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated!
@@ -687,11 +678,9 @@ Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetPro
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TargetProviderFingerprint.init -> void
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TenantScopeKey.get -> string!
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidate.TenantScopeKey.set -> void
-Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus.Applied = 1 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus.Reserved = 0 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateStatus
-Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AccessBindingFingerprint.get -> string!
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.AccessBindingFingerprint.init -> void
@@ -736,7 +725,6 @@ Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Status.get 
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.Status.init -> void
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.TenantScopeKey.get -> string!
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceipt.TenantScopeKey.set -> void
-Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptIdentity
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus.Applied = 0 -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptStatus
 Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionRevision
@@ -970,7 +958,6 @@ Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPick
 Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.NextOffset.get -> int?
 Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.NextOffset.init -> void
 Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.RecommendedActivityDefinitionPickerPage(System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerItem!>! Items, int? NextOffset) -> void
-const Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.EntityFramework = "entity-framework" -> string!
 const Elsa.Activities.Design.Persistence.Core.Entities.ActivityDependencyProjectionState.CurrentId = "current" -> string!
 const Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementProjectionWatermark.CurrentId = "current" -> string!
 override Elsa.Activities.Design.Persistence.Core.Contracts.ActivityDefinitionCreated.Equals(object? obj) -> bool
@@ -1054,13 +1041,6 @@ override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefin
 override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.GetHashCode() -> int
 override Elsa.Activities.Design.Persistence.Core.Stores.RecommendedActivityDefinitionPickerPage.ToString() -> string!
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Find(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend?
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Fingerprint(params string?[]! values) -> string!
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.HasUnownedReplacementContract(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> bool
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.IsFrameworkDefault(Microsoft.Extensions.DependencyInjection.ServiceDescriptor! descriptor) -> bool
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend! backend) -> void
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.RemoveFrameworkDefaults(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
-static Elsa.Activities.Design.Persistence.Core.Composition.ActivitiesDesignPersistenceBackend.ReplacementContractTypes.get -> System.Collections.Generic.IReadOnlySet<System.Type!>!
 static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.DefinitionTypeKey(string? tenantId, string! activityTypeKey) -> string!
 static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.DraftKey(string! draftId) -> string!
 static Elsa.Activities.Design.Persistence.Core.Constants.ActivityDesignPersistenceLockKeys.PublicationDefinitionKey(string! definitionId) -> string!
@@ -1104,11 +1084,6 @@ static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPres
 static Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest.operator ==(Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? left, Elsa.Activities.Design.Persistence.Core.Contracts.UpdateActivityDraftPresentationRequest? right) -> bool
 static Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition.From(Elsa.Activities.Design.Core.Contracts.IActivityDefinition! source) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition!
 static Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion.From(Elsa.Activities.Design.Core.Contracts.IActivityDefinitionVersion! source, string? definitionId = null) -> Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion!
-static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity.Compute(string? tenantId, string! actorId, string! idempotencyKey) -> string!
-static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkCandidateIdentity.RetentionKey(System.DateTimeOffset retainUntil) -> string!
-static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial.Encode(string? tenantId, string! actorId, string! idempotencyKey) -> string!
-static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkIdentityMaterial.ExactHash(string! value) -> string!
-static Elsa.Activities.Design.Persistence.Core.Entities.ActivityForkReceiptIdentity.Compute(string? tenantId, string! actorId, string! idempotencyKey) -> string!
 static Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.operator !=(Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? left, Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? right) -> bool
 static Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference.operator ==(Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? left, Elsa.Activities.Design.Persistence.Core.Entities.ActivityManagementVersionProjectionReference? right) -> bool
 static Elsa.Activities.Design.Persistence.Core.Services.ActivityCatalogEntry.From(Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinition! definition, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersion! version, Elsa.Activities.Design.Persistence.Core.Entities.ActivityDefinitionVersionPublication! publication) -> Elsa.Activities.Design.Core.Reconciliation.Models.ActivityVersionReconciliationModel!

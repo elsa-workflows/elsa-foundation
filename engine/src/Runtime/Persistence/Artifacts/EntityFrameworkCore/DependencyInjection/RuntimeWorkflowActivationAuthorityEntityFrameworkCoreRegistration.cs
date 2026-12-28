@@ -13,11 +13,6 @@ internal static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegis
     {
         ArgumentNullException.ThrowIfNull(services);
         var serviceSnapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime workflow activation-authority EF persistence");
@@ -59,8 +54,6 @@ internal static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegis
             services.Clear();
             foreach (var descriptor in serviceSnapshot)
                 services.Add(descriptor);
-            foreach (var snapshot in registrationSnapshots)
-                snapshot.Rollback();
             throw;
         }
     }

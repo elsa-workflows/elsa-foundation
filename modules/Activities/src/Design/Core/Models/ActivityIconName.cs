@@ -9,7 +9,7 @@ namespace Elsa.Activities.Design.Core.Models;
 /// scanner writes a valid value onto an <see cref="FacetKind"/> design facet; the authoring catalog
 /// reads it back as <c>iconName</c>.
 /// </summary>
-public static partial class ActivityIconName
+internal static partial class ActivityIconName
 {
     public const string FacetKind = "elsa.activity-icon";
     public const string FacetSchemaVersion = "1";

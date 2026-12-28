@@ -77,15 +77,13 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public void Registration_rolls_back_provider_owned_state_when_a_selected_backend_withdrawal_fails()
+    public void Registration_leaves_the_services_unchanged_when_a_selected_backend_withdrawal_fails()
     {
         var services = new ServiceCollection();
         services.AddRuntimeArtifactsEntityFrameworkCore(new RuntimeArtifactsEntityFrameworkCoreOptions
         {
             Provider = "Sqlite", ConnectionString = "Data Source=:memory:"
         });
-        var state = new MutableRegistrationState();
-        services.AddSingleton<IRuntimePersistenceRegistrationState>(state);
         services.AddScoped<InMemoryWorkflowTriggerBindingStore>();
         var concrete = services.Last();
         var contract = ServiceDescriptor.Scoped<IWorkflowTriggerBindingStore>(provider =>
@@ -93,12 +91,11 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         ((IServiceCollection)services).Add(contract);
         WorkflowTriggerBindingStoreBackend.Register(services, new(
             WorkflowTriggerBindingStoreBackend.InMemory, contract, concrete,
-            _ => { state.Version++; throw new InvalidOperationException("Late backend withdrawal failed."); }));
+            _ => throw new InvalidOperationException("Late backend withdrawal failed.")));
         var before = services.ToArray();
 
         Assert.Throws<InvalidOperationException>(() => services.AddRuntimeWorkflowTriggerBindingEntityFrameworkCore());
         Assert.Equal(before, services);
-        Assert.Equal(0, state.Version);
         WorkflowTriggerBindingStoreBackend.Find(services)!.EnsureOwnsRegisteredContract(services);
     }
 
@@ -445,16 +442,5 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     private sealed class Accessor(string scope) : IPersistenceAccessContextAccessor
     {
         public PersistenceAccessContext Current { get; } = PersistenceAccessContext.Scoped(new PersistenceScope(scope));
-    }
-
-    private sealed class MutableRegistrationState : IRuntimePersistenceRegistrationState
-    {
-        public int Version { get; set; }
-        public IRuntimePersistenceRegistrationSnapshot CaptureSnapshot() => new Snapshot(this, Version);
-
-        private sealed class Snapshot(MutableRegistrationState state, int version) : IRuntimePersistenceRegistrationSnapshot
-        {
-            public void Rollback() => state.Version = version;
-        }
     }
 }

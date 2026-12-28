@@ -13,11 +13,6 @@ internal static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistrati
     {
         ArgumentNullException.ThrowIfNull(services);
         var snapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime workflow trigger-binding EF persistence");
@@ -54,7 +49,6 @@ internal static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistrati
         {
             services.Clear();
             foreach (var descriptor in snapshot) services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots) registrationSnapshot.Rollback();
             throw;
         }
     }

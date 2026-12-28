@@ -45,30 +45,6 @@ Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqlServer
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqlServerDbContext.ActivitiesDesignSqlServerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqlServerDbContext!>! options) -> void
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqliteDbContext
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqliteDbContext.ActivitiesDesignSqliteDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignSqliteDbContext!>! options) -> void
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.AuthorityKeyAgreesWithColumn = 6 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.AuthorityKeyIsNotWhitespace = 8 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.AuthorityKeyIsString = 5 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.AuthorityKeyTokenAgreesWithColumn = 7 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.IntegrityHashAgreesWithColumn = 12 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.IntegrityHashIsString = 11 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.JsonIsWellFormed = 0 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.KindAgreesWithColumn = 4 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.KindInDomain = 1 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.KindIsWholeNumber = 3 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.MaterialDigestAgrees = 14 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.RootIsJsonObject = 2 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.SourceIdIsNotWhitespace = 10 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.SourceIdIsNullOrAgreeingString = 9 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck.SourceIdRequiresProviderKind = 13 -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.<Clone>$() -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Check.get -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Equals(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause? other) -> bool
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Expression.get -> string?
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.ProvenBy.get -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck?
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Reason.get -> string?
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityDesignOperationRecord
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityDesignOperationRecord.ActivityDesignOperationRecord() -> void
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityDesignOperationRecord.AuthoritativeResultFingerprint.get -> string!
@@ -128,16 +104,6 @@ Elsa.Activities.Design.Persistence.EntityFrameworkCore.DesignPersistenceOperatio
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.DesignPersistenceOperationConflictException.DesignPersistenceOperationConflictException(string! kind, string! key) -> void
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.DesignPersistenceOperationRejectedException
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.DesignPersistenceOperationRejectedException.DesignPersistenceOperationRejectedException(string! kind, string! key) -> void
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommand
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.<Clone>$() -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>!
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Deconstruct(out TResult Value, out Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteStatus Status) -> void
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.EfDesignAtomicCommandResult(TResult Value, Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteStatus Status) -> void
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Equals(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>? other) -> bool
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Status.get -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteStatus
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Status.init -> void
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Value.get -> TResult
-Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Value.init -> void
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWrite
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWrite.EfDesignAtomicWrite(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext! db, Elsa.Persistence.Core.Contracts.IPersistenceAccessContextAccessor? accessContextAccessor = null, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction!>!>? transactionFactory = null) -> void
 Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWrite.ExecuteAsync(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest! request, System.Func<Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteContext!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteStageResult!>!>! stage, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteResult!>!
@@ -315,12 +281,6 @@ override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesign
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext.SaveChanges(bool acceptAllChangesOnSuccess) -> int
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext.SaveChangesAsync(bool acceptAllChangesOnSuccess, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.GetHashCode() -> int
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.ToString() -> string!
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.Equals(object? obj) -> bool
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.GetHashCode() -> int
-override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.ToString() -> string!
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest.Equals(object? obj) -> bool
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest.GetHashCode() -> int
 override Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest.ToString() -> string!
@@ -344,20 +304,7 @@ static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDb
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext.InPhysicalIdentityOrder<T>(System.Linq.IQueryable<T!>! query) -> System.Linq.IOrderedQueryable<T!>!
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignDbContext.NormalizeTenantKey(string? tenantId) -> string!
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivitiesDesignEfModule.HistoryTableName.get -> string!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.CoveredBy(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck check, Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck provenBy, string! reason) -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.Sql(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck check, string! expression) -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.operator !=(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause? right) -> bool
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause.operator ==(Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause? right) -> bool
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.Checks.get -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityCheck>!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.Compose(System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!>! clauses, string! trueLiteral, string! falseLiteral) -> string!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.MySql() -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!>!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.PostgreSql() -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!>!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.SqlServer() -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!>!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityValiditySql.Sqlite() -> System.Collections.Generic.IReadOnlyList<Elsa.Activities.Design.Persistence.EntityFrameworkCore.ActivityAuthorityClause!>!
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection.ActivitiesDesignEntityFrameworkCoreRegistration.AddActivitiesDesignEntityFrameworkCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Elsa.Activities.Design.Persistence.EntityFrameworkCore.DependencyInjection.ActivitiesDesignEntityFrameworkCoreOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommand.ExecuteAsync<TRequest, TResult>(Elsa.Activities.Design.Persistence.EntityFrameworkCore.IDesignAtomicWriter! atomicWrite, Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! operationKind, TRequest requestMaterial, System.Collections.Generic.IReadOnlyCollection<string!>! mutatedUnits, System.Func<Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteContext!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>!>! stage, System.Text.Json.JsonSerializerOptions? jsonOptions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), string? tenantId = null) -> System.Threading.Tasks.Task<Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>!>!
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.operator !=(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>? right) -> bool
-static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>.operator ==(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicCommandResult<TResult>? right) -> bool
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest.operator !=(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest? right) -> bool
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest.operator ==(Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest? left, Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteRequest? right) -> bool
 static Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteResult.Committed(string! fingerprint, string! json) -> Elsa.Activities.Design.Persistence.EntityFrameworkCore.EfDesignAtomicWriteResult!

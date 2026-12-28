@@ -12,11 +12,6 @@ internal static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistra
     {
         ArgumentNullException.ThrowIfNull(services);
         var snapshot = services.ToArray();
-        var registrationSnapshots = services
-            .Select(descriptor => descriptor.ImplementationInstance)
-            .OfType<IRuntimePersistenceRegistrationState>()
-            .Select(state => state.CaptureSnapshot())
-            .ToArray();
         try
         {
             RuntimeEfContractBackendRegistration.EnsurePublicationContext(services, "Runtime recurring-trigger schedule EF persistence");
@@ -55,8 +50,6 @@ internal static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistra
             services.Clear();
             foreach (var descriptor in snapshot)
                 services.Add(descriptor);
-            foreach (var registrationSnapshot in registrationSnapshots)
-                registrationSnapshot.Rollback();
             throw;
         }
     }

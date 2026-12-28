@@ -645,13 +645,13 @@ public sealed class EfActivityDesignStores(
             db.ActivityDefinitions.Add(definition); db.ActivityDefinitionVersions.Add(version); await SaveAsync(cancellationToken);
             return new(definition.Id, version.Id, version.Version, version.Hash);
         }
-        return (await EfDesignAtomicCommand.ExecuteAsync(atomic, operationKey, "activity.definition.create.v1", material, ["activityDefinition", "activityDefinitionVersion"], async (context, token) =>
+        return await EfDesignAtomicCommand.ExecuteAsync(atomic, operationKey, "activity.definition.create.v1", material, ["activityDefinition", "activityDefinitionVersion"], async (context, token) =>
         {
             await context.Db.EnsureTypeKeyIsFreeAsync(definition, token);
             context.Db.ActivityDefinitions.Add(definition);
             context.Db.ActivityDefinitionVersions.Add(version);
             return new ActivityDefinitionCreated(definition.Id, version.Id, version.Version, version.Hash);
-        }, tenantId: definition.TenantId, cancellationToken: cancellationToken)).Value;
+        }, tenantId: definition.TenantId, cancellationToken: cancellationToken);
     }
 
     public async Task<ActivityDefinitionVersionAdded> Execute(DesignOperationKey operationKey, ActivityDefinitionVersion version, CancellationToken cancellationToken = default)
@@ -671,12 +671,12 @@ public sealed class EfActivityDesignStores(
             db.ActivityDefinitionVersions.Add(version); await SaveAsync(cancellationToken);
             return new(version.DefinitionId, version.Id, version.Version, version.Hash);
         }
-        return (await EfDesignAtomicCommand.ExecuteAsync(atomic, operationKey, "activity.version.add.v1", material, ["activityDefinitionVersion"], async (context, token) =>
+        return await EfDesignAtomicCommand.ExecuteAsync(atomic, operationKey, "activity.version.add.v1", material, ["activityDefinitionVersion"], async (context, token) =>
         {
             if (await ByReference(Access(db.ActivityDefinitionVersions), nameof(ActivityDefinitionVersion.DefinitionId), version.DefinitionId).AnyAsync(x => x.SemVerSortKey == version.SemVerSortKey, token)) throw new ActivityDefinitionVersionConflictException(version.DefinitionId, version.Version);
             context.Db.ActivityDefinitionVersions.Add(version);
             return new ActivityDefinitionVersionAdded(version.DefinitionId, version.Id, version.Version, version.Hash);
-        }, tenantId: version.TenantId, cancellationToken: cancellationToken)).Value;
+        }, tenantId: version.TenantId, cancellationToken: cancellationToken);
     }
 
     public async Task RefreshPaletteHintsAsync(

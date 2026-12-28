@@ -8,7 +8,7 @@ using Elsa.Workflows.Design.Core.Models;
 namespace Elsa.Activities.Graph.Design.Services;
 
 /// <summary>Schema-owned exact reference rewrite; universal Design never interprets graph JSON.</summary>
-public sealed class GraphActivityProviderReferenceRewriter(IActivityStructureService structureService)
+internal sealed class GraphActivityProviderReferenceRewriter(IActivityStructureService structureService)
     : IActivityProviderReferenceRewriter
 {
     private static readonly JsonSerializerOptions JsonOptions = new(Elsa.Serialization.Core.JsonBaseline.Options);
