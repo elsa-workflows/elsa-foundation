@@ -12,7 +12,7 @@ using Elsa.Workflows.Engine.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-namespace Elsa.Modularity.Tests.CorePreview;
+namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
 /// Host-evaluated expressions on the engine host: JavaScript and Liquid through the shell's portable evaluator, in one

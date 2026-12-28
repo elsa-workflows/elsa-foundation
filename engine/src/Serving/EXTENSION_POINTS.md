@@ -11,29 +11,28 @@ the runner (the secret mask and the connection admission) and how it selects the
 `ConfigureServices` and `PostConfigureServices`. It depends on `WorkflowsPublishing`. In
 `PostConfigureServices`, after every other feature has registered, it:
 
-- requires the host's `EngineServing` and `IScheduleActors`, registered by instance on the root container so that each
-  shell resolves the host's own, and refuses the shell without them;
+- requires the `EngineServing` that `WorkflowsEngineHosting` or `WorkflowsRuntimeHosting` registers, and refuses the
+  shell without it;
 - puts the engine's implementations of the two replacement contracts below in the place of the old core's defaults, and
   refuses a shell that registers any other implementation of either, naming it (constitution 2.6.2);
 - preserves independent publication observers, including Studio's workflow library observer.
 
-`WorkflowsEngineFeature.IsComposedIn(shellServices)` tells a host whether a shell composes the feature. The
-feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
+The feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
 module's availability reason for the pinned activity version.
 
 ## Implemented replacement contracts
 
 ### `IWorkflowActivationCoordinator` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one coordinator owns the activation lifecycle of every slot in a shell).
-- **Implementation:** `EngineActivationCoordinator`, scoped. It maps the executable (`NativeExecutableMapper`), checks
+- **Implementation:** `EngineActivationCoordinator`, internal and scoped. It maps the executable (`NativeExecutableMapper`), checks
   routes and schedules over the serving set (`EngineServing`), moves the slot through `IWorkflowActivationSwitch` with
-  schedule claims for adapters that require them, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
+  schedule claims on a host that runs schedules, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
   `ServeActiveSlotsAsync` serves every active slot when a host starts.
 - **Replaces:** `WorkflowActivationCoordinator`, the [publication package's](../Runtime/Publications/Executables/WorkflowActivationCoordinator.cs) default, through the feature only.
 
 ### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one extractor derives trigger bindings from a published executable).
-- **Implementation:** `EngineTriggerBindingExtractor`, a singleton as the default is: it is stateless. It reports no
+- **Implementation:** `EngineTriggerBindingExtractor`, internal, a singleton as the default is: it is stateless. It reports no
   old-core triggers, since the engine serves routes and schedules itself, so the publication preflight checks only the slot.
 - **Replaces:** `WorkflowTriggerBindingExtractor`, through the feature only.
 
@@ -128,28 +127,19 @@ module's availability reason for the pinned activity version.
   `ConnectionFaultCodes.NotAdmitted`); `RegisteredLeafInvocation` records such an exception, in a run whose admission it
   closed, as a fault with that code and the exception's masked message. Any other exception is recorded as before.
 
-## Owned contracts
-
-### `IScheduleActors` *(Feature contract — `Elsa.Workflows.Engine.Serving`)*
-- **Kind:** Replacement owned by the host (one per host, shared with its shells by instance).
-- **Signature:** `RequiresPublicationClaims` (default `false`), `SetAsync(key, revision, schedule, startKey)`,
-  `StopAsync(key, revision)`.
-- **Usage:** how `EngineActivationCoordinator` reaches the engine's schedule actors for a served Timer or Cron.
-  An adapter that requires claims needs a switch that reserves each schedule key in the activation transaction.
-  The coordinator verifies exact active claim bindings before it arms the schedule. Existing active
-  slots need those bindings before such an adapter can serve them. Provider occurrence fencing is tracked in
-  [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774).
-- **Implementations:** `RuntimeManagedScheduleActors`, on a host whose foundation hosts the schedule actor: the shell
-  applies the schedules that the publication transaction committed. `UnavailableScheduleActors`, on a host that runs
-  none: setting a schedule throws its reason, and stopping does nothing. Such a host also says `Schedules: false` in its
-  `EngineHostCapabilities`, so a Timer or Cron is refused where it is mapped first.
-
 ## Host-composed state and seams consumed
 
-- `EngineServing` is a sealed host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
-  `HttpRoutes` and `NativeSchedules` built over it. A host passes `ServedWorkflow` as
-  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapStoredAsync` with its store and installed activity registry as
+- `EngineServing` is an internal host singleton, not a contract: the Native `WorkflowRegistry`, the serving set, and the
+  `HttpRoutes` and `NativeSchedules` built over it. The engine's hosting passes `ServedWorkflow` as
+  `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapForRun` on the stored executable with its installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
+- Schedule actors are not a contract a host supplies. The feature gives the coordinator `RuntimeManagedScheduleActors`
+  when the host's `EngineHostCapabilities` say `Schedules`: the shell applies the schedules that the publication
+  transaction committed, the switch reserves each schedule key in the activation transaction, and the coordinator
+  verifies exact active claim bindings before it arms a schedule. Provider occurrence fencing is tracked in
+  [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774). Without `Schedules` it gives
+  `UnavailableScheduleActors`: a Timer or Cron is refused where it is mapped first, setting a schedule throws the
+  reason, and stopping does nothing.
 - `EngineHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.

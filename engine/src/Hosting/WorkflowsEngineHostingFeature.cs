@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.ComponentModel;
 using CShells.Features;
 using CShells.Lifecycle;
@@ -250,7 +251,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(EngineShellStorage)))
             throw new InvalidOperationException("The shell must select one Engine hosting feature.");
         var tenant = EmbeddedTenant.Bind(Tenant);
-        var testTenant = EmbeddedTenant.Isolate(tenant, "workflow-test-run");
+        var testTenant = EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var persistenceScope = new PersistenceScope(tenant.Tenant);
         var proposedRetention = new ActorRetentionWindows(RetentionWindow(FinishedRetentionSeconds, nameof(FinishedRetentionSeconds)),
             RetentionWindow(CancelledRetentionSeconds, nameof(CancelledRetentionSeconds)),
@@ -327,9 +328,6 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
                 PrepareExpressionAdmission = sp.GetRequiredService<PortableNativeExpressions>().LoadLanguagesAsync
             };
         });
-        services.AddSingleton<IScheduleActors>(sp => sp.GetRequiredService<EngineServing>().Capabilities.Schedules
-            ? new RuntimeManagedScheduleActors()
-            : new UnavailableScheduleActors(EngineHostCapabilities.SchedulesUnavailable));
         if (storage.IsSelected) AddStoreServices(services, storage);
         services.TryAddSingleton(sp => new RuntimeTriggerCapabilities(true)
         {

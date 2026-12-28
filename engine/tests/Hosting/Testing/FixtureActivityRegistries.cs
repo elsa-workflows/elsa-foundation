@@ -4,7 +4,7 @@ using Activities = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
-public static partial class Compiled
+internal static partial class Compiled
 {
     /// <summary>Installs the activity modules that every host has. A test that uses HTTP installs that module itself.</summary>
     public static void InstallActivities(IServiceCollection services)
@@ -75,7 +75,7 @@ public static partial class Compiled
         serving.Apply(serving.Plan(workflow.Id, new(workflow.Id, workflow.Definition, EngineServing.DefaultSlotName, Guid.NewGuid().ToString("N"), workflow, 1)));
 
     /// <summary>The slot and endpoint that a request to this route starts, or null when none does.</summary>
-    public static (EngineServedSlot Slot, string Node)? HttpStart(this EngineServing serving, string method, string path) =>
+    internal static (EngineServedSlot Slot, string Node)? HttpStart(this EngineServing serving, string method, string path) =>
         serving.Slots.SelectMany(slot => (slot.RequestStarts ?? new Dictionary<string, Activities.TriggerStart>())
                 .Where(start => start.Value.Key == $"http:{method}:{path}").Select(start => ((EngineServedSlot, string)?)(slot, start.Key)))
             .SingleOrDefault();

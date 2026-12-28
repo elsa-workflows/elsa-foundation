@@ -27,7 +27,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -75,7 +74,7 @@ public sealed class ClassRegistrationPublicationTests
     [InlineData(typeof(Confirm), "Elsa.Confirm")]
     [InlineData(typeof(Compensate), "Elsa.Compensate")]
     [InlineData(typeof(CompensationScope), "Elsa.CompensationScope")]
-    public async Task Compensation_declarations_stay_in_the_catalog_and_refuse_engine_execution(Type activity, string key)
+    public async Task Compensation_declarations_stay_in_the_catalog_and_are_unavailable_on_the_engine(Type activity, string key)
     {
         const string reason = "Compensation is unavailable on the workflow engine. Replace this activity to publish the workflow.";
         var services = new ServiceCollection().AddLogging();
@@ -90,13 +89,6 @@ public sealed class ClassRegistrationPublicationTests
         Assert.Same(activity, registration.ImplementationType);
         Assert.Equal(reason, registration.Unavailable);
         Assert.Single(await Assert.IsType<ClrActivityReconciliationSource>(Assert.Single(provider.GetServices<Elsa.Activities.Design.Core.Reconciliation.IActivityReconciliationSource>())).Read(default), row => row.ActivityTypeKey == key);
-
-        var executable = await SecretBindingCompilerFixture.CompileAsync(SecretBindingCompilerFixture.Node(activity), [activity], installedRegistry: registry);
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var refusal = await Assert.ThrowsAsync<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId).AsTask());
-        Assert.Equal((executable.RootActivity.ExecutableNodeId, reason), (refusal.Node, refusal.Reason));
     }
 
     private static string Hash(ActivityVersionReconciliationModel row)

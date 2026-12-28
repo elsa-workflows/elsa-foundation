@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// is refused with a <see cref="NativeMappingRefusedException"/> that names the node, before anything is minted or served.
 /// The rules are those of <c>docs/architecture/definitions-on-the-engine.md</c>, "Mapping rules".
 /// </summary>
-public static partial class NativeExecutableMapper
+internal static partial class NativeExecutableMapper
 {
     private static bool UnsupportedOutputPolicy(ValueProtectionPolicy policy) =>
         policy.IsSensitive || NeedsMoreThanWithholding(policy);
@@ -39,17 +39,16 @@ public static partial class NativeExecutableMapper
 
     /// <summary>
     /// Reopens an artifact that uses only engine intrinsics and graph boundaries, or returns null when the store has no match.
-    /// A host with activities supplies its registry when it reopens an artifact.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The artifact holds an activity or a binding this host does not run.</exception>
-    public static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables, string artifactId, CancellationToken cancellationToken = default)
+    internal static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables, string artifactId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(executables);
         return await executables.FindAsync(artifactId, cancellationToken) is { } executable ? Map(executable) : null;
     }
 
     /// <summary>Reopens a compiled artifact using the host's installed activity registrations.</summary>
-    public static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables,
+    internal static async ValueTask<Native.Workflow?> MapStoredAsync(IWorkflowExecutableStore executables,
         Elsa.Activities.IActivityRegistry activityRegistry, string artifactId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(executables);
@@ -61,14 +60,14 @@ public static partial class NativeExecutableMapper
 
     /// <summary>The Native workflow for <paramref name="executable"/>, or a refusal naming the node (and input) it cannot map.</summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
-    public static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, EngineHostCapabilities.All);
+    internal static Native.Workflow Map(WorkflowExecutable executable) => Map(executable, EngineHostCapabilities.All);
 
     /// <summary>
     /// Maps the engine intrinsics and graph boundaries of <paramref name="executable"/> on a foundation with
     /// <paramref name="capabilities"/>. Activities require the host's registry.
     /// </summary>
     /// <exception cref="NativeMappingRefusedException">The executable holds an activity or a binding this host does not run.</exception>
-    public static Native.Workflow Map(WorkflowExecutable executable, EngineHostCapabilities capabilities) =>
+    internal static Native.Workflow Map(WorkflowExecutable executable, EngineHostCapabilities capabilities) =>
         Map(executable, capabilities, definition: null);
 
     /// <summary>The Native variable that holds the inputs a run was started with, as one object.</summary>

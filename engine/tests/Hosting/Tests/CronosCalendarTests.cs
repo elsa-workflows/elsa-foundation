@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Model;
 using Xunit;
 
-namespace Elsa.Modularity.Tests.CorePreview;
+namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>Cron occurrences on Cronos.</summary>
 public sealed class CronosCalendarTests

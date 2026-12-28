@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Data.Common;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -64,7 +65,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the committed-state read returns an ordinary root's status and Park");
             Require(await committed.ReadCommittedStateAsync(tenant, hidden, token) is null &&
                 await committed.ReadCommittedStateAsync(other, first, token) is null &&
-                await committed.ReadCommittedStateAsync(EmbeddedTenant.Isolate(tenant, "test-run"), first, token) is null &&
+                await committed.ReadCommittedStateAsync(EmbeddedActorTenant.Isolate(tenant, "test-run"), first, token) is null &&
                 await committed.ReadCommittedStateAsync(tenant, new ActorCore.ActorRef("missing"), token) is null,
                 "the committed-state read answers only the scope's own ordinary roots");
 

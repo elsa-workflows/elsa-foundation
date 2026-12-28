@@ -10,8 +10,8 @@ internal sealed record EngineTestRuns(EngineRuns Reads);
 
 /// <summary>
 /// The workflow runs an engine host's foundation holds, for an engine shell's run reads (Studio's Runs page): the
-/// foundation's reads and the one tenant the host binds them to. A host composes it and registers it by instance, as it
-/// does <see cref="EngineServing"/>, so each shell resolves the host's own. A caller sees these runs only in that tenant.
+/// foundation's reads and the one tenant the host binds them to. The engine's hosting feature registers it. A caller sees
+/// these runs only in that tenant.
 /// </summary>
 public sealed class EngineRuns
 {

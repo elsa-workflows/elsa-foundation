@@ -20,7 +20,7 @@ using ActorCore = Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Hosting.Testing;
 
 /// <summary>The shipped HTTP module over any ingress, for checks that host the workflow engine without a shell.</summary>
-public sealed class ShippedHttp
+internal sealed class ShippedHttp
 {
     public const string BasePath = "/workflows/http";
     public const string WorkflowInstanceIdHeader = "x-elsa-workflow-instance-id";

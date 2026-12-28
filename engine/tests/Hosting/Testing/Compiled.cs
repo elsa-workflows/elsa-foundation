@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Engine.Hosting.Testing;
 /// Compiled executables, as <c>WorkflowExecutableCompiler</c> writes them: CLR activities by their catalog type keys,
 /// intrinsics by their kind, structures and descriptors in the activity modules' payload shapes, and bindings by source.
 /// </summary>
-public static partial class Compiled
+internal static partial class Compiled
 {
     public const string ArtifactId = "artifact-7";
     public const string DefinitionId = "orders";

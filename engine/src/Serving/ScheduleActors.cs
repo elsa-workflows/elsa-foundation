@@ -6,9 +6,9 @@ namespace Elsa.Workflows.Engine.Serving;
 /// How the engine coordinator reaches the schedule actors of the recurring start triggers it serves.
 /// A failure throws, which fails the step that called it.
 /// </summary>
-public interface IScheduleActors
+internal interface IScheduleActors
 {
-    /// <summary>Whether the adapter requires the host to own each schedule at the publication transaction boundary.</summary>
+    /// <summary>Whether the implementation requires the host to own each schedule at the publication transaction boundary.</summary>
     bool RequiresPublicationClaims => false;
 
     /// <summary>Creates the trigger's schedule actor, or applies <paramref name="revision"/> to it.</summary>
@@ -21,7 +21,7 @@ public interface IScheduleActors
 /// <summary>Selects the Runtime publication transaction as the source of schedule controls.
 /// The shell's reconciler applies the committed controls to the managed workflow engine schedule owner.
 /// </summary>
-public sealed class RuntimeManagedScheduleActors : IScheduleActors
+internal sealed class RuntimeManagedScheduleActors : IScheduleActors
 {
     public bool RequiresPublicationClaims => true;
 

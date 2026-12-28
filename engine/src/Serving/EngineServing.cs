@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// Two are equal when they serve the same publication. Any other publication on the host builds the start metadata of every
 /// slot again, which changes nothing about what this one serves.
 /// </remarks>
-public sealed record EngineServedSlot(string SlotId, string DefinitionId, string SlotName, string ActivationId, Workflow Workflow, long Revision)
+internal sealed record EngineServedSlot(string SlotId, string DefinitionId, string SlotName, string ActivationId, Workflow Workflow, long Revision)
 {
     internal WorkflowPublishedStart? RequestPublication { get; init; }
     internal string RequestStartMode { get; init; } = Modes.Balanced;
@@ -45,7 +45,7 @@ public sealed record EngineServedSlot(string SlotId, string DefinitionId, string
 /// Coordinators change it one at a time, also when several shells each compose one over it (<see cref="RunAsync{T}"/>):
 /// each checks its change against the serving set it changes. Turns and installed trigger indexes read it.
 /// </summary>
-public sealed class EngineServing
+internal sealed class EngineServing
 {
     /// <summary>The slot a publication serves unless it names another.</summary>
     public const string DefaultSlotName = "default";
@@ -81,13 +81,13 @@ public sealed class EngineServing
 
     internal Func<Task>? PrepareExpressionAdmission { get; init; }
 
-    public WorkflowRegistry Registry { get; } = new();
+    internal WorkflowRegistry Registry { get; } = new();
 
-    public NativeSchedules Schedules => _state.Schedules;
+    internal NativeSchedules Schedules => _state.Schedules;
 
-    public IReadOnlyCollection<EngineServedSlot> Slots => [.. _state.Slots.Values];
+    internal IReadOnlyCollection<EngineServedSlot> Slots => [.. _state.Slots.Values];
 
-    public EngineServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
+    internal EngineServedSlot? Find(string slotId) => _state.Slots.GetValueOrDefault(slotId);
 
     internal (EngineServedSlot Slot, string Node)? ResolveRequestStart(string token, string key)
     {
@@ -112,7 +112,7 @@ public sealed class EngineServing
     /// executable its slots serve, however many slots there are. A definition no slot serves, or whose slots serve different
     /// executables, is refused, the default slot among them or not. Publication pins a fixed id by the same rule (spec 1255 FR-004).
     /// </summary>
-    public ServedDefinition ServedWorkflow(string definition)
+    internal ServedDefinition ServedWorkflow(string definition)
     {
         var serving = _state.Slots.Values.Where(slot => slot.DefinitionId == definition).Select(slot => slot.Workflow)
             .DistinctBy(workflow => workflow.Id).ToArray();

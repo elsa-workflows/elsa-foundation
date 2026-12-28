@@ -9,11 +9,12 @@
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Hosting" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Hosting" />
     <ProjectReference Include="../Activities/Core/Elsa.Activities.Core.csproj" />
     <ProjectReference Include="../Runtime/Core/Elsa.Workflows.Runtime.Core.csproj" />
     <ProjectReference Include="../Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" Aliases="PublicationValues" />

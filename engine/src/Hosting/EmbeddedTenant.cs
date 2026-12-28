@@ -8,7 +8,4 @@ public static class EmbeddedTenant
 {
     /// <inheritdoc cref="EmbeddedActorTenant.Bind"/>
     public static BoundScope Bind(string configuredTenant) => EmbeddedActorTenant.Bind(configuredTenant);
-
-    /// <inheritdoc cref="EmbeddedActorTenant.Isolate"/>
-    public static BoundScope Isolate(BoundScope configured, string purpose) => EmbeddedActorTenant.Isolate(configured, purpose);
 }
