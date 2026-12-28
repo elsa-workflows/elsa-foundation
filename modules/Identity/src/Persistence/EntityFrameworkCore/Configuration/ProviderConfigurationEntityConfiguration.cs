@@ -27,7 +27,7 @@ internal static class ProviderConfigurationEntityConfiguration
     }
 }
 
-public sealed class TenantProviderConfigurationEntityConfiguration : IEntityTypeConfiguration<TenantProviderConfigurationEntity>
+internal sealed class TenantProviderConfigurationEntityConfiguration : IEntityTypeConfiguration<TenantProviderConfigurationEntity>
 {
     public void Configure(EntityTypeBuilder<TenantProviderConfigurationEntity> builder)
     {
@@ -35,7 +35,7 @@ public sealed class TenantProviderConfigurationEntityConfiguration : IEntityType
     }
 }
 
-public sealed class GlobalProviderConfigurationEntityConfiguration : IEntityTypeConfiguration<GlobalProviderConfigurationEntity>
+internal sealed class GlobalProviderConfigurationEntityConfiguration : IEntityTypeConfiguration<GlobalProviderConfigurationEntity>
 {
     public void Configure(EntityTypeBuilder<GlobalProviderConfigurationEntity> builder)
     {

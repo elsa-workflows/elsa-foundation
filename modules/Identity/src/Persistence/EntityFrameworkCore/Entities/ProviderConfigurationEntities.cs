@@ -8,7 +8,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 /// database's collation and round trips do not rewrite user-supplied provider names or tenants.
 /// </summary>
 [NotMapped]
-public abstract class ProviderConfigurationEntity : IRevisionedIdentityEntity
+internal abstract class ProviderConfigurationEntity : IRevisionedIdentityEntity
 {
     public string Id { get; set; } = "";
     public string? TenantId { get; set; }
@@ -33,6 +33,6 @@ public abstract class ProviderConfigurationEntity : IRevisionedIdentityEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class TenantProviderConfigurationEntity : ProviderConfigurationEntity;
+internal sealed class TenantProviderConfigurationEntity : ProviderConfigurationEntity;
 
-public sealed class GlobalProviderConfigurationEntity : ProviderConfigurationEntity;
+internal sealed class GlobalProviderConfigurationEntity : ProviderConfigurationEntity;

@@ -13,14 +13,13 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInj
 /// <summary>Opt-in EF registration for the complete tenant-local Identity IAM store set.</summary>
 public static class IdentityIamEntityFrameworkCoreRegistration
 {
-    public const string StoreBackendName = "entity-framework";
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(IdentityIamDbContext));
 
     /// <summary>
     /// Executes the complete registration validation against an isolated descriptor list so a
     /// composing adapter can reject an IAM conflict before it selects its own authority.
     /// </summary>
-    public static void EnsureCanAddIdentityIamEntityFrameworkCore(
+    internal static void EnsureCanAddIdentityIamEntityFrameworkCore(
         IServiceCollection services,
         IdentityIamEntityFrameworkCoreOptions options)
     {
@@ -74,18 +73,7 @@ public static class IdentityIamEntityFrameworkCoreRegistration
                  !HasKnownInMemoryAuthorityDescriptors(services))
             throw new InvalidOperationException("Identity IAM EF persistence conflicts with an unowned host registration.");
 
-        if (existingAuthorityBackend is not null &&
-            !string.Equals(existingAuthorityBackend.Name, StoreBackendName, StringComparison.Ordinal))
-            IdentityAuthorityStoreBackend.EnsureCompatible(existingAuthorityBackend.Name, StoreBackendName);
-
-        if (string.Equals(existingBackend?.Name, StoreBackendName, StringComparison.Ordinal))
-        {
-            if (existingRegistration is null)
-                throw new InvalidOperationException("Identity IAM EF persistence is already registered with different options.");
-            return services;
-        }
-
-        if (string.Equals(existingAuthorityBackend?.Name, StoreBackendName, StringComparison.Ordinal))
+        if (existingBackend is not null || existingAuthorityBackend is not null)
         {
             if (existingRegistration is null)
                 throw new InvalidOperationException("Identity IAM EF persistence is already registered with different options.");
@@ -95,13 +83,8 @@ public static class IdentityIamEntityFrameworkCoreRegistration
         if (existingRegistration is not null)
             throw new InvalidOperationException("Identity IAM EF persistence registration is incomplete.");
 
-        if (existingBackend is not null)
-            IdentityApplicationCredentialStoreBackend.EnsureCompatible(existingBackend.Name, StoreBackendName);
-
         services.AddFoundationIdentityAbstractions();
         services.AddPersistenceCore();
-        services.RemoveAll<IdentityApplicationCredentialStoreBackend>();
-        services.RemoveAll<IdentityAuthorityStoreBackend>();
         services.RemoveAll<IUserStore>();
         services.RemoveAll<IRevisionAwareUserStore>();
         services.RemoveAll<IPagedUserStore>();
@@ -166,12 +149,12 @@ public static class IdentityIamEntityFrameworkCoreRegistration
         services.EnsureReplacementContract<IRevisionAwareApplicationStore, EfApplicationStore>();
         services.EnsureReplacementContract<ICredentialStore, EfCredentialStore>();
         services.EnsureReplacementContract<IRevisionAwareCredentialStore, EfCredentialStore>();
-        var authorityBackend = new IdentityAuthorityStoreBackend(StoreBackendName, services);
+        var authorityBackend = new IdentityAuthorityStoreBackend(services);
         services.AddSingleton(authorityBackend);
         if (!services.Any(descriptor => descriptor.ServiceType == typeof(IValidateOptions<FoundationIdentityOptions>) &&
                                         descriptor.ImplementationInstance is IdentityAuthorityStoreRegistrationValidator))
             services.AddSingleton<IValidateOptions<FoundationIdentityOptions>>(new IdentityAuthorityStoreRegistrationValidator(services, authorityBackend));
-        services.AddSingleton(new IdentityApplicationCredentialStoreBackend(StoreBackendName, services));
+        services.AddSingleton(new IdentityApplicationCredentialStoreBackend(services));
         return services;
     }
 

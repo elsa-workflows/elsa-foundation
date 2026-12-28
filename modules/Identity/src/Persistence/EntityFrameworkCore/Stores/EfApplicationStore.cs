@@ -8,7 +8,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>EF-backed tenant-local application storage for I03.</summary>
-public sealed class EfApplicationStore(
+internal sealed class EfApplicationStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor)
     : IApplicationStore, IRevisionAwareApplicationStore

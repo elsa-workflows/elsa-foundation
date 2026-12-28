@@ -37,7 +37,7 @@ namespace Elsa.Foundation.Identity.OpenIddict;
 /// credentials rather than through the HTTP <c>/connect/token</c> pipeline, because issuance here is a
 /// first-party cookie→bearer exchange invoked from an endpoint (Workstream C), not an OAuth grant.
 /// </summary>
-public sealed class OpenIddictTokenService(
+internal sealed class OpenIddictTokenService(
     IOpenIddictTokenManager tokenManager,
     OpenIddictValidationService validationService,
     IOptionsMonitor<OpenIddictServerOptions> serverOptions,

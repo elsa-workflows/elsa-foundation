@@ -3,7 +3,7 @@ using System.Linq;
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Endpoints;
 
 /// <summary>Request body for <c>POST /_elsa/identity/login</c>.</summary>
-public sealed record LoginRequest
+internal sealed record LoginRequest
 {
     public string Username { get; init; } = string.Empty;
 
@@ -25,7 +25,7 @@ public sealed record LoginRequest
 /// Studio host); everything else — foreign absolute URLs, protocol-relative URLs (<c>//evil.com</c>), and
 /// back-slash tricks — is rejected.
 /// </summary>
-public static class LocalUrl
+internal static class LocalUrl
 {
     public static bool IsLocal(string? url)
     {

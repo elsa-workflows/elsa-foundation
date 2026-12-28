@@ -10,7 +10,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Provider-neutral claim-mapping persistence with tenant/provider bounded paging.</summary>
-public sealed class EfClaimMappingStore(
+internal sealed class EfClaimMappingStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAtomicWrite? atomicWrite = null)

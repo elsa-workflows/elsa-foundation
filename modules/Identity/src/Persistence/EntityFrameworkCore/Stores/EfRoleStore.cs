@@ -8,7 +8,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>Provider-neutral tenant-local IAM role store with deterministic bounded paging.</summary>
-public sealed class EfRoleStore(
+internal sealed class EfRoleStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     EfIdentityAuthorityAggregateCoordinator? aggregateCoordinator = null)

@@ -9,7 +9,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// Mirrors <c>OpenIddictAuthenticationProviderModule</c>, but carries a redirect challenge pointing at the
 /// backend-served login page so the Studio bootstrap flow presents the out-of-the-box login experience.
 /// </summary>
-public sealed class AspNetCoreIdentityAuthenticationProviderModule(IOptions<AspNetCoreIdentityOptions> options) : IAuthenticationProviderModule
+internal sealed class AspNetCoreIdentityAuthenticationProviderModule(IOptions<AspNetCoreIdentityOptions> options) : IAuthenticationProviderModule
 {
     private AspNetCoreIdentityOptions Options => options.Value;
 

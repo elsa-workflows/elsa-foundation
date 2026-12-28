@@ -5,7 +5,7 @@ using Elsa.Foundation.Identity.Core.Ownership;
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Relational authority root for one tenant-local Identity user.</summary>
-public sealed class UserEntity
+internal sealed class UserEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -45,7 +45,7 @@ public sealed class UserEntity
 }
 
 /// <summary>Relational authority root for one tenant-local Identity role.</summary>
-public sealed class RoleEntity
+internal sealed class RoleEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -67,7 +67,7 @@ public sealed class RoleEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class ClaimMappingEntity
+internal sealed class ClaimMappingEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -89,7 +89,7 @@ public sealed class ClaimMappingEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class ExternalIdentityEntity
+internal sealed class ExternalIdentityEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -112,7 +112,7 @@ public sealed class ExternalIdentityEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class UserClaimEntity
+internal sealed class UserClaimEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -128,7 +128,7 @@ public sealed class UserClaimEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class RoleClaimEntity
+internal sealed class RoleClaimEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -144,7 +144,7 @@ public sealed class RoleClaimEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class UserRoleEntity
+internal sealed class UserRoleEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -159,7 +159,7 @@ public sealed class UserRoleEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class UserTokenEntity
+internal sealed class UserTokenEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -176,7 +176,7 @@ public sealed class UserTokenEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class TenantMembershipEntity
+internal sealed class TenantMembershipEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -192,7 +192,7 @@ public sealed class TenantMembershipEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class UserNameReservationEntity
+internal sealed class UserNameReservationEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -206,7 +206,7 @@ public sealed class UserNameReservationEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class EmailReservationEntity
+internal sealed class EmailReservationEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -220,7 +220,7 @@ public sealed class EmailReservationEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class RoleNameReservationEntity
+internal sealed class RoleNameReservationEntity
 {
     public string Id { get; set; } = "";
     public string TenantId { get; set; } = "";
@@ -234,7 +234,7 @@ public sealed class RoleNameReservationEntity
     public string SchemaVersion { get; set; } = null!;
 }
 
-public sealed class MutationReceiptEntity
+internal sealed class MutationReceiptEntity
 {
     public string Id { get; set; } = "";
     public string MutationReceiptId { get; set; } = "";

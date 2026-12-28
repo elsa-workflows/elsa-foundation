@@ -14,7 +14,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Seedin
 /// Runs the provider-neutral administrator convergence against the EF-backed stores. Database schema
 /// creation and migrations remain host-owned; enabling this seeder never initializes a database implicitly.
 /// </summary>
-public sealed class EfCoreIdentitySeeder(
+internal sealed class EfCoreIdentitySeeder(
     IServiceProvider services,
     IOptions<IdentitySeedOptions> seedOptions,
     ILogger<EfCoreIdentitySeeder> logger,

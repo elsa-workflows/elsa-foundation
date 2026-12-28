@@ -20,4 +20,10 @@
     <ProjectReference Include="..\..\Persistence\EntityFrameworkCore\Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Tests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests" />
+  </ItemGroup>
+
 </Project>

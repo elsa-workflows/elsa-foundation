@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.Oidc;
 
-public sealed class OidcAuthenticationProviderModule(IOptions<OidcAuthenticationOptions> options) : IAuthenticationProviderModule
+internal sealed class OidcAuthenticationProviderModule(IOptions<OidcAuthenticationOptions> options) : IAuthenticationProviderModule
 {
     private OidcAuthenticationOptions Options => options.Value;
 

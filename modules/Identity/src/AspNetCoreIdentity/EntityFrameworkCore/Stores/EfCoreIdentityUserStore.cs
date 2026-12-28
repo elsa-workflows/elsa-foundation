@@ -18,7 +18,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Stores
 /// The framework store and Elsa's provider-neutral user store intentionally share one root row and one
 /// transaction boundary; no <c>IdentityDbContext</c> or framework-owned schema is introduced.
 /// </summary>
-public sealed class EfCoreIdentityUserStore(
+internal sealed class EfCoreIdentityUserStore(
     IdentityIamDbContext db,
     IPersistenceAccessContextAccessor accessContextAccessor,
     IIdentityEmailUniquenessPolicy? emailUniquenessPolicy = null,
@@ -87,7 +87,7 @@ public sealed class EfCoreIdentityUserStore(
     {
         ArgumentNullException.ThrowIfNull(user);
         EnsureUserScope(user);
-        if (!IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var revision))
+        if (!IdentityEntityFrameworkRevisionCodec.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var revision))
             return ConcurrencyFailure();
 
         return await SaveFrameworkUserAsync(user, revision, createOnly: false, cancellationToken);
@@ -97,7 +97,7 @@ public sealed class EfCoreIdentityUserStore(
     {
         ArgumentNullException.ThrowIfNull(user);
         EnsureUserScope(user);
-        if (!IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var revision))
+        if (!IdentityEntityFrameworkRevisionCodec.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var revision))
             return ConcurrencyFailure();
 
         var result = await aggregates.DeleteUserAsync(user.TenantId, user.Id, revision, cancellationToken);
@@ -119,7 +119,7 @@ public sealed class EfCoreIdentityUserStore(
         var tenantId = CurrentTenantId();
         EnsureTenant(tenantId);
         var key = UserKey(tenantId, normalizedUserName);
-        var entity = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var entity = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find the ASP.NET Core Identity user by normalized name.",
             () => db.Users.AsNoTracking().SingleOrDefaultAsync(
@@ -172,7 +172,7 @@ public sealed class EfCoreIdentityUserStore(
         var tenantId = CurrentTenantId();
         EnsureTenant(tenantId);
         var key = UserKey(tenantId, normalizedEmail);
-        var entities = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var entities = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find the ASP.NET Core Identity user by normalized email.",
             () => db.Users.AsNoTracking()
@@ -243,7 +243,7 @@ public sealed class EfCoreIdentityUserStore(
     public async Task<IList<Claim>> GetClaimsAsync(AspNetCoreIdentityUser user, CancellationToken cancellationToken)
     {
         EnsureUserScope(user);
-        var rows = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var rows = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity user claims.",
             () => db.UserClaims.AsNoTracking()
@@ -255,7 +255,7 @@ public sealed class EfCoreIdentityUserStore(
         return rows
             .Select(x =>
             {
-                IdentityEntityFrameworkAdapterSupport.EnsureReadable(x.SchemaVersion);
+                EfIdentityStoreSupport.EnsureReadable(x.SchemaVersion);
                 return new Claim(x.ClaimType, x.ClaimValue ?? string.Empty);
             })
             .ToList();
@@ -267,14 +267,14 @@ public sealed class EfCoreIdentityUserStore(
         ArgumentNullException.ThrowIfNull(claims);
         var additions = claims.Take(MaximumMaterializedRelationshipEntries + 1).Select(claim => new UserClaimEntity
         {
-            Id = IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, user.Id, claim.Type, claim.Value),
+            Id = EfIdentityStoreSupport.CompoundKey(user.TenantId, user.Id, claim.Type, claim.Value),
             TenantId = user.TenantId,
             TenantLookupKey = TenantKey(user.TenantId),
             UserId = user.Id,
             UserLookupKey = UserKey(user.TenantId, user.Id),
             ClaimType = claim.Type,
             ClaimValue = claim.Value,
-            ClaimKey = IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, claim.Type, claim.Value),
+            ClaimKey = EfIdentityStoreSupport.CompoundKey(user.TenantId, claim.Type, claim.Value),
             Revision = 1
         }).ToArray();
         EnsureRelationshipMaterializationLimit(additions.Length, "user claim input");
@@ -288,14 +288,14 @@ public sealed class EfCoreIdentityUserStore(
         EnsureUserScope(user);
         var replacement = new UserClaimEntity
         {
-            Id = IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, user.Id, newClaim.Type, newClaim.Value),
+            Id = EfIdentityStoreSupport.CompoundKey(user.TenantId, user.Id, newClaim.Type, newClaim.Value),
             TenantId = user.TenantId,
             TenantLookupKey = TenantKey(user.TenantId),
             UserId = user.Id,
             UserLookupKey = UserKey(user.TenantId, user.Id),
             ClaimType = newClaim.Type,
             ClaimValue = newClaim.Value,
-            ClaimKey = IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, newClaim.Type, newClaim.Value),
+            ClaimKey = EfIdentityStoreSupport.CompoundKey(user.TenantId, newClaim.Type, newClaim.Value),
             Revision = 1
         };
         await WriteRelationshipAsync(user, [replacement], [(claim.Type, (string?)claim.Value)], cancellationToken);
@@ -316,8 +316,8 @@ public sealed class EfCoreIdentityUserStore(
     {
         var tenantId = CurrentTenantId();
         EnsureTenant(tenantId);
-        var claimKey = IdentityEntityFrameworkAdapterSupport.CompoundKey(tenantId, claim.Type, claim.Value);
-        var entities = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var claimKey = EfIdentityStoreSupport.CompoundKey(tenantId, claim.Type, claim.Value);
+        var entities = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find ASP.NET Core Identity users for a claim.",
             () => db.Users.AsNoTracking()
@@ -381,7 +381,7 @@ public sealed class EfCoreIdentityUserStore(
     public async Task<IList<UserLoginInfo>> GetLoginsAsync(AspNetCoreIdentityUser user, CancellationToken cancellationToken)
     {
         EnsureUserScope(user);
-        var rows = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var rows = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity user logins.",
             () => db.ExternalIdentities.AsNoTracking()
@@ -391,7 +391,7 @@ public sealed class EfCoreIdentityUserStore(
         return rows
             .Select(x =>
             {
-                IdentityEntityFrameworkAdapterSupport.EnsureReadable(x.SchemaVersion);
+                EfIdentityStoreSupport.EnsureReadable(x.SchemaVersion);
                 return new UserLoginInfo(x.Provider, x.ProviderSubject, x.ProviderDisplayName);
             })
             .ToList();
@@ -401,14 +401,14 @@ public sealed class EfCoreIdentityUserStore(
     {
         var tenantId = CurrentTenantId();
         EnsureTenant(tenantId);
-        var id = IdentityEntityFrameworkAdapterSupport.CompoundKey(tenantId, loginProvider, providerKey);
-        var login = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var id = EfIdentityStoreSupport.CompoundKey(tenantId, loginProvider, providerKey);
+        var login = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find the ASP.NET Core Identity user by login.",
             () => db.ExternalIdentities.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.TenantLookupKey == TenantKey(tenantId), cancellationToken));
         if (login is null)
             return null;
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(login.SchemaVersion);
+        EfIdentityStoreSupport.EnsureReadable(login.SchemaVersion);
         return await FindByIdAsync(login.UserId, cancellationToken);
     }
 
@@ -447,7 +447,7 @@ public sealed class EfCoreIdentityUserStore(
     public async Task<IList<string>> GetRolesAsync(AspNetCoreIdentityUser user, CancellationToken cancellationToken)
     {
         EnsureUserScope(user);
-        var roleIds = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var roleIds = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity user roles.",
             () => db.UserRoles.AsNoTracking()
@@ -461,12 +461,12 @@ public sealed class EfCoreIdentityUserStore(
         var roleRecordIds = roleIds
             .Select(link =>
             {
-                IdentityEntityFrameworkAdapterSupport.EnsureReadable(link.SchemaVersion);
-                return IdentityEntityFrameworkAdapterSupport.RecordId(user.TenantId, link.RoleId);
+                EfIdentityStoreSupport.EnsureReadable(link.SchemaVersion);
+                return EfIdentityStoreSupport.RecordId(user.TenantId, link.RoleId);
             })
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var roles = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var roles = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity role names.",
             () => db.Roles.AsNoTracking()
@@ -478,7 +478,7 @@ public sealed class EfCoreIdentityUserStore(
         return roles
             .Select(role =>
             {
-                IdentityEntityFrameworkAdapterSupport.EnsureReadable(role.SchemaVersion);
+                EfIdentityStoreSupport.EnsureReadable(role.SchemaVersion);
                 return role.Name;
             })
             .ToList();
@@ -488,10 +488,10 @@ public sealed class EfCoreIdentityUserStore(
     {
         EnsureUserScope(user);
         var role = await FindRoleAsync(user.TenantId, roleName, cancellationToken);
-        return role is not null && await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        return role is not null && await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to check ASP.NET Core Identity user role membership.",
-            () => db.UserRoles.AnyAsync(x => x.Id == IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, user.Id, role.RoleId), cancellationToken));
+            () => db.UserRoles.AnyAsync(x => x.Id == EfIdentityStoreSupport.CompoundKey(user.TenantId, user.Id, role.RoleId), cancellationToken));
     }
 
     public async Task<IList<AspNetCoreIdentityUser>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken)
@@ -502,7 +502,7 @@ public sealed class EfCoreIdentityUserStore(
         if (role is null)
             return [];
         var roleLookupKey = RoleKey(tenantId, role.RoleId);
-        var entities = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var entities = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity users in a role.",
             () => db.Users.AsNoTracking()
@@ -561,13 +561,13 @@ public sealed class EfCoreIdentityUserStore(
     public async Task<string?> GetTokenAsync(AspNetCoreIdentityUser user, string loginProvider, string name, CancellationToken cancellationToken)
     {
         EnsureUserScope(user);
-        var token = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var token = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to read ASP.NET Core Identity user token.",
-            () => db.UserTokens.AsNoTracking().SingleOrDefaultAsync(x => x.Id == IdentityEntityFrameworkAdapterSupport.CompoundKey(user.TenantId, user.Id, loginProvider, name), cancellationToken));
+            () => db.UserTokens.AsNoTracking().SingleOrDefaultAsync(x => x.Id == EfIdentityStoreSupport.CompoundKey(user.TenantId, user.Id, loginProvider, name), cancellationToken));
         if (token is null)
             return null;
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(token.SchemaVersion);
+        EfIdentityStoreSupport.EnsureReadable(token.SchemaVersion);
         return token.Value;
     }
 
@@ -637,7 +637,7 @@ public sealed class EfCoreIdentityUserStore(
         if (!result.WriteResult.Succeeded)
             return ToIdentityResult(user, result);
 
-        user.ConcurrencyStamp = IdentityEntityFrameworkRevisionSupport.FromUser(
+        user.ConcurrencyStamp = IdentityEntityFrameworkRevisionCodec.FromUser(
             user.TenantId,
             user.Id,
             result.WriteResult.Version ?? throw new InvalidOperationException("The Identity aggregate did not return a revision."));
@@ -647,7 +647,7 @@ public sealed class EfCoreIdentityUserStore(
     private async Task<int> MutateLockoutAsync(AspNetCoreIdentityUser user, Func<AspNetCoreIdentityUser, int> mutate, CancellationToken cancellationToken)
     {
         EnsureUserScope(user);
-        if (!IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var expected))
+        if (!IdentityEntityFrameworkRevisionCodec.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var expected))
         {
             // UserManager stages lockout defaults before the first CreateAsync call, when the
             // user has no persistence row yet. Preserve that initialization, but never mutate a
@@ -656,7 +656,7 @@ public sealed class EfCoreIdentityUserStore(
                 return mutate(user);
             // A user this store never stamped still carries IdentityUser's default stamp, a GUID, so a row that now
             // exists was created by a concurrent writer: a lost create race. Store-issued stamps are never GUID-shaped:
-            // every one is produced by IdentityEntityFrameworkRevisionSupport.FromUser as "gw2:<64-hex fingerprint>:<20
+            // every one is produced by IdentityEntityFrameworkRevisionCodec.FromUser as "gw2:<64-hex fingerprint>:<20
             // digits>" (89 characters; the older "gw:<n>" form is no GUID either), so a stamp the store ever wrote
             // cannot be mistaken for a never-stamped one. Any other stamp is a malformed revision, not a lost race.
             throw Guid.TryParse(user.ConcurrencyStamp, out _)
@@ -670,7 +670,7 @@ public sealed class EfCoreIdentityUserStore(
             var candidate = !reload ? CloneUser(user) : await FindByIdAsync(user.Id, cancellationToken)
                 ?? throw new InvalidOperationException("The requested user does not exist in the current persistence scope.");
             reload = true;
-            if (!IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(candidate.ConcurrencyStamp, user.TenantId, user.Id, out expected))
+            if (!IdentityEntityFrameworkRevisionCodec.TryGetUserVersion(candidate.ConcurrencyStamp, user.TenantId, user.Id, out expected))
                 throw new InvalidOperationException("The requested user has no valid EF revision stamp.");
             var value = mutate(candidate);
             var result = await SaveFrameworkUserAsync(candidate, expected, false, cancellationToken);
@@ -710,39 +710,39 @@ public sealed class EfCoreIdentityUserStore(
 
     private async Task<RoleEntity?> FindRoleAsync(string tenantId, string name, CancellationToken cancellationToken)
     {
-        var role = await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        var role = await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find the ASP.NET Core Identity role for the user operation.",
             () => db.Roles.AsNoTracking().SingleOrDefaultAsync(
                 x => x.TenantLookupKey == TenantKey(tenantId) && x.NormalizedNameKey == RoleKey(tenantId, name),
                 cancellationToken));
         if (role is not null)
-            IdentityEntityFrameworkAdapterSupport.EnsureReadable(role.SchemaVersion);
+            EfIdentityStoreSupport.EnsureReadable(role.SchemaVersion);
         return role;
     }
 
     private async Task<UserEntity?> FindEntityAsync(string tenantId, string userId, bool forWrite, CancellationToken cancellationToken)
     {
-        return await IdentityEntityFrameworkAdapterSupport.ReadAsync(
+        return await EfIdentityStoreSupport.ReadAsync(
             db,
             "Unable to find the ASP.NET Core Identity user.",
             async () =>
             {
-                var query = db.Users.Where(x => x.Id == IdentityEntityFrameworkAdapterSupport.RecordId(tenantId, userId) && x.TenantLookupKey == TenantKey(tenantId));
+                var query = db.Users.Where(x => x.Id == EfIdentityStoreSupport.RecordId(tenantId, userId) && x.TenantLookupKey == TenantKey(tenantId));
                 return forWrite ? await query.SingleOrDefaultAsync(cancellationToken) : await query.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
             });
     }
 
     private static void ApplyFrameworkState(UserEntity entity, AspNetCoreIdentityUser user)
     {
-        entity.NormalizedUserName = user.NormalizedUserName ?? (string.IsNullOrWhiteSpace(user.UserName) ? null : IdentityEntityFrameworkAdapterSupport.Normalize(user.UserName));
+        entity.NormalizedUserName = user.NormalizedUserName ?? (string.IsNullOrWhiteSpace(user.UserName) ? null : EfIdentityStoreSupport.Normalize(user.UserName));
         entity.NormalizedUserNameKey = string.IsNullOrWhiteSpace(entity.NormalizedUserName) ? null : UserKey(user.TenantId, entity.NormalizedUserName);
-        entity.NormalizedEmail = user.NormalizedEmail ?? (string.IsNullOrWhiteSpace(user.Email) ? null : IdentityEntityFrameworkAdapterSupport.Normalize(user.Email));
+        entity.NormalizedEmail = user.NormalizedEmail ?? (string.IsNullOrWhiteSpace(user.Email) ? null : EfIdentityStoreSupport.Normalize(user.Email));
         entity.NormalizedEmailKey = string.IsNullOrWhiteSpace(entity.NormalizedEmail) ? null : UserKey(user.TenantId, entity.NormalizedEmail);
         entity.EmailConfirmed = user.EmailConfirmed;
         entity.PasswordHash = user.PasswordHash;
         entity.SecurityStamp = user.SecurityStamp;
-        entity.ConcurrencyStamp = IdentityEntityFrameworkRevisionSupport.FromUser(user.TenantId, user.Id, entity.Revision);
+        entity.ConcurrencyStamp = IdentityEntityFrameworkRevisionCodec.FromUser(user.TenantId, user.Id, entity.Revision);
         entity.PhoneNumber = user.PhoneNumber;
         entity.PhoneNumberConfirmed = user.PhoneNumberConfirmed;
         entity.TwoFactorEnabled = user.TwoFactorEnabled;
@@ -753,7 +753,7 @@ public sealed class EfCoreIdentityUserStore(
 
     private static AspNetCoreIdentityUser ToFrameworkUser(UserEntity entity)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EfIdentityStoreSupport.EnsureReadable(entity.SchemaVersion);
         return new()
         {
             Id = entity.UserId,
@@ -766,7 +766,7 @@ public sealed class EfCoreIdentityUserStore(
             EmailConfirmed = entity.EmailConfirmed,
             PasswordHash = entity.PasswordHash,
             SecurityStamp = entity.SecurityStamp,
-            ConcurrencyStamp = IdentityEntityFrameworkRevisionSupport.FromUser(entity.TenantId, entity.UserId, entity.Revision),
+            ConcurrencyStamp = IdentityEntityFrameworkRevisionCodec.FromUser(entity.TenantId, entity.UserId, entity.Revision),
             PhoneNumber = entity.PhoneNumber,
             PhoneNumberConfirmed = entity.PhoneNumberConfirmed,
             TwoFactorEnabled = entity.TwoFactorEnabled,
@@ -778,11 +778,11 @@ public sealed class EfCoreIdentityUserStore(
 
     private static UserRecord ToUserRecord(UserEntity entity)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EfIdentityStoreSupport.EnsureReadable(entity.SchemaVersion);
         return new(
             entity.UserId, entity.TenantId, entity.UserName, entity.Email, entity.DisplayName, (UserStatus)entity.Status, (ResourceOwnership)entity.Ownership,
-            IdentityEntityFrameworkAdapterSupport.ReadSet(entity, nameof(entity.RoleIdsJson)),
-            IdentityEntityFrameworkAdapterSupport.ReadSet(entity, nameof(entity.DirectPermissionsJson)));
+            EfIdentityStoreSupport.ReadSet(entity, nameof(entity.RoleIdsJson)),
+            EfIdentityStoreSupport.ReadSet(entity, nameof(entity.DirectPermissionsJson)));
     }
 
     private static AspNetCoreIdentityUser CloneUser(AspNetCoreIdentityUser source) => new()
@@ -820,18 +820,18 @@ public sealed class EfCoreIdentityUserStore(
     private void EnsureTenant(string tenantId) => accessContextAccessor.Current.EnsureTenantScope(tenantId);
 
     private string CurrentTenantId() => accessContextAccessor.Current.Scope?.Value ?? PersistenceScope.DefaultValue;
-    private static string TenantKey(string tenantId) => IdentityEntityFrameworkAdapterSupport.TenantLookup(tenantId);
-    private static string UserKey(string tenantId, string? value) => IdentityEntityFrameworkAdapterSupport.Lookup(tenantId, value);
-    private static string RoleKey(string tenantId, string value) => IdentityEntityFrameworkAdapterSupport.Lookup(tenantId, value);
+    private static string TenantKey(string tenantId) => EfIdentityStoreSupport.TenantLookup(tenantId);
+    private static string UserKey(string tenantId, string? value) => EfIdentityStoreSupport.Lookup(tenantId, value);
+    private static string RoleKey(string tenantId, string value) => EfIdentityStoreSupport.Lookup(tenantId, value);
     private static long RequireRevision(AspNetCoreIdentityUser user) =>
-        IdentityEntityFrameworkRevisionSupport.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var version)
+        IdentityEntityFrameworkRevisionCodec.TryGetUserVersion(user.ConcurrencyStamp, user.TenantId, user.Id, out var version)
             ? version
             : throw new InvalidOperationException("The requested user has no valid EF revision stamp.");
 
     private static void ApplyRevisionStamp(AspNetCoreIdentityUser user, EfIdentityWriteResult result)
     {
         if (result.Succeeded && result.Version is { } version)
-            user.ConcurrencyStamp = IdentityEntityFrameworkRevisionSupport.FromUser(user.TenantId, user.Id, version);
+            user.ConcurrencyStamp = IdentityEntityFrameworkRevisionCodec.FromUser(user.TenantId, user.Id, version);
     }
 
     /// <param name="conflictIsLostRace">

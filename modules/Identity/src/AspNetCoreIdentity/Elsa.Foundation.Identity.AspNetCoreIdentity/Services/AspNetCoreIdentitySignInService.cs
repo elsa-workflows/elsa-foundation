@@ -18,7 +18,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 /// <see cref="IUserClaimsPrincipalFactory{TUser}"/> — the Elsa principal factory — so tenant/role/permission
 /// claims flow into the cookie), and projects the resulting principal into an Elsa <see cref="AuthSession"/>.
 /// </summary>
-public sealed class AspNetCoreIdentitySignInService(
+internal sealed class AspNetCoreIdentitySignInService(
     SignInManager<AspNetCoreIdentityUser> signInManager,
     UserManager<AspNetCoreIdentityUser> userManager,
     IUserClaimsPrincipalFactory<AspNetCoreIdentityUser> principalFactory,

@@ -1,40 +1,27 @@
+using Elsa.Foundation.Identity.Core.Iam;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Elsa.Foundation.Identity.Core.Iam;
+namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInjection;
 
 /// <summary>
 /// Composition ownership marker for the application and credential replacement contracts.
-/// The captured descriptors let later persistence features distinguish an owned backend from
-/// an uncoordinated host registration without exposing persistence implementation types.
+/// The captured descriptors tell the EF stores' own registrations from a host's.
 /// </summary>
-public sealed class IdentityApplicationCredentialStoreBackend
+internal sealed class IdentityApplicationCredentialStoreBackend
 {
     private readonly ServiceDescriptor _applicationDescriptor;
     private readonly ServiceDescriptor _revisionAwareApplicationDescriptor;
     private readonly ServiceDescriptor _credentialDescriptor;
     private readonly ServiceDescriptor _revisionAwareCredentialDescriptor;
 
-    public IdentityApplicationCredentialStoreBackend(string name, IServiceCollection services)
+    public IdentityApplicationCredentialStoreBackend(IServiceCollection services)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(services);
 
-        Name = name;
         _applicationDescriptor = GetSingleDescriptor<IApplicationStore>(services);
         _revisionAwareApplicationDescriptor = GetSingleDescriptor<IRevisionAwareApplicationStore>(services);
         _credentialDescriptor = GetSingleDescriptor<ICredentialStore>(services);
         _revisionAwareCredentialDescriptor = GetSingleDescriptor<IRevisionAwareCredentialStore>(services);
-    }
-
-    public string Name { get; }
-
-    public static void EnsureCompatible(string? existing, string incoming)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(incoming);
-        if (existing is not null && !string.Equals(existing, incoming, StringComparison.Ordinal))
-            throw new InvalidOperationException(
-                $"Identity application and credential stores are already bound to '{existing}' and cannot also bind '{incoming}'. " +
-                "Enable only one application/credential persistence feature.");
     }
 
     public static bool HasAnyRegisteredContract(IServiceCollection services)
@@ -72,6 +59,6 @@ public sealed class IdentityApplicationCredentialStoreBackend
 
     private InvalidOperationException OwnershipFailure(Type contractType, int descriptorCount) =>
         new(
-            $"Identity application/credential backend '{Name}' no longer exclusively owns replacement contract " +
+            $"Identity application/credential EF backend no longer exclusively owns replacement contract " +
             $"'{contractType.FullName}'. Descriptors: {descriptorCount}. Remove conflicting host registrations or select only the intended backend.");
 }

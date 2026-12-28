@@ -7,7 +7,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services
 
 /// <summary>
 /// Test-only stand-in for the ASP.NET Identity module's four known in-memory authority descriptors.
-/// Keeping the exact public type name lets the EF registration test the compatibility seam without
+/// Keeping the exact type name lets the test cover how the EF registration recognizes these descriptors without
 /// making this persistence test project depend on the ASP.NET Identity host package.
 /// </summary>
 public sealed class InMemoryIdentityStore : IUserStore, IRoleStore, IExternalIdentityStore, ITenantMembershipStore

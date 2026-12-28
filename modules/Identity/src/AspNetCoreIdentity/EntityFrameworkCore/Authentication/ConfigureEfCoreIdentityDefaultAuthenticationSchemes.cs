@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Authentication;
 
-public sealed class ConfigureEfCoreIdentityDefaultAuthenticationSchemes : IConfigureOptions<AuthenticationOptions>
+internal sealed class ConfigureEfCoreIdentityDefaultAuthenticationSchemes : IConfigureOptions<AuthenticationOptions>
 {
     public void Configure(AuthenticationOptions options)
     {

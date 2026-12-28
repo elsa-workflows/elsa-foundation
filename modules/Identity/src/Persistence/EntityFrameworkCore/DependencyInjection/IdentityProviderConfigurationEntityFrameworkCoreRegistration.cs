@@ -12,7 +12,6 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.DependencyInj
 /// <summary>Opt-in registration for only the tenant/global provider-configuration contracts.</summary>
 public static class IdentityProviderConfigurationEntityFrameworkCoreRegistration
 {
-    public const string StoreBackendName = "entity-framework";
     private static readonly EfModuleBinding Binding = EfModuleBinding.For(typeof(IdentityProviderConfigurationDbContext));
 
     public static IServiceCollection AddIdentityProviderConfigurationEntityFrameworkCore(
@@ -39,22 +38,17 @@ public static class IdentityProviderConfigurationEntityFrameworkCoreRegistration
             .FirstOrDefault();
         if (existing is not null && existing != registration)
             throw new InvalidOperationException("Identity provider-configuration EF persistence is already registered with different options.");
-        if (existingBackend?.Name is "entity-framework")
+        if (existingBackend is not null)
         {
             if (existing is null)
                 throw new InvalidOperationException("Identity provider-configuration EF persistence is already registered with different options.");
             existingBackend.EnsureOwnsRegisteredContracts(services);
             return services;
         }
-        if (existingBackend is not null)
-            ProviderConfigurationStoreBackend.EnsureCompatible(existingBackend.Name, StoreBackendName);
-        if (existingBackend is not null)
-            existingBackend.EnsureOwnsRegisteredContracts(services);
-        else if (services.Any(descriptor => descriptor.ServiceType == typeof(IProviderConfigurationStore) ||
-                                            descriptor.ServiceType == typeof(IRevisionAwareProviderConfigurationStore)))
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IProviderConfigurationStore) ||
+                                       descriptor.ServiceType == typeof(IRevisionAwareProviderConfigurationStore)))
             throw new InvalidOperationException("Identity provider-configuration EF persistence conflicts with an unowned host registration.");
 
-        services.RemoveAll<ProviderConfigurationStoreBackend>();
         if (existing is not null)
             return services;
         services.AddSingleton(registration);
@@ -76,7 +70,7 @@ public static class IdentityProviderConfigurationEntityFrameworkCoreRegistration
         services.Add(revisionDescriptor);
         services.EnsureReplacementContract<IProviderConfigurationStore, EfProviderConfigurationStore>();
         services.EnsureReplacementContract<IRevisionAwareProviderConfigurationStore, EfProviderConfigurationStore>();
-        services.AddSingleton(new ProviderConfigurationStoreBackend(StoreBackendName, providerDescriptor, revisionDescriptor));
+        services.AddSingleton(new ProviderConfigurationStoreBackend(providerDescriptor, revisionDescriptor));
         return services;
     }
 

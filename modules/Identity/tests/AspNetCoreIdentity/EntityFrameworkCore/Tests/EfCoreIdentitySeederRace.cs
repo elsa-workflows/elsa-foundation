@@ -130,7 +130,7 @@ internal static class EfCoreIdentitySeederRace
 
     private sealed class Node(ServiceProvider provider, string tenantId) : IAsyncDisposable
     {
-        public EfCoreIdentitySeeder Seeder => provider.GetRequiredService<EfCoreIdentitySeeder>();
+        internal EfCoreIdentitySeeder Seeder => provider.GetRequiredService<EfCoreIdentitySeeder>();
 
         public async Task WithScopeAsync(Func<AsyncServiceScope, Task> action)
         {

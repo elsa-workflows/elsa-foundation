@@ -12,7 +12,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 /// EF-backed tenant/global provider configuration store. Coordinated global writes own a serializable
 /// transaction with IAM revision guards when both modules use one database target.
 /// </summary>
-public sealed class EfProviderConfigurationStore(
+internal sealed class EfProviderConfigurationStore(
     IdentityProviderConfigurationDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     IdentityIamDbContext? iamContext = null)

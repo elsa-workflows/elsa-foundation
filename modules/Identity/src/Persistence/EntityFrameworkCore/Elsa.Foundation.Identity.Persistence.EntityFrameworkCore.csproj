@@ -27,4 +27,11 @@
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -6,7 +6,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 /// value it was saved with. A host that also writes users through ASP.NET Core Identity registers an adapter
 /// over its <c>ILookupNormalizer</c>, so both write paths and every lookup agree on the key.
 /// </summary>
-public interface IIdentityUserLookupNormalizer
+internal interface IIdentityUserLookupNormalizer
 {
     /// <summary>Returns the normalized user name, or <c>null</c> when it has none.</summary>
     string? NormalizeUserName(string userName);
@@ -16,7 +16,7 @@ public interface IIdentityUserLookupNormalizer
 }
 
 /// <summary>The normalizer used when the host registers none: invariant lowercasing of the raw value.</summary>
-public sealed class IdentityUserLookupNormalizer : IIdentityUserLookupNormalizer
+internal sealed class IdentityUserLookupNormalizer : IIdentityUserLookupNormalizer
 {
     public static IdentityUserLookupNormalizer Invariant { get; } = new();
 

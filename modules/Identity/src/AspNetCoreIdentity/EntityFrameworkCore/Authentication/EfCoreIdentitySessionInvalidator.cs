@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore.Authentication;
 
 /// <summary>Rotates the persisted security stamp to invalidate all existing first-party cookies.</summary>
-public sealed class EfCoreIdentitySessionInvalidator(
+internal sealed class EfCoreIdentitySessionInvalidator(
     UserManager<AspNetCoreIdentityUser> userManager,
     IPersistenceAccessContextAccessor accessContextAccessor,
     IPersistenceAccessContextBinder accessContextBinder,

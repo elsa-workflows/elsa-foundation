@@ -6,7 +6,7 @@ using Elsa.Foundation.Identity.Core.Iam;
 namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Services;
 
 /// <summary>Projects only stored Elsa authority after admission has selected the canonical user.</summary>
-public sealed class AspNetCoreIdentityPrincipalFactory(IUserStore users, IRoleStore roles, ITenantMembershipStore memberships) : IPrincipalFactory
+internal sealed class AspNetCoreIdentityPrincipalFactory(IUserStore users, IRoleStore roles, ITenantMembershipStore memberships) : IPrincipalFactory
 {
     public async ValueTask<ClaimsPrincipal> CreateAsync(PrincipalFactoryContext context, CancellationToken cancellationToken = default)
     {

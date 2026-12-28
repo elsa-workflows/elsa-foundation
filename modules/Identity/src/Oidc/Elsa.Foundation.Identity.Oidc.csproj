@@ -14,4 +14,8 @@
         <ProjectReference Include="..\..\..\..\foundation\Persistence\src\Core\Elsa.Persistence.Core.csproj" />
 	</ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Foundation.Identity.Tests" />
+  </ItemGroup>
+
 </Project>

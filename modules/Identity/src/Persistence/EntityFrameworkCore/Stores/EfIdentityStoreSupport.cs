@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 
-public enum EfIdentityWriteStatus
+internal enum EfIdentityWriteStatus
 {
     Inserted,
     Updated,
@@ -19,7 +19,7 @@ public enum EfIdentityWriteStatus
     Conflict
 }
 
-public sealed record EfIdentityWriteResult(
+internal sealed record EfIdentityWriteResult(
     EfIdentityWriteStatus Status,
     long? Version = null,
     string Message = "",
@@ -37,11 +37,11 @@ public enum EfIdentityAuthorityConflict
     RoleName
 }
 
-public sealed record EfIdentityAuthorityWriteResult(
+internal sealed record EfIdentityAuthorityWriteResult(
     EfIdentityWriteResult WriteResult,
     EfIdentityAuthorityConflict Conflict = EfIdentityAuthorityConflict.None);
 
-public static class EfIdentityStoreSupport
+internal static class EfIdentityStoreSupport
 {
     public const int MaximumMaterializedListEntries = 512;
     // Pinned: the Identity EF behavior tests assert that writes give up after 3 attempts.
@@ -59,6 +59,12 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureTenant(IPersistenceAccessContextAccessor accessor, string tenantId) =>
         accessor.Current.EnsureScope(new Elsa.Persistence.Core.Models.PersistenceScope(tenantId));
+
+    /// <summary>
+    /// Settles whether this build can read an Identity IAM row before any of it is trusted.
+    /// </summary>
+    public static void EnsureReadable(string? schemaVersion) =>
+        EfSchemaVersion.EnsureReadable(IdentityIamEfModule.Chain, schemaVersion);
 
     public static string Normalize(string? value) => IdentityEntityFrameworkKey.Normalize(value);
 
@@ -134,7 +140,7 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureUserIdentity(UserEntity entity, string tenantId, string userId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureIdentity(entity.TenantId, tenantId, "user tenant");
         EnsureIdentity(entity.UserId, userId, "user identifier");
         EnsureExact(entity.Id, RecordId(tenantId, userId), "user record key");
@@ -152,7 +158,7 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureRoleIdentity(RoleEntity entity, string tenantId, string roleId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureIdentity(entity.TenantId, tenantId, "role tenant");
         EnsureIdentity(entity.RoleId, roleId, "role identifier");
         EnsureExact(entity.Id, RecordId(tenantId, roleId), "role record key");
@@ -166,14 +172,14 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureUserClaimIdentity(UserClaimEntity entity, string tenantId, string userId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureUserChildIdentity(entity.Id, entity.TenantId, entity.TenantLookupKey, entity.UserId, entity.UserLookupKey, tenantId, userId, CompoundKey(tenantId, userId, entity.ClaimType, entity.ClaimValue), "user claim");
         EnsureExact(entity.ClaimKey, CompoundKey(tenantId, entity.ClaimType, entity.ClaimValue), "user-claim lookup key");
     }
 
     public static void EnsureRoleClaimIdentity(RoleClaimEntity entity, string tenantId, string roleId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureIdentity(entity.TenantId, tenantId, "role-claim tenant");
         EnsureIdentity(entity.RoleId, roleId, "role-claim owner");
         EnsureExact(entity.Id, CompoundKey(tenantId, roleId, entity.ClaimType, entity.ClaimValue), "role-claim record key");
@@ -184,7 +190,7 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureUserRoleIdentity(UserRoleEntity entity, string tenantId, string userId, string roleId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureUserChildIdentity(entity.Id, entity.TenantId, entity.TenantLookupKey, entity.UserId, entity.UserLookupKey, tenantId, userId, CompoundKey(tenantId, userId, roleId), "user-role link");
         EnsureIdentity(entity.RoleId, roleId, "user-role role");
         EnsureExact(entity.RoleLookupKey, Lookup(tenantId, roleId), "user-role role lookup key");
@@ -192,14 +198,14 @@ public static class EfIdentityStoreSupport
 
     public static void EnsureUserTokenIdentity(UserTokenEntity entity, string tenantId, string userId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureUserChildIdentity(entity.Id, entity.TenantId, entity.TenantLookupKey, entity.UserId, entity.UserLookupKey, tenantId, userId, CompoundKey(tenantId, userId, entity.LoginProvider, entity.Name), "user token");
         EnsureExact(entity.TokenKey, CompoundKey(tenantId, entity.LoginProvider, entity.Name), "user-token lookup key");
     }
 
     public static void EnsureTenantMembershipIdentity(TenantMembershipEntity entity, string tenantId, string userId)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureUserChildIdentity(entity.Id, entity.TenantId, entity.TenantLookupKey, entity.UserId, entity.UserLookupKey, tenantId, userId, RecordId(tenantId, userId), "tenant membership");
     }
 
@@ -211,7 +217,7 @@ public static class EfIdentityStoreSupport
         string? expectedUserId = null,
         string? issuer = null)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureIdentity(entity.TenantId, tenantId, "external-login tenant");
         EnsureIdentity(entity.Provider, provider, "external-login provider");
         ValidateIssuer(issuer);
@@ -234,7 +240,7 @@ public static class EfIdentityStoreSupport
         string normalizedUserName,
         string? expectedUserId = null)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureReservationOwner(entity.UserId, expectedUserId, "user-name reservation owner");
         EnsureIdentity(entity.TenantId, tenantId, "user-name reservation tenant");
         EnsureIdentity(entity.NormalizedUserName, normalizedUserName, "user-name reservation value");
@@ -250,7 +256,7 @@ public static class EfIdentityStoreSupport
         string normalizedEmail,
         string? expectedUserId = null)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureReservationOwner(entity.UserId, expectedUserId, "email reservation owner");
         EnsureIdentity(entity.TenantId, tenantId, "email reservation tenant");
         EnsureIdentity(entity.NormalizedEmail, normalizedEmail, "email reservation value");
@@ -266,7 +272,7 @@ public static class EfIdentityStoreSupport
         string normalizedRoleName,
         string? expectedRoleId = null)
     {
-        IdentityEntityFrameworkAdapterSupport.EnsureReadable(entity.SchemaVersion);
+        EnsureReadable(entity.SchemaVersion);
         EnsureReservationOwner(entity.RoleId, expectedRoleId, "role-name reservation owner");
         EnsureIdentity(entity.TenantId, tenantId, "role-name reservation tenant");
         EnsureIdentity(entity.NormalizedRoleName, normalizedRoleName, "role-name reservation value");

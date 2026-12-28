@@ -14,7 +14,7 @@ namespace Elsa.Foundation.Identity.AspNetCoreIdentity.Seeding;
 /// Provider-neutral orchestration for the initial ASP.NET Core Identity administrator. Concrete persistence
 /// providers own only their schema/store initialization; account, role and permission convergence lives here.
 /// </summary>
-public sealed class IdentitySeedCoordinator(
+internal sealed class IdentitySeedCoordinator(
     IOptions<AspNetCoreIdentityOptions> identityOptions,
     UserManager<AspNetCoreIdentityUser> userManager,
     IUserStore userStore,

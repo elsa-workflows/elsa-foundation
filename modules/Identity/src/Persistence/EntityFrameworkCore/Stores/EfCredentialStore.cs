@@ -11,7 +11,7 @@ namespace Elsa.Foundation.Identity.Persistence.EntityFrameworkCore.Stores;
 /// EF-backed tenant-local credential store. Only the hashed secret supplied by the provider-neutral
 /// contract is persisted; plaintext credential material is intentionally not part of this adapter.
 /// </summary>
-public sealed class EfCredentialStore(
+internal sealed class EfCredentialStore(
     IdentityIamDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor)
     : ICredentialStore, IRevisionAwareCredentialStore

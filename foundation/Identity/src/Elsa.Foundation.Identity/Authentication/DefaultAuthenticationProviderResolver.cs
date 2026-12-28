@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Authentication;
 
 namespace Elsa.Foundation.Identity.Authentication;
 
-public sealed class DefaultAuthenticationProviderResolver(IEnumerable<IAuthenticationProviderModule> modules,
+internal sealed class DefaultAuthenticationProviderResolver(IEnumerable<IAuthenticationProviderModule> modules,
     IEnumerable<IAuthenticationProviderSource>? sources = null) : IAuthenticationProviderResolver
 {
     public async ValueTask<IReadOnlyList<AuthenticationProviderDescriptor>> ListAsync(CancellationToken cancellationToken = default)
