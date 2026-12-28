@@ -19582,11 +19582,6 @@
         },
         {
           "type": "internal",
-          "id": "Elsa.Events.Core",
-          "path": "foundation/Events/src/Core/Elsa.Events.Core.csproj"
-        },
-        {
-          "type": "internal",
           "id": "Elsa.Foundation.Identity.Core",
           "path": "foundation/Identity/src/Core/Elsa.Foundation.Identity.Core.csproj"
         },
