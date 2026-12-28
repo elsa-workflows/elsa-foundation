@@ -104,7 +104,7 @@ The authority transition is one coordinated operation (identical to what the API
    a cancellation or a stopped process leaves (ADR 0043). The publication records are written after that commit, so
    `IPublicationActivator.CompleteAsync` brings them into line: before every activation, when a republish of the same
    version finds them behind, and at shell start (#2223). It first calls the coordinator's `EnsureServingAsync`, which
-   repairs a slot a version before #2230 left on its way to serving.
+   reports a slot whose activation does not serve.
 6. Existing executions stay pinned to their immutable executable artifact; unpublishing does not delete that artifact.
 
 ## References

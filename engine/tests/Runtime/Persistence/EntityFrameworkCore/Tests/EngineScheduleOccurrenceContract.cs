@@ -98,15 +98,10 @@ internal static partial class EngineScheduleOccurrenceContract
         start.SetResult();
         Assert.All(await Task.WhenAll(contenderTask, AcceptAsync(original).AsTask()), accepted => Assert.True(accepted));
         Assert.Single(await store.ListPendingAsync(scope, null, 2));
-        var secondSlot = await PublishAsync(second, "schedule-b", 1);
+        await PublishAsync(second, "schedule-b", 1);
         var secondControl = Assert.IsType<RuntimeScheduleControl>(await controls.FindAsync(scope, scheduleKey));
         Assert.Equal(2, secondControl.Revision);
         Assert.Equal(second, secondControl.Owner?.Executable);
-        var preparedSchedules = new EfRecurringTriggerScheduleStore(context, access, new Codec());
-        await preparedSchedules.PrepareActivationAsync("schedule-b", []);
-        var repairing = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock, preparedSchedules);
-        Assert.True(await repairing.TryRepairAsync(secondSlot, []));
-        Assert.Equal(secondControl, await controls.FindAsync(scope, scheduleKey));
         Assert.False(await AcceptAsync(original with { ArmGeneration = 2, TimerDeliveryId = "stale-timer" }));
         Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
             await store.TryAcceptAttemptAsync(original with { ArmGeneration = 2, TimerDeliveryId = "stale-timer" },
@@ -170,11 +165,11 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(secondControl, await controls.FindAsync(scope, scheduleKey));
 
         Assert.True((await activationSwitch.TryDeactivateAsync(new(first.DefinitionId, slotName,
-            WorkflowActivationSource.Publishing, 2, Now), [])).Succeeded);
+            WorkflowActivationSource.Publishing, 2, Now))).Succeeded);
         var released = secondControl with { Revision = 3, Owner = null };
         Assert.Equal(released, await controls.FindAsync(scope, scheduleKey));
         Assert.Equal(released, Assert.Single((await controls.ListAsync(scope, null, 1)).Items));
-        var staleRelease = await activationSwitch.TryDeactivateAsync(new(first.DefinitionId, slotName, WorkflowActivationSource.Publishing, 2, Now), []);
+        var staleRelease = await activationSwitch.TryDeactivateAsync(new(first.DefinitionId, slotName, WorkflowActivationSource.Publishing, 2, Now));
         Assert.False(staleRelease.Succeeded);
         Assert.Equal(released, await controls.FindAsync(scope, scheduleKey));
 
@@ -203,7 +198,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(winningSlot.ActiveActivationId, reclaimed.Owner?.ActivationId);
         Assert.Equal(1, reclaimed.Owner?.PublicationRevision);
         Assert.False((await activationSwitch.TryDeactivateAsync(new(first.DefinitionId, slotName,
-            WorkflowActivationSource.Publishing, 2, Now), [])).Succeeded);
+            WorkflowActivationSource.Publishing, 2, Now))).Succeeded);
         Assert.Equal(reclaimed, await controls.FindAsync(scope, scheduleKey));
 
         // An unrelated node advances its own revision and uses the same scoped paging path.
@@ -539,7 +534,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(RuntimeScheduleAttemptOutcome.Refused,
             await store.TryHandoffAttemptAsync(future, changedOffer, changed.Stamp, renewedDeadline, ReadClock));
         Assert.True((await activationSwitch.TryDeactivateAsync(new(definition, slotName, WorkflowActivationSource.Publishing,
-            4, clock.GetUtcNow()), [])).Succeeded);
+            4, clock.GetUtcNow()))).Succeeded);
         Assert.Null((await controls.FindAsync(unqualified, key))!.Owner);
         var reclaimed = await Publish(final, "repub-restored", 5, named, stimulus);
         Assert.NotEqual(initial.Stamp, reclaimed.Stamp);

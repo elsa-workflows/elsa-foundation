@@ -261,8 +261,8 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
             interrupted.Add("activate") ? throw new TimeoutException() : base.TryActivateAsync(request, cancellationToken);
 
         public override ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request,
-            IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
-            interrupted.Add("deactivate") ? throw new TimeoutException() : base.TryDeactivateAsync(request, alsoServing, cancellationToken);
+            CancellationToken cancellationToken = default) =>
+            interrupted.Add("deactivate") ? throw new TimeoutException() : base.TryDeactivateAsync(request, cancellationToken);
     }
 
     /// <summary>Moves the slot on, once, just before the deactivation's own switch, as a publish on another node would.</summary>
@@ -277,7 +277,6 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
 
         public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
             WorkflowDeactivationSlotRequest request,
-            IReadOnlyCollection<string> alsoServing,
             CancellationToken cancellationToken = default)
         {
             if (StringComparer.Ordinal.Equals(request.WorkflowDefinitionId, definitionId) &&
@@ -289,7 +288,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 Assert.True(raced.Succeeded, raced.Diagnostic);
             }
 
-            return await base.TryDeactivateAsync(request, alsoServing, cancellationToken);
+            return await base.TryDeactivateAsync(request, cancellationToken);
         }
     }
 }

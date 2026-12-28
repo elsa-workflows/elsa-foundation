@@ -107,11 +107,9 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
 
     public async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
         WorkflowDeactivationSlotRequest request,
-        IReadOnlyCollection<string> alsoServing,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(alsoServing);
         cancellationToken.ThrowIfCancellationRequested();
         var transition = Locked(() =>
         {
@@ -119,15 +117,12 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
             if (!planned.Succeeded)
                 return planned;
             var reservations = PrepareReservations(planned.Slot, null);
-            DeleteProjections([planned.ReplacedActivationId, .. alsoServing]);
+            DeleteProjections([planned.ReplacedActivationId]);
             ApplyReservations(planned.Slot, reservations);
             return _authority.Commit(planned);
         });
         if (transition is { Succeeded: true, ReplacedActivationId: { } unpublished })
             await MoveReferenceAsync(WorkflowActivationReferenceIdentity.Create(unpublished), current => RetireUnpublished(current, request.UpdatedAt));
-        if (transition.Succeeded)
-            foreach (var other in alsoServing)
-                await MoveReferenceAsync(WorkflowActivationReferenceIdentity.Create(other), current => RetireReplaced(current, request.UpdatedAt));
         return transition;
     }
 
@@ -142,35 +137,6 @@ internal sealed partial class PublicationActivationSwitch : IDefaultWorkflowActi
             DeleteProjections([activationId]);
             return true;
         }));
-    }
-
-    public async ValueTask<bool> TryRepairAsync(
-        WorkflowActivationSlot slot,
-        IReadOnlyCollection<string> alsoServing,
-        CancellationToken cancellationToken = default)
-    {
-        var plan = RepairPlan(slot, alsoServing);
-        cancellationToken.ThrowIfCancellationRequested();
-        var reservationSource = await ReadReservationSourceAsync(slot.ActiveActivationId!, cancellationToken);
-        var repaired = await LockedWithReferenceFirstAsync(
-            plan.ActivationId,
-            () =>
-            {
-                if (!plan.AppliesTo(_authority.Current(slot.WorkflowDefinitionId, slot.SlotName), [.. _projections.Select(projection => projection.State(plan.ActivationId))]))
-                    return false;
-                var reservations = PrepareReservations(slot, reservationSource);
-                foreach (var projection in _projections)
-                    projection.Switch(plan.ActivationId, null);
-                DeleteProjections(plan.ServingInItsPlace);
-                ApplyReservations(slot, reservations);
-                return true;
-            },
-            committed => committed);
-
-        if (repaired)
-            foreach (var (referenceId, retire) in plan.Retirements(_timeProvider.GetUtcNow()))
-                await MoveReferenceAsync(referenceId, retire);
-        return repaired;
     }
 
     /// <summary>Whether any store serves the activation; the caller holds the locks.</summary>

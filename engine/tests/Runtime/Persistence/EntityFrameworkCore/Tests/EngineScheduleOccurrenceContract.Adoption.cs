@@ -29,7 +29,7 @@ internal static partial class EngineScheduleOccurrenceContract
 
         async Task<(WorkflowActivationSlot Slot, WorkflowExecutableSourceReference Source, WorkflowTriggerBinding Claim,
             WorkflowTriggerBinding Other, RecurringTriggerSchedule? Legacy)> PublishAsync(string suffix, TriggerScope scope,
-            bool interrupted = false, bool hasLegacy = false)
+            bool hasLegacy = false)
         {
             const string node = "clock";
             const string slotName = "Blue";
@@ -56,7 +56,7 @@ internal static partial class EngineScheduleOccurrenceContract
             await bindings.PrepareActivationAsync(activation, [other]);
             await schedules.PrepareActivationAsync(activation, legacy is null ? [] : [legacy]);
             var request = new WorkflowActivationSlotRequest(definition, slotName, activation, WorkflowActivationSource.Publishing, 0, Now);
-            var switched = interrupted ? await authority.TryActivateAsync(request) : await activationSwitch.TryActivateAsync(request);
+            var switched = await activationSwitch.TryActivateAsync(request);
             Assert.True(switched.Succeeded);
             return (switched.Slot, source, claim, other, legacy);
         }
@@ -74,7 +74,7 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Null(await observer.FindAsync(implicitDefault, key));
         Assert.Equal(active.Other.TriggerBindingId, Assert.Single(await bindings.ListAllByActivationAsync(active.Source.ActivationId!)).TriggerBindingId);
         Assert.True((await activationSwitch.TryDeactivateAsync(new(legacy.Slot.WorkflowDefinitionId, legacy.Slot.SlotName,
-            WorkflowActivationSource.Publishing, legacy.Slot.Revision, Now), [])).Succeeded);
+            WorkflowActivationSource.Publishing, legacy.Slot.Revision, Now))).Succeeded);
         var resource = RecurringTriggerSchedule.ForResource(new("standalone-timer", 1, 1, "timer", "Elsa.StandaloneTimer",
             explicitDefault.Persistence, explicitDefault.TenantId), RecurringScheduleKind.Interval, "PT5M", Now.AddMinutes(5), Now);
         await schedules.SaveAsync(resource);
@@ -89,10 +89,10 @@ internal static partial class EngineScheduleOccurrenceContract
         var peer = Task.Run(async () =>
         {
             await start.Task;
-            return await adoption.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim], []);
+            return await adoption.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim]);
         });
         start.SetResult();
-        Assert.All(await Task.WhenAll(peer, restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim], []).AsTask()), result => Assert.True(result));
+        Assert.All(await Task.WhenAll(peer, restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim]).AsTask()), result => Assert.True(result));
         Assert.Equal(active.Slot, await restoredAuthority.FindAsync(active.Slot.WorkflowDefinitionId, active.Slot.SlotName));
         Assert.Equal(resource, await schedules.FindAsync(resource.ScheduleId));
         var currentSource = Assert.IsType<WorkflowExecutableSourceReference>(await restoredSource.FindAsync(active.Source.SourceReferenceId));
@@ -109,35 +109,19 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(2, rows.Count);
         Assert.All(rows, row => Assert.True(row.IsActive));
         var reservationRevisions = await restarted.IngressReservations.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Revision).ToArrayAsync();
-        Assert.True(await restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim], []));
+        Assert.True(await restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim]));
         Assert.Equal(reservationRevisions, await restarted.IngressReservations.AsNoTracking().OrderBy(row => row.Id).Select(row => row.Revision).ToArrayAsync());
         Assert.Equal(persisted, await restoredControls.FindAsync(implicitDefault, key));
 
-        var unfinished = await PublishAsync("unfinished", explicitDefault, interrupted: true);
-        Assert.True(await restoring.TryAdoptSchedulesAsync(unfinished.Slot, unfinished.Source, [unfinished.Claim], []));
-        Assert.Equal(WorkflowActivationProjectionState.Active, await bindings.FindActivationStateAsync(unfinished.Source.ActivationId!));
-        Assert.Equal(WorkflowActivationProjectionState.Active, await schedules.FindActivationStateAsync(unfinished.Source.ActivationId!));
-        Assert.Equal(unfinished.Slot, await authority.FindAsync(unfinished.Slot.WorkflowDefinitionId, unfinished.Slot.SlotName));
-        var unfinishedKey = unfinished.Claim.Metadata[RuntimeScheduleControl.ScheduleKeyMetadata];
-        Assert.Equal(explicitDefault, (await restoredControls.FindAsync(implicitDefault, unfinishedKey))?.Scope);
-        Assert.NotNull(await reservations.FindAsync(explicitDefault, unfinished.Claim.StimulusType, unfinished.Claim.StimulusHash));
-        Assert.NotNull(await reservations.FindAsync(explicitDefault, unfinished.Other.StimulusType, unfinished.Other.StimulusHash));
-
-        var preparedLegacy = await PublishAsync("legacy-prepared", explicitDefault, interrupted: true, hasLegacy: true);
-        await RefuseAsync(preparedLegacy.Slot, preparedLegacy.Source, preparedLegacy.Claim);
-        Assert.Equal(WorkflowActivationProjectionState.Prepared, await bindings.FindActivationStateAsync(preparedLegacy.Source.ActivationId!));
-        Assert.Equal(WorkflowActivationProjectionState.Prepared, await schedules.FindActivationStateAsync(preparedLegacy.Source.ActivationId!));
-        Assert.Equal(preparedLegacy.Legacy, await schedules.FindAsync(preparedLegacy.Legacy!.ScheduleId));
-
         Assert.True((await activationSwitch.TryDeactivateAsync(new(active.Slot.WorkflowDefinitionId, active.Slot.SlotName,
-            WorkflowActivationSource.Publishing, active.Slot.Revision, Now), [])).Succeeded);
-        Assert.False(await restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim], []));
+            WorkflowActivationSource.Publishing, active.Slot.Revision, Now))).Succeeded);
+        Assert.False(await restoring.TryAdoptSchedulesAsync(active.Slot, active.Source, [active.Claim]));
         Assert.Null(await reservations.FindAsync(implicitDefault, active.Claim.StimulusType, active.Claim.StimulusHash));
         Assert.Null((await restoredControls.FindAsync(implicitDefault, key))?.Owner);
 
         async Task RefuseAsync(WorkflowActivationSlot slot, WorkflowExecutableSourceReference source, WorkflowTriggerBinding claim)
         {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => adoption.TryAdoptSchedulesAsync(slot, source, [claim], []).AsTask());
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => adoption.TryAdoptSchedulesAsync(slot, source, [claim]).AsTask());
             Assert.Contains("legacy recurring workflow cursor", error.Message, StringComparison.Ordinal);
         }
     }

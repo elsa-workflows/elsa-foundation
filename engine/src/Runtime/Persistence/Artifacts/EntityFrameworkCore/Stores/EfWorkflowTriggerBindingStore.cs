@@ -338,23 +338,6 @@ public sealed class EfWorkflowTriggerBindingStore(
             cancellationToken);
     }
 
-    /// <summary>
-    /// No index covers the slot, so this reads the scope's active bindings once; only deactivation, and the repair of a slot
-    /// left half done, call it. The rows'
-    /// activation ids are deduplicated here rather than with a database <c>DISTINCT</c> over a text column.
-    /// </summary>
-    public async ValueTask<IReadOnlyCollection<string>> ListServingActivationIdsAsync(string slotId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var activations = await context.WorkflowTriggerBindings.AsNoTracking()
-            .Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope) && x.IsActive && x.SlotId == Encode(slotId) && x.ActivationId != null)
-            .Select(x => x.ActivationId!)
-            .ToArrayAsync(cancellationToken);
-        return activations.Select(Decode).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-    }
-
     public async ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(activationId);

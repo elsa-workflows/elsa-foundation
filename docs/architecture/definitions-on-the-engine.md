@@ -52,10 +52,9 @@ coordinator does the rest, as the old one does:
 - runs each sequence under a root-write lease, which fences the artifact's closure from reference garbage collection;
 - enforces the activation channel policy (`ChannelNotAllowed`);
 - answers the publish of the version and layout a slot already serves as `AlreadyActive`;
-- checks serving and repairs it (`EnsureServingAsync`, which the activator calls before every activation);
+- checks that the slot serves (`EnsureServingAsync`, which the activator calls before every activation);
 - discards an activation that fails before the switch (`TryDiscardAsync`), and reverts one that fails after it
-  (`TryRevertAsync`);
-- on deactivate, retires the references of the other serving activations.
+  (`TryRevertAsync`).
 
 It refuses `ActivateMaterialAsync` and `DeactivateMaterialAsync`, as the interface's defaults do: model material
 (BPMN) is outside release 1.

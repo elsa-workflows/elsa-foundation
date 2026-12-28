@@ -21,8 +21,8 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <summary>
 /// The activation coordinator of an engine host (definitions on the engine, owner decision 1). It keeps the old core's
 /// duties: it mints or resumes the activation's source reference, runs each sequence under a root-write lease, enforces the
-/// channel policy, answers an unchanged republish as <see cref="WorkflowActivationOutcome.AlreadyActive"/>, checks and
-/// repairs serving, and discards an activation that fails before the switch and reverts one that fails after it. It
+/// channel policy, answers an unchanged republish as <see cref="WorkflowActivationOutcome.AlreadyActive"/>, checks that
+/// the slot serves, and discards an activation that fails before the switch and reverts one that fails after it. It
 /// moves the slot through <see cref="IWorkflowActivationSwitch"/> with reservation claims for recurring start triggers. What
 /// serves is its <see cref="EngineServing"/>:
 /// <list type="number">
@@ -34,7 +34,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <item>Serve: the workflow joins the registry and the routes are rebuilt. A failure reverts the switch. The host's
 /// schedule owner sets and stops schedules from the controls the switch committed.</item>
 /// </list>
-/// After each committed activation, deactivation and repair it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, as
+/// After each committed activation and deactivation it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, as
 /// the old core does, so that Studio's workflow library refreshes; a failure after an activation or a deactivation reverts
 /// it. An engine host composes the observers it needs and leaves out the old core's HTTP route table.
 /// Activations run one at a time on a host, also across coordinators that share its <see cref="EngineServing"/>.
@@ -551,16 +551,14 @@ internal sealed class EngineActivationCoordinator(
         var served = await ServedOrMappedAsync(slot, activationId, command.Executable, cancellationToken);
 
         WorkflowActivationTransition transition;
-        IReadOnlyCollection<string> others = [];
         IReadOnlyCollection<WorkflowTriggerBinding> claims = [];
         var switchAttempted = false;
         try
         {
-            others = await ListOtherServingActivationsAsync(slot.SlotId, activationId, cancellationToken);
             claims = await ReadPublicationClaimsAsync(activationId, cancellationToken);
             switchAttempted = true;
             transition = await activationSwitch.TryDeactivateAsync(
-                new(definitionId, command.SlotName, command.Source, command.ExpectedRevision, timeProvider.GetUtcNow()), others, cancellationToken);
+                new(definitionId, command.SlotName, command.Source, command.ExpectedRevision, timeProvider.GetUtcNow()), cancellationToken);
         }
         catch (Exception exception)
         {
@@ -686,15 +684,6 @@ internal sealed class EngineActivationCoordinator(
                 NativeExecutableMapper.Map(executable, serving.Capabilities, slot.WorkflowDefinitionId, activityRegistry: ActivityRegistry), slot.Revision);
         }
         catch (NativeMappingRefusedException) { return null; }
-    }
-
-    private async ValueTask<IReadOnlyCollection<string>> ListOtherServingActivationsAsync(string slotId, string activationId, CancellationToken cancellationToken)
-    {
-        var others = new SortedSet<string>(await triggerBindingStore.ListServingActivationIdsAsync(slotId, cancellationToken), StringComparer.Ordinal);
-        if (recurringScheduleStore is not null)
-            others.UnionWith(await recurringScheduleStore.ListServingActivationIdsAsync(slotId, cancellationToken));
-        others.Remove(activationId);
-        return others;
     }
 
     private bool HasPublicationScope() => serving.PublicationScope is not { } expected ||
@@ -918,51 +907,24 @@ internal sealed class EngineActivationCoordinator(
     }
 
     /// <summary>
-    /// Checks that the activation <paramref name="slot"/> names serves: through every projection store (a slot a version
-    /// before #2230 left on its way to serving is repaired, as on the old core), and on this host. One this host does not
-    /// serve yet, as after a restart, is mapped from its executable and served.
+    /// Checks that the activation <paramref name="slot"/> names serves: through every projection store, which a switch's
+    /// commit guarantees, and on this host. One this host does not serve yet, as after a restart, is mapped from its
+    /// executable and served.
     /// </summary>
     private async ValueTask<(WorkflowActivationSlot Slot, WorkflowActivationResult? Unserved)> CheckServingAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
     {
         var activationId = slot.ActiveActivationId!;
-        var repaired = false;
-        var adopted = false;
-        RestorePlan? restore = null;
         var adoption = serving.Capabilities.Schedules ? activationSwitch as IWorkflowScheduleAdoption : null;
         try
         {
-            for (var repairs = 0; ; repairs++)
+            var states = await ProjectionStatesAsync(activationId, cancellationToken);
+            if (states.Any(state => state != WorkflowActivationProjectionState.Active))
             {
-                var states = await ProjectionStatesAsync(activationId, cancellationToken);
-                if (states.All(state => state == WorkflowActivationProjectionState.Active))
-                    break;
+                // A slot that moved meanwhile was moved by a switch that made its new activation serve.
                 var current = await authority.FindAsync(slot.WorkflowDefinitionId, slot.SlotName, cancellationToken) ?? EmptySlot(slot.WorkflowDefinitionId, slot.SlotName);
-                if (current.Revision != slot.Revision)
-                    return (current, null);
-                if (repairs > 0 || !IsRepairable(states))
-                    return (current, NotServingFailure(current, "its projection is missing or replaced, which only a fault or a manual change leaves. " +
-                                                                 Remedy(current)));
-                var others = await ListOtherServingActivationsAsync(current.SlotId, activationId, cancellationToken);
-                if (adoption is not null)
-                {
-                    (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken);
-                    if (refusal is not null) return (slot, refusal);
-                    var claims = ScheduleClaims(restore!.Serving, restore.Identity, activationId, restore.Source.CreatedAt);
-                    if (claims.Length > 0)
-                    {
-                        if (!await adoption.TryAdoptSchedulesAsync(slot, restore.Source, claims, others, cancellationToken))
-                            return await ScheduleAdoptionMovedAsync(slot, cancellationToken);
-                        adopted = repaired = true;
-                        break;
-                    }
-                }
-                if (await activationSwitch.TryRepairAsync(current, others, cancellationToken))
-                {
-                    logger?.LogWarning("Activation {ActivationId} of definition {DefinitionId} slot {SlotName} did not serve everywhere and was repaired",
-                        activationId, current.WorkflowDefinitionId, current.SlotName);
-                    repaired = true;
-                    break;
-                }
+                return current.Revision != slot.Revision
+                    ? (current, null)
+                    : (current, NotServingFailure(current, "its projection is missing, replaced or not switched on, which only a fault or a manual change leaves. " + Remedy(current)));
             }
 
             // 6. Ensure this host serves it.
@@ -970,34 +932,35 @@ internal sealed class EngineActivationCoordinator(
             var served = serving.Find(slot.SlotId);
             var servesHere = served is not null && served.ActivationId == activationId && served.Revision == slot.Revision &&
                 serving.Registry.Contains(served.Workflow.Id);
-            if (restore is null && !servesHere)
+            RestorePlan? restore = null;
+            if (!servesHere)
             {
                 (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken);
                 if (refusal is not null) return (slot, refusal);
             }
-            if (!servesHere && adoption is not null && !adopted)
+            if (!servesHere && adoption is not null)
             {
                 var claims = ScheduleClaims(restore!.Serving, restore.Identity, activationId, restore.Source.CreatedAt);
-                if (claims.Length > 0 && !await adoption.TryAdoptSchedulesAsync(slot, restore.Source, claims, [], cancellationToken))
+                if (claims.Length > 0 && !await adoption.TryAdoptSchedulesAsync(slot, restore.Source, claims, cancellationToken))
                     return await ScheduleAdoptionMovedAsync(slot, cancellationToken);
             }
             if (servesHere)
             {
                 await ApplyTriggerIndexesAsync(cancellationToken);
-                if (repaired || publication is not null) await NotifyServingAsync(slot, served!.Workflow.Id);
+                if (publication is not null) await NotifyServingAsync(slot, served!.Workflow.Id);
                 return (slot, await ApplyEventPublicationAsync(slot, publication, cancellationToken));
             }
             await ServeAsync(restore!.Serving, slot.Revision, cancellationToken, restoredSource: restore.Source, publication: publication);
             logger?.LogInformation("Activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves on this host again",
                 activationId, slot.WorkflowDefinitionId, slot.SlotName);
-            if (repaired || publication is not null) await NotifyServingAsync(slot, restore.Identity.ArtifactId);
+            if (publication is not null) await NotifyServingAsync(slot, restore.Identity.ArtifactId);
             return (slot, await ApplyEventPublicationAsync(slot, publication, cancellationToken));
         }
         catch (Exception exception) when (IsOwnFailure(exception, cancellationToken))
         {
-            logger?.LogError(exception, "Whether activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves could not be checked or repaired",
+            logger?.LogError(exception, "Whether activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves could not be checked",
                 activationId, slot.WorkflowDefinitionId, slot.SlotName);
-            return (slot, NotServingFailure(slot, $"whether it serves could not be checked or repaired: {SafeMessage(exception)}"));
+            return (slot, NotServingFailure(slot, $"whether it serves could not be checked: {SafeMessage(exception)}"));
         }
     }
 
@@ -1047,7 +1010,7 @@ internal sealed class EngineActivationCoordinator(
 
     /// <summary>
     /// Tells the trigger observers that the definition's serving changed, as the old core does after each committed
-    /// activation, deactivation and repair: with no bindings, since an engine host serves no old-core triggers, and a refresh
+    /// activation and deactivation: with no bindings, since an engine host serves no old-core triggers, and a refresh
     /// required, which Studio's workflow library acts on.
     /// </summary>
     /// <remarks>
@@ -1061,7 +1024,7 @@ internal sealed class EngineActivationCoordinator(
                 cancellationToken);
     }
 
-    /// <summary>A repaired slot serves already, so an observer that cannot be told is logged; the observers converge on their own.</summary>
+    /// <summary>The slot serves already, so an observer that cannot be told is logged; the observers converge on their own.</summary>
     private async ValueTask NotifyServingAsync(WorkflowActivationSlot slot, string artifactId)
     {
         try { await NotifyObserversAsync(slot.WorkflowDefinitionId, artifactId, CancellationToken.None); }
@@ -1075,11 +1038,6 @@ internal sealed class EngineActivationCoordinator(
         recurringScheduleStore is null
             ? [await triggerBindingStore.FindActivationStateAsync(activationId, cancellationToken)]
             : [await triggerBindingStore.FindActivationStateAsync(activationId, cancellationToken), await recurringScheduleStore.FindActivationStateAsync(activationId, cancellationToken)];
-
-    // A slot a version before #2230 left on its way to serving: prepared everywhere, or switched on in some stores and prepared in the others.
-    private static bool IsRepairable(IReadOnlyCollection<WorkflowActivationProjectionState> states) =>
-        states.Count > 0 && states.All(state => state is WorkflowActivationProjectionState.Prepared or WorkflowActivationProjectionState.Active) &&
-        states.Any(state => state == WorkflowActivationProjectionState.Prepared);
 
     private static WorkflowActivationResult NotServingFailure(WorkflowActivationSlot slot, string reason, WorkflowActivationStep step = WorkflowActivationStep.ProjectionActivation) => new(
         false, WorkflowActivationOutcome.Failed, slot,
@@ -1236,7 +1194,7 @@ internal sealed class EngineActivationCoordinator(
     /// </summary>
     private static string Remedy(WorkflowActivationSlot slot) =>
         slot.Source is not { } owner || owner.IsSameOwnerAs(WorkflowActivationSource.Publishing)
-            ? "Unpublish the slot, which turns every activation serving it off, then publish again."
+            ? "Unpublish the slot, then publish again."
             : $"No command clears a slot '{owner.Describe()}' owns, and removing the artifact from its mounted set does not: delete the slot, and the activation's projections and source reference, from the runtime's store, and the next pass activates the artifact again.";
 
     private async ValueTask<WorkflowExecutableSourceReference?> FindLiveReferenceAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken) =>

@@ -3,7 +3,6 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Microsoft.EntityFrameworkCore;
-using static Elsa.Workflows.Runtime.Services.Executables.WorkflowActivationSwitchRules;
 using static Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores.EfRuntimeOperationalStoreSupport;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -12,29 +11,27 @@ public sealed partial class EfWorkflowActivationSwitch
 {
     async ValueTask<bool> IWorkflowScheduleAdoption.TryAdoptSchedulesAsync(WorkflowActivationSlot slot,
         WorkflowExecutableSourceReference source, IReadOnlyCollection<WorkflowTriggerBinding> claims,
-        IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(slot);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(claims);
-        var plan = RepairPlan(slot, alsoServing);
+        var activationId = slot.ActiveActivationId ?? throw new ArgumentException("Only a slot that names an activation adopts schedules.", nameof(slot));
         if (claims.Count == 0 || claims.Any(binding => binding.StimulusType != RuntimeScheduleOccurrence.ReservationType))
             throw new ArgumentException("Schedule adoption requires the selected publication's exact schedule claims.", nameof(claims));
         var desired = claims.ToArray();
 
-        return await RunAsync($"Schedule adoption for activation '{plan.ActivationId}'", async scope =>
+        return await RunAsync($"Schedule adoption for activation '{activationId}'", async scope =>
         {
             if (!await EfAdmissionTargetFence.LockSlotAsync(_context, scope, slot.WorkflowDefinitionId, slot.SlotName, slot, cancellationToken) ||
                 !await EfAdmissionTargetFence.LockSourceAsync(_references, scope, source, cancellationToken))
                 return Step.Discard(false);
 
-            var states = await StageStatesAsync(scope, plan.ActivationId, cancellationToken);
-            var repair = IsRepairable(states);
-            var effectiveSource = repair ? MakeLive(source) ?? source : source;
-            if (source.SourceReferenceId != plan.ReferenceId || source.ActivationId != plan.ActivationId || source.SlotId != slot.SlotId ||
-                !effectiveSource.IsLive(_timeProvider.GetUtcNow()))
+            if (source.SourceReferenceId != WorkflowActivationReferenceIdentity.Create(activationId) || source.ActivationId != activationId ||
+                source.SlotId != slot.SlotId || !source.IsLive(_timeProvider.GetUtcNow()))
                 throw new InvalidDataException("Schedule adoption requires the active slot's exact live publication source.");
-            if (!repair && states.Any(state => state != WorkflowActivationProjectionState.Active))
-                throw new InvalidDataException("Schedule adoption requires an active or repairable publication projection.");
+            if ((await StageStatesAsync(scope, activationId, cancellationToken)).Any(state => state != WorkflowActivationProjectionState.Active))
+                throw new InvalidDataException("Schedule adoption requires an active publication projection.");
 
             var persistence = new PersistenceScope(scope);
             _accessContextAccessor.Current.EnsureTenantScope(source.TenantId);
@@ -47,19 +44,18 @@ public sealed partial class EfWorkflowActivationSwitch
                 throw new InvalidDataException("The schedule claims differ from the selected immutable executable.");
 
             // An old workflow pump can already hold a cursor when this transaction begins. It needs an explicit
-            // handoff before the Engine scheduler may replace it. Prepared workflow cursors would become active on repair.
+            // handoff before the Engine scheduler may replace it. A cursor of this activation counts whatever its state.
             var scopeHash = Hash(scope);
-            var activeId = Encode(plan.ActivationId);
+            var activeId = Encode(activationId);
             if (await _context.RecurringTriggerSchedules.AsNoTracking().AnyAsync(row => row.ScopeKeyHash == scopeHash &&
                     (row.ActivationId == activeId || (row.IsActive || row.ClaimOwnerId != null) &&
                         (row.ArtifactId != null || row.ActivationId != null)), cancellationToken))
                 throw new InvalidOperationException("The Runtime store has a legacy recurring workflow cursor. Keep the legacy scheduler for this store or use a fresh Runtime database before enabling Engine Timer and Cron.");
 
-            if (repair && await StageRepairAsync(scope, plan, cancellationToken)) return Step.Moved<bool>();
-            await _bindings.StageBindingAdoptionAsync(scope, plan.ActivationId, RuntimeScheduleOccurrence.ReservationType,
+            await _bindings.StageBindingAdoptionAsync(scope, activationId, RuntimeScheduleOccurrence.ReservationType,
                 desired, cancellationToken);
-            var afterSave = await StageReservationsAsync(slot, cancellationToken, desired, repair, slotFenced: true);
-            if (!effectiveSource.IsLive(_timeProvider.GetUtcNow())) return Step.Discard(false);
+            var afterSave = await StageReservationsAsync(slot, cancellationToken, desired);
+            if (!source.IsLive(_timeProvider.GetUtcNow())) return Step.Discard(false);
             return Step.Commit(true, afterSave);
         }, cancellationToken);
     }

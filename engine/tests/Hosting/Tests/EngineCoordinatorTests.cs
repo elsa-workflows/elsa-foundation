@@ -167,11 +167,8 @@ public sealed class EngineCoordinatorTests
         }
 
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => inner.TryRevertAsync(revert, cancellationToken);
-        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing,
-            CancellationToken cancellationToken = default) => inner.TryDeactivateAsync(request, alsoServing, cancellationToken);
+        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default) => inner.TryDeactivateAsync(request, cancellationToken);
         public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(activationId, cancellationToken);
-        public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
-            inner.TryRepairAsync(slot, alsoServing, cancellationToken);
     }
 
     /// <summary>A switch whose deactivation commits and then loses its answer, as a provider that drops its connection while committing does.</summary>
@@ -181,16 +178,13 @@ public sealed class EngineCoordinatorTests
             inner.TryActivateAsync(request, cancellationToken);
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => inner.TryRevertAsync(revert, cancellationToken);
 
-        public async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing,
-            CancellationToken cancellationToken = default)
+        public async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default)
         {
-            await inner.TryDeactivateAsync(request, alsoServing, cancellationToken);
+            await inner.TryDeactivateAsync(request, cancellationToken);
             throw new TimeoutException("The connection dropped after the commit.");
         }
 
         public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => inner.TryDiscardAsync(activationId, cancellationToken);
-        public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) =>
-            inner.TryRepairAsync(slot, alsoServing, cancellationToken);
     }
 
     /// <summary>A module's trigger index that fails to project one serving set, as its store being away would.</summary>
@@ -232,9 +226,8 @@ public sealed class EngineCoordinatorTests
     {
         public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) => throw new TimeoutException();
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => throw new TimeoutException();
-        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new TimeoutException();
+        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default) => throw new TimeoutException();
         public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => throw new TimeoutException();
-        public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new TimeoutException();
     }
 
     private sealed class EventPublicationsWithoutDatabase : IEngineEventPublicationRegistration
@@ -249,12 +242,10 @@ public sealed class EngineCoordinatorTests
     {
         public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
         public async ValueTask<bool> TryAdoptSchedulesAsync(WorkflowActivationSlot slot, WorkflowExecutableSourceReference source,
-            IReadOnlyCollection<WorkflowTriggerBinding> claims, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
+            IReadOnlyCollection<WorkflowTriggerBinding> claims, CancellationToken cancellationToken = default)
         {
             var claim = Assert.Single(claims);
             Assert.Equal((slot.ActiveActivationId, slot.SlotId, source.ArtifactId, "tick"),
@@ -1132,7 +1123,7 @@ public sealed class EngineCoordinatorTests
         var ticks = await host.ActivateAsync(Ticks("ticks@1"), "ticks-1");
         // The slot is emptied past this host, as a deactivation whose finish was lost leaves it.
         var emptied = await host.Switch.TryDeactivateAsync(new("ticks", EngineServing.DefaultSlotName, WorkflowActivationSource.Publishing, ticks.Slot.Revision,
-            host.Clock.GetUtcNow()), []);
+            host.Clock.GetUtcNow()));
         Assert.True(emptied.Succeeded);
 
         var result = await host.Coordinator.EnsureServingAsync("ticks", EngineServing.DefaultSlotName);

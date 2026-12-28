@@ -18,16 +18,10 @@ internal abstract class ForwardingActivationSwitch(IWorkflowActivationSwitch inn
 
     public virtual ValueTask<WorkflowActivationTransition> TryDeactivateAsync(
         WorkflowDeactivationSlotRequest request,
-        IReadOnlyCollection<string> alsoServing,
         CancellationToken cancellationToken = default) =>
-        inner.TryDeactivateAsync(request, alsoServing, cancellationToken);
+        inner.TryDeactivateAsync(request, cancellationToken);
 
     public virtual ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) =>
         inner.TryDiscardAsync(activationId, cancellationToken);
 
-    public virtual ValueTask<bool> TryRepairAsync(
-        WorkflowActivationSlot slot,
-        IReadOnlyCollection<string> alsoServing,
-        CancellationToken cancellationToken = default) =>
-        inner.TryRepairAsync(slot, alsoServing, cancellationToken);
 }

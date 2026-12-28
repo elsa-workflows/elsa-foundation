@@ -4,9 +4,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Options;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Testing;
 using Elsa.Workflows.Runtime.Services.Triggers;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;
@@ -563,85 +561,6 @@ public sealed class WorkflowActivationCoordinatorTests
         await _harness.AssertLiveAsync("activation-1");
     }
 
-    /// <summary>A stray serving beside the slot's activation, which only a version before #2230 could leave, is turned off with it.</summary>
-    [Fact]
-    public async Task Deactivation_turns_off_a_stray_and_retires_its_reference()
-    {
-        var activated = await _harness.ActivateAsync("activation-1", "artifact-1");
-        await _harness.ServeStrayAsync("activation-stray", "artifact-stray");
-
-        var result = await _harness.DeactivateAsync(activated.Slot.Revision);
-
-        Assert.Equal(WorkflowActivationOutcome.Deactivated, result.Outcome);
-        Assert.Empty(await _harness.ServingAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.UnpublishedRetireReason);
-        await _harness.AssertRetiredAsync("activation-stray", WorkflowActivationSwitchRules.ReplacedRetireReason);
-    }
-
-    public static TheoryData<string> RepairingCalls => ["same-artifact activation", "ensure serving"];
-
-    /// <summary>
-    /// A slot a version before #2230 left half done names a prepared activation while the one it replaced still serves.
-    /// The next same-artifact activation, or a check that the slot serves, repairs it in one switch commit and tells the
-    /// trigger observers, as an activation does: the slot's activation serves, the other is switched off and retired, and
-    /// the slot itself is not written.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(RepairingCalls))]
-    public async Task A_slot_left_half_done_is_repaired_by_the_next_call_that_meets_it(string call)
-    {
-        var first = await _harness.ActivateAsync("activation-1", "artifact-1");
-        var slot = await _harness.LeaveHalfDoneAsync("activation-2", "artifact-2", first.Slot.Revision);
-        _harness.ResetCalls();
-
-        var result = call == "ensure serving"
-            ? await _harness.Coordinator.EnsureServingAsync("definition-1", "default")
-            : await _harness.ActivateAsync("activation-2", "artifact-2", slot.Revision);
-
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
-        Assert.Equal(slot, result.Slot);
-        Assert.Equal(["activation-2"], await _harness.ServingAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
-        await _harness.AssertLiveAsync("activation-2");
-        Assert.Equal(["switch:repair", "observer"], _harness.Calls.Where(entry => entry is "switch:repair" or "observer"));
-        Assert.Single(_harness.Logger.Entries, entry => entry.Level == LogLevel.Warning);
-    }
-
-    /// <summary>
-    /// A trigger observer that fails after a repair does not undo it, unlike after an activation: undoing it would leave the
-    /// slot half done again, and the observers converge on their own. The failure is logged.
-    /// </summary>
-    [Fact]
-    public async Task A_repair_stands_when_its_trigger_observers_fail()
-    {
-        var first = await _harness.ActivateAsync("activation-1", "artifact-1");
-        await _harness.LeaveHalfDoneAsync("activation-2", "artifact-2", first.Slot.Revision);
-        _harness.FailAt(WorkflowActivationStep.TriggerObserverNotification);
-        _harness.ResetCalls();
-
-        var result = await _harness.Coordinator.EnsureServingAsync("definition-1", "default");
-
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
-        Assert.Equal(["activation-2"], await _harness.ServingAsync());
-        Assert.DoesNotContain("switch:revert", _harness.Calls);
-        Assert.Equal(2, _harness.Logger.Entries.Count(entry => entry.Level == LogLevel.Warning));
-    }
-
-    [Fact]
-    public async Task A_replacement_repairs_a_slot_left_half_done_before_it_replaces_the_slots_activation()
-    {
-        var first = await _harness.ActivateAsync("activation-1", "artifact-1");
-        var slot = await _harness.LeaveHalfDoneAsync("activation-2", "artifact-2", first.Slot.Revision);
-
-        var replacement = await _harness.ActivateAsync("activation-3", "artifact-3", slot.Revision);
-
-        Assert.Equal(WorkflowActivationOutcome.Activated, replacement.Outcome);
-        Assert.Equal("activation-2", replacement.ReplacedActivationId);
-        Assert.Equal(["activation-3"], await _harness.ServingAsync());
-        await _harness.AssertRetiredAsync("activation-1", WorkflowActivationSwitchRules.ReplacedRetireReason);
-        await _harness.AssertRetiredAsync("activation-2", WorkflowActivationSwitchRules.ReplacedRetireReason);
-    }
-
     public static TheoryData<string, string> Owners => new()
     {
         { "publishing", "Unpublish the slot" },
@@ -649,17 +568,17 @@ public sealed class WorkflowActivationCoordinatorTests
     };
 
     /// <summary>
-    /// A slot whose activation is missing from a store, which only a fault or a manual change leaves, cannot be repaired.
+    /// A slot whose activation is missing from a store, which only a fault or a manual change leaves, does not serve.
     /// Nothing builds on it: the same-artifact request, a replacement and a check that it serves all fail naming the remedy
-    /// for the slot's owner, and nothing is repaired. Only Publishing deactivates a slot; the artifact reconciler never does.
+    /// for the slot's owner. Only Publishing deactivates a slot; the artifact reconciler never does.
     /// </summary>
     [Theory]
     [MemberData(nameof(Owners))]
-    public async Task A_slot_whose_activation_cannot_be_repaired_is_reported_with_its_owners_remedy(string owner, string remedy)
+    public async Task A_slot_whose_activation_does_not_serve_is_reported_with_its_owners_remedy(string owner, string remedy)
     {
         var source = owner == "publishing" ? WorkflowActivationSource.Publishing : Importer;
         var first = await _harness.ActivateAsync("activation-1", "artifact-1", source: source);
-        var slot = await _harness.LeaveHalfDoneAsync("activation-2", "artifact-2", first.Slot.Revision, source);
+        var slot = await _harness.NameUnswitchedActivationAsync("activation-2", "artifact-2", first.Slot.Revision, source);
         await _harness.Bindings.DeleteByActivationAsync("activation-2");
         _harness.ResetCalls();
 
@@ -675,7 +594,6 @@ public sealed class WorkflowActivationCoordinatorTests
             Assert.Equal(WorkflowActivationOutcome.Failed, result.Outcome);
             Assert.Contains(remedy, result.Diagnostic, StringComparison.Ordinal);
         });
-        Assert.DoesNotContain("switch:repair", _harness.Calls);
         Assert.Equal(["activation-1"], await _harness.ServingAsync());
     }
 
@@ -704,7 +622,6 @@ public sealed class WorkflowActivationCoordinatorTests
             Coordinator = CreateCoordinator(activationChannelOptions);
         }
 
-        public RecordingLogger<WorkflowActivationCoordinator> Logger { get; } = new();
         public List<string> Calls { get; } = [];
         public InMemoryWorkflowActivationAuthority Authority { get; } = new();
         public InMemoryWorkflowTriggerBindingStore Bindings { get; } = new();
@@ -725,7 +642,6 @@ public sealed class WorkflowActivationCoordinatorTests
             Indexer,
             Bindings,
             triggerObservers: [Observer],
-            logger: Logger,
             activationChannelOptions: options is null ? null : Options.Create(options));
 
         public void ResetCalls() => Calls.Clear();
@@ -801,17 +717,8 @@ public sealed class WorkflowActivationCoordinatorTests
             Assert.Equal(servingInstead is null ? [] : [servingInstead], await ServingAsync());
         }
 
-        /// <summary>Switches an activation on beside the slot's own, as only a version before #2230 could leave one.</summary>
-        public async Task ServeStrayAsync(string activationId, string artifactId)
-        {
-            var reference = ActivationReference(activationId, artifactId);
-            await References.SaveAsync(reference);
-            await Indexer.PrepareActivationAsync(Executable(artifactId), activationId, reference.SlotId!);
-            await Bindings.ActivateAsync(activationId, null);
-        }
-
-        /// <summary>What a version before #2230 left when it stopped between its slot transition and its projection switch.</summary>
-        public async Task<WorkflowActivationSlot> LeaveHalfDoneAsync(string activationId, string artifactId, long expectedRevision, WorkflowActivationSource? source = null)
+        /// <summary>A slot that names an activation whose projection is prepared and not switched on, as only a fault leaves one.</summary>
+        public async Task<WorkflowActivationSlot> NameUnswitchedActivationAsync(string activationId, string artifactId, long expectedRevision, WorkflowActivationSource? source = null)
         {
             var reference = ActivationReference(activationId, artifactId);
             await References.SaveAsync(reference);
@@ -892,13 +799,13 @@ public sealed class WorkflowActivationCoordinatorTests
             return RefuseRevert ? ValueTask.FromResult(false) : base.TryRevertAsync(revert, cancellationToken);
         }
 
-        public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
+        public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default)
         {
             calls.Add("switch:deactivate");
             if (Take(ThrowOnDeactivate, value => ThrowOnDeactivate = value) is { } failure)
                 throw failure;
             Cancel(CancelBeforeDeactivate, value => CancelBeforeDeactivate = value, cancellationToken);
-            var transition = await base.TryDeactivateAsync(request, alsoServing, cancellationToken);
+            var transition = await base.TryDeactivateAsync(request, cancellationToken);
             Cancel(CancelAfterDeactivate, value => CancelAfterDeactivate = value, cancellationToken);
             return transition;
         }
@@ -907,12 +814,6 @@ public sealed class WorkflowActivationCoordinatorTests
         {
             calls.Add("switch:discard");
             return base.TryDiscardAsync(activationId, cancellationToken);
-        }
-
-        public override ValueTask<bool> TryRepairAsync(WorkflowActivationSlot slot, IReadOnlyCollection<string> alsoServing, CancellationToken cancellationToken = default)
-        {
-            calls.Add("switch:repair");
-            return base.TryRepairAsync(slot, alsoServing, cancellationToken);
         }
 
         private static T? Take<T>(T? value, Action<T?> clear) where T : class

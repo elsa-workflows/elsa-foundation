@@ -13,11 +13,11 @@ public sealed partial class EfWorkflowActivationSwitch
     internal RuntimeDbContext ReservationContext => _context;
 
     private async ValueTask<Func<CancellationToken, Task>?> StageReservationsAsync(WorkflowActivationSlot slot, CancellationToken ct,
-        IReadOnlyList<WorkflowTriggerBinding>? adoptedSchedules = null, bool repair = false, bool slotFenced = false)
+        IReadOnlyList<WorkflowTriggerBinding>? adoptedSchedules = null)
     {
         var persistence = _accessContextAccessor.Current.RequireScope();
         var store = new EfIngressReservationStore(_context, _accessContextAccessor);
-        var onlySchedules = adoptedSchedules is not null && !repair;
+        var onlySchedules = adoptedSchedules is not null;
         TriggerScope scope;
         IReadOnlyList<RuntimeIngressReservation> claims;
         RuntimeScheduleControl[] desired = [];
@@ -31,9 +31,7 @@ public sealed partial class EfWorkflowActivationSwitch
             if (source.ActivationId != activation || source.SlotId != slot.SlotId)
                 throw new InvalidDataException("The publication reservation does not name the selected logical slot.");
             scope = new(persistence, source.TenantId);
-            var bindings = onlySchedules ? adoptedSchedules! : await _bindings.ListAllByActivationAsync(activation, ct);
-            if (repair && adoptedSchedules is not null)
-                bindings = [.. bindings.Where(binding => binding.StimulusType != RuntimeScheduleOccurrence.ReservationType), .. adoptedSchedules];
+            var bindings = adoptedSchedules ?? await _bindings.ListAllByActivationAsync(activation, ct);
             var descriptors = bindings.Where(binding => binding.Cardinality is TriggerCardinality.Exclusive or TriggerCardinality.ReservationOnly ||
                 _reservationPolicies.ContainsKey(binding.StimulusType))
                 .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
@@ -84,9 +82,6 @@ public sealed partial class EfWorkflowActivationSwitch
         async ValueTask<DateTimeOffset> ReadCutoverAsync(CancellationToken token)
         {
             var clock = _scheduleCutoverClock ?? throw new InvalidOperationException("Managed schedule publication requires the bound workflow engine clock.");
-            if (!slotFenced && !await EfAdmissionTargetFence.LockSlotAsync(_context, persistence.Value, slot.WorkflowDefinitionId,
-                    slot.SlotName, slot, token))
-                throw new DbUpdateConcurrencyException("The schedule publication changed before its cutover clock could be sampled.");
             return await clock.ReadAsync(persistence, token);
         }
     }

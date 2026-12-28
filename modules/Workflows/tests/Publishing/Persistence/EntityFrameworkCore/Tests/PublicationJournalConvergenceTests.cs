@@ -109,10 +109,7 @@ internal static class PublicationJournalConvergence
         ["shell-start-converges-the-journal-of-an-interrupted-replacement"] = ShellStartConvergesAnInterruptedReplacementAsync,
         ["replacing-an-interrupted-replacement-retires-it-without-a-journal-error"] = ReplacingAnInterruptedReplacementRetiresItAsync,
         ["same-version-republish-converges-a-journal-written-after-the-runtime-finished"] = SameVersionRepublishConvergesAfterTheRuntimeFinishedAsync,
-        ["same-version-republish-repairs-a-slot-left-half-done-and-converges-the-journal"] = SameVersionRepublishRepairsASlotLeftHalfDoneAsync,
-        ["shell-start-repairs-a-slot-left-half-done-and-converges-the-journal"] = ShellStartRepairsASlotLeftHalfDoneAsync,
-        ["publishing-a-new-version-to-a-slot-left-half-done-repairs-it-then-replaces-it"] = PublishingANewVersionToASlotLeftHalfDoneRepairsItThenReplacesItAsync,
-        ["same-version-republish-of-a-slot-left-half-done-that-cannot-be-repaired-is-refused"] = SameVersionRepublishOfASlotLeftHalfDoneThatCannotBeRepairedIsRefusedAsync,
+        ["same-version-republish-of-a-slot-whose-publication-does-not-serve-is-refused"] = SameVersionRepublishOfASlotWhosePublicationDoesNotServeIsRefusedAsync,
         ["a-stop-before-the-last-journal-write-leaves-the-candidate-lagging-until-the-next-completion"] = AStopBeforeTheLastJournalWriteLeavesTheCandidateLaggingAsync,
         ["two-nodes-completing-one-slot-converge-to-one-journal-state"] = TwoNodesCompletingOneSlotConvergeAsync,
         ["a-publish-whose-switch-commits-and-then-throws-converges-the-journal"] = APublishWhoseSwitchCommitsAndThenThrowsConvergesAsync,
@@ -243,59 +240,15 @@ internal static class PublicationJournalConvergence
     }
 
     /// <summary>
-    /// A version before #2230 committed the slot transition before the projection switch, and one that stopped between them
-    /// left the slot naming a publication that does not serve, beside the one it replaced. A same-version republish
-    /// repairs the slot, brings the journal into line, and is answered with the publication.
+    /// The direction a convergence must not paper over: a slot that names a publication that does not serve, which only a
+    /// fault or a manual change leaves. A republish is then refused as a failed activation, not answered as published and
+    /// not failed as a server error, and the journal is left as it was.
     /// </summary>
-    private static Task SameVersionRepublishRepairsASlotLeftHalfDoneAsync(JournalDatabases databases) =>
-        RepairsASlotLeftHalfDoneAsync(databases, async (node, interrupted) =>
-        {
-            var republished = await node.PublishAsync("version-2");
-            Assert.Equal((interrupted, PublicationStatusView.Active), (republished.PublicationId, republished.Status));
-        });
-
-    /// <summary>Nothing publishes a designer-published workflow again on its own, so shell start repairs such a slot too.</summary>
-    private static Task ShellStartRepairsASlotLeftHalfDoneAsync(JournalDatabases databases) =>
-        RepairsASlotLeftHalfDoneAsync(databases, (node, _) => node.StartShellAsync());
-
-    private static async Task RepairsASlotLeftHalfDoneAsync(JournalDatabases databases, Func<PublishingNode, string, Task> meet)
+    private static async Task SameVersionRepublishOfASlotWhosePublicationDoesNotServeIsRefusedAsync(JournalDatabases databases)
     {
         var first = await PublishAsync(databases, "version-1");
         var interrupted = await StopAfterSwitchAsync(databases, "version-2", slotOnly: true);
         await using var node = new PublishingNode(databases);
-        await node.AssertServingAsync(first);
-
-        await meet(node, interrupted);
-
-        await node.AssertConvergedAsync(interrupted, first);
-        await node.AssertServingAsync(interrupted);
-    }
-
-    /// <summary>Publishing a new version to such a slot repairs it first, then replaces its publication as it would any other.</summary>
-    private static async Task PublishingANewVersionToASlotLeftHalfDoneRepairsItThenReplacesItAsync(JournalDatabases databases)
-    {
-        var first = await PublishAsync(databases, "version-1");
-        var interrupted = await StopAfterSwitchAsync(databases, "version-2", slotOnly: true);
-        await using var node = new PublishingNode(databases);
-
-        var replacement = await node.PublishAsync("version-3");
-
-        Assert.True(replacement.WasCreated);
-        await node.AssertConvergedAsync(replacement.PublicationId, first, interrupted);
-        await node.AssertServingAsync(replacement.PublicationId);
-    }
-
-    /// <summary>
-    /// The direction a convergence must not paper over: a slot left half done whose publication no longer has every
-    /// projection prepared cannot be repaired in place. A republish is then refused as a failed activation, not answered as
-    /// published and not failed as a server error, and the journal is left as it was.
-    /// </summary>
-    private static async Task SameVersionRepublishOfASlotLeftHalfDoneThatCannotBeRepairedIsRefusedAsync(JournalDatabases databases)
-    {
-        var first = await PublishAsync(databases, "version-1");
-        var interrupted = await StopAfterSwitchAsync(databases, "version-2", slotOnly: true);
-        await using var node = new PublishingNode(databases);
-        await node.Bindings.DeleteByActivationAsync(interrupted);
 
         var refusal = await Assert.ThrowsAsync<PublicationActivationException>(() => node.PublishAsync("version-2"));
 
@@ -565,7 +518,7 @@ internal static class PublicationJournalConvergence
 
     /// <summary>
     /// Publishes in a process that stops for good once its switch commits, and returns the publication the slot then names.
-    /// With <paramref name="slotOnly"/> the switch moves the slot alone, as a version before #2230 did before it stopped.
+    /// With <paramref name="slotOnly"/> the switch moves the slot alone, which leaves it naming a publication that does not serve.
     /// </summary>
     private static async Task<string> StopAfterSwitchAsync(JournalDatabases databases, string versionId, bool slotOnly = false)
     {
@@ -899,8 +852,8 @@ internal static class PublicationJournalConvergence
     }
 
     /// <summary>
-    /// Moves the slot alone, as a version before #2230 did: it committed the slot transition before the projection switch,
-    /// so a process that stopped between them left the slot naming an activation that serves nothing.
+    /// Moves the slot alone, which no switch does: the slot then names an activation whose projection is prepared and
+    /// serves nothing, as only a fault or a manual change leaves one.
     /// </summary>
     private sealed class SlotOnlySwitch(IWorkflowActivationSwitch inner, IWorkflowActivationAuthority authority) : ForwardingActivationSwitch(inner)
     {

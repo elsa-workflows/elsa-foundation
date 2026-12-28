@@ -204,24 +204,6 @@ public sealed class WorkflowMaterialActivationTests
     }
 
     [Fact]
-    public async Task Ensuring_a_model_slot_repairs_prepared_empty_projection_states()
-    {
-        await using var host = await Harness.OpenAsync();
-        var active = await host.Coordinator().ActivateMaterialAsync(host.Command(await host.ModelAsync("model"), "active"));
-        await host.Bindings.DeleteByActivationAsync("active");
-        await host.Schedules.DeleteByActivationAsync("active");
-        await host.Bindings.PrepareActivationAsync("active", []);
-        await host.Schedules.PrepareActivationAsync("active", []);
-
-        var repaired = await host.Coordinator().EnsureServingAsync("logical-definition", "default");
-
-        Assert.True(repaired.Succeeded);
-        Assert.Equal(active.Slot, repaired.Slot);
-        Assert.Equal(WorkflowActivationProjectionState.Active, await host.Bindings.FindActivationStateAsync("active"));
-        Assert.Equal(WorkflowActivationProjectionState.Active, await host.Schedules.FindActivationStateAsync("active"));
-    }
-
-    [Fact]
     public async Task A_changed_physical_model_incarnation_refuses_before_source_or_slot_write()
     {
         await using var host = await Harness.OpenAsync();

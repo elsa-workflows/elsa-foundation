@@ -6,10 +6,9 @@ namespace Elsa.Workflows.Runtime.Core.Contracts;
 internal interface IWorkflowScheduleAdoption
 {
     /// <summary>
-    /// Verifies the exact slot and source, repairs an interrupted empty projection when necessary, and commits its
-    /// schedule claims, ingress reservations and desired controls together. Returns false if authority moved.
+    /// Verifies the exact slot and source, and commits its schedule claims, ingress reservations and desired controls
+    /// together. Returns false if authority moved.
     /// </summary>
     ValueTask<bool> TryAdoptSchedulesAsync(WorkflowActivationSlot slot, WorkflowExecutableSourceReference source,
-        IReadOnlyCollection<WorkflowTriggerBinding> claims, IReadOnlyCollection<string> alsoServing,
-        CancellationToken cancellationToken = default);
+        IReadOnlyCollection<WorkflowTriggerBinding> claims, CancellationToken cancellationToken = default);
 }
