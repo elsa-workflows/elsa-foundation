@@ -246,12 +246,6 @@
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )"
         }
       },
-      "elsa.activities.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Primitives": "[4.0.0-dev, )"
-        }
-      },
       "elsa.activities.controlflow": {
         "type": "Project",
         "dependencies": {
@@ -260,6 +254,12 @@
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
+        }
+      },
+      "elsa.activities.core": {
+        "type": "Project",
+        "dependencies": {
+          "Elsa.Primitives": "[4.0.0-dev, )"
         }
       },
       "elsa.activities.design.core": {

@@ -12,15 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The nested stable Core project owns its generated obj/bin files. Do not let the parent
-         SDK glob compile those generated assembly attributes into the implementation assembly. -->
-    <!-- Public HTTP contracts are compiled by the stable Api.Core seam and reached here through
-         the existing namespaces. The implementation assembly retains only owner-local adapters. -->
     <ProjectReference Include="..\..\..\..\Activities\src\Design\Core\Elsa.Activities.Design.Core.csproj" />
     <ProjectReference Include="..\..\..\..\Activities\src\Design\Persistence\Core\Elsa.Activities.Design.Persistence.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Api\src\AspNetCore\Elsa.Api.AspNetCore.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Events\src\Core\Elsa.Events.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Mediator\src\Core\Elsa.Mediator.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Locking\src\Core\Elsa.Locking.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />

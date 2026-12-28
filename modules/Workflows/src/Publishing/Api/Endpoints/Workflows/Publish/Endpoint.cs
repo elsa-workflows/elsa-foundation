@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Publish;
 
 [Post("/publishing/workflows/{versionId:regex(^(?!drafts$).+$)}/publish")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IRequestSender sender, NormalizedPrincipalValidator principalValidator)
+internal sealed class Endpoint(IRequestSender sender, NormalizedPrincipalValidator principalValidator)
     : ApiEndpointWithResult<PublishWorkflowRequest, PublishedWorkflowView>
 {
     public override void Configure(ApiEndpointOptions options)

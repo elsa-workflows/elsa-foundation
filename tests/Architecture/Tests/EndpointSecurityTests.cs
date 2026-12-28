@@ -12,7 +12,6 @@ using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Publishing.Api;
-using Elsa.Workflows.Publishing.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa3.Activities.Design.Import;
 using Microsoft.AspNetCore.Authorization;
@@ -40,7 +39,7 @@ public sealed class EndpointSecurityTests
         typeof(Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature).Assembly,
         typeof(ActivitiesDesignApiFeature).Assembly,
         typeof(Elsa.Expressions.Api.ExpressionsApiFeature).Assembly,
-        typeof(Elsa.Workflows.Publishing.Api.Authorization.WorkflowPublishingPermissions).Assembly,
+        typeof(WorkflowsPublishingApiFeature).Assembly,
         typeof(Elsa.Workflows.Runtime.Api.Authorization.WorkflowRuntimePermissions).Assembly,
         typeof(Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions).Assembly,
         typeof(Elsa3.Activities.Design.Import.Endpoints.ReusableActivityImportApi).Assembly,
@@ -207,7 +206,7 @@ public sealed class EndpointSecurityTests
     {
         using var serviceProvider = new ServiceCollection().AddRouting().AddElsaEndpoints().BuildServiceProvider();
         var routes = new TestEndpointRouteBuilder(serviceProvider);
-        WorkflowsPublishingApi.MapWorkflowsPublishingApi(routes);
+        new WorkflowsPublishingApiFeature().MapEndpoints(routes, null);
         var endpoints = routes.DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
 
         Assert.Equal(31, endpoints.Length);
@@ -222,8 +221,8 @@ public sealed class EndpointSecurityTests
             Assert.Equal(PermissionRequirementMode.Single, descriptor.Mode);
             Assert.Contains(permission, new[]
             {
-                PermissionKey.Normalize(WorkflowPublishingPermissions.Read),
-                PermissionKey.Normalize(WorkflowPublishingPermissions.Manage)
+                PermissionKey.Normalize("workflows/publishing:read"),
+                PermissionKey.Normalize("workflows/publishing:manage")
             });
             Assert.NotEqual(PermissionKey.Wildcard, permission);
             Assert.Null(endpoint.Metadata.GetMetadata<IAllowAnonymous>());

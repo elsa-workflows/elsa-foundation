@@ -1,7 +1,5 @@
-namespace Elsa.Workflows.Publishing.Api.Models;
+namespace Elsa.Workflows.Publishing.Api.Services;
 
-// These intermediate service models are intentionally implementation-owned. They never appear in
-// accepts/produces metadata and therefore must remain in the replaceable API feature assembly.
 internal sealed record RuntimeArtifactPreflight(
     string ArtifactId,
     bool IsRetained,

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.TestRuns.Options;
 
 [Post("/publishing/workflows/drafts/test-run-options")]
 [RequirePermission(WorkflowPublishingPermissions.Manage)]
-public sealed class Endpoint(IWorkflowTestRunStarter testRuns)
+internal sealed class Endpoint(IWorkflowTestRunStarter testRuns)
     : ApiEndpoint<DraftTestRunOptionsRequest, DraftTestRunOptionsView>
 {
     public override void Configure(ApiEndpointOptions options)

@@ -46,7 +46,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Elsa.Workflows.Publishing.Api.Tests;
 
-public sealed partial class WorkflowTestRunRequestHandlerTests
+public sealed partial class WorkflowTestRunStarterTests
 {
     private readonly ActivityDefinitionVersion _writeLineActivity = ActivityVersion("activity-write-line", "Text", new TypeReference("String"));
     private readonly IActivityStructureService _activityStructureService = ActivityStructureService();
@@ -55,7 +55,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     private readonly IWorkflowTestScopeStore _testScopeStore = new InMemoryWorkflowTestScopeStore();
     private readonly InMemoryWorkflowTestRunStore _testRunStore;
 
-    public WorkflowTestRunRequestHandlerTests() =>
+    public WorkflowTestRunStarterTests() =>
         _testRunStore = CreateTestRunStore(_testScopeStore);
 
     [Theory]
@@ -80,8 +80,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         else
         {
             var result = entryPoint == "version"
-                ? await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None)
-                : await handler.Handle(new StartWorkflowDraftTestRun("definition-1", "snapshot-tenant", DraftState()), CancellationToken.None);
+                ? await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None)
+                : await handler.StartDraftAsync(new StartWorkflowDraftTestRun("definition-1", "snapshot-tenant", DraftState()), CancellationToken.None);
             Assert.Equal("DispatchAccepted", result.Status);
             Assert.Equal(tenantId, Assert.Single(await _sourceReferenceStore.ListAllAsync()).TenantId);
         }
@@ -103,7 +103,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         if (entryPoint == "version") await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
         else await handler.StartDraftAsync(new StartWorkflowDraftTestRun("definition-1", "subject-snapshot", DraftState()), CancellationToken.None);
         var request = Assert.Single(dispatcher.Requests);
-        Assert.Equal(StartWorkflowTestRunRequestHandler.RequestedBy, request.RequestedBy);
+        Assert.Equal(WorkflowTestRunStarter.RequestedBy, request.RequestedBy);
         Assert.Equal(request.RequestedBy, request.Authority.SystemIdentity);
         Assert.Equal(request.RequestedBy, request.Authority.RootInitiator);
         Assert.Equal("persisted-user", request.Authority.Metadata["elsa.identity.subject-kind"]);
@@ -144,7 +144,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("DispatchAccepted", view.Status);
         Assert.Equal("Accepted", view.CommandDispatchStatus);
@@ -173,7 +173,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         Assert.True(option.IsAvailable);
         Assert.Equal("fire-now", Assert.Single(option.Modes).ModeId);
 
-        var prepared = await handler.Handle(new StartWorkflowDraftTestRun(
+        var prepared = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-trigger",
             State: DraftState(),
@@ -211,7 +211,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             triggerDrivers: [driver],
             testRunTargetStore: runtime.Targets);
 
-        var rejected = await handler.Handle(new StartWorkflowDraftTestRun(
+        var rejected = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-invalid-trigger",
             State: DraftState(),
@@ -238,7 +238,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             testRunTargetDispatcher: runtime.Dispatcher,
             testRunTargetCleaner: runtime.Cleaner);
         var option = Assert.Single((await authorized.GetDraftOptionsAsync(DraftOptionsRequest(), CancellationToken.None)).Options);
-        var prepared = await authorized.Handle(new StartWorkflowDraftTestRun(
+        var prepared = await authorized.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-tenant-scope",
             State: DraftState(),
@@ -269,7 +269,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             testRunTargetDispatcher: runtime.Dispatcher,
             testRunTargetCleaner: runtime.Cleaner);
         var option = Assert.Single((await handler.GetDraftOptionsAsync(DraftOptionsRequest(), CancellationToken.None)).Options);
-        var prepared = await handler.Handle(new StartWorkflowDraftTestRun(
+        var prepared = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-stop-retry",
             State: DraftState(),
@@ -310,7 +310,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             new DraftTestRunOptionsRequest("definition-1", "snapshot-input-invalid", state),
             CancellationToken.None)).Options);
 
-        var rejected = await handler.Handle(new StartWorkflowDraftTestRun(
+        var rejected = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-input-invalid",
             State: state,
@@ -335,7 +335,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             null);
         var handler = DraftSnapshotHandler();
 
-        var rejected = await handler.Handle(new StartWorkflowDraftTestRun(
+        var rejected = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-direct-required-input",
             State: state,
@@ -363,7 +363,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         Assert.Null(run.WorkflowExecutionId);
         Assert.Null((await handler.GetAsync(run.TestRunId, CancellationToken.None))!.WorkflowExecutionId);
         Assert.Equal(run.TestRunId, run.Metadata["runtime.sourceReferenceId"]);
-        clock.Advance(StartWorkflowTestRunRequestHandler.DefaultRetention.Add(TimeSpan.FromSeconds(1)));
+        clock.Advance(WorkflowTestRunStarter.DefaultRetention.Add(TimeSpan.FromSeconds(1)));
 
         Assert.Null(await handler.GetAsync(run.TestRunId, CancellationToken.None));
         Assert.Null(await handler.StopAsync(run.TestRunId, CancellationToken.None));
@@ -427,7 +427,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var compiled = 0;
         var handler = DraftSnapshotHandler(onCompile: _ => compiled++);
 
-        var rejected = await handler.Handle(
+        var rejected = await handler.StartDraftAsync(
             new StartWorkflowDraftTestRun("definition-1", "snapshot-missing-lists", StateWithoutArgumentLists()),
             CancellationToken.None);
 
@@ -478,7 +478,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             null);
         var handler = DraftSnapshotHandler(inputValidatorUnavailable: true);
 
-        var rejected = await handler.Handle(new StartWorkflowDraftTestRun(
+        var rejected = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-input-validator-unavailable",
             State: state),
@@ -498,7 +498,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             [new("JavaScript/Syntax", Elsa.Expressions.Core.Models.ExpressionDiagnosticSeverity.Error, "Unclosed delimiter.", "revision")]));
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), expressionValidator: validator);
 
-        var view = await handler.Handle(new StartWorkflowTestRun(
+        var view = await handler.StartAsync(new StartWorkflowTestRun(
             "version-1",
             AcknowledgeUnavailableExpressionValidation: true), CancellationToken.None);
 
@@ -513,8 +513,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var validator = new StubExpressionValidator(new(ExpressionDraftValidationState.Unavailable, []));
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), expressionValidator: validator);
 
-        var rejected = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
-        var accepted = await handler.Handle(new StartWorkflowTestRun(
+        var rejected = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var accepted = await handler.StartAsync(new StartWorkflowTestRun(
             "version-1",
             AcknowledgeUnavailableExpressionValidation: true), CancellationToken.None);
 
@@ -537,7 +537,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             [new("JavaScript/Syntax", Elsa.Expressions.Core.Models.ExpressionDiagnosticSeverity.Error, "Unclosed delimiter.", "revision")]));
 
         var view = draft
-            ? await DraftSnapshotHandler(expressionValidator: validator).Handle(new StartWorkflowDraftTestRun(
+            ? await DraftSnapshotHandler(expressionValidator: validator).StartDraftAsync(new StartWorkflowDraftTestRun(
                 DefinitionId: "definition-1",
                 SnapshotId: "snapshot-1",
                 State: new WorkflowDefinitionState([], Node("write-one", Text("hello")), [], [], null),
@@ -545,7 +545,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             : await Handler(
                     WorkflowVersion(Node("write-one", Text("hello"))),
                     expressionValidator: validator)
-                .Handle(new StartWorkflowTestRun(
+                .StartAsync(new StartWorkflowTestRun(
                     "version-1",
                     AcknowledgeUnavailableExpressionValidation: true), CancellationToken.None);
 
@@ -565,7 +565,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             WorkflowVersion(Node("write-one", Text("hello"))),
             expressionValidator: new StubExpressionValidator(new(state, [])));
 
-        var view = await handler.Handle(new StartWorkflowTestRun(
+        var view = await handler.StartAsync(new StartWorkflowTestRun(
             "version-1",
             AcknowledgeUnavailableExpressionValidation: true), CancellationToken.None);
 
@@ -581,14 +581,14 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var validator = new ThrowingExpressionValidator();
 
         var rejected = draft
-            ? await DraftSnapshotHandler(expressionValidator: validator).Handle(new StartWorkflowDraftTestRun(
+            ? await DraftSnapshotHandler(expressionValidator: validator).StartDraftAsync(new StartWorkflowDraftTestRun(
                 DefinitionId: "definition-1",
                 SnapshotId: "snapshot-1",
                 State: new WorkflowDefinitionState([], Node("write-one", Text("hello")), [], [], null)), CancellationToken.None)
             : await Handler(
                     WorkflowVersion(Node("write-one", Text("hello"))),
                     expressionValidator: validator)
-                .Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+                .StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", rejected.Status);
         Assert.Contains("validation is unavailable", rejected.Reason, StringComparison.OrdinalIgnoreCase);
@@ -607,7 +607,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             expressionValidator: new CancelingExpressionValidator());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            handler.Handle(new StartWorkflowTestRun("version-1"), cancellation.Token));
+            handler.StartAsync(new StartWorkflowTestRun("version-1"), cancellation.Token));
 
         Assert.Empty(await _executableStore.ListAllAsync());
     }
@@ -619,8 +619,8 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var draftDispatcher = new CapturingStartDispatcher(Dispatcher());
 
         await Handler(WorkflowVersion(Node("write-one", Text("hello"))), versionDispatcher)
-            .Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
-        await DraftSnapshotHandler(draftDispatcher).Handle(new StartWorkflowDraftTestRun(
+            .StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        await DraftSnapshotHandler(draftDispatcher).StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-1",
             State: new WorkflowDefinitionState([], Node("write-one", Text("hello")), [], [], null)), CancellationToken.None);
@@ -661,7 +661,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var dispatcher = Dispatcher();
         var handler = DraftSnapshotHandler(dispatcher);
 
-        var view = await handler.Handle(new StartWorkflowDraftTestRun(
+        var view = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-1",
             State: new WorkflowDefinitionState([], Node("write-one", Text("hello")), [], [], null)), CancellationToken.None);
@@ -699,7 +699,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             [],
             null);
 
-        var view = await DraftSnapshotHandler().Handle(new StartWorkflowDraftTestRun(
+        var view = await DraftSnapshotHandler().StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-authored-input",
             State: state), CancellationToken.None);
@@ -729,7 +729,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         {
             Layout = coordinates
         };
-        var view = await DraftSnapshotHandler().Handle(request, CancellationToken.None);
+        var view = await DraftSnapshotHandler().StartDraftAsync(request, CancellationToken.None);
         var reference = Assert.Single(await _sourceReferenceStore.ListAllByArtifactAsync(view.ArtifactId!));
         Assert.Equal(coordinates, reference.Layout);
         coordinates[0] = coordinates[0] with { X = 999 };
@@ -739,7 +739,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     [Fact]
     public async Task DraftTestRunFreezesActivityPresentationOntoItsExpiringReference()
     {
-        var view = await DraftSnapshotHandler().Handle(new StartWorkflowDraftTestRun(
+        var view = await DraftSnapshotHandler().StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-presentation",
             State: new WorkflowDefinitionState([], Node("write-one", Text("hello")), [], [], null),
@@ -762,14 +762,14 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     public async Task TestRunDoesNotWriteSourceReferenceWhileDeletionGuardOwnsArtifact()
     {
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))));
-        var first = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var first = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
         var existingReference = Assert.Single(await _sourceReferenceStore.ListAllByArtifactAsync(first.ArtifactId!));
         await _sourceReferenceStore.RetireAsync(existingReference.SourceReferenceId, DateTimeOffset.UtcNow, "test-setup");
         var now = DateTimeOffset.UtcNow;
         var deletionGuard = await _executableStore.TryBeginDeletionAsync(first.ArtifactId!, "gc-test", now.AddMinutes(1), now);
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableRootWriteLeaseUnavailableException>(() =>
-            handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None));
+            handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None));
 
         Assert.NotNull(deletionGuard);
         Assert.Equal(first.ArtifactId, exception.ArtifactId);
@@ -785,7 +785,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = DraftSnapshotHandler();
 
-        var view = await handler.Handle(new StartWorkflowDraftTestRun(
+        var view = await handler.StartDraftAsync(new StartWorkflowDraftTestRun(
             DefinitionId: "definition-1",
             SnapshotId: "snapshot-1",
             State: new WorkflowDefinitionState([], RootActivity: null, [], [], null)), CancellationToken.None);
@@ -817,7 +817,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(rootActivity: null));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
@@ -833,7 +833,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(new ActivityNode("missing", "missing-activity", [Text("hello")], [])));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
@@ -845,7 +845,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("\"Hello \" + \"World\"", "JavaScript"), null, null, null, null))));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("DispatchAccepted", view.Status);
         Assert.Equal("Accepted", view.CommandDispatchStatus);
@@ -858,7 +858,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
     {
         var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null))));
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
@@ -872,7 +872,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             WorkflowVersion(Node("write-one", Text("not-an-int"))),
             activityVersions: [ActivityVersion("activity-write-line", "Text", new TypeReference("Int32"))]);
 
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.Equal("Rejected", view.Status);
         Assert.Null(view.WorkflowExecutionId);
@@ -887,7 +887,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         // The test run saves the artifact into the one content-addressed store and appends an expiring
         // TestRun-scope source reference (scope/expiry are reference facts). The reference is what a dispatch gates on.
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))));
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         Assert.NotNull(await _executableStore.FindAsync(view.ArtifactId!));
         var reference = Assert.Single(await _sourceReferenceStore.ListAllByArtifactAsync(view.ArtifactId!));
@@ -903,7 +903,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         // reference gate — a test-run artifact is not dispatchable as published even though it lives in the same store.
         var dispatcher = Dispatcher();
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), dispatcher);
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableReferenceRejectedException>(() =>
             dispatcher.DispatchAsync(new WorkflowExecutionStartDispatchRequest(view.ArtifactId!, "normal-runtime")).AsTask());
@@ -923,9 +923,9 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         var identicalRoot = Node("write-one", Text("hello"));
 
         var versionView = await Handler(WorkflowVersion(identicalRoot))
-            .Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+            .StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
         var draftView = await DraftSnapshotHandler()
-            .Handle(new StartWorkflowDraftTestRun(
+            .StartDraftAsync(new StartWorkflowDraftTestRun(
                 DefinitionId: "definition-1",
                 SnapshotId: "snapshot-1",
                 State: new WorkflowDefinitionState([], identicalRoot, [], [], null)), CancellationToken.None);
@@ -944,7 +944,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
         // refused with the distinguishing Expired reason — the artifact still exists, but nothing lets it run.
         var dispatcher = Dispatcher();
         var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), dispatcher);
-        var view = await handler.Handle(new StartWorkflowTestRun("version-1"), CancellationToken.None);
+        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
         // Drive the dispatcher's clock past the reference expiry so the same-scope reference is present but lapsed.
         var expiredDispatcher = Dispatcher(new FakeTimeProvider(view.ExpiresAt!.Value.AddSeconds(1)));
@@ -1103,7 +1103,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             RequestedAt: expiresAt?.AddMinutes(-30) ?? DateTimeOffset.UtcNow,
             ExpiresAt: expiresAt);
 
-    private StartWorkflowTestRunRequestHandler Handler(
+    private WorkflowTestRunStarter Handler(
         WorkflowDefinitionVersion workflowVersion,
         IWorkflowDirectTestRunDispatcher? dispatcher = null,
         IReadOnlyCollection<ActivityDefinitionVersion>? activityVersions = null,
@@ -1135,7 +1135,7 @@ public sealed partial class WorkflowTestRunRequestHandlerTests
             ambientServices: ambientServices);
     }
 
-    private StartWorkflowTestRunRequestHandler DraftSnapshotHandler(
+    private WorkflowTestRunStarter DraftSnapshotHandler(
         IWorkflowDirectTestRunDispatcher? dispatcher = null,
         IExpressionDraftSemanticValidator? expressionValidator = null,
         IWorkflowTriggerBindingExtractor? triggerBindingExtractor = null,

@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.Workflows.Preflight;
 
 [Post("/publishing/workflows/{versionId:regex(^(?!drafts$).+$)}/preflight")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     PublicationSnapshotReviewService reviews,
     IWorkflowDefinitionVersionStore versionStore,
     IWorkflowDefinitionVersionLayoutStore layoutStore,

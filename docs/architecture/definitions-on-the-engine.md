@@ -27,7 +27,7 @@ K10's definitions-to-engine path in the [program plan](../program-goals/clean-sl
   - The publication preflight (`WorkflowPublicationPreflightReader`, a sealed class) extracts the old core's triggers
     through `IWorkflowTriggerBindingExtractor` and compares them with the old trigger index. An engine host replaces
     that extractor with one that reports no old-core triggers, so the preflight checks only the slot and its policy.
-    A test run (`StartWorkflowTestRunRequestHandler`) reads the same extractor, so on an engine host it sees no
+    A test run (`WorkflowTestRunStarter`) reads the same extractor, so on an engine host it sees no
     old-core triggers either; test runs on the engine are outside this path.
     The engine's own route and schedule checks run in the coordinator (step 2 below). The handler's short-cut for an
     unchanged republish still answers from the slot.

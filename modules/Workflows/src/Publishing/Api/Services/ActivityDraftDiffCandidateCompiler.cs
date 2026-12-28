@@ -10,7 +10,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 namespace Elsa.Workflows.Publishing.Api.Services;
 
 /// <summary>Publishing-owned preview adapter; Design receives only provider-neutral diff facts.</summary>
-public sealed class ActivityDraftDiffCandidateCompiler(
+internal sealed class ActivityDraftDiffCandidateCompiler(
     IActivityDefinitionStore definitions,
     IActivityDefinitionVersionPublicationStore publications,
     IActivityTemplateCompiler compiler) : IActivityDraftDiffCandidateCompiler

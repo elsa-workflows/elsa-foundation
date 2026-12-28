@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public sealed class DefaultActivityDraftTestRunCancellationPolicy : IActivityDraftTestRunCancellationPolicy
+internal sealed class DefaultActivityDraftTestRunCancellationPolicy : IActivityDraftTestRunCancellationPolicy
 {
     public ValueTask<ActivityDraftTestRunCancellationDecision> EvaluateAsync(
         ActivityDraftTestRunReceipt receipt,

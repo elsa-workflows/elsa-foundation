@@ -13,6 +13,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Decisions.Core;
 using Elsa.Decisions.Workflows;
 using Elsa.Serialization.Core;
+using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -756,7 +757,7 @@ public sealed class EngineInstalledEventStartsTests
                 gate.InterruptRevision = interrupted.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
                 await using var scope = await staging.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                var unpublish = scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>();
+                var unpublish = scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>();
                 await Assert.ThrowsAsync<PublicationActivationException>(() => unpublish.UnpublishAsync(Definition, EngineServing.DefaultSlotName, token));
                 Assert.False(await storage.BindEventStarts(Tenant)
                     .ConfirmDrainedAsync(interrupted.Slot.SlotId, interrupted.Slot.Revision, token));
@@ -771,7 +772,7 @@ public sealed class EngineInstalledEventStartsTests
                     var port = final.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant);
                     Assert.True(await port.ConfirmDrainedAsync(interrupted.Slot.SlotId, interrupted.Slot.Revision, token));
                     await using var scope = await final.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
-                    var unpublish = scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>();
+                    var unpublish = scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>();
                     var tombstone = await unpublish.UnpublishAsync(Definition, EngineServing.DefaultSlotName, token);
                     Assert.Null(tombstone.ActiveActivationId);
                     Assert.Equal(interrupted.Slot.Revision + 1, tombstone.Revision);
@@ -802,7 +803,7 @@ public sealed class EngineInstalledEventStartsTests
                 Assert.False(await port.ConfirmDrainedAsync(registered.Slot.SlotId, registered.Slot.Revision, token));
 
                 await using var scope = await services.CreateAsyncScopeAsync(Persistence);
-                var deactivated = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                var deactivated = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                     .UnpublishAsync(Definition, EngineServing.DefaultSlotName, token);
                 Assert.Null(deactivated.ActiveActivationId);
                 Assert.Equal(pending.Slot.Revision + 1, deactivated.Revision);
@@ -834,7 +835,7 @@ public sealed class EngineInstalledEventStartsTests
                 var services = competition.ServiceProvider;
                 gate.InterruptRevision = published.Slot.Revision + 1;
                 gate.FailBeforeCommit = true;
-                await Assert.ThrowsAsync<PublicationActivationException>(() => services.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                await Assert.ThrowsAsync<PublicationActivationException>(() => services.GetRequiredService<IPublicationSlotUnpublisher>()
                     .UnpublishAsync(definition, EngineServing.DefaultSlotName, token));
                 var reviewed = await services.GetRequiredService<IWorkflowActivationAuthority>()
                     .FindAsync(definition, EngineServing.DefaultSlotName, token);
@@ -876,7 +877,7 @@ public sealed class EngineInstalledEventStartsTests
                         await using var serving = await starting.Services.GetRequiredService<IServiceScopeFactory>()
                             .CreateAsyncScopeAsync(Persistence);
                         var currentServices = serving.ServiceProvider;
-                        var unpublish = new UnpublishPublicationSlotRequestHandler(new SlotSnapshot(reviewed),
+                        var unpublish = PublicationSlots.Unpublisher(new SlotSnapshot(reviewed),
                             currentServices.GetRequiredService<IWorkflowActivationCoordinator>(), currentServices.GetRequiredService<IPublicationRecordStore>(),
                             currentServices.GetRequiredService<IWorkflowExecutableStore>(), currentServices.GetRequiredService<IWorkflowExecutableSourceReferenceStore>(),
                             currentServices.GetRequiredService<IDistributedLockProvider>(), TimeProvider.System);
@@ -908,7 +909,7 @@ public sealed class EngineInstalledEventStartsTests
                 var race = new ApplyRace(pending.Slot.SlotId, pending.Slot.Revision, false, async () =>
                 {
                     await using var scope = await competitorScopes.CreateAsyncScopeAsync(Persistence);
-                    var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                    var withdrawn = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                         .UnpublishAsync(definition, EngineServing.DefaultSlotName, token);
                     Assert.Null(withdrawn.ActiveActivationId);
                     Assert.Equal(pending.Slot.Revision + 1, withdrawn.Revision);
@@ -1271,7 +1272,7 @@ public sealed class EngineInstalledEventStartsTests
                     var replaced = await PublishAsync(services, newSubscriber, slots[Definition].Revision, Tenant.Tenant);
                     Assert.True(replaced.Succeeded, replaced.Failure?.Message);
                     await using var scope = await services.CreateAsyncScopeAsync(Persistence);
-                    var withdrawn = await scope.ServiceProvider.GetRequiredService<UnpublishPublicationSlotRequestHandler>()
+                    var withdrawn = await scope.ServiceProvider.GetRequiredService<IPublicationSlotUnpublisher>()
                         .UnpublishAsync(subscribers[1].Identity.DefinitionId, EngineServing.DefaultSlotName, token);
                     Assert.Null(withdrawn.ActiveActivationId);
                     Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
@@ -1416,7 +1417,7 @@ public sealed class EngineInstalledEventStartsTests
                 services.AddPublishingEntityFrameworkCore(new() { Provider = provider, ConnectionString = runtime });
                 services.AddScoped<PublicationActivator>();
                 services.AddSingleton<IDistributedLockProvider, InMemoryDistributedLockProvider>();
-                services.AddScoped<UnpublishPublicationSlotRequestHandler>();
+                new WorkflowsPublishingApiFeature().ConfigureServices(services);
                 var api = new WorkflowsRuntimeApiFeature();
                 api.ConfigureServices(services);
                 var hosting = new WorkflowsRuntimeHostingFeature { Provider = provider, SqlitePath = path, ConnectionString = foundation };

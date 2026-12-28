@@ -4,7 +4,7 @@ using Elsa.Expressions.Core.Models;
 namespace Elsa.Workflows.Publishing.Api.Models;
 
 /// <summary>A stable activity publication diagnostic exposed by the Publishing HTTP API.</summary>
-public sealed record ActivityPublishingDiagnosticView(
+internal sealed record ActivityPublishingDiagnosticView(
     string Code,
     string Severity,
     string Message,
@@ -18,7 +18,7 @@ public sealed record ActivityPublishingDiagnosticView(
 }
 
 /// <summary>A stable activity publication problem response.</summary>
-public sealed record ActivityPublishingProblemDetails(
+internal sealed record ActivityPublishingProblemDetails(
     string Type,
     string Title,
     int Status,
@@ -29,7 +29,7 @@ public sealed record ActivityPublishingProblemDetails(
     IReadOnlyList<ActivityPublishingDiagnosticView> Diagnostics);
 
 /// <summary>A stable, safe expression-validation diagnostic exposed during publication.</summary>
-public sealed record ExpressionPublicationValidationDiagnosticView(
+internal sealed record ExpressionPublicationValidationDiagnosticView(
     string Code,
     string Severity,
     string Message,
@@ -38,7 +38,7 @@ public sealed record ExpressionPublicationValidationDiagnosticView(
     string? AuthoredPath);
 
 /// <summary>A stable workflow expression-validation problem response.</summary>
-public sealed record ExpressionPublicationValidationProblemDetails(
+internal sealed record ExpressionPublicationValidationProblemDetails(
     string Type,
     string Title,
     int Status,
@@ -50,7 +50,7 @@ public sealed record ExpressionPublicationValidationProblemDetails(
     IReadOnlyList<ExpressionPublicationValidationDiagnosticView> Diagnostics);
 
 /// <summary>A stable runtime-requirement preflight problem response.</summary>
-public sealed record RuntimePreflightProblemDetails(
+internal sealed record RuntimePreflightProblemDetails(
     string Type,
     string Title,
     int Status,

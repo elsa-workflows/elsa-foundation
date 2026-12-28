@@ -62,7 +62,7 @@ public sealed class PublicationRecordEndpointTests
     [Fact]
     public void The_advertised_relation_mirrors_the_mapped_route_without_moving_the_contract_major()
     {
-        var link = Assert.Single(PublishingApiCapabilities.StaticDeclaration.Links, candidate => candidate.Rel == Rel);
+        var link = Assert.Single(PublishingApiCapabilities.BaseDeclaration.Links, candidate => candidate.Rel == Rel);
         var route = PublishingMinimalApiTestSurface.Named(EndpointName).RoutePattern.RawText!.TrimStart('/');
 
         // A typo in either of the two strings a client is pinned to would otherwise ship silently.
@@ -71,7 +71,7 @@ public sealed class PublicationRecordEndpointTests
         Assert.Equal(link.Href, route);
         Assert.False(link.Href.StartsWith('/'));
         // The relation is additive, so clients that pin the major keep working.
-        Assert.Equal(1, PublishingApiCapabilities.StaticDeclaration.ContractMajorVersion);
+        Assert.Equal(1, PublishingApiCapabilities.BaseDeclaration.ContractMajorVersion);
     }
 
     [Fact]

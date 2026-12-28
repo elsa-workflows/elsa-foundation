@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public sealed class InMemoryWorkflowTestRunStore(IServiceScopeFactory scopeFactory) : IWorkflowTestRunStore
+internal sealed class InMemoryWorkflowTestRunStore(IServiceScopeFactory scopeFactory) : IWorkflowTestRunStore
 {
     private readonly Dictionary<string, WorkflowTestRun> _testRuns = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorkflowTestRunDraftSnapshot> _draftSnapshots = new(StringComparer.Ordinal);

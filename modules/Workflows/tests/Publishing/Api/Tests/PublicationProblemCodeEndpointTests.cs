@@ -118,7 +118,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 // PublishingDomainSeams registers a canned IPublicationSlotUnpublisher stub for the historical
                 // capture surface; this test needs the real handler so the CAS above can actually race it.
                 services.RemoveAll<IPublicationSlotUnpublisher>();
-                services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+                services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             });
         using var publish = await PostAsync(host, PublishRoute, "{}");
         Assert.True(IsSuccess(publish.StatusCode), $"{(int)publish.StatusCode}: {await publish.Content.ReadAsStringAsync()}");
@@ -142,7 +142,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 ConfigureServices(services);
                 services.Decorate((_, inner) => new BrieflyUnavailableActivationSwitch(inner, interrupted));
                 services.RemoveAll<IPublicationSlotUnpublisher>();
-                services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
+                services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             });
 
         await AssertInterruptedOnceAsync(() => PostAsync(host, PublishRoute, "{}"), retryAfter: null);

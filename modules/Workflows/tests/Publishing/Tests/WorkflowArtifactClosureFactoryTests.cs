@@ -1,6 +1,4 @@
-using System.Text;
 using Elsa.Serialization.Testing;
-using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -22,7 +20,7 @@ namespace Elsa.Workflows.Publishing.Tests;
 public sealed class WorkflowArtifactClosureFactoryTests
 {
     [Fact]
-    public async Task Download_roundtrips_exact_published_parent_and_child_material()
+    public async Task Serializer_roundtrips_exact_published_parent_and_child_material()
     {
         var fixture = new WorkflowArtifactExportFixture();
         var child = WorkflowArtifactExportFixture.Executable("child", WorkflowArtifactExportFixture.Node("child-root"));
@@ -35,11 +33,8 @@ public sealed class WorkflowArtifactClosureFactoryTests
 
         var closure = await fixture.CreateFactory().CreateAsync(parentReference.DefinitionVersionId);
         var serializer = new WorkflowArtifactClosureSerializer(SerializationServices.PayloadSerializer());
-        var delivery = await new DownloadWorkflowArtifactExportTarget(serializer).DeliverAsync(closure);
 
-        Assert.Equal(WorkflowArtifactExportDeliveryKind.InlinePayload, delivery.Kind);
-        Assert.NotNull(delivery.Payload);
-        var portable = serializer.Deserialize(Encoding.UTF8.GetString(delivery.Payload.Value.Span));
+        var portable = serializer.Deserialize(serializer.Serialize(closure));
         Assert.NotNull(portable);
         Assert.Equal(WorkflowArtifactClosureFormat.CurrentVersion, portable.FormatVersion);
         Assert.Equal(parent.Identity.ArtifactId, portable.RootArtifactId);

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Elsa.Workflows.Publishing.Api.Services;
 
-public sealed class HttpContextActivityPublishingAuthorizationContext(IHttpContextAccessor httpContextAccessor)
+internal sealed class HttpContextActivityPublishingAuthorizationContext(IHttpContextAccessor httpContextAccessor)
     : IActivityPublishingAuthorizationContext
 {
     private const string ElsaTenantClaim = "elsa.identity.tenant_id";

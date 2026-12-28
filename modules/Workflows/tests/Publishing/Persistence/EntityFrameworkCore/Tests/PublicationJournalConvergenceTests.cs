@@ -685,11 +685,11 @@ internal static class PublicationJournalConvergence
         }
 
         public Task UnpublishAsync() =>
-            new UnpublishPublicationSlotRequestHandler(Authority, Coordinator, Records, Executables, References, new ImmediateLockProvider(), TimeProvider.System)
+            new PublicationSlotUnpublisher(Authority, Coordinator, Records, Executables, References, new ImmediateLockProvider(), TimeProvider.System)
                 .UnpublishAsync(DefinitionId, SlotName, CancellationToken.None);
 
         public Task<WorkflowActivationSlot> RestoreAsync() =>
-            new RestorePublicationSlotRequestHandler(Authority, Records, Activator, Executables, References, new EveryVersionStore(DefinitionId), new ImmediateLockProvider(), TimeProvider.System)
+            new PublicationSlotRestorer(Authority, Records, Activator, Executables, References, new EveryVersionStore(DefinitionId), new ImmediateLockProvider(), TimeProvider.System)
                 .RestoreAsync(DefinitionId, SlotName, CancellationToken.None);
 
         public async Task<PublicationCompletionResult> CompleteAsync() => await Activator.CompleteAsync(DefinitionId, SlotName);

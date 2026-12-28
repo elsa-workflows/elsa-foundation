@@ -21,6 +21,7 @@ using Elsa.Secrets;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.SystemText;
 using Elsa.Workflows.Design.Core.Services;
+using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Contracts;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -259,11 +260,25 @@ public sealed partial class AgentPublicationTests
             Services.GetServices<Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionDocumentProjector>(),
             Services.GetRequiredService<Elsa.Workflows.Design.Validations.Core.Contracts.IActivityDataSelectionAnalyzer>(),
             Services.GetRequiredService<Elsa.Workflows.Design.Core.Contracts.IActivityStructureService>());
-        public ActivityDefinitionPublisher Publisher => NewPublisher(true, true);
-        public ActivityDefinitionPublisher NewPublisher(bool runtimeInstalled, bool storageInstalled) => new(stores, stores, stores, stores, stores, stores,
-            new ActivityDraftValidator(new ActivityProviderRegistry(Services.GetServices<IActivityProvider>()), new ActivityContractAuthoringValidator(new Capabilities()), TimeProvider.System),
-            new ActivityVersionDiffer(), Compiler, access, commit, Services.GetRequiredService<IDistributedLockProvider>(), new Ids(), TimeProvider.System, receipts,
-            runtimeInstalled ? Services.GetServices<IRuntimeActivityConsumerCapability>() : [], storageInstalled ? Drivers : new RuntimeDurableValueStorageDriverRegistry([]));
+        public IActivityDefinitionPublisher Publisher => NewPublisher(true, true);
+        public IActivityDefinitionPublisher NewPublisher(bool runtimeInstalled, bool storageInstalled)
+        {
+            var services = new ServiceCollection()
+                .AddSingleton<IActivityDefinitionStore>(stores).AddSingleton<IActivityDefinitionAuthoringStore>(stores)
+                .AddSingleton<IActivityDefinitionDraftStore>(stores).AddSingleton<IActivityDefinitionVersionPublicationStore>(stores)
+                .AddSingleton<IActivityDefinitionLayoutStore>(stores).AddSingleton<IActivityDirectDependencyStore>(stores)
+                .AddSingleton<IActivityDraftValidator>(new ActivityDraftValidator(new ActivityProviderRegistry(Services.GetServices<IActivityProvider>()), new ActivityContractAuthoringValidator(new Capabilities()), TimeProvider.System))
+                .AddSingleton<IActivityVersionDiffer>(new ActivityVersionDiffer()).AddSingleton<IActivityTemplateCompiler>(Compiler)
+                .AddSingleton<IActivityPublishingAuthorizationContext>(access)
+                .AddSingleton<ICommitActivityPublicationCommand<ExecutableActivityTemplate, WorkflowExecutableSourceReference, ActivityPublicationReceipt>>(commit)
+                .AddSingleton(Services.GetRequiredService<IDistributedLockProvider>()).AddSingleton<IIdentityGenerator>(new Ids())
+                .AddSingleton(TimeProvider.System).AddSingleton<IActivityPublicationReceiptStore>(receipts)
+                .AddSingleton<IRuntimeDurableValueStorageDriverRegistry>(storageInstalled ? Drivers : new RuntimeDurableValueStorageDriverRegistry([]));
+            foreach (var consumer in runtimeInstalled ? Services.GetServices<IRuntimeActivityConsumerCapability>() : [])
+                services.AddSingleton(consumer);
+            new WorkflowsPublishingApiFeature().ConfigureServices(services);
+            return services.BuildServiceProvider().GetRequiredService<IActivityDefinitionPublisher>();
+        }
 
         public async ValueTask<ActivityDefinitionDraftState> StateAsync(AgentManifest manifest)
         {

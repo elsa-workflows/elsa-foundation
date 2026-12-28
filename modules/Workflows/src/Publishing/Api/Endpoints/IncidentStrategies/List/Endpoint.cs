@@ -15,7 +15,7 @@ namespace Elsa.Workflows.Publishing.Api.Endpoints.IncidentStrategies.List;
 /// </summary>
 [Get("/publishing/incident-strategies")]
 [RequirePermission(WorkflowPublishingPermissions.Read)]
-public sealed class Endpoint(IIncidentStrategyCatalog catalog) : ApiEndpoint<ListIncidentStrategies, IncidentStrategiesResponse>
+internal sealed class Endpoint(IIncidentStrategyCatalog catalog) : ApiEndpoint<ListIncidentStrategies, IncidentStrategiesResponse>
 {
     public override void Configure(ApiEndpointOptions options) =>
         options.Operation = "ListIncidentStrategies";

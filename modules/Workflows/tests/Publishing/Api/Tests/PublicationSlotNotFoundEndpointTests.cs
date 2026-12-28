@@ -188,8 +188,8 @@ public sealed class PublicationSlotNotFoundEndpointTests : IAsyncLifetime
         {
             services.RemoveAll<IPublicationSlotUnpublisher>();
             services.RemoveAll<IPublicationSlotRestorer>();
-            services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
-            services.AddScoped<IPublicationSlotRestorer, RestorePublicationSlotRequestHandler>();
+            services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
+            services.AddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
             services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
             configureServices?.Invoke(services);
         });

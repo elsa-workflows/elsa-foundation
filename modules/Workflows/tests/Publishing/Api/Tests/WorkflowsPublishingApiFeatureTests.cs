@@ -21,7 +21,7 @@ public sealed class WorkflowsPublishingApiFeatureTests
     public void Advertises_mutation_free_snapshot_preflight()
     {
         var link = Assert.Single(
-            PublishingApiCapabilities.StaticDeclaration.Links,
+            PublishingApiCapabilities.BaseDeclaration.Links,
             candidate => candidate.Rel == "publication-snapshot-preflight");
 
         Assert.Equal("publishing/workflows/preflight", link.Href);
