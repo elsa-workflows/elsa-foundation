@@ -152,10 +152,11 @@ internal static class JobChecks
         var (grant, dispatch) = await TakeAsync(host, "mail");
         await EnterAsync(host, grant, dispatch);
         Equal(RetryWorkerJob.TooLate, await host.Jobs.TryRetryWorkerJobAsync(grant, TimeSpan.FromHours(2), default), "a retry after the deadline");
-        Equal(RetryWorkerJob.Retried, await host.Jobs.TryRetryWorkerJobAsync(grant, TimeSpan.FromMilliseconds(500), default), "the retry");
-        Equal(RetryWorkerJob.Refused, await host.Jobs.TryRetryWorkerJobAsync(grant, TimeSpan.FromMilliseconds(500), default), "the repeat of the retry");
+        Equal(RetryWorkerJob.Retried, await host.Jobs.TryRetryWorkerJobAsync(grant, TimeSpan.FromSeconds(1), default), "the retry");
+        Equal(RetryWorkerJob.Refused, await host.Jobs.TryRetryWorkerJobAsync(grant, TimeSpan.FromSeconds(1), default), "the repeat of the retry");
         Equal(0, (await WaitingAsync(host)).Length, "jobs that can start before their time");
-        await Task.Delay(500);
+        Equal(0, (await host.Jobs.CountWorkerJobsAsync(Queue, 10, jobsPerWorkflow: 1, default)).Waiting, "the count of jobs that can start before their time");
+        await Task.Delay(1000);
         var (next, nextDispatch) = await TakeAsync(host, "mail");
         Equal(2, next.AttemptNumber, "the next attempt");
         That((await EnterAsync(host, next, nextDispatch)).Entered is { FailedAttempts: 1 }, "the failure did not count");
