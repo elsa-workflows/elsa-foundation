@@ -7,7 +7,7 @@ using Elsa3.Models;
 namespace Elsa3.Mapping.Mappings;
 
 /// <summary>Converts an Elsa 3 workflow argument definition to an Elsa 4 input or output definition.</summary>
-public sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry wellKnownTypeRegistry)
+internal sealed class Elsa3ArgumentDefinitionToInputOutput(IWellKnownTypeRegistry wellKnownTypeRegistry)
 {
     public InputDefinition MapInput(Elsa3WorkflowArgumentDefinition input)
     {

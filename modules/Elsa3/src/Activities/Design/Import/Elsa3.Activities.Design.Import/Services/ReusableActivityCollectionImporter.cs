@@ -35,7 +35,7 @@ namespace Elsa3.Activities.Design.Import.Services;
 /// version without a phase is refused before anything is written; otherwise (unit tests of the mapping) it commits only.
 /// </para>
 /// </remarks>
-public sealed class ReusableActivityCollectionImporter(
+internal sealed class ReusableActivityCollectionImporter(
     IReusableActivityCollectionAnalyzer analyzer,
     IReusableActivityImportMaterializer materializer,
     IReusableActivityImportCommand command,

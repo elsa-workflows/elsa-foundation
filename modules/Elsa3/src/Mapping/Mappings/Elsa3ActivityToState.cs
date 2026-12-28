@@ -14,7 +14,7 @@ namespace Elsa3.Mapping.Mappings;
 /// intrinsic contract, and gets the native structure of its target (research R-6). Reached through
 /// <see cref="IElsa3DefinitionConverter"/>, which runs normalization and lowering first.
 /// </summary>
-public sealed class Elsa3ActivityToState
+internal sealed class Elsa3ActivityToState
 {
     /// <summary>The mapped root, or null when the plan holds no root node.</summary>
     internal ActivityNode? Map(Elsa3ConversionPlan plan, Elsa3Activity root)

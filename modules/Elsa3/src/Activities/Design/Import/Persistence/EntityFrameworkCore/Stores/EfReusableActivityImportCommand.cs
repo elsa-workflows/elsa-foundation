@@ -46,7 +46,7 @@ namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Stores;
 /// commit whose outcome is unknown is reconciled from the durable receipt and never reported as applied
 /// without it.
 /// </remarks>
-public sealed class EfReusableActivityImportCommand(
+internal sealed class EfReusableActivityImportCommand(
     Elsa3ImportDbContext importDb,
     ActivitiesDesignDbContext activitiesDb,
     WorkflowsDesignDbContext workflowsDb,

@@ -8,7 +8,7 @@ using Elsa3.Models;
 
 namespace Elsa3.Mapping.Services;
 
-public sealed class Elsa3WorkflowDefinitionImporter : IElsa3WorkflowDefinitionImporter
+internal sealed class Elsa3WorkflowDefinitionImporter : IElsa3WorkflowDefinitionImporter
 {
     private readonly IElsa3DefinitionConverter _converter;
     private readonly Elsa3WorkflowDefinitionToWorkflowDefinitionVersion _mapper;

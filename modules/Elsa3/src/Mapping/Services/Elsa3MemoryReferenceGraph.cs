@@ -11,7 +11,7 @@ namespace Elsa3.Mapping.Services;
 /// Each node's inputs and outputs come from the same resolution node mapping uses (spec FR-011), so lowering and
 /// mapping cannot disagree about a node's target.
 /// </summary>
-public sealed class Elsa3MemoryReferenceGraph
+internal sealed class Elsa3MemoryReferenceGraph
 {
     /// <param name="root">The normalized root activity.</param>
     /// <param name="contractOf">The declared inputs and outputs of a node, or null when it has none.</param>
@@ -253,13 +253,13 @@ internal sealed record Elsa3NodeContract(IReadOnlyList<InputDefinition> Inputs, 
     public static readonly Elsa3NodeContract Empty = new([], []);
 }
 
-public sealed record Elsa3MemoryReferenceInventory(
+internal sealed record Elsa3MemoryReferenceInventory(
     IReadOnlyList<Elsa3MemoryOccurrence> Occurrences,
     IReadOnlyList<Elsa3MemoryReferenceNode> Nodes,
     IReadOnlyList<Elsa3StructuralFrame> StructuralFrames,
     IReadOnlyList<Elsa3PropertyContract> PropertyContracts);
 
-public sealed record Elsa3MemoryOccurrence(
+internal sealed record Elsa3MemoryOccurrence(
     string MemoryReferenceId,
     string JsonPath,
     string ActivityNodeId,
@@ -269,12 +269,12 @@ public sealed record Elsa3MemoryOccurrence(
     string StructuralFrameId,
     Elsa3Expression? Expression);
 
-public sealed record Elsa3MemoryReferenceNode(
+internal sealed record Elsa3MemoryReferenceNode(
     string ActivityNodeId,
     string ActivityPath,
     string StructuralFrameId);
 
-public sealed record Elsa3PropertyContract(
+internal sealed record Elsa3PropertyContract(
     string ActivityNodeId,
     string ActivityPath,
     string StructuralFrameId,
@@ -283,13 +283,13 @@ public sealed record Elsa3PropertyContract(
     Elsa3PropertyDirection Direction,
     Elsa.Primitives.Models.TypeReference Type);
 
-public sealed record Elsa3StructuralFrame(
+internal sealed record Elsa3StructuralFrame(
     string Id,
     string? ParentId,
     string OwnerActivityNodeId,
     string ActivityPath);
 
-public enum Elsa3PropertyDirection
+internal enum Elsa3PropertyDirection
 {
     Unknown,
     Input,

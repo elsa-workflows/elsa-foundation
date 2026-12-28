@@ -18,7 +18,7 @@ namespace Elsa3.Mapping.Services;
 /// Importer-local pass-two implementation. It validates the Elsa 3 reference graph and rewrites a
 /// private definition clone into ordinary Elsa 4 authored bindings before the design mapper sees it.
 /// </summary>
-public sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewriter, IWellKnownTypeRegistry typeRegistry,
+internal sealed class Elsa3ValueFlowLowerer(Elsa3ExpressionRewriter expressionRewriter, IWellKnownTypeRegistry typeRegistry,
     IActivityRegistry? activityRegistry = null)
 {
     public IReadOnlyList<Elsa3MigrationDiagnostic> Lower(
