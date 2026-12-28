@@ -22,14 +22,14 @@ public abstract class ObjectPreferenceNamespace : IStudioPreferenceNamespace
         fromSchemaVersion == CurrentSchemaVersion ? value.Clone() : null;
 }
 
-public sealed class DashboardPreferenceNamespace : ObjectPreferenceNamespace
+internal sealed class DashboardPreferenceNamespace : ObjectPreferenceNamespace
 {
     public const int DefaultMaxBytes = 64 * 1024;
     public override string Name => StudioPreferenceNamespaces.Dashboard;
     public override int MaxBytes => DefaultMaxBytes;
 }
 
-public sealed class AttentionPreferenceNamespace : ObjectPreferenceNamespace
+internal sealed class AttentionPreferenceNamespace : ObjectPreferenceNamespace
 {
     public const int DefaultMaxBytes = 32 * 1024;
     public override string Name => StudioPreferenceNamespaces.Attention;

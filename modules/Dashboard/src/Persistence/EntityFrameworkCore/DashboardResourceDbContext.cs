@@ -5,9 +5,9 @@ namespace Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore;
 
 public abstract class DashboardResourceDbContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<DashboardResourceRow> Resources => Set<DashboardResourceRow>();
-    public DbSet<DashboardResourceScopeRow> Scopes => Set<DashboardResourceScopeRow>();
-    public DbSet<DashboardResourceOperationRow> Operations => Set<DashboardResourceOperationRow>();
+    internal DbSet<DashboardResourceRow> Resources => Set<DashboardResourceRow>();
+    internal DbSet<DashboardResourceScopeRow> Scopes => Set<DashboardResourceScopeRow>();
+    internal DbSet<DashboardResourceOperationRow> Operations => Set<DashboardResourceOperationRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,7 +21,7 @@ public abstract class DashboardResourceDbContext(DbContextOptions options) : DbC
     protected virtual void ConfigureProvider(ModelBuilder modelBuilder) { }
 }
 
-public sealed class DashboardResourceRow
+internal sealed class DashboardResourceRow
 {
     public string Id { get; set; } = "";
     public string ScopeId { get; set; } = "";
@@ -33,14 +33,14 @@ public sealed class DashboardResourceRow
     public bool Deleted { get; set; }
 }
 
-public sealed class DashboardResourceScopeRow
+internal sealed class DashboardResourceScopeRow
 {
     public string Id { get; set; } = "";
     public string Revision { get; set; } = "";
     public string SchemaVersion { get; set; } = DashboardResourcesEfModule.SchemaVersion;
 }
 
-public sealed class DashboardResourceOperationRow
+internal sealed class DashboardResourceOperationRow
 {
     public string Id { get; set; } = "";
     public string ResourceKey { get; set; } = "";

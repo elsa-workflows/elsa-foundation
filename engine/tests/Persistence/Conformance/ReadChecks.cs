@@ -18,6 +18,7 @@ internal static class ReadChecks
     internal static IReadOnlyList<Case> Cases { get; } =
     [
         New("a workflow is seen as its last commit left it, until it is deleted", OneWorkflow),
+        New("an accepted start is listed until the first turn of its workflow", PendingStarts),
         New("the list goes through the workflows of a tenant in each order", Lists),
         New("the list selects workflows by what they are", Filters),
         New("the journal is read in the order of the commits", Journal),
@@ -61,6 +62,35 @@ internal static class ReadChecks
         Equal(fingerprint, await host.Reads.ReadStartFingerprintAsync(Tenant, run.Id, default), "the fingerprint of the deleted workflow");
         That(await reads.HasCommittedRetirementAsync(Scope, run), "the deletion was not reported");
         That(!await reads.HasCommittedRetirementAsync(Other, run), "another tenant heard of the deletion");
+    }
+
+    private static async Task PendingStarts(TestHost host)
+    {
+        var reads = await host.OpenReadsAsync();
+        var running = await host.StartAsync("running");
+        That((await PendingAsync(Scope)).SequenceEqual([running.Actor!.Value.Id]), "the start was not listed before its first turn");
+        await host.TellAsync(running, "1", TestWorkflow.Write);
+        That((await PendingAsync(Scope)).Count == 0, "the start was still listed after its first turn");
+
+        var accepted = new List<string>();
+        for (var i = 0; i < 5; i++) accepted.Add((await host.StartAsync(i.ToString())).Actor!.Value.Id);
+        var other = await host.StartAsync("other", tenant: Other.Tenant);
+        That((await PendingAsync(Scope)).SequenceEqual(accepted.Order(StringComparer.Ordinal)), "the accepted starts were not listed in the order of their references");
+        That((await PendingAsync(Other)).SequenceEqual([other.Actor!.Value.Id]), "another tenant did not see its own start alone");
+
+        async Task<List<string>> PendingAsync(BoundScope scope)
+        {
+            const int limit = 2;
+            var found = new List<string>();
+            IReadOnlyList<PendingRootStartHeader> page;
+            do
+            {
+                page = await reads.ReadPendingStartsAsync(scope, found.LastOrDefault(), limit, default);
+                That(page.All(start => start is { Type: HostSide.Workflow, TypeData: "d" }), "a start did not say which workflow it is for");
+                found.AddRange(page.Select(start => start.Reference));
+            } while (page.Count == limit);
+            return found;
+        }
     }
 
     private static async Task Lists(TestHost host)

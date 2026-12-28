@@ -8,4 +8,9 @@
     <PackageReference Include="CShells.Abstractions" />
     <PackageReference Include="Elsa.Specifications.PackageManifest.Generator" PrivateAssets="all" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Dashboard.QueryTests" />
+  </ItemGroup>
+
 </Project>

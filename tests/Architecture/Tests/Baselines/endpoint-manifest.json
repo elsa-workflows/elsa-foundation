@@ -111,6 +111,197 @@
     },
     {
       "authoringModel": "Minimal API",
+      "contentTypes": [],
+      "displayName": "HTTP: DELETE /_elsa/studio/home-layout",
+      "methods": [
+        "DELETE"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 204
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/home-layout"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTOldSSVRF"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsDeleteHomeLayout"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: GET /_elsa/studio/home-layout",
+      "methods": [
+        "GET"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/home-layout"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTOlJFQUQ"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsGetHomeLayout"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: PUT /_elsa/studio/home-layout",
+      "methods": [
+        "PUT"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/home-layout"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTOldSSVRF"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsPutHomeLayout"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: GET /_elsa/studio/home-layout/default",
+      "methods": [
+        "GET"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/home-layout/default"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTL0RFRkFVTFRTOk1BTkFHRQ"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsGetHomeLayoutDefault"
+    },
+    {
+      "authoringModel": "Minimal API",
+      "contentTypes": [
+        "application/json"
+      ],
+      "displayName": "HTTP: PUT /_elsa/studio/home-layout/default",
+      "methods": [
+        "PUT"
+      ],
+      "owner": "Elsa.Studio.Preferences.Api",
+      "ownerKind": "Module",
+      "responses": [
+        {
+          "bodyType": "Elsa.Studio.Preferences.Api.Models.HomeLayoutDocument",
+          "contentTypes": [
+            "application/json"
+          ],
+          "statusCode": 200
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 401
+        },
+        {
+          "bodyType": "System.Void",
+          "contentTypes": [],
+          "statusCode": 403
+        }
+      ],
+      "route": {
+        "value": "/_elsa/studio/home-layout/default"
+      },
+      "securityDisposition": {
+        "kind": "Permission",
+        "value": "Elsa.Permission:v1:a:Kg.U1RVRElPL1BSRUZFUkVOQ0VTL0RFRkFVTFRTOk1BTkFHRQ"
+      },
+      "sourceIdentity": "ElsaStudioPreferencesApiEndpointsPutHomeLayoutDefault"
+    },
+    {
+      "authoringModel": "Minimal API",
       "contentTypes": [
         "application/json"
       ],

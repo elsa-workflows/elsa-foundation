@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Workflows.Dashboard;
 
 /// <summary>Maps the workflow dashboard read surface using ordinary ASP.NET Core endpoints.</summary>
-public static class WorkflowsDashboardApi
+internal static class WorkflowsDashboardApi
 {
     private const string OwnerId = "Elsa.Workflows.Dashboard";
 

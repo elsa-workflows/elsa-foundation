@@ -11,7 +11,7 @@ using MinimalEndpoints;
 
 namespace Elsa.Studio.Dashboard.Api;
 
-public static class DashboardResourcesApi
+internal static class DashboardResourcesApi
 {
     internal static JsonSerializerOptions Json { get; } = CreateJson();
 
@@ -127,7 +127,7 @@ public static class DashboardResourcesApi
 [JsonSerializable(typeof(DashboardAudienceCandidatePage))]
 [JsonSerializable(typeof(DashboardHistoryPage))]
 [JsonSerializable(typeof(object))]
-internal partial class DashboardResourcesJsonContext : JsonSerializerContext
+internal sealed partial class DashboardResourcesJsonContext : JsonSerializerContext
 {
     internal static DashboardResourcesJsonContext WireContext { get; } = new(new JsonSerializerOptions(DashboardResourcesApi.Json));
 }

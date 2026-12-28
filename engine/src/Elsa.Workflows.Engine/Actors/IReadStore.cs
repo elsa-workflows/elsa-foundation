@@ -31,6 +31,12 @@ internal interface IReadStore
     /// <summary>The first <paramref name="limit"/> workflows that <paramref name="query"/> selects after <paramref name="after"/>, in its order.</summary>
     Task<RootListPage> ListActorsAsync(string tenant, ActorQuery query, ActorListBookmark after, int limit, CancellationToken token);
 
+    /// <summary>
+    /// The first <paramref name="limit"/> workflows after the reference <paramref name="after"/>, in the order of the references, whose start was
+    /// accepted and whose first turn has not committed.
+    /// </summary>
+    Task<IReadOnlyList<PendingRootStartHeader>> ListPendingStartsAsync(string tenant, string? after, int limit, CancellationToken token);
+
     /// <summary>The first <paramref name="limit"/> commits of a workflow from <paramref name="fromPosition"/>, that position included.</summary>
     Task<RootJournalPage> ReadJournalAsync(string tenant, string reference, long fromPosition, int limit, CancellationToken token);
 

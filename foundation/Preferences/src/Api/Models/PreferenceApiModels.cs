@@ -2,12 +2,12 @@ using System.Text.Json;
 
 namespace Elsa.Studio.Preferences.Api.Models;
 
-public sealed class GetStudioPreferenceRequest
+internal sealed class GetStudioPreferenceRequest
 {
     public string Namespace { get; set; } = "";
 }
 
-public sealed class PutStudioPreferenceRequest
+internal sealed class PutStudioPreferenceRequest
 {
     public string Namespace { get; set; } = "";
     public int SchemaVersion { get; set; }

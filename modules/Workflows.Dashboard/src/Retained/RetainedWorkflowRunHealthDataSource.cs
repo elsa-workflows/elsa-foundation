@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Dashboard;
 /// Each query reads the tenant's retained runs, up to a fixed limit. The source holds a run's status and times and no
 /// incident counts, so those stay unknown.
 /// </remarks>
-public sealed class RetainedWorkflowRunHealthDataSource(
+internal sealed class RetainedWorkflowRunHealthDataSource(
     IWorkflowRetainedRunSource? runs = null,
     IActivityInspectionContextAsync? inspection = null) : IWorkflowRunHealthDataSource
 {

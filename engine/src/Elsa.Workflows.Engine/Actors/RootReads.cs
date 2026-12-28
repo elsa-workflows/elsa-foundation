@@ -12,7 +12,8 @@ namespace Elsa.Workflows.Engine.Actors;
 /// </summary>
 internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, FoundationReadCursor cursor, int pageSize)
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
-      IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
+      IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads,
+      IPendingRootStartReads
 {
     private const int MaxParkInboxCursorBytes = 1024;
     private readonly int _pageSize = pageSize is > 0 and < int.MaxValue
@@ -96,6 +97,9 @@ internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, Fou
         ArgumentNullException.ThrowIfNull(scope);
         return FoundationRootCreator.IsGeneratedReference(actor.Id) ? await store.ReadCheckpointAsync(scope.Tenant, actor.Id, cancellationToken) : null;
     }
+
+    public ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(BoundScope scope, string? after, int limit, CancellationToken token) =>
+        new(store.ListPendingStartsAsync(scope.Tenant, after, limit, token));
 
     public async ValueTask<ActorTerminalOutput?> ReadTerminalOutputAsync(BoundScope scope, ActorRef actor, long endedAt,
         bool includeValues, CancellationToken cancellationToken = default)

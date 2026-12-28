@@ -2,12 +2,12 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Attention.Api;
 
-public static class AttentionPermissions
+internal static class AttentionPermissions
 {
     public const string Read = "attention:read";
 }
 
-public sealed class AttentionPermissionContributor : IPermissionContributor
+internal sealed class AttentionPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa.Attention.Api";
 

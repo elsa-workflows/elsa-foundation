@@ -207,6 +207,13 @@ internal sealed class EngineActivationCoordinator(
             SlotId = slotId,
         };
 
+        // A slot does not change within one revision, so the slot read at the revision this call expects names the
+        // activation a committed switch replaced, also when the switch's answer is lost.
+        var replaced = occupied is not null && occupied.Revision == command.ExpectedRevision &&
+                        !StringComparer.Ordinal.Equals(occupied.ActiveActivationId, command.ActivationId)
+            ? occupied.ActiveActivationId
+            : null;
+
         // The lease is this call's alone, as on the old core (#2274).
         WorkflowActivationResult? result = null;
         try
@@ -225,7 +232,7 @@ internal sealed class EngineActivationCoordinator(
                     Workflow = NativeExecutableMapper.Map(material, serving.Capabilities, definitionId, activityRegistry: ActivityRegistry)
                 }, material);
                 var selectedPlan = ReferenceEquals(selected, requested) ? plan : serving.Plan(slotId, selected);
-                result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, leaseToken);
+                result = await RunSequenceAsync(command, reference, selectedPlan, publishStarts, replaced, leaseToken);
             }, cancellationToken);
         }
         catch (WorkflowActivationException) { throw; }
@@ -252,7 +259,8 @@ internal sealed class EngineActivationCoordinator(
     }
 
     private async ValueTask<WorkflowActivationResult> RunSequenceAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference,
-        EngineServingPlan plan, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts, CancellationToken cancellationToken)
+        EngineServingPlan plan, IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> publishStarts, string? replaced,
+        CancellationToken cancellationToken)
     {
         var definitionId = command.Identity.DefinitionId;
         try
@@ -267,7 +275,7 @@ internal sealed class EngineActivationCoordinator(
         }
         catch (Exception exception)
         {
-            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.SourceReferenceMint);
+            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.SourceReferenceMint, replaced);
         }
 
         try
@@ -284,7 +292,7 @@ internal sealed class EngineActivationCoordinator(
         }
         catch (Exception exception)
         {
-            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.ProjectionPreparation);
+            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.ProjectionPreparation, replaced);
         }
 
         // 3. Switch.
@@ -296,13 +304,13 @@ internal sealed class EngineActivationCoordinator(
         }
         catch (TriggerOperationException exception) when (exception.Code == "route-conflict")
         {
-            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.ServingCheck);
+            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.ServingCheck, replaced);
         }
         catch (Exception exception)
         {
             // The switch may have committed before it threw; abandoning reads what it did, since a discard refuses an
             // activation that serves.
-            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.SlotTransition);
+            return await AbandonAsync(command, reference, plan, cancellationToken, exception, WorkflowActivationStep.SlotTransition, replaced);
         }
 
         if (StringComparer.Ordinal.Equals(transition.ReplacedActivationId, command.ActivationId))
@@ -312,7 +320,7 @@ internal sealed class EngineActivationCoordinator(
             var refused = await AbandonAsync(command, reference, plan,
                 _ => new(false, WorkflowActivationOutcome.Conflict, transition.Slot, Conflict: transition.Conflict,
                     Diagnostic: Truncate(transition.Diagnostic ?? "The activation slot transition was refused.")),
-                "lost its slot transition to another call activating it");
+                "lost its slot transition to another call activating it", replaced);
             cancellationToken.ThrowIfCancellationRequested();
             return refused;
         }
@@ -554,12 +562,11 @@ internal sealed class EngineActivationCoordinator(
             transition = await activationSwitch.TryDeactivateAsync(
                 new(definitionId, command.SlotName, command.Source, command.ExpectedRevision, timeProvider.GetUtcNow()), others, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            // The switch may have committed before it threw. A slot that names no activation now was emptied by it, and the
-            // deactivation is finished as one that committed; one that names another was moved by another writer, whose
-            // activation is served here as it stands.
+            // The switch may have committed before it threw, a cancellation included. A slot that names no activation now
+            // was emptied by it, and the deactivation is finished as one that committed, or this host would go on serving
+            // it; one that names another was moved by another writer, whose activation is served here as it stands.
             var current = await CurrentSlotAsync(definitionId, command.SlotName);
             if (switchAttempted && current.ActiveActivationId is null && current.Revision > slot.Revision)
             {
@@ -934,7 +941,7 @@ internal sealed class EngineActivationCoordinator(
                     return (current, null);
                 if (repairs > 0 || !IsRepairable(states))
                     return (current, NotServingFailure(current, "its projection is missing or replaced, which only a fault or a manual change leaves. " +
-                                                                 "Unpublish the slot, which turns every activation serving it off, then publish again."));
+                                                                 Remedy(current)));
                 var others = await ListOtherServingActivationsAsync(current.SlotId, activationId, cancellationToken);
                 if (adoption is not null)
                 {
@@ -1223,6 +1230,15 @@ internal sealed class EngineActivationCoordinator(
             await recurringScheduleStore.PrepareActivationAsync(activationId, [], cancellationToken);
     }
 
+    /// <summary>
+    /// How an operator clears a slot whose activation cannot serve. Only Publishing deactivates a slot; the artifact
+    /// reconciler activates and never deactivates, so removing an artifact from a mounted set leaves its slot as it is.
+    /// </summary>
+    private static string Remedy(WorkflowActivationSlot slot) =>
+        slot.Source is not { } owner || owner.IsSameOwnerAs(WorkflowActivationSource.Publishing)
+            ? "Unpublish the slot, which turns every activation serving it off, then publish again."
+            : $"No command clears a slot '{owner.Describe()}' owns, and removing the artifact from its mounted set does not: delete the slot, and the activation's projections and source reference, from the runtime's store, and the next pass activates the artifact again.";
+
     private async ValueTask<WorkflowExecutableSourceReference?> FindLiveReferenceAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken) =>
         slot.ActiveActivationId is { } activationId &&
         await sourceReferenceStore.FindAsync(WorkflowActivationReferenceIdentity.Create(activationId), cancellationToken) is { DeletedAt: null } live
@@ -1272,11 +1288,11 @@ internal sealed class EngineActivationCoordinator(
     }
 
     private async ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference, EngineServingPlan plan,
-        CancellationToken cancellationToken, Exception exception, WorkflowActivationStep failedStep)
+        CancellationToken cancellationToken, Exception exception, WorkflowActivationStep failedStep, string? replaced)
     {
         var result = await AbandonAsync(command, reference, plan,
             slot => new(false, WorkflowActivationOutcome.Failed, slot, Diagnostic: Truncate(SafeMessage(exception)), FailedStep: failedStep),
-            $"failed at step {failedStep}", exception);
+            $"failed at step {failedStep}", replaced, exception);
         if (!result.Succeeded && !IsOwnFailure(exception, cancellationToken)) ExceptionDispatchInfo.Throw(exception);
         return result;
     }
@@ -1284,10 +1300,11 @@ internal sealed class EngineActivationCoordinator(
     /// <summary>
     /// Discards the call's activation unless it serves (<see cref="IWorkflowActivationSwitch.TryDiscardAsync"/>). One that
     /// serves, because a switch committed before it threw, is left to the slot: when the slot names it, this host serves it
-    /// and the call reports it activated.
+    /// and the call reports it activated in the place of <paramref name="replaced"/>.
     /// </summary>
     private async ValueTask<WorkflowActivationResult> AbandonAsync(ActivationCandidate command, WorkflowExecutableSourceReference reference,
-        EngineServingPlan plan, Func<WorkflowActivationSlot, WorkflowActivationResult> failed, string reason, Exception? failure = null)
+        EngineServingPlan plan, Func<WorkflowActivationSlot, WorkflowActivationResult> failed, string reason, string? replaced,
+        Exception? failure = null)
     {
         var definitionId = command.Identity.DefinitionId;
         bool discarded;
@@ -1321,7 +1338,7 @@ internal sealed class EngineActivationCoordinator(
                 await ServeAsync(plan, slot.Revision, CancellationToken.None, publication: eventPublication);
                 await NotifyServingAsync(slot, plan.Served!.Workflow.Id);
                 return await ApplyEventPublicationAsync(slot, eventPublication, CancellationToken.None) ??
-                    new(true, WorkflowActivationOutcome.Activated, slot, await FindLiveReferenceAsync(slot, CancellationToken.None) ?? reference);
+                    new(true, WorkflowActivationOutcome.Activated, slot, await FindLiveReferenceAsync(slot, CancellationToken.None) ?? reference, replaced);
             }
             catch (Exception exception) when (IsOwnFailure(exception, CancellationToken.None))
             {

@@ -165,6 +165,68 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
     }
 
     [SkippableFact]
+    public async Task An_accepted_start_protects_its_version_before_the_first_turn_commits()
+    {
+        Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");
+        await using var host = new SharedPersistenceHostFixture(targets, EnginePostgreSql(SharedPersistenceHostFixture.PrimaryResourceSettings()));
+        await host.StartAsync();
+        var client = host.Process.Client;
+        await SignInAsync(client);
+        var delayId = await ActivityVersionIdAsync(client, "Elsa.Delay");
+        var old = await SubmitAsync(client, $"pending-{Guid.NewGuid():N}", ActivityNode(delayId, "01:00:00", "Duration"));
+        var original = await PostAsync(client, $"publishing/workflows/{old}/publish", new { });
+        var definitionId = Required(await GetAsync(client, $"design/workflows/versions/{old}"), "definition", "id");
+        await SaveOtherVersionAsync();
+        var restored = Required(await PostAsync(client, $"design/workflows/versions/{old}/restore", new { }), "id");
+        var published = await PostAsync(client, $"publishing/workflows/{restored}/publish", new { });
+        Assert.Equal(Required(original, "artifactId"), Required(published, "artifactId"));
+
+        // Admission writes the birth and creator in a separate database from Publishing. Block only
+        // the first turn's list write, leaving both the admission and the guard's reads free to finish.
+        await using var connection = new NpgsqlConnection(targets.EngineConnectionString);
+        await connection.OpenAsync();
+        await using var barrier = await connection.BeginTransactionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "LOCK TABLE elsa_engine_actor_list IN SHARE MODE";
+        await command.ExecuteNonQueryAsync();
+
+        var started = await PostAsync(client, $"runtime/workflows/executables/{Required(published, "artifactId")}/execute",
+            new { sourceReferenceId = Required(published, "sourceReferenceId") });
+        Assert.Equal("Accepted", Required(started, "commandDispatchStatus"));
+        var executionId = Required(started, "workflowExecutionId");
+        var replacement = await SaveOtherVersionAsync();
+        await PostAsync(client, $"publishing/workflows/{replacement}/publish", new { });
+        using var pending = await client.GetAsync($"runtime/workflows/instances/{executionId}");
+        Assert.Equal(HttpStatusCode.NotFound, pending.StatusCode);
+        // Same executable, different publication. Only the version selected at admission is in use.
+        using var unrelated = await client.DeleteAsync($"design/workflows/versions/{old}");
+        Assert.Equal(HttpStatusCode.NoContent, unrelated.StatusCode);
+        await AssertInUseAsync();
+        await barrier.RollbackAsync();
+
+        var running = (await WaitForRunAsync(client, executionId, requireTerminal: false))["instance"];
+        Assert.Equal("Running", Required(running, "status"));
+        Assert.Equal(restored, Required(running, "definitionVersionId"));
+        Assert.Equal(Required(published, "sourceReferenceId"), Required(running, "sourceReferenceId"));
+        await AssertInUseAsync();
+        await PostAsync(client, $"runtime/workflows/instances/{executionId}/cancel", new { });
+        Assert.Equal("Cancelled", Required(await WaitForRunAsync(client, executionId, requireTerminal: true), "instance", "status"));
+        using var deleted = await client.DeleteAsync($"design/workflows/versions/{restored}");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        async Task<string> SaveOtherVersionAsync() => Required(await PostAsync(client, "design/workflows/versions/ingest",
+            new { definitionId, state = WorkflowState(ActivityNode(delayId, "02:00:00", "Duration")) }), "id");
+
+        async Task AssertInUseAsync()
+        {
+            using var response = await client.DeleteAsync($"design/workflows/versions/{restored}");
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<JsonNode>();
+            Assert.Contains("runs that are not finished", (string?)problem!["errors"]!["generalErrors"]![0], StringComparison.Ordinal);
+        }
+    }
+
+    [SkippableFact]
     public async Task Separate_diagnostics_resource_keeps_representative_workflow_on_primary_after_restart()
     {
         Skip.IfNot(targets.IsAvailable, targets.SkipReason ?? "Docker/PostgreSQL unavailable.");

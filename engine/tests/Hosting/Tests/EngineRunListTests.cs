@@ -1,4 +1,7 @@
 using Elsa.Actors.Hosting;
+using Elsa.Workflows.Engine.Model.WorkflowActors;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Net;
@@ -324,6 +327,48 @@ public sealed class EngineRunListTests
                 scopeId, testScope.ExpiresAt, Tenant, testScope.Partition.Value, scopeId, "test", "draft", null, "1", "1", "digest", null));
             return view with { Header = view.Header with { Tenant = isolated.Tenant, TypeData = data.ToJsonString() } };
         }
+    }
+
+    [Fact]
+    public async Task Unfinished_runs_include_pending_starts_across_pages_only_for_the_requested_tenant_and_definition()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = timeout.Token;
+        var folder = Directory.CreateTempSubdirectory("elsa-pending-starts-");
+        try
+        {
+            // No owner takes the first turn. Reopen reads after admission to prove the store holds the evidence.
+            var store = new SqliteEmbeddedFoundation(Path.Join(folder.FullName, "engine.db"), "pending", WorkflowActor.ActorType);
+            await store.PrepareStoreAsync((connection, stop) =>
+                EngineMigrations.ApplyAsync("Sqlite", connection, new(), cancellationToken: stop), token);
+            var ingress = await store.OpenIngressAsync(token);
+            WorkflowStart order = new("native", "shared", Definition: "orders");
+            WorkflowPublishedStart publication = new("reference", "WorkflowDefinition", "orders", "1", "orders-v1", "1",
+                "activation", "slot", "default", 1, "digest", null);
+            for (var i = 0; i < 65; i++)
+                await AdmitAsync(Scope, $"start-{i}", WorkflowActor.StartPublished(order, publication with { DefinitionVersionId = $"v{i}" }));
+            await AdmitAsync(Scope, "without-version", WorkflowActor.Start(order));
+            await AdmitAsync(Scope, "another-definition", WorkflowActor.StartPublished(order with { Definition = "invoices" }, publication));
+            await AdmitAsync(EmbeddedActorTenant.Isolate(Scope, "other"), "another-tenant", WorkflowActor.StartPublished(order, publication));
+            await AdmitAsync(Scope, "test", WorkflowActor.Start(order, null, new WorkflowTestStart("scope", DateTimeOffset.UtcNow.AddMinutes(1),
+                Tenant, "partition", "source", "test", "draft", null, "draft", "1", "digest", null)));
+
+            var reads = store.CreateReads();
+            var runs = new EngineRuns(Scope, _ => ValueTask.FromResult(reads));
+            Assert.Empty(await runs.ListAsync("orders", token).ToArrayAsync(token));
+            var unfinished = await new EngineUnfinishedWorkflowRunReader(runs, new Access(HostTenant)).ListAsync("orders", token).ToArrayAsync(token);
+            Assert.All(unfinished, run => Assert.Equal("shared", run.ArtifactId));
+            Assert.Single(unfinished, run => run.DefinitionVersionId is null);
+            Assert.Equal(Enumerable.Range(0, 65).Select(i => $"v{i}").Order(),
+                unfinished.Select(run => run.DefinitionVersionId).OfType<string>().Order());
+
+            async Task AdmitAsync(BoundScope scope, string id, Elsa.Actors.Core.StartSpec start)
+            {
+                var receipt = await ingress.SendAsync(scope, new Target.Start(start), id, Kinds.Start, cancellationToken: token);
+                Assert.Equal(AdmissionOutcome.Accepted, receipt.Outcome);
+            }
+        }
+        finally { folder.Delete(recursive: true); }
     }
 
     /// <summary>What the check before a version is deleted reads: every run of the workflow that can still go on, on all pages.</summary>

@@ -2,7 +2,7 @@ using Elsa.Workflows.Design.Persistence.Core.Entities;
 
 namespace Elsa.Workflows.Dashboard;
 
-public sealed class UnavailableWorkflowPortfolioDataSource : IWorkflowPortfolioDataSource
+internal sealed class UnavailableWorkflowPortfolioDataSource : IWorkflowPortfolioDataSource
 {
     public bool IsAvailable => false;
     public ValueTask<WorkflowPortfolioBaseCounts> QueryBaseCountsAsync(string tenantId, DateTimeOffset asOf, CancellationToken cancellationToken = default) =>

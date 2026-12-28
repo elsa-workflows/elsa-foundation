@@ -14,8 +14,12 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads, Contract.IActorTerminalOutputReads,
     ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
     ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues,
-    ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads
+    ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
 {
+    ValueTask<IReadOnlyList<PendingRootStartHeader>> IPendingRootStartReads.ReadPendingStartsAsync(ActorCore.BoundScope scope,
+        string? after, int limit, CancellationToken token) =>
+        reads.ReadPendingStartsAsync(scope, after, limit, token);
+
     private readonly RootAdmission admission;
     private readonly RootReads reads;
     private readonly Func<ActorCore.BoundScope, string, bool>? authorizeOperator;

@@ -1,8 +1,12 @@
+using System.Text.Json;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.Migrations.Tests;
+using Elsa.Studio.Preferences.Core.Contracts;
+using Elsa.Studio.Preferences.Core.Models;
 using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
-using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities;
+using Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests;
@@ -47,29 +51,20 @@ public sealed class ModuleSchemaMigrationTests
 
     private static async Task RoundTripsAsync(string provider, string connection, string? schema)
     {
-        var type = ContextType(provider);
-        var id = $"round-trip-{Guid.NewGuid():N}";
-        await using (var context = (StudioPreferencesDbContext)ModuleContextCatalog.Create(type, connection, schema: schema))
-        {
-            context.Preferences.Add(new StudioPreferenceRecord
-            {
-                Id = id,
-                SubjectId = "subject",
-                TenantId = "tenant",
-                StudioHostId = "host",
-                Namespace = "namespace",
-                PreferenceSchemaVersion = 1,
-                SchemaVersion = StudioPreferencesEfModule.SchemaVersion,
-                ValueJson = """{"theme":"stone"}""",
-                UpdatedAt = DateTimeOffset.UnixEpoch,
-                Revision = 1
-            });
-            await context.SaveChangesAsync();
-        }
+        await using var services = new ServiceCollection()
+            .AddStudioPreferencesEntityFrameworkCore(new() { Provider = provider, ConnectionString = connection, Schema = schema })
+            .BuildServiceProvider();
+        var key = new StudioPreferenceKey($"round-trip-{Guid.NewGuid():N}", "tenant", "host", "namespace");
+        await using (var scope = services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<IStudioPreferenceStore>().WriteAsync(
+                key,
+                new StudioPreferenceWrite(1, JsonDocument.Parse("""{"theme":"stone"}""").RootElement),
+                StudioPreferenceWriteCondition.MustNotExist,
+                DateTimeOffset.UnixEpoch);
 
-        await using var reader = (StudioPreferencesDbContext)ModuleContextCatalog.Create(type, connection, schema: schema);
-        var stored = await reader.Preferences.OrderBy(record => record.Id).SingleAsync(record => record.Id == id);
-        Assert.Equal("""{"theme":"stone"}""", stored.ValueJson);
+        await using var reading = services.CreateAsyncScope();
+        var stored = await reading.ServiceProvider.GetRequiredService<IStudioPreferenceStore>().FindAsync(key);
+        Assert.Equal("stone", stored!.Value.GetProperty("theme").GetString());
     }
 
     /// <summary>

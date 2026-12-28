@@ -529,7 +529,7 @@ public sealed class DomainManagementApiCompositionTests
             new WorkflowsPublishingApiFeature().MapEndpoints(app, app.Environment);
             runtimeApi.MapEndpoints(app, app.Environment);
             StructuredLogsApi.MapStructuredLogsApi(app);
-            StudioPreferencesApi.MapStudioPreferencesApi(app);
+            new StudioPreferencesApiFeature().MapEndpoints(app, app.Environment);
             if (includeExpressions)
                 new ExpressionsApiFeature().MapEndpoints(app, app.Environment);
             app.Use(async (context, next) =>

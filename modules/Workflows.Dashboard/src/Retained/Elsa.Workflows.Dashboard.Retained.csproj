@@ -27,4 +27,9 @@
     <PackageReference Include="ValenceWorks.MinimalEndpoints" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Dashboard.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -21,7 +21,7 @@ namespace Elsa.Studio.Preferences.Api;
 /// <see cref="IStudioPreferenceStore"/>; the reserved subject
 /// <see cref="StudioHomeLayout.DefaultSubjectId"/> holds the tenant/host default.
 /// </summary>
-public static class StudioHomeLayoutApi
+internal static class StudioHomeLayoutApi
 {
     public const string UserRoute = "/_elsa/studio/home-layout";
     public const string DefaultRoute = "/_elsa/studio/home-layout/default";

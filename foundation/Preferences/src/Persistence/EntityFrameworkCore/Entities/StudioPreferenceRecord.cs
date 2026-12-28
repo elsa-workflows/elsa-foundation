@@ -4,7 +4,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.Entities;
 /// Relational projection of one Studio preference document. The explicit scope columns are retained
 /// beside the canonical identity hash so a hash collision cannot expose another subject's preference.
 /// </summary>
-public sealed class StudioPreferenceRecord
+internal sealed class StudioPreferenceRecord
 {
     public string Id { get; set; } = "";
     public string SubjectId { get; set; } = "";

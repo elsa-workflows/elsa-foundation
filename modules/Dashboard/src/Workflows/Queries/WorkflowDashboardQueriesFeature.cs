@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Workflows.Dashboard.Queries;
 
-public static class WorkflowDashboardQueryPermissions
+internal static class WorkflowDashboardQueryPermissions
 {
     public const string Read = "workflows/dashboard-queries:read";
 }
