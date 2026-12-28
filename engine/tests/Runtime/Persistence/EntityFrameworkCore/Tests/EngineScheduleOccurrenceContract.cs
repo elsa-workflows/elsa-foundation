@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
@@ -34,7 +35,8 @@ internal static partial class EngineScheduleOccurrenceContract
         var references = new EfWorkflowExecutableSourceReferenceStore(context, access, new Codec(), clock);
         var bindings = new EfWorkflowTriggerBindingStore(context, access);
         var authority = new EfWorkflowActivationAuthority(context, access);
-        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock);
+        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock, [],
+            recurringScheduleStore: null, scheduleCutoverClock: CutoverClock(scope.Persistence, clock));
         var controls = new EfRuntimeScheduleControlStore(context, access);
         var store = Store(context, access, clock);
         ValueTask<bool> AcceptAsync(RuntimeScheduleOccurrence offer, DateTimeOffset? scheduleNow = null) =>
@@ -43,7 +45,8 @@ internal static partial class EngineScheduleOccurrenceContract
         var second = first with { ArtifactId = "replacement-material", DefinitionVersionId = "material-v2", ArtifactHash = "replacement-hash" };
         foreach (var identity in new[] { first, second }) await artifacts.SaveAsync(Executable(identity, node));
 
-        async Task PrepareAsync(WorkflowExecutableIdentity identity, string activation, string name, string trigger = node, string? overrideKey = null)
+        async Task PrepareAsync(WorkflowExecutableIdentity identity, string activation, string name, string trigger = node,
+            Dictionary<string, string>? metadata = null)
         {
             var slot = WorkflowActivationSlotIdentity.Create(identity.DefinitionId, name);
             var logicalKey = $"schedule:{identity.DefinitionId}:{trigger}";
@@ -56,8 +59,7 @@ internal static partial class EngineScheduleOccurrenceContract
                 [new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, trigger, key), identity.ArtifactId,
                     identity.DefinitionId, identity.ArtifactVersion, identity.ArtifactHash, trigger,
                     RuntimeScheduleOccurrence.ReservationType, key, null,
-                    new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = overrideKey ?? logicalKey }, Now,
-                    activation, slot, TriggerCardinality.ReservationOnly, false)]);
+                    metadata ?? ClaimMetadata(logicalKey), Now, activation, slot, TriggerCardinality.ReservationOnly, false)]);
         }
 
         async Task<WorkflowActivationSlot> PublishAsync(WorkflowExecutableIdentity identity, string activation, long expectedRevision)
@@ -77,7 +79,8 @@ internal static partial class EngineScheduleOccurrenceContract
         var exact = Assert.IsType<RuntimeScheduleControl>(await controls.FindAsync(scope, scheduleKey));
         Assert.Equal(new(scope, scheduleKey, first.DefinitionId, node, 1,
             new(WorkflowActivationSlotIdentity.Create(first.DefinitionId, slotName), slotName, original.ActivationId, 1,
-                WorkflowActivationReferenceIdentity.Create(original.ActivationId), first)), exact);
+                WorkflowActivationReferenceIdentity.Create(original.ActivationId), first, exact.Owner!.Continuity)), exact);
+        Assert.Equal((Stimulus, clock.GetUtcNow()), (exact.Owner.Continuity.Stimulus, exact.Owner.Continuity.FoundationActivatedAt));
         Assert.False(await AcceptAsync(original with { Due = Now.AddSeconds(1) }));
         var clockReads = 0;
         Assert.False(await store.TryAcceptAsync(original, _ => ValueTask.FromResult(++clockReads == 3 ? original.AcceptBefore : Now)));
@@ -136,9 +139,28 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.False(await AcceptAsync(replacement with { ArmGeneration = 5, TimerDeliveryId = "inactive-binding" }));
         await bindings.SaveAsync(binding);
 
-        await PrepareAsync(first, "malformed-claim", "Malformed", overrideKey: "another-definition");
+        await PrepareAsync(first, "malformed-claim", "Malformed", metadata: ClaimMetadata("another-definition"));
         await Assert.ThrowsAsync<InvalidDataException>(() => activationSwitch.TryActivateAsync(Request("malformed-claim", "Malformed", 0)).AsTask());
         Assert.Null(await authority.FindAsync(first.DefinitionId, "Malformed"));
+        // The engine records the digest of what a schedule fires on with every claim, so a claim or a stored owner without it is not the engine's.
+        var withoutStimulus = new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = scheduleKey };
+        var withInterval = new Dictionary<string, string>(withoutStimulus) { [RuntimeScheduleControl.ScheduleStimulusMetadata] = "PT1S" };
+        foreach (var (activation, metadata) in new[] { ("claim-without-stimulus", withoutStimulus), ("claim-with-interval", withInterval) })
+        {
+            await PrepareAsync(first, activation, "Unclaimed", metadata: metadata);
+            await Assert.ThrowsAsync<InvalidDataException>(() => activationSwitch.TryActivateAsync(Request(activation, "Unclaimed", 0)).AsTask());
+            Assert.Null(await authority.FindAsync(first.DefinitionId, "Unclaimed"));
+        }
+        Assert.Equal(secondControl, await controls.FindAsync(scope, scheduleKey));
+        var controlRow = (await context.EngineScheduleControls.AsNoTracking().ToListAsync()).Single(row =>
+            RuntimeArtifactJson.Deserialize<RuntimeScheduleControl>(row.ContentJson).ScheduleKey == scheduleKey);
+        var storedControl = context.EngineScheduleControls.Where(row => row.Id == controlRow.Id);
+        var content = JsonNode.Parse(controlRow.ContentJson)!.AsObject();
+        Assert.True(content["owner"]!.AsObject().Remove("continuity"));
+        var withoutContinuity = content.ToJsonString();
+        Assert.Equal(1, await storedControl.ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentJson, withoutContinuity)));
+        await Assert.ThrowsAsync<InvalidDataException>(() => controls.FindAsync(scope, scheduleKey).AsTask());
+        Assert.Equal(1, await storedControl.ExecuteUpdateAsync(set => set.SetProperty(row => row.ContentJson, controlRow.ContentJson)));
         Assert.Equal(secondControl, await controls.FindAsync(scope, scheduleKey));
 
         await PrepareAsync(first, "lower-green", "Green");
@@ -161,7 +183,8 @@ internal static partial class EngineScheduleOccurrenceContract
         {
             await using var contenderDb = open();
             var contenderSwitch = new EfWorkflowActivationSwitch(new EfWorkflowActivationAuthority(contenderDb, access),
-                new EfWorkflowTriggerBindingStore(contenderDb, access), new EfWorkflowExecutableSourceReferenceStore(contenderDb, access, new Codec(), clock), access, clock);
+                new EfWorkflowTriggerBindingStore(contenderDb, access), new EfWorkflowExecutableSourceReferenceStore(contenderDb, access, new Codec(), clock), access, clock, [],
+                recurringScheduleStore: null, scheduleCutoverClock: CutoverClock(scope.Persistence, clock));
             await begin.Task;
             try
             {
@@ -311,6 +334,18 @@ internal static partial class EngineScheduleOccurrenceContract
         await CheckPublicationHandoffAsync(open);
     }
 
+    private static readonly string Stimulus = new('5', 64);
+
+    /// <summary>What the engine records with a schedule claim: its logical key, and the digest of its interval or expression.</summary>
+    private static Dictionary<string, string> ClaimMetadata(string key) => new()
+    {
+        [RuntimeScheduleControl.ScheduleKeyMetadata] = key,
+        [RuntimeScheduleControl.ScheduleStimulusMetadata] = Stimulus
+    };
+
+    private static WorkflowScheduleCutoverClock CutoverClock(PersistenceScope scope, TimeProvider clock) =>
+        new(scope, _ => ValueTask.FromResult(clock.GetUtcNow().ToUnixTimeMilliseconds()));
+
     private static async Task CheckDefaultAliasHandoffAsync(Func<RuntimeDbContext> open)
     {
         const string defaultTenant = PersistenceScope.DefaultValue;
@@ -330,7 +365,8 @@ internal static partial class EngineScheduleOccurrenceContract
         var references = new EfWorkflowExecutableSourceReferenceStore(context, access, new Codec(), clock);
         var bindings = new EfWorkflowTriggerBindingStore(context, access);
         var authority = new EfWorkflowActivationAuthority(context, access);
-        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock);
+        var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock, [],
+            recurringScheduleStore: null, scheduleCutoverClock: CutoverClock(unqualified.Persistence, clock));
         var claims = new EfIngressReservationStore(context, access);
         await artifacts.SaveAsync(Executable(identity, node));
 
@@ -348,15 +384,16 @@ internal static partial class EngineScheduleOccurrenceContract
             await bindings.PrepareActivationAsync(activation,
                 [new(WorkflowTriggerBinding.BuildId(activation, identity.ArtifactId, node, claim), identity.ArtifactId,
                     definition, identity.ArtifactVersion, identity.ArtifactHash, node, RuntimeScheduleOccurrence.ReservationType,
-                    claim, null, new Dictionary<string, string> { [RuntimeScheduleControl.ScheduleKeyMetadata] = key }, Now,
-                    activation, slot, TriggerCardinality.ReservationOnly, false)]);
+                    claim, null, ClaimMetadata(key), Now, activation, slot, TriggerCardinality.ReservationOnly, false)]);
             Assert.True((await activationSwitch.TryActivateAsync(new(definition, slotName, activation,
                 WorkflowActivationSource.Publishing, i, Now))).Succeeded);
 
             await using var restarted = open();
             var reader = new EfRuntimeScheduleControlStore(restarted, access);
+            var continuity = (await reader.FindAsync(unqualified, key))!.Owner!.Continuity;
+            Assert.Equal(Stimulus, continuity.Stimulus);
             var expected = new RuntimeScheduleControl(exact, key, definition, node, i + 1,
-                new(slot, slotName, activation, i + 1, sourceReferenceId, identity));
+                new(slot, slotName, activation, i + 1, sourceReferenceId, identity, continuity));
             Assert.Equal(expected, await reader.FindAsync(unqualified, key));
             Assert.Equal(expected, await reader.FindAsync(named, key));
             Assert.Equal(expected, Assert.Single((await reader.ListAsync(unqualified, null, 1)).Items));
@@ -421,11 +458,13 @@ internal static partial class EngineScheduleOccurrenceContract
 
         clock.Advance(TimeSpan.FromSeconds(5));
         failClock = true;
+        var originalCutoverId = EfRuntimeScheduleControlStore.CutoverId(unqualified.Persistence, slot, 1, initial.Stamp);
+        var originalCutover = context.EngineScheduleCutovers.Where(row => row.Id == originalCutoverId);
         var clockRefusal = await Assert.ThrowsAsync<InvalidOperationException>(() => Publish(next, "repub-no-clock", 1, named, stimulus));
         Assert.Equal("The Foundation clock is unavailable.", clockRefusal.Message);
         Assert.Equal(firstActivation, (await authority.FindAsync(definition, slotName))?.ActiveActivationId);
         Assert.Equal(initial, (await controls.FindAsync(unqualified, key))!.Owner!.Continuity);
-        Assert.Empty(await context.EngineScheduleCutovers.AsNoTracking().ToListAsync());
+        Assert.False(await originalCutover.AnyAsync());
         failClock = false;
         var middle = await Publish(next, "repub-middle", 1, named, stimulus);
         Assert.Equal(initial.Stamp, middle.Stamp);
@@ -435,8 +474,6 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(initial.Stamp, latest.Stamp);
         Assert.Equal(Now.AddSeconds(10), latest.FoundationActivatedAt);
         Assert.Equal(4, clockReads);
-        var originalCutoverId = EfRuntimeScheduleControlStore.CutoverId(unqualified.Persistence, slot, 1, initial.Stamp);
-        var originalCutover = context.EngineScheduleCutovers.Where(row => row.Id == originalCutoverId);
         var storedCutover = await originalCutover.AsNoTracking().SingleAsync();
         Assert.Equal(middle.FoundationActivatedAt.UtcTicks, storedCutover.ActivatedAtUtcTicks);
         Assert.Equal(1, await originalCutover.ExecuteUpdateAsync(set => set.SetProperty(row => row.SchemaVersion, "0.9.0")));
@@ -543,7 +580,7 @@ internal static partial class EngineScheduleOccurrenceContract
                 expected, processTime));
             Assert.True(result.Succeeded);
             Assert.Equal(processTime, result.Slot.UpdatedAt);
-            return Assert.IsType<RuntimeScheduleContinuity>((await controls.FindAsync(scope, key))!.Owner!.Continuity);
+            return (await controls.FindAsync(scope, key))!.Owner!.Continuity;
         }
     }
 
