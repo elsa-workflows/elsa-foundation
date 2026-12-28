@@ -13,10 +13,10 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// <summary>
 /// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
 /// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
-/// the kept responses and what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
+/// the kept responses, everything that keeps an ended workflow from being deleted, and what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
 /// No case can show from outside which errors pass, or that a commit which has begun waits for the caller only.
 /// </summary>
-internal static class DeliveryChecks
+internal static partial class DeliveryChecks
 {
     private const string Tenant = "acme";
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
@@ -43,6 +43,13 @@ internal static class DeliveryChecks
         New("a schedule takes controls in the order of their revisions", ScheduleControls),
         New("many controls at the same time create one schedule, and the newest one wins", ConcurrentControls),
         New("an occurrence of a schedule starts one workflow", Occurrences),
+        New("one of many first changes of a retention policy applies", ConcurrentPolicies),
+        New("a retention policy that its rules did not write is refused", ForeignPolicy),
+        New("a retention policy stays as it is while a sweep deletes by it", HeldPolicy),
+        New("a shorter window says how many workflows it deletes", NewlyExpired),
+        New("a sweep goes through the ended workflows, oldest first", Sweep),
+        New("two sweeps at the same time delete each workflow once", ConcurrentSweeps),
+        New("a workflow that got work after a sweep saw it is kept", WorkAfterRead),
     ];
 
     private static Case New(string name, Func<Host, Task> body) => new("deliveries: " + name, Level.Required, async context =>
@@ -386,6 +393,15 @@ internal static class DeliveryChecks
             }, default))!;
         }
 
+        /// <summary>Starts a workflow and ends it.</summary>
+        internal async Task<Admission> EndAsync(string operation, string tenant = Tenant)
+        {
+            var started = await StartAsync(operation, tenant);
+            await SendAsync(started, "stop", Probe.End, tenant);
+            await RunUntilAsync(() => ReceivedBy(started).Any(message => message.Kind == Probe.End));
+            return started;
+        }
+
         /// <summary>Deletes a workflow that ends or has ended.</summary>
         internal async Task DeleteAsync(Admission workflow)
         {
@@ -447,6 +463,7 @@ internal static class DeliveryChecks
         public string Type => type;
         internal List<(ActorRef Actor, Message Message)> Received { get; } = [];
         internal bool Fails { get; set; } = true;
+        internal ActorRef? Protected { get; set; }
 
         public ValueTask TurnAsync(IActorTurn turn, CancellationToken cancellationToken)
         {
@@ -461,6 +478,6 @@ internal static class DeliveryChecks
         public ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
         public RestorePlan RestoreWaits(ActorHeader header, string state) => new([], [], []);
         public long TerminalGrowth(ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(ActorHeader header, string state, long now) => false;
+        public bool ProtectsDeletion(ActorHeader header, string state, long now) => header.Ref == Protected;
     }
 }

@@ -78,7 +78,7 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
         public async ValueTask<EngineStoreAccess> OpenAsync(CancellationToken token)
         {
             var foundation = await ServerHosting.OpenFoundationAsync(OpenDatabase, _host.ActorType, Requests, cancellationToken: token);
-            return new(foundation, foundation, foundation);
+            return new(foundation, foundation, foundation.RetentionPolicies);
         }
 
         public async Task<IIngress> OpenOperatorsAsync(Func<BoundScope, ActorRef, string, bool> authorize, CancellationToken token) =>

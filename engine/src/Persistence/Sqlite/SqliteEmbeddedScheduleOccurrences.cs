@@ -1,8 +1,5 @@
-using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
 
@@ -30,34 +27,7 @@ public sealed partial class SqliteEmbeddedFoundation
         RootSchedules.RequireActorType(scheduleActorType);
         if (scheduleActorType == actorType)
             throw new ArgumentException("The schedule actor type must differ from the workflow type.", nameof(scheduleActorType));
-        var store = new SqliteEmbeddedHosting.ScheduleStore(InstalledPath, actorType, shared, holdReplyEdge);
+        var store = new SqliteEmbeddedHosting.SqliteFileStore(InstalledPath, actorType, shared, holdReplyEdge);
         return new(store, scheduleActorType, shared?.Pressure);
-    }
-}
-
-public static partial class SqliteEmbeddedHosting
-{
-    /// <summary>Schedules in one SQLite file. Each transaction holds the file only while it runs.</summary>
-    internal sealed class ScheduleStore(string databasePath, string workflowType, SqliteDirectRequests? requests, bool holdReplyEdge)
-        : IDeliveryStore
-    {
-        public async Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
-            CancellationToken? caller = null)
-        {
-            try
-            {
-                using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token, out _, holdReplyEdge)!;
-                requests?.RequireBinding(file.Path, workflowType);
-                IDeliveryStore store = new DeliveryStore(() => new EngineDb(file.Options));
-                return await store.RunAsync(work, token, readOnly, caller);
-            }
-            catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
-            {
-                token.ThrowIfCancellationRequested();
-                throw new TimeoutException("SQLite schedule access could not acquire its store lock.", error);
-            }
-        }
-
-        public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
     }
 }

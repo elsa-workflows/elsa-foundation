@@ -201,9 +201,9 @@ internal static partial class WorkerPickupRouteChecks
                 Check(actor.Entries == 1 && await LeaseAsync(retired, generation: 0) is { Slot: null, EnteredAt: null },
                     "retirement between discovery and acquisition refuses the old ticket and the sweep continues");
                 Check(previous.TicketPayload != current.TicketPayload, "the two committed ticket bodies are distinct");
-                var refused = await SqliteEmbeddedHosting.RunRetentionPolicyAsync(path,
-                    store => store.WorkerJobs.TryGrantDispatchedWorkerJobAsync(current with { TicketPayload = previous.TicketPayload },
-                        "route-control", 2, TimeSpan.FromSeconds(3), token), token);
+                var store = new EfStore(() => SqliteHostLifetimeChecks.OpenDb(path));
+                var refused = await store.WorkerJobs.TryGrantDispatchedWorkerJobAsync(current with { TicketPayload = previous.TicketPayload },
+                    "route-control", 2, TimeSpan.FromSeconds(3), token);
                 Check(refused is null && await LeaseAsync(queued, generation: 0) is { Number: 0, Slot: null, EnteredAt: null } &&
                     actor.Entries == 1, "a body mismatch at the exact current identity leaves the ticket queued and ungranted");
 

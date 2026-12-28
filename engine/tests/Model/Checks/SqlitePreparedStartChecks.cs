@@ -211,7 +211,7 @@ internal static class SqlitePreparedStartChecks
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
                     $"a non-retired root keeps its executable present ({kind})");
-            var policies = (ActorCore.IActorRetentionPolicies)foundation;
+            var policies = foundation.RetentionPolicies;
             Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero), long.MaxValue, cancellationToken: token) is
                 { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied }, "the host configures eligibility for terminal retirement");
             await new RetentionSweepChecks(policies, new TerminalActor(), scope, () => Open(path), token).SweepAsync();

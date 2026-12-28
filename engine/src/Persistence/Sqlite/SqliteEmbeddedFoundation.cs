@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
 /// <summary>Composes one shipped Embedded owner and its caller interface over a dedicated SQLite file.</summary>
 /// <remarks>Prepare the file with <see cref="PrepareStoreAsync"/> on this instance before starting the owner or using the interfaces.</remarks>
-public sealed partial class SqliteEmbeddedFoundation : ActorCore.IActorRetentionPolicies
+public sealed partial class SqliteEmbeddedFoundation
 {
     private readonly string path;
     private readonly string node;
@@ -131,25 +131,11 @@ public sealed partial class SqliteEmbeddedFoundation : ActorCore.IActorRetention
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
+    /// <summary>How long the tenants of this file keep the roots that ended.</summary>
+    public ActorCore.IActorRetentionPolicies RetentionPolicies =>
+        new RootRetention(new SqliteEmbeddedHosting.SqliteFileStore(InstalledPath, actorType, requests: null, holdReplyEdge: false), actorType);
 
     /// <summary>Creates a paged reader of committed roots, inboxes and journals.</summary>
-    ValueTask<ActorCore.ActorRetentionPolicy> ActorCore.IActorRetentionPolicies.ReadRetentionPolicyAsync(
-        ActorCore.BoundScope scope, CancellationToken cancellationToken) =>
-        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
-            store => store.ReadRootRetentionPolicyAsync(scope, actorType, cancellationToken), cancellationToken);
-
-    ValueTask<ActorCore.ActorRetentionPolicyChange> ActorCore.IActorRetentionPolicies.TryApplyRetentionPolicyAsync(
-        ActorCore.BoundScope scope, long expectedRevision, ActorCore.ActorRetentionWindows proposed, long automaticNewlyEligibleLimit,
-        string? confirmation, CancellationToken cancellationToken) =>
-        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
-            store => store.TryApplyRootRetentionPolicyAsync(scope, actorType, expectedRevision, proposed, automaticNewlyEligibleLimit, confirmation, cancellationToken),
-            cancellationToken);
-
-    ValueTask<ActorCore.ActorRetentionPage> ActorCore.IActorRetentionPolicies.DeleteExpiredAsync(ActorCore.BoundScope scope,
-        ActorCore.IActorType actor, int limit, ActorCore.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
-        SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
-            store => store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, cancellationToken), cancellationToken);
-
     public ActorCore.IActorReads CreateReads(int pageSize = 100) => SqliteEmbeddedHosting.CreateFoundationReads(InstalledPath, pageSize);
 
     /// <summary>Reads the store clock used to set held-request deadlines.</summary>
