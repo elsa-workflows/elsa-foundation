@@ -42,6 +42,7 @@ internal static class RootParkRetryChecks
             await using (var owner = await OwnAsync("first"))
             {
                 parked = await DriveAsync(owner, early, row => row is { Status: InstanceStatus.Faulted, Revision: 2 });
+                Check(!await CanRecoverAsync(early, ActorCore.RecoverMode.Resume), "a workflow that failed at its start offers no Resume");
                 await RecoverAsync(early, "resume", retry: false);
                 parked = await DriveAsync(owner, early, row => row.Revision > 2);
                 Check(parked is { Status: InstanceStatus.Faulted, State: null } && probe.Starts.Count == 1 &&
@@ -73,6 +74,7 @@ internal static class RootParkRetryChecks
                 "an operator ends a workflow between its Retry and the delivery of the start");
             await CheckNothingIsKeptAsync(await DriveAsync(last, ended, row => row.Status == InstanceStatus.Cancelled));
 
+            await CheckTooManyArrivalsAsync(last);
             await CheckSharedOriginAsync(last);
             return 0;
 
@@ -87,6 +89,20 @@ internal static class RootParkRetryChecks
                 Check(probe.Results is ["\"done\"", "\"done\""] && probe.Jobs == 1 && probe.Starts.Count == 3 && finished.Jobs is null,
                     "a workflow that failed on the result of its job gets that result again, and the job does not run again");
                 await CheckNothingIsKeptAsync(finished);
+            }
+
+            async Task CheckTooManyArrivalsAsync(Worker owner)
+            {
+                probe.Results.Clear();
+                var crowded = await StartAsync("crowded");
+                var failed = await DriveAsync(owner, crowded, row => row.Status == InstanceStatus.Faulted);
+                Check(await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
+                    "a workflow that has a state offers a Retry and a Resume");
+                for (var index = 0; index <= InMemoryStore.ParkPageLimit; index++)
+                    await admission.AdmitDirectAsync(tenant, crowded.Id, "arrival-" + index, "note", null, cancellationToken: token);
+                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.Done) > InMemoryStore.ParkPageLimit);
+                Check(!await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && !await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
+                    "it offers neither once more has arrived than one recovery can deliver");
             }
 
             // Detached background work counts as work of the workflow that started it.
@@ -113,12 +129,19 @@ internal static class RootParkRetryChecks
 
             async Task RecoverAsync(ActorCore.ActorRef target, string operation, bool retry)
             {
-                var (item, _) = await store.ReadRootActorAsync(tenant, target.Id, token) ?? throw new InvalidOperationException("The parked workflow is missing.");
-                var selection = RootSelection.SealPark(await admission.OpenJournalCursorAsync(token), tenant, target.Id, item.ParkRevision!.Value, item.ParkAt!.Value);
-                Check(await store.CanRetryParkDeliveryAsync(tenant, target.Id, new(item.ParkRevision.Value, item.ParkAt.Value), token) &&
+                var mark = await ReadMarkAsync(target);
+                var selection = RootSelection.SealPark(await admission.OpenJournalCursorAsync(token), tenant, target.Id, mark.Revision, mark.At);
+                Check(await CanRecoverAsync(target, ActorCore.RecoverMode.Retry) &&
                       (await admission.OperateAsync(tenant, target, operation, Kinds.Recover, selection, null, null, token, retryFailedDelivery: retry))
                           .Outcome == ActorCore.AdmissionOutcome.Accepted, $"the workflow offers a Retry, and {operation} is accepted");
             }
+
+            async Task<bool> CanRecoverAsync(ActorCore.ActorRef target, ActorCore.RecoverMode mode) =>
+                await ((IRootReadStore)store).CanRecoverParkAsync(tenant, target.Id, await ReadMarkAsync(target), mode, token);
+
+            async Task<FoundationParkMark> ReadMarkAsync(ActorCore.ActorRef target) =>
+                await store.ReadRootActorAsync(tenant, target.Id, token) is ({ ParkRevision: { } revision, ParkAt: { } at }, _)
+                    ? new(revision, at) : throw new InvalidOperationException("The workflow isn't parked.");
 
             async Task<Worker> OwnAsync(string name)
             {

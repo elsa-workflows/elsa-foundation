@@ -152,11 +152,11 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
     internal async ValueTask<EngineScheduleProvider> OpenSchedulesAsync(BoundScope scope, CancellationToken token) =>
         BindSchedules(scope, Store.BindScheduleControls(), await Store.OpenScheduleOccurrencesAsync(scope, token));
 
-    internal async ValueTask<bool> CanRetryDeliveryAsync(BoundScope scope, ActorRef actor, string selection, CancellationToken token)
+    internal async ValueTask<bool> CanRecoverAsync(BoundScope scope, ActorRef actor, string selection, RecoverMode mode, CancellationToken token)
     {
         var foundation = await OpenAsync(token);
         return foundation.Reads is IActorParkInboxReads reads &&
-            await reads.CanRetryParkDeliveryAsync(scope, actor, selection, token);
+            await reads.CanRecoverAsync(scope, actor, selection, mode, token);
     }
 
     /// <summary>

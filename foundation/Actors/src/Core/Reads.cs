@@ -98,8 +98,11 @@ public interface IActorReads
 /// <summary>Reads kept delivery metadata for a single committed Park mark, under the host's bound tenant.</summary>
 public interface IActorParkInboxReads
 {
-    /// <summary>Whether this committed Park selection has one supported and exact failed delivery to retry.</summary>
-    ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+    /// <summary>
+    /// Whether the selected Park can be recovered in this mode. A Retry needs one failed delivery that can be delivered again. A Resume needs a
+    /// committed state to go on from.
+    /// </summary>
+    ValueTask<bool> CanRecoverAsync(BoundScope scope, ActorRef actor, string selection, RecoverMode mode,
         CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
     /// <summary>Returns null if the selected mark changed or the Park advanced since the preceding page.</summary>

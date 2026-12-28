@@ -274,7 +274,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddSingleton(persistenceScope);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, IntrinsicCapability>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeActivityConsumerCapability, RegisteredActivityCapability>());
-        services.AddSingleton(new EngineOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRetryDeliveryAsync));
+        services.AddSingleton(new EngineOperatorIngress(storage.OpenOperatorsAsync, storage.ReadClockAsync, storage.CanRecoverAsync));
         services.TryAddSingleton<Elsa.Activities.ActivityKeyRegistry>();
         services.TryAddSingleton<Elsa.Activities.IWorkflowEvents>(sp =>
             new EngineWorkflowEvents(sp.GetRequiredService<EngineShellRuntime>(), tenant, sp.GetRequiredService<Elsa.Activities.ActivityKeyRegistry>(),

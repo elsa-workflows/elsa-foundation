@@ -5,6 +5,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;
+using RecoverMode = Elsa.Actors.Core.RecoverMode;
 using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 using StoredWait = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.SubscriptionEntity;
@@ -35,15 +36,27 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         return polled with { Messages = messages };
     }
 
-    /// <summary>Whether a workflow that failed on one message can be resumed by delivering that message again.</summary>
-    internal static async Task<bool> CanRetryAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark, CancellationToken token)
+    /// <summary>
+    /// Whether an operator can recover the workflow: by delivering the message on which it failed again, or by going on without it. A workflow
+    /// that failed at its start has no state to go on from.
+    /// </summary>
+    internal static async Task<bool> CanRecoverAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark, RecoverMode mode,
+        CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
-        return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && await park.ReadFailedDeliveryAsync(token) is not null &&
-            (await ReadPageAsync(park.Arrived, token)).Fits;
+        return await FindAsync(db, engine, tenant, reference, mark, token) is { } park && (await ReadPageAsync(park.Arrived, token)).Fits &&
+            mode switch
+            {
+                RecoverMode.Retry => await park.ReadFailedDeliveryAsync(token) is not null,
+                RecoverMode.Resume => await park.HasStateAsync(token),
+                _ => false
+            };
     }
 
-    /// <summary>The one message on which the workflow failed, when it can be delivered again. A batch cannot, and neither can a call that waits for an answer.</summary>
+    /// <summary>
+    /// The one message on which the workflow failed, when it can be delivered again. A batch cannot, and neither can a call that waits for an
+    /// answer. A start can: its caller already heard that it failed, and nothing else brings the workflow back.
+    /// </summary>
     internal static async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark,
         CancellationToken token)
     {
@@ -164,6 +177,9 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         var rows = await timers.AsNoTracking().ToListAsync(token);
         return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));
     }
+
+    private Task<bool> HasStateAsync(CancellationToken token) =>
+        engine.Set<StoredActor>().AnyAsync(row => row.Id == workflow.Id && row.Partition == workflow.Partition && row.StateWire != null, token);
 
     private Task<bool> KeepsStartAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
