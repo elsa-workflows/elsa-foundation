@@ -60,7 +60,7 @@ internal sealed partial class RootAdmission
         throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
 
         Task<string?> FindStartedAsync(CancellationToken ct) =>
-            _store.RunAsync((store, stop) => new AdmissionStore.StartTransaction(store).FindStartedAsync(tenant, digest, stop), ct, readOnly: true);
+            Store.RunAsync((store, stop) => new AdmissionStore.StartTransaction(store).FindStartedAsync(tenant, digest, stop), ct, readOnly: true);
 
         // False makes the host roll back, which also discards the unused pin.
         async ValueTask<bool> CreateAsync(SharedStoreTransaction shared, CancellationToken ct)
@@ -90,7 +90,7 @@ internal sealed partial class RootAdmission
 
     private async Task<RootIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)
     {
-        var issuer = await _store.RunAsync((store, _) => Task.FromResult(store.Issuer), token, readOnly: true);
+        var issuer = await Store.RunAsync((store, _) => Task.FromResult(store.Issuer), token, readOnly: true);
         return Interlocked.CompareExchange(ref _atomicStartIssuer, issuer, null) ?? issuer;
     }
 }

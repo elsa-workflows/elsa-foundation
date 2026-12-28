@@ -57,7 +57,7 @@ internal sealed partial class RootAdmission
     /// </summary>
     [CrossesPartitions(CrossPartitionWork.EventPublication)]
     private Task<T> PublishAsync<T>(string[] keys, RootAdmissionPressure.Attempt? attempt, Func<StoreTransaction, long, CancellationToken, Task<T>> publish,
-        CancellationToken token) => _store.RunAsync(async (store, ct) =>
+        CancellationToken token) => Store.RunAsync(async (store, ct) =>
         {
             attempt?.RolledBack(); // The store may run this again.
             await store.Dialect.LockKeysAsync(store.Db, keys, ct);
@@ -94,29 +94,29 @@ internal sealed partial class RootAdmission
 
     internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
         IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ApplyAsync(store, tenant, slot, revision, registrations, ct), token);
+        Store.RunAsync((store, ct) => RootEventStarts.ApplyAsync(store, tenant, slot, revision, registrations, ct), token);
 
     internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(string tenant, string? after, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ListAsync(store, tenant, after, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => RootEventStarts.ListAsync(store, tenant, after, ct), token, readOnly: true);
 
     internal Task<long> ReadEventStartTailAsync(string tenant, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ReadPendingTailAsync(store, tenant, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => RootEventStarts.ReadPendingTailAsync(store, tenant, ct), token, readOnly: true);
 
     internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(string tenant, long after, long through, int limit, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ReadPendingPageAsync(store, tenant, after, through, limit, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => RootEventStarts.ReadPendingPageAsync(store, tenant, after, through, limit, ct), token, readOnly: true);
 
     internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
 
     internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
-        ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(_store, deduplicationWindow, pressure)
+        ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(ProtectedStarts, deduplicationWindow, pressure)
         .AdmitEventAsync(tenant, target, start, token => ReadEventStartAsync(tenant, target, token), protect, caller);
 
     internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.ConfirmDrainedAsync(store, tenant, slot, revision, ct), token, readOnly: true);
+        Store.RunAsync((store, ct) => RootEventStarts.ConfirmDrainedAsync(store, tenant, slot, revision, ct), token, readOnly: true);
 
     internal Task<int> PruneSettledEventStartsAsync(string tenant, CancellationToken token) =>
-        _store.RunAsync((store, ct) => RootEventStarts.PruneSettledAsync(store, tenant, ct), token);
+        Store.RunAsync((store, ct) => RootEventStarts.PruneSettledAsync(store, tenant, ct), token);
 }
 
 internal sealed class BoundAuthoredStandaloneEventOutbox(

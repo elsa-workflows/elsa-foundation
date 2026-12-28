@@ -35,7 +35,7 @@ internal static partial class RootEventAdmission
         catch (RootEventStarts.FanoutExceeded) { throw FanoutFull(); }
         RootPublicEventPublications.Add(engine, tenant, qualified, id, operation, incarnation, occurrence, payload, now, receiptUntil, keepUntil);
         engine.Add(ticket.NewDispatch());
-        await SendAsync(db, engine, [ticket.NewMessage()], token);
+        await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
         return new(Contract.AdmissionOutcome.Accepted) { Publication = new(key, id, incarnation, Contract.PublicationStatus.Pending) };
     }
 
@@ -65,7 +65,7 @@ internal static partial class RootEventAdmission
 
         RootPublicEventPublications.Add(engine, tenant, qualified, id, operation, incarnation, occurrence, payload, now, receiptUntil, keepUntil: null);
         attempt?.Require(messages.Select(message => message.Partition).Distinct().ToArray());
-        await SendAsync(db, engine, messages, token);
+        await DeliveryStore.SendAsync(db, engine, messages, token);
         var committedAt = await EngineDialect.For(db).ReadTimeAsync(db, token);
         if (!request.IsOpen || request.Caller.Deadline <= committedAt) throw new HeldPublicEventExpired();
         request.Caller.ExpectEventRecipients(recipients.Count);

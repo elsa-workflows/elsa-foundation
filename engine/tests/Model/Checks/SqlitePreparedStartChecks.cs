@@ -62,6 +62,7 @@ internal static class SqlitePreparedStartChecks
                     await HasOneWayCreatorAsync(path, oneWayOffer, token) &&
                     await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "one-way start returns its own durable creator without a held reply or a running owner");
+            await CheckDeliveryAsync(path, scope, oneWayOffer, token);
             await using (var proof = Open(path))
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, token);
@@ -307,6 +308,27 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
     }
 
+    private static async Task CheckDeliveryAsync(string path, Contract.BoundScope scope, PendingRootStart offer, CancellationToken token)
+    {
+        await using var db = Open(path);
+        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
+        var birth = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
+            ?? throw new InvalidOperationException("The protected start did not issue a valid identity.");
+        var wake = new OwnerWake();
+        var signal = new InProcessWakeSignal();
+        var partitions = new List<int>();
+        signal.Listen(actor => partitions.Add(actor.Partition));
+        wake.Attach(signal);
+        var delivery = new DeliveryStore(() => Open(path), wake);
+        var messages = new MessageAdmission(delivery, TimeSpan.FromHours(1), pressure: null);
+        var message = new DirectMessage(scope.Tenant, offer.Actor.Id, "before-first-turn", "follow-up", null);
+        Require(await messages.AdmitAsync(message, token) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                await messages.AdmitAsync(message, token) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+                partitions.SequenceEqual([birth.Partition]) &&
+                await db.Messages.CountAsync(row => row.Target == birth.Actor && row.Kind == message.Kind, token) == 1,
+            "delivery to a protected birth before its first turn writes one message and wakes its owner once across retry");
+    }
+
     private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, Contract.BoundScope scope,
         CancellationToken token)
     {
@@ -316,11 +338,16 @@ internal static class SqlitePreparedStartChecks
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
         EngineDb Open() => new EngineDb(options);
-        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+        var wake = new OwnerWake();
+        var signal = new InProcessWakeSignal();
+        var woken = false;
+        signal.Listen(_ => woken = true);
+        wake.Attach(signal);
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1), wake: wake);
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         PendingRootStart? offered = null;
-        var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
+        var starts = new ProtectedRootAdmission(admission.ProtectedStarts, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
             Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
@@ -336,6 +363,7 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
         Require(result is null && pause.Reached && rolledBack,
             "a protected held start crossing the SQLite deadline after enqueue rolls back the birth, receipt, creator and stage consumption");
+        Require(!woken, "a rolled back creator does not wake the owner");
         Require(await foundation.ConfirmPreparedStartAsync(scope, offer.Actor, offer.Issuance, token) == RootStartProof.PreparationDisarmed,
             "the expired preparation can subsequently be disarmed and durably proved absent");
     }

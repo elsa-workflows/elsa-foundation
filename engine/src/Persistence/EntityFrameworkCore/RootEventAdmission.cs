@@ -82,14 +82,5 @@ internal static partial class RootEventAdmission
         if (sizes.Any(size => size > EfStore.RootContentBytes) || sizes.Sum() > FoundationMetadataLimits.MessageContentBytes) throw FanoutFull();
     }
 
-    /// <summary>
-    /// Sends messages that bring one event to the workflows that wait for it. Saves everything else that changed in <paramref name="engine"/> too.
-    /// </summary>
-    internal static async Task SendAsync(EngineDb db, EngineDbContext engine, IReadOnlyList<StoredMessage> messages, CancellationToken token)
-    {
-        db.InboxWrites.UnionWith(messages.Select(message => message.Partition));
-        await EngineDialect.For(db).SaveMessagesAsync(engine, messages, token);
-    }
-
     private static RootAdmissionRefused FanoutFull() => new(Contract.RefusalReason.InboxFull, TimeSpan.FromSeconds(1));
 }

@@ -246,13 +246,13 @@ public static partial class SqliteEmbeddedHosting
             {
                 public Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
                     admission.WithFileAsync(_ => null, () => { },
-                        (file, ct) => ((IProtectedStartStore)file.Store).ReadAsync(work, ct), token);
+                        (file, ct) => file.ProtectedStarts.ReadAsync(work, ct), token);
 
                 // The file's writer decides alone, so a commit that has begun ends without waiting for anyone.
                 public Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token,
                     CancellationToken caller) =>
                     admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                        (file, ct) => ((IProtectedStartStore)file.Store).WriteAsync(work, ct, ct), token);
+                        (file, ct) => file.ProtectedStarts.WriteAsync(work, ct, ct), token);
 
                 public async Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing,
                     CancellationToken token)
@@ -263,8 +263,8 @@ public static partial class SqliteEmbeddedHosting
                     try
                     {
                         return await admission.OnWriteWorkerAsync(() => admission.WithFileAsync(file => file.ReplyWrites, () => { },
-                            (file, ct) => writing ? ((IProtectedStartStore)file.Store).WriteAsync(work, ct, ct)
-                                : ((IProtectedStartStore)file.Store).ReadAsync(work, ct), bounded.Token), bounded.Token);
+                            (file, ct) => writing ? file.ProtectedStarts.WriteAsync(work, ct, ct)
+                                : file.ProtectedStarts.ReadAsync(work, ct), bounded.Token), bounded.Token);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {

@@ -31,7 +31,7 @@ internal static partial class RootEventAdmission
             dispatch.Status = (int)Contract.PublicationStatus.Matched;
 
         // A workflow that began to wait after the event was published can have got it already, by looking at the kept events.
-        await SendAsync(db, engine, await ClaimAsync(engine, publication.Occurrence, messages, token), token);
+        await DeliveryStore.SendAsync(db, engine, await ClaimAsync(engine, publication.Occurrence, messages, token), token);
     }
 
     /// <summary>Records these deliveries of an event, and returns those that had not been made before.</summary>
