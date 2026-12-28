@@ -66,6 +66,12 @@ Elsa__Cluster__Membership__EntityFrameworkCore__ConnectionString="Host=db;Databa
   clustered host without it logs a warning as it starts and still starts; a cluster whose features sign nobody in has
   nothing to share. See [Data Protection key ring](../reference/identity-configuration.md#data-protection-key-ring).
 
+**What one host publishes, the others serve.** On PostgreSQL, SQL Server and MySQL, a workflow published on one host can
+be started through the API on every host at once. Its HTTP endpoints and event starts, a replacement and an unpublication
+reach the other hosts within a few seconds, without a restart, whether or not the hosts have the Scheduling feature. That
+feature is the same on every host, since an engine database is bound to it by the first host that starts on it: see
+[the deployment profiles](../../docker/profiles/README.md).
+
 **Workflows while the hosts have different releases.** Hosts can be replaced one by one, forward or back, within one major
 version. A workflow published on a newer host also runs on the older ones, with the activities each host has. Use what a
 release adds (a new activity, or a new input or output of an existing one) only once every host has that release: an older

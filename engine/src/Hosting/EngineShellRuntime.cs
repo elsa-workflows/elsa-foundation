@@ -172,7 +172,7 @@ internal sealed class EngineShellRuntime(EngineShellStorage storage, EngineServi
                 logs.CreateLogger<UnusedRuntimeDataCleanup>()).RunAsync(maintenanceToken)));
         if (Foundation.Reads is IActorRecordedValues recordedValues)
             maintenance.Add(Task.Run(() => ExpireRecordedValuesAsync(recordedValues, maintenanceToken)));
-        if (storage.CanSharePublicationState && schedules is not null)
+        if (storage.CanSharePublicationState)
             maintenance.Add(Task.Run(() => RefreshPeerPublicationsAsync(maintenanceToken)));
         if (schedules is { } managed) maintenance.Add(Task.Run(() => managed.Worker.RunAsync(maintenanceToken)));
         maintenance.Add(Task.Run(() => protection.RunAsync(maintenanceToken)));
