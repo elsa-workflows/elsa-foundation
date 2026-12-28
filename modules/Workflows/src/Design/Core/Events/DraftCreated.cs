@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.Core.Events;
 /// before the command returns. Sealed.
 /// </summary>
 /// <remarks>
-/// This is the single origination marker for a Draft's event stream regardless of how it was born.
+/// Adding or submitting a definition and applying an activity upgrade create Drafts without this event.
 /// <see cref="SourceVersionId"/> distinguishes the two origins: <c>null</c> for a fresh Draft (the
 /// very first Draft of a definition, with no version to copy from); set to the source
 /// <c>WorkflowDefinitionVersion</c> id when the Draft was cloned from an existing version

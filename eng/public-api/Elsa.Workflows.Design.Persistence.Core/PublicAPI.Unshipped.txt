@@ -70,8 +70,6 @@ Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignAtomicWriter.ExecuteAsyn
 Elsa.Workflows.Design.Persistence.Core.Contracts.IDesignPersistenceFallback
 Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand
 Elsa.Workflows.Design.Persistence.Core.Contracts.IDiscardDraftCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, string! draftId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
-Elsa.Workflows.Design.Persistence.Core.Contracts.IDraftStateDiffEngine
-Elsa.Workflows.Design.Persistence.Core.Contracts.IDraftStateDiffEngine.Evaluate(string! draftId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! stored, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! storedLayout, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! desired, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! desiredLayout) -> System.Collections.Generic.IReadOnlyList<Elsa.Events.Core.Contracts.IEvent!>!
 Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand
 Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionCommand.Execute(Elsa.Workflows.Design.Persistence.Core.Models.DesignOperationKey! operationKey, Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinition! definition, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
 Elsa.Workflows.Design.Persistence.Core.Contracts.IMaterializeWorkflowDefinitionVersionCommand
@@ -743,9 +741,6 @@ Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionOrder<
 Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>
 Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>.WorkflowDefinitionVersionOrder() -> void
 Elsa.Workflows.Design.Persistence.Core.OrderDefinitions.WorkflowDefinitionVersionOrder<TProp>.WorkflowDefinitionVersionOrder(System.Linq.Expressions.Expression<System.Func<Elsa.Workflows.Design.Persistence.Core.Entities.WorkflowDefinitionVersion!, TProp>!>! keySelector, Elsa.Primitives.Persistence.OrderDirection direction) -> void
-Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine
-Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine.DraftStateDiffEngine(Elsa.Workflows.Design.Core.Contracts.IActivityStructureService! activityStructureService) -> void
-Elsa.Workflows.Design.Persistence.Core.Services.DraftStateDiffEngine.Evaluate(string! draftId, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! stored, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! storedLayout, Elsa.Workflows.Design.Core.Models.WorkflowDefinitionState! desired, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Design.Persistence.Core.Entities.DesignMetadataRecord!>! desiredLayout) -> System.Collections.Generic.IReadOnlyList<Elsa.Events.Core.Contracts.IEvent!>!
 Elsa.Workflows.Design.Persistence.Core.Services.SubmittedActivityTreeValidator
 Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask
 Elsa.Workflows.Design.Persistence.Core.Services.ValidateDesignPersistenceReplacementContractsStartupTask.ExecuteAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
