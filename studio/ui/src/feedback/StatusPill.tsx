@@ -26,5 +26,3 @@ export function StatusPill({
     </span>
   );
 }
-
-export { StatusPill as StudioStatusPill };

@@ -61,7 +61,7 @@ function dashboardCollection(items: DashboardResource[]) {
 }
 
 describe("submitted collection scope", () => {
-  it("triggers live search as the user types without requiring a Search submit button", async () => {
+  it("searches once when the user pauses typing, without a Search button", async () => {
     window.history.replaceState({}, "", "/dashboards");
     const module = stubApi();
     const list = vi.spyOn(DashboardApi.prototype, "list").mockImplementation(async (_kind, ownership, query) => ({
@@ -72,9 +72,21 @@ describe("submitted collection scope", () => {
 
     expect([...view.querySelectorAll<HTMLButtonElement>("button")].some(item => item.textContent?.trim() === "Search")).toBe(false);
     const input = view.querySelector<HTMLInputElement>('[aria-label="Search dashboards"]')!;
-    edit(input, "ops");
-    await waitUntil(() => list.mock.calls.some(call => call[0] === "dashboard" && call[1] === "mine" && call[2] === "ops"));
-    await waitUntil(() => view.textContent?.includes("mine:ops") === true);
+    edit(input, "o"); edit(input, "op"); edit(input, "ops");
+    await vi.waitFor(() => expect(view.textContent).toContain("mine:ops"));
+    expect(list.mock.calls.map(call => call[2])).toEqual(["", "ops"]);
+  });
+
+  it("does not call the collection empty while a cleared search is about to load", async () => {
+    window.history.replaceState({}, "", "/dashboards");
+    vi.spyOn(DashboardApi.prototype, "list").mockImplementation(async (_kind, _ownership, query) => ({ items: query ? [] : [dashboard()] }));
+    const view = mount(<AnonymousAuthProvider><NamedDashboardsRoute api={stubApi()} kind="dashboard" view="list" navigate={vi.fn()} /></AnonymousAuthProvider>);
+    await waitUntil(() => view.textContent?.includes("My Cockpit") === true);
+    submitSearch(view, "zzz");
+    await vi.waitFor(() => expect(view.textContent).toContain("No dashboards match your search"));
+    submitSearch(view, "");
+    expect(view.textContent).not.toContain("No dashboards yet");
+    await vi.waitFor(() => expect(view.textContent).toContain("My Cockpit"));
   });
 
   it("preserves the submitted search when switching Mine to Shared with me", async () => {
@@ -82,7 +94,7 @@ describe("submitted collection scope", () => {
     const list = vi.spyOn(DashboardApi.prototype, "list").mockImplementation(async (_kind, ownership, query) => ({ items: [{ ...question(), kind: "dashboard", name: `${ownership}:${query}` }] }));
     const view = mount(<AnonymousAuthProvider><NamedDashboardsRoute api={module} kind="dashboard" view="list" navigate={vi.fn()} /></AnonymousAuthProvider>);
     await waitUntil(() => view.textContent?.includes("mine:") === true);
-    submitSearch(view, "finance"); await waitUntil(() => view.textContent?.includes("mine:finance") === true);
+    submitSearch(view, "finance"); await vi.waitFor(() => expect(view.textContent).toContain("mine:finance"));
     click(view, "Shared with me"); await waitUntil(() => list.mock.calls.some(call => call[1] === "shared"));
     expect(list.mock.calls.at(-1)?.slice(0, 3)).toEqual(["dashboard", "shared", "finance"]);
     await waitUntil(() => view.textContent?.includes("shared:finance") === true);
@@ -98,8 +110,8 @@ describe("submitted collection scope", () => {
     });
     const view = mount(<AnonymousAuthProvider><NamedDashboardsRoute api={module} kind="dashboard" view="list" navigate={vi.fn()} /></AnonymousAuthProvider>);
     await waitUntil(() => view.textContent?.includes("mine:") === true);
-    submitSearch(view, "operations"); await waitUntil(() => view.textContent?.includes("mine:operations") === true);
-    submitSearch(view, "finance"); await waitUntil(() => typeof finish === "function"); click(view, "Shared with me");
+    submitSearch(view, "operations"); await vi.waitFor(() => expect(view.textContent).toContain("mine:operations"));
+    submitSearch(view, "finance"); await vi.waitFor(() => expect(finish).toBeDefined()); click(view, "Shared with me");
     await waitUntil(() => list.mock.calls.some(call => call[1] === "shared"));
     expect(list.mock.calls.at(-1)?.slice(0, 3)).toEqual(["dashboard", "shared", "finance"]); expect(pendingSignal.aborted).toBe(true);
     finish({ items: [{ ...question(), kind: "dashboard", name: "LATE-MINE-RESULT" }] });

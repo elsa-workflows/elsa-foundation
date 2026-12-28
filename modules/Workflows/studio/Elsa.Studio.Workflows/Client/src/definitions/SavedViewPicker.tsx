@@ -4,7 +4,7 @@ import { Bookmark } from "lucide-react";
 import { StudioAlert, StudioButton, StudioCheckboxField, StudioDialog, StudioDialogFooter, StudioField, StudioToolbarMenu, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
 import { StudioHttpError, type StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { notifySuccess } from "../shared/notifications";
-import { workflowBrowseKey, workflowBrowseLocationFromQuery, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
+import { parseWorkflowDefinitionBrowseLocation, workflowBrowseKey, workflowBrowseLocationFromQuery, workflowBrowseQuery, type WorkflowDefinitionBrowseLocation } from "./workflowDefinitionBrowseLocation";
 import { listWorkflowViews, saveWorkflowView, type WorkflowLibraryView } from "./workflowOrganizationApi";
 
 export function useWorkflowViews(context: StudioEndpointContext, enabled: boolean) {
@@ -50,7 +50,7 @@ export function SavedViewPicker({ context, views, loading, canShare, location, o
       id: "default",
       label: "Default",
       selection: { type: "radio", checked: !location.viewId },
-      onSelect: () => onApply({ ...location, viewId: undefined })
+      onSelect: () => onApply(parseWorkflowDefinitionBrowseLocation(""))
     },
     ...views.map<OverflowMenuItem>(view => ({
       id: view.id,

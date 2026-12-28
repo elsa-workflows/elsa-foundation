@@ -1,12 +1,8 @@
 # Building a module UI
 
 For route navigation, render `StudioShellBreadcrumbs` with the ancestor items and current label.
-The shell shows the ancestors of the active tab in its top bar, after the name of the area. It leaves out the
-current label, because the page's heading already says it. In a standalone host the same component renders the
-whole trail inline. Use
-`StudioPageHeader.breadcrumbs` for embedded layouts that own their navigation and
-`StudioBreadcrumbs` for local navigation such as moving between graph scopes.
-
+Pass it as the `breadcrumbs` of the page, which shows the trail above its title. Use `StudioBreadcrumbs` for local
+navigation such as moving between graph scopes.
 
 Use `@elsa-workflows/studio-ui` for page composition and controls. The package has
 no router, query client, SDK provider or host-service requirement. Keep your data,
@@ -31,9 +27,9 @@ when building your own controls. [Outside Studio](design-tokens.md#outside-studi
 and the brand color. Code editor and workflow consumers additionally load those packages' public `style.css`
 exports.
 
-## Outlined form fields
+## Form fields
 
-Scalar form editors use `StudioField`. Its caption stays on the top border in every mode;
+Scalar form editors use `StudioField`. Its caption stands above the control in every mode;
 help and validation stay below the control and out of its accessible name. Keep native value,
 change, blur, ref, required and disabled properties on the control:
 
@@ -76,10 +72,8 @@ keeps it for assistive technology only.
 Registered host editors also import their field from `@elsa-workflows/studio-ui`, externalized
 through the host import map, so host and module editors share the same action context at runtime.
 
-Do not override field borders with module card styles. The Outlined width and gap roles are
-`--studio-outlined-field-width` and `--studio-outlined-field-gap`; colour, radius and typography
-continue to use the design tokens. A real legend gap supports transparent surfaces without
-painting an opaque patch behind the label.
+Do not override field borders with module card styles; colour, radius and typography
+continue to use the design tokens.
 
 ## Contextual refresh
 
@@ -114,7 +108,8 @@ The initial mode is Manual, with 15-second, 30-second, 1-minute and 5-minute opt
 The shared control prevents repeated clicks/overlapping refreshes and pauses polling
 while the document is hidden, `active` is false, or the Contribution is disabled or
 refreshing. Pass workspace-tab activity explicitly; this UI package does not require
-an SDK provider. Intervals are view-local and not persisted.
+an SDK provider. Intervals are view-local and not persisted. A page that polls by itself passes `intervalMs` and
+`onIntervalChange`, and owns the timer; `intervals` replaces the choices in the menu.
 
 ## Module stylesheet loading
 
@@ -195,6 +190,8 @@ to another part, such as a folder or view, starts with an empty list. The page i
 | `rowActions` | The actions on one item, such as `{ id: "delete", label: "Delete", destructive: true, onSelect: remove }`. The page keeps the keyboard focus in the list when an action removes the row. |
 | `selection` | Acting on several items at once, such as deleting them. `actions` gets the selected items and returns the buttons for them. Clear the selection when the search, filters or view change, so that nobody acts on items they no longer see. |
 | `empty` | What the user sees when nothing exists yet. The title defaults to "No … yet"; give your own only when the list is empty for another reason, such as a server that is not connected. |
+| `errorState` | A failure that needs its own words or its own way out, such as an expired page of results. Without it, `error` shows the standard message. |
+| `getRowLabel` | The accessible name of a row that opens, when its cells don't name the item. |
 | `paging` | A list that the server returns in parts: the total if the server tells it and, while there is more, `onLoadMore`. Append the next items to `items`, and load as many parts again on a refresh. |
 | `truncated` | The server returned only the first items and has no next part. |
 | `incomplete` | Something beside the items could not be loaded, such as the tags to filter by or what the user may do. The list still works. Don't use `notice` for this: a failed action would replace the message without scrolling to it. |
@@ -343,6 +340,14 @@ and Tags) with `StudioOrganizeSidebar` and `StudioOrganizeSection`. For an exclu
 scrolling regions an accessible name and keyboard focus. `StudioDataGrid` provides
 selectable rows; existing ARIA tables can use `studio-collection-table` for the same
 visual recipe while retaining their column geometry and interaction code.
+
+For parts of a page that aren't a list or a field:
+
+- `StudioActionCard` in a `StudioActionCardGrid` leads to a page or a task. Say in its `description` why it is `disabled`.
+- `StudioChoiceCardGroup` offers a few exclusive choices that need a description or a picture. Use a select for plain names.
+- `StudioFileDropzone` takes files by dropping or browsing. It reports files of the wrong type or size to you instead of adding them.
+- `StudioCodeChip` shows a short technical value, with a copy button when you give it `copyValue`.
+- `StudioStickyActionBar` shows Discard and Save while a page has unsaved changes. `StudioDetailPage` already has it.
 
 To let users make columns wider, keep the widths with `useStudioColumnWidths("my-table", { time: 86 })`, set its
 `style` on the table, use `var(--column-time)` in `grid-template-columns`, and render the header with

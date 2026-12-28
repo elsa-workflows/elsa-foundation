@@ -71,4 +71,17 @@ describe("StudioStickyActionBar", () => {
     expect(busyButtons[1].disabled).toBe(true);
     expect(busyButtons[1].getAttribute("aria-busy")).toBe("true");
   });
+
+  it("keeps the keyboard position on the page when discarding removes the bar", () => {
+    function Page() {
+      const [dirty, setDirty] = React.useState(true);
+      return <StudioStickyActionBar visible={dirty} onDiscard={() => setDirty(false)} primaryAction={{ label: "Save changes" }} />;
+    }
+    const host = mount(<Page />);
+    const discard = host.querySelector<HTMLButtonElement>("button")!;
+    discard.focus();
+    flushSync(() => discard.click());
+    expect(host.querySelector(".studio-sticky-action-bar")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('[role="status"]'));
+  });
 });

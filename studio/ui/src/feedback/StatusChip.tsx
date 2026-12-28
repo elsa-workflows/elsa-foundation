@@ -21,5 +21,3 @@ export function StatusChip({
     </span>
   );
 }
-
-export { StatusChip as StudioStatusChip };

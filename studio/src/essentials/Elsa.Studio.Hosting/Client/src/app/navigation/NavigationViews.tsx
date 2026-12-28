@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { StudioPageViewsOutletContext } from "@elsa-workflows/studio-ui";
@@ -29,13 +29,13 @@ export function findNavigationViews(path: string, navigation: StudioNavigationCo
 }
 
 /** These are routed views, so links keep bookmarks and native new-tab intent. */
-export function NavigationViews({ parent, views, path, onNavigate }: {
+export function NavigationViews({ parent, views, path, onNavigate, ...props }: Pick<React.ComponentPropsWithRef<"nav">, "ref" | "onFocus" | "onBlur"> & {
   parent: StudioNavigationContribution;
   views: StudioNavigationContribution[];
   path: string;
   onNavigate(path: string): void;
 }) {
-  return <nav className="studio-view-navigation" aria-label={`${parent.label} views`}>
+  return <nav {...props} className="studio-view-navigation" aria-label={`${parent.label} views`}>
     {views.map(view => <NavigationLink key={view.id} path={view.path} current={isNavigationItemActive(view, path, views)} onNavigate={onNavigate}>{view.label}</NavigationLink>)}
   </nav>;
 }
@@ -62,8 +62,18 @@ export function NavigationViewsHost({ viewNavigation, path, onNavigate, children
     };
   }, []);
 
+  // The links move to the header of the next page. React reports no blur for the link that this removes.
+  const navRef = useRef<HTMLElement>(null);
+  const holdsFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!viewNavigation) holdsFocus.current = false;
+    else if (holdsFocus.current && document.activeElement === document.body)
+      navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+  }, [path, outlet, viewNavigation]);
+
   const nav = viewNavigation
-    ? <NavigationViews {...viewNavigation} path={path} onNavigate={onNavigate} />
+    ? <NavigationViews {...viewNavigation} path={path} onNavigate={onNavigate} ref={navRef}
+        onFocus={() => { holdsFocus.current = true; }} onBlur={() => { holdsFocus.current = false; }} />
     : null;
 
   return (

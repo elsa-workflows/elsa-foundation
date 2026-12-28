@@ -3,6 +3,7 @@ import { createStudioRegistry } from "../app/registry";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { StudioPageHeader } from "@elsa-workflows/studio-ui";
 import { DiagnosticsPage } from "../app/diagnostics/DiagnosticsPage";
 import { ModuleLoadStatusPage } from "../app/diagnostics/ModuleLoadStatusPage";
 import { NavigationViewsHost, findNavigationViews } from "../app/navigation/NavigationViews";
@@ -260,6 +261,27 @@ describe("diagnostics", () => {
     // Plain left-click navigates in-app.
     links[1].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     expect(onNavigate).toHaveBeenCalledWith("/diagnostics/structured-logs");
+
+    await unmount();
+  });
+
+  it("keeps the keyboard focus on the view that a link opens, although the links move to its page", async () => {
+    const views = findNavigationViews("/diagnostics", [
+      { id: "diagnostics", label: "Diagnostics", path: "/diagnostics", childDisplay: "views", viewLabel: "Overview", order: 60 }
+    ])!;
+    function Diagnostics() {
+      const [path, setPath] = React.useState("/diagnostics");
+      return <NavigationViewsHost viewNavigation={views} path={path} onNavigate={setPath}>
+        <StudioPageHeader key={path} title={path} />
+      </NavigationViewsHost>;
+    }
+    const { container, unmount } = await renderComponent(<Diagnostics />);
+    const link = () => container.querySelector<HTMLAnchorElement>('nav.studio-view-navigation a[href="/diagnostics/modules"]')!;
+    link().focus();
+    flushSync(() => link().click());
+
+    expect(container.querySelector(".studio-page-header")?.textContent).toContain("/diagnostics/modules");
+    expect(document.activeElement).toBe(link());
 
     await unmount();
   });
