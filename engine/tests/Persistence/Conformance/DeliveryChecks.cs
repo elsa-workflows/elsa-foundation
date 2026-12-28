@@ -254,9 +254,19 @@ internal static class DeliveryChecks
         var running = await host.SelectAsync(RootSelection.SealRunning, started);
         for (var n = 1; n < OperatorAdmission.HeldCallerLimit; n++)
             Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "held-" + n, Kinds.Terminate, running, held: true)).Outcome, "command " + n);
-        var last = await Task.WhenAll(Enumerable.Range(0, 8).Select(n => host.CommandAsync(started, "last-" + n, Kinds.Terminate, running, held: true)));
-        Equal(1, last.Count(command => command.Outcome == AdmissionOutcome.Accepted), "commands that took the last place");
-        Equal(7, last.Count(command => command.Reason == RefusalReason.NodeBusy), "commands above the limit");
+
+        // Two commands that count the callers at the same time would both take the last place.
+        Task<Admission>? last = null;
+        await host.Store.RunAsync(async (transaction, token) =>
+        {
+            await transaction.FindRootAsync(Tenant, started.Actor!.Value.Id, exclusive: true, token);
+            last ??= Task.Run(() => host.CommandAsync(started, "last", Kinds.Terminate, running, held: true), token);
+            await Task.WhenAny(last, Task.Delay(300, token));
+            That(!last.IsCompleted, "a command did not wait for the one before it");
+            return true;
+        }, default);
+        Equal(AdmissionOutcome.Accepted, (await last!).Outcome, "the command that takes the last place");
+        Equal(RefusalReason.NodeBusy, (await host.CommandAsync(started, "one too many", Kinds.Terminate, running, held: true)).Reason, "a command above the limit");
         Equal(AdmissionOutcome.Accepted, (await host.CommandAsync(started, "nobody waits", Kinds.Terminate, running)).Outcome, "a command whose caller does not wait");
     }
 
