@@ -1,3 +1,4 @@
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -38,22 +39,17 @@ public static partial class SqliteEmbeddedHosting
 {
     /// <summary>Schedules in one SQLite file. Each transaction holds the file only while it runs.</summary>
     internal sealed class ScheduleStore(string databasePath, string workflowType, SqliteDirectRequests? requests, bool holdReplyEdge)
-        : IRootScheduleStore
+        : IDeliveryStore
     {
-        public Task<T> ReadAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
-            RunAsync(work, writing: false, token);
-
-        public Task<T> WriteAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, CancellationToken token) =>
-            RunAsync(work, writing: true, token);
-
-        private async Task<T> RunAsync<T>(Func<IRootScheduleTransaction, CancellationToken, Task<T>> work, bool writing, CancellationToken token)
+        public async Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
+            CancellationToken? caller = null)
         {
             try
             {
                 using var file = AcquireResolvedFile(ResolveFilePath(databasePath), forRuntime: false, requests, token, out _, holdReplyEdge)!;
                 requests?.RequireBinding(file.Path, workflowType);
-                IRootScheduleStore store = new AdmissionStore(() => new EngineDb(file.Options));
-                return writing ? await store.WriteAsync(work, token) : await store.ReadAsync(work, token);
+                IDeliveryStore store = new DeliveryStore(() => new EngineDb(file.Options));
+                return await store.RunAsync(work, token, readOnly, caller);
             }
             catch (SqliteException error) when (error.SqliteErrorCode is 5 or 6)
             {
@@ -61,5 +57,7 @@ public static partial class SqliteEmbeddedHosting
                 throw new TimeoutException("SQLite schedule access could not acquire its store lock.", error);
             }
         }
+
+        public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
     }
 }

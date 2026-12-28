@@ -2,30 +2,7 @@ using Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Actors;
 
-/// <summary>
-/// Starts that a host protects before they are admitted, in one engine store. <see cref="ProtectedRootAdmission"/> and
-/// <see cref="PreparedStartProofs"/> hold the rules; a store supplies transactions and rows. An exception rolls a transaction back.
-/// A store may run the work again after it lost a lock, so the work must not keep anything from an earlier run.
-/// </summary>
-internal interface IProtectedStartStore
-{
-    /// <summary>Runs <paramref name="work"/>, which writes nothing, without waiting for the right to write.</summary>
-    Task<T> ReadAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token);
-
-    /// <summary>
-    /// Runs <paramref name="work"/> in one transaction and commits it. <paramref name="token"/> bounds the work. Once the commit
-    /// has begun only <paramref name="caller"/> may end the wait, so that a commit that landed is not reported as refused.
-    /// </summary>
-    Task<T> WriteAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, CancellationToken token, CancellationToken caller);
-
-    /// <summary>
-    /// Runs <paramref name="work"/> in one transaction and commits it. It throws <see cref="TimeoutException"/> when the store cannot
-    /// answer for a reason that passes.
-    /// </summary>
-    Task<T> ProveAsync<T>(Func<IProtectedStartTransaction, CancellationToken, Task<T>> work, bool writing, CancellationToken token);
-}
-
-/// <summary>One open transaction on protected starts. A read sees what others committed before it began, or a store runs the work again.</summary>
+/// <summary>One open transaction on starts that a host protects before they are admitted.</summary>
 internal interface IProtectedStartTransaction : IRootStartTransaction
 {
     /// <summary>

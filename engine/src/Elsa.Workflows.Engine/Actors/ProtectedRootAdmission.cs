@@ -23,10 +23,9 @@ internal sealed record ProtectedStart(string Tenant, string Operation, StartSpec
 
 /// <summary>
 /// The rules of a start whose executable the host protects first. The host may keep that protection in another database, so the start
-/// takes two transactions: the first records a preparation, and the second replaces it with the workflow's birth. They are the same
-/// for every <see cref="IProtectedStartStore"/>.
+/// takes two transactions: the first records a preparation, and the second replaces it with the workflow's birth.
 /// </summary>
-internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
+internal sealed class ProtectedRootAdmission(IDeliveryStore store, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure)
 {
     private sealed class Expired : Exception;
 
@@ -47,24 +46,22 @@ internal sealed class ProtectedRootAdmission(IProtectedStartStore store, TimeSpa
         try
         {
             // A busy attempt can only find an earlier start, so it does not wait for the right to write.
-            var (started, prepared) = attempt?.IsBusy == true
-                ? await store.ReadAsync(PrepareAsync, token)
-                : await store.WriteAsync(PrepareAsync, token, caller);
+            var (started, prepared) = await store.RunAsync(PrepareAsync, token, readOnly: attempt?.IsBusy == true, caller);
             if (prepared is null) return Duplicate(started!);
 
             // No transaction is open here.
             var isProtected = await PreparedStartRules.ProtectAsync(protect, prepared.Offer, token);
             if (!isProtected)
             {
-                (started, var late) = await store.WriteAsync((transaction, ct) => WithdrawAsync(transaction, prepared, ct), token, caller);
+                (started, var late) = await store.RunAsync((transaction, ct) => WithdrawAsync(transaction, prepared, ct), token, caller: caller);
                 if (late) return null;
                 if (started is not null) return Duplicate(started);
                 throw new RootAdmissionRefused(ActorCore.RefusalReason.TargetMismatch, TimeSpan.Zero);
             }
-            try { started = await store.WriteAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller); }
+            try { started = await store.RunAsync((transaction, ct) => StartAsync(transaction, prepared, ct), token, caller: caller); }
             catch (RootAdmissionRefused refused)
             {
-                await store.WriteAsync((transaction, ct) => CleanUpAsync(transaction, prepared, refused, ct), token, caller);
+                await store.RunAsync((transaction, ct) => CleanUpAsync(transaction, prepared, refused, ct), token, caller: caller);
                 throw;
             }
             if (started is not null) return Duplicate(started);

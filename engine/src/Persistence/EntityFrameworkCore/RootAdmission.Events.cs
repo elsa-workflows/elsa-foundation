@@ -108,7 +108,7 @@ internal sealed partial class RootAdmission
         Store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
 
     internal Task<ActorCore.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
-        ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(ProtectedStarts, deduplicationWindow, pressure)
+        ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(Store, deduplicationWindow, pressure)
         .AdmitEventAsync(tenant, target, start, token => ReadEventStartAsync(tenant, target, token), protect, caller);
 
     internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
