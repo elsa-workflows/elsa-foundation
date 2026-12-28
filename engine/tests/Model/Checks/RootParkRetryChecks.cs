@@ -137,10 +137,10 @@ internal static class RootParkRetryChecks
             }
 
             async Task<bool> CanRecoverAsync(ActorCore.ActorRef target, ActorCore.RecoverMode mode) =>
-                await ((IRootReadStore)store).CanRecoverParkAsync(tenant, target.Id, await ReadMarkAsync(target), mode, token);
+                await store.Reads.CanRecoverAsync(tenant, target.Id, await ReadMarkAsync(target), mode, token);
 
             async Task<FoundationParkMark> ReadMarkAsync(ActorCore.ActorRef target) =>
-                await store.ReadRootActorAsync(tenant, target.Id, token) is ({ ParkRevision: { } revision, ParkAt: { } at }, _)
+                await store.Reads.ReadActorAsync(tenant, target.Id, token) is ({ ParkRevision: { } revision, ParkAt: { } at }, _)
                     ? new(revision, at) : throw new InvalidOperationException("The workflow isn't parked.");
 
             async Task<Worker> OwnAsync(string name)

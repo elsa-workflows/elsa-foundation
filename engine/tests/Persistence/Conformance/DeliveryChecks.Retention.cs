@@ -12,9 +12,9 @@ internal static partial class DeliveryChecks
     private static readonly BoundScope Scope = ContractScopes.Bind(Tenant);
     private static readonly ActorRetentionWindows DeleteFinished = new(Finished: TimeSpan.Zero);
 
-    private static RootRetention Retention(Host host) => new(host.Store, DeliverySide.Workflow);
+    private static RootRetention Retention(TestHost host) => new(host.Store, HostSide.Workflow);
 
-    private static async Task ConcurrentPolicies(Host host)
+    private static async Task ConcurrentPolicies(TestHost host)
     {
         for (var revision = 0; revision < 3; revision++)
         {
@@ -29,7 +29,7 @@ internal static partial class DeliveryChecks
         Equal(new(0, new()), await Retention(host).ReadRetentionPolicyAsync(ContractScopes.Bind("other")), "the policy of another tenant");
     }
 
-    private static async Task ForeignPolicy(Host host)
+    private static async Task ForeignPolicy(TestHost host)
     {
         await Retention(host).TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.FromDays(1)), 0);
         await host.Store.RunAsync(async (transaction, token) =>
@@ -44,7 +44,7 @@ internal static partial class DeliveryChecks
         That(refused, "a sweep used the policy");
     }
 
-    private static async Task HeldPolicy(Host host)
+    private static async Task HeldPolicy(TestHost host)
     {
         await Retention(host).TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.FromDays(1)), 0);
         Task<ActorRetentionPolicyChange>? change = null;
@@ -59,14 +59,14 @@ internal static partial class DeliveryChecks
         Equal(ActorRetentionPolicyChangeOutcome.Applied, (await change!).Outcome, "the change after the sweep");
     }
 
-    private static async Task NewlyExpired(Host host)
+    private static async Task NewlyExpired(TestHost host)
     {
         await host.EndAsync("1");
         await host.EndAsync("2");
         await host.EndAsync("other", tenant: "other");
         await host.StartAsync("running");
         var parked = await host.StartAsync("parked");
-        await host.SendAsync(parked, "1", Probe.Fail);
+        await host.SendAsync(parked, "1", TestWorkflow.Fail);
         await host.RunUntilAsync(async () => (await host.ReadAsync(parked))?.Park is not null);
 
         var everything = new ActorRetentionWindows(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero);
@@ -74,7 +74,7 @@ internal static partial class DeliveryChecks
         Equal((ActorRetentionPolicyChangeOutcome.OverLimit, 2L), (refused.Outcome, refused.Quote.NewlyEligible), "a change that deletes more than its limit");
         var applied = await Retention(host).TryApplyRetentionPolicyAsync(Scope, 0, everything, 1, refused.Confirmation);
         Equal((ActorRetentionPolicyChangeOutcome.Applied, 2L), (applied.Outcome, applied.Quote.NewlyEligible), "the change once it is confirmed");
-        Equal(0, await host.Store.RunAsync((transaction, token) => transaction.CountEndedAsync(Tenant, DeliverySide.Schedule, InstanceStatus.Finished, null, long.MaxValue, token),
+        Equal(0, await host.Store.RunAsync((transaction, token) => transaction.CountEndedAsync(Tenant, HostSide.Schedule, InstanceStatus.Finished, null, long.MaxValue, token),
             default, readOnly: true), "ended schedules");
 
         await host.Store.RunAsync(async (transaction, token) =>
@@ -82,14 +82,14 @@ internal static partial class DeliveryChecks
             var ended = await transaction.ReadEndedAsync(Tenant, InstanceStatus.Finished, long.MaxValue, null, 10, token);
             Equal(2, ended.Count, "ended workflows");
             var last = ended[^1].EndedAt;
-            Equal(ended.Count(run => run.EndedAt == last), await transaction.CountEndedAsync(Tenant, DeliverySide.Workflow, InstanceStatus.Finished, last - 1, last, token),
+            Equal(ended.Count(run => run.EndedAt == last), await transaction.CountEndedAsync(Tenant, HostSide.Workflow, InstanceStatus.Finished, last - 1, last, token),
                 "workflows that ended in the last moment");
-            Equal(0, await transaction.CountEndedAsync(Tenant, DeliverySide.Workflow, InstanceStatus.Finished, last, long.MaxValue, token), "workflows that ended later");
+            Equal(0, await transaction.CountEndedAsync(Tenant, HostSide.Workflow, InstanceStatus.Finished, last, long.MaxValue, token), "workflows that ended later");
             return true;
         }, default, readOnly: true);
     }
 
-    private static async Task Sweep(Host host)
+    private static async Task Sweep(TestHost host)
     {
         var ended = new List<Admission>();
         for (var n = 0; n < 5; n++) ended.Add(await host.EndAsync("run " + n));
@@ -115,7 +115,7 @@ internal static partial class DeliveryChecks
         That(await host.ReadAsync(running) is not null, "the sweep deleted a workflow that runs");
     }
 
-    private static async Task ConcurrentSweeps(Host host)
+    private static async Task ConcurrentSweeps(TestHost host)
     {
         for (var n = 0; n < 6; n++) await host.EndAsync("run " + n);
         await Retention(host).TryApplyRetentionPolicyAsync(Scope, 0, DeleteFinished, long.MaxValue);
@@ -125,7 +125,7 @@ internal static partial class DeliveryChecks
         Equal(6, sweeps.Sum(sweep => sweep.Deleted) + rest.Deleted, "deleted workflows");
     }
 
-    private static async Task WorkAfterRead(Host host)
+    private static async Task WorkAfterRead(TestHost host)
     {
         var ended = await host.EndAsync("order");
         var seen = await host.Store.RunAsync(async (transaction, token) =>

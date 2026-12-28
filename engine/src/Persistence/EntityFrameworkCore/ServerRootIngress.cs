@@ -218,7 +218,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         {
             using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             observation.CancelAfter(allowance);
-            try { return await admission.ReadStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
+            try { return await admission.Reads.ReadStatusAsync(scope.Tenant, exact.Actor.Id, observation.Token); }
             catch (OperationCanceledException) when (observation.IsCancellationRequested && !cancellationToken.IsCancellationRequested) { return null; }
             catch (Exception error) when ((error is DbException or StoreFormatException || DatabaseFailures.IsTemporary(error)) &&
                 !cancellationToken.IsCancellationRequested) { return null; }

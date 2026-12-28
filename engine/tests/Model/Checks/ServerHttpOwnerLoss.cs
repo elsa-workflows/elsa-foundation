@@ -35,7 +35,7 @@ internal static class ServerHttpOwnerLoss
         var admission = new RootAdmission(open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(open, stop);
         var scope = EmbeddedActorTenant.Bind(Tenant);
-        var receiver = new ServerDirectRequests(admission, store, Receiver);
+        var receiver = new ServerDirectRequests(admission, Receiver);
         var arrivals = new ConcurrentQueue<Reply>();
         await using var carrier = await LiveCarrier.OpenAsync(open, Receiver, reply =>
         {

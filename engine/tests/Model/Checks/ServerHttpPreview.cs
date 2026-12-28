@@ -42,7 +42,7 @@ internal static class ServerHttpPreview
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var tenant = EmbeddedActorTenant.Bind("approval");
-        var receiver = new ServerDirectRequests(admission, store, Receiver);
+        var receiver = new ServerDirectRequests(admission, Receiver);
         var preview = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
         ActorCore.IIngress ingress = preview;

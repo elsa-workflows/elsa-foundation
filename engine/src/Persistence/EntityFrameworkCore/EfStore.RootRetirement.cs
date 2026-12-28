@@ -9,16 +9,6 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
-    internal async Task<bool> HasCommittedRootRetirementAsync(string tenant, string reference, CancellationToken token)
-    {
-        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        var engine = snapshot.Engine;
-        // The last rows of a deleted workflow go after a while.
-        return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
-            .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
-            .SingleOrDefaultAsync(token) ?? true;
-    }
-
     internal sealed record LiveCompoundRoot(long Revision, bool Suspended, string Jobs, long? NextJobGeneration, string Header, string? Fault);
 
     /// <summary>Refuses to end and delete a workflow that started a job after it was asked to. The workflow itself does not change.</summary>

@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// </summary>
 public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads, Contract.IActorTerminalOutputReads,
     ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
-    ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
+    ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues,
     ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
 {
     ValueTask<IReadOnlyList<PendingRootStartHeader>> IPendingRootStartReads.ReadPendingStartsAsync(ActorCore.BoundScope scope,
@@ -114,11 +114,7 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
         ActorCore.ActorRef actor, CancellationToken cancellationToken) => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken);
 
     ValueTask<ActorCore.CommittedActorCheckpoint?> ActorCore.IActorCommittedStateReads.ReadCommittedStateAsync(ActorCore.BoundScope scope,
-        ActorCore.ActorRef actor, CancellationToken cancellationToken) => reads.ReadInspectedStateAsync(scope, actor, cancellationToken);
-
-    ValueTask<(string TypeData, string? State, ActorCore.ActorStatus Status)?> ICommittedRootStateReads.ReadCommittedStateAsync(
-        ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
-        reads.ReadCommittedStateAsync(scope, actor, cancellationToken);
+        ActorCore.ActorRef actor, CancellationToken cancellationToken) => reads.ReadCommittedStateAsync(scope, actor, cancellationToken);
 
     public ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
         ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>

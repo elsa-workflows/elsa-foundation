@@ -62,7 +62,7 @@ internal static class InlineRootPromotionChecks
                 await CountAsync(creator, "elsa_engine_journal", "Actor", token) == 1 &&
                 await CountAsync(creator, "elsa_engine_message", "Target", token) == 0 &&
                 await CountAsync(creator, "elsa_engine_prepared_start", "Actor", token) == 0 &&
-                await store.ReadRootSequencedJournalAsync(scope.Tenant, selected, 0, null, 16, token) is
+                await store.Reads.ReadSequencedJournalAsync(scope.Tenant, selected, 0, null, 16, token) is
                     { RetainedFromSequence: 1, Items.Count: 2 },
                 "the exact actor, revision, wait and journal commit without a replay creator");
 
@@ -309,17 +309,17 @@ internal static class InlineRootPromotionChecks
                         "the normal owned batch promotes logical revision three under the original authenticated creator");
                     var local = firstCreator!;
                     var address = local.Target;
-                    var before = await store.ReadRootSequencedJournalAsync(scope.Tenant, reference, 0, null, 64, token);
+                    var before = await store.Reads.ReadSequencedJournalAsync(scope.Tenant, reference, 0, null, 64, token);
                     Check(before is { RetainedFromSequence: 1 } && owner.PositionOf(0) == firstPosition + 1 &&
                         before.Items.Count > 2 && before.Items.All(entry => entry.Revision == 3) &&
                         await CountAsync(local, "elsa_engine_journal", "Actor", token) == 1 &&
                         await CountAsync(local, "elsa_engine_message", "Target", token) == 0,
                         "the first physical journal and cursor contain only sealed revision three");
-                    var playback = await store.WorkflowReads.ReadRootPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
+                    var playback = await store.Reads.ReadPlaybackAsync(scope.Tenant, reference, new(16, null, null, null), token);
                     Check(playback is { Availability: Contract.ActorPlaybackAvailability.Available } &&
                         playback.Items.Count > 0 && playback.Items.All(entry => entry.Revision == 3),
                         "Playback starts at the committed occurrence sequence without pseudo revisions");
-                    var listed = await store.ReadRootActorListAsync(scope.Tenant, new(actor.Type, ActorCore.ActorStatus.Running), default, 16, token);
+                    var listed = await store.Reads.ListActorsAsync(scope.Tenant, new(actor.Type, ActorCore.ActorStatus.Running), default, 16, token);
                     Check(listed.Items.Any(item => item.Reference == reference), "the normal actor list projects the exact promoted run");
 
                     await using (var db = Open())
@@ -384,7 +384,7 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, runningJob.Reference.Id);
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, runningJob.Reference.Id, token) is
                         { Revision: 3, NextJobGeneration: 1, Jobs: null, Status: InstanceStatus.Finished } jobEnd &&
-                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
+                        await physical.Reads.ReadTerminalOutputAsync(scope.Tenant, runningJob.Reference.Id, jobEnd.TerminalAt!.Value, true, token) is { Values: not null } jobOutput &&
                         System.Text.Encoding.UTF8.GetString(jobOutput.Values).Contains("answer of inline-service", StringComparison.Ordinal),
                         "the normal owner accepts the job result and stores the terminal output exactly once");
                     var refusedChild = QueueExpected("refused-child", parent, 2);
@@ -467,7 +467,7 @@ internal static class InlineRootPromotionChecks
                     var settled = await cold.ReadFirstRootAsync(scope.Tenant, reference, token);
                     Check(settled is { Status: InstanceStatus.Finished },
                         $"the cold continuation finishes (checkpoint {settled?.Status}, {observed} observed, {turns} turns, {settled?.Fault})");
-                    var after = await cold.ReadRootSequencedJournalAsync(scope.Tenant, reference, before!.UpperSequence, null, 64, token);
+                    var after = await cold.Reads.ReadSequencedJournalAsync(scope.Tenant, reference, before!.UpperSequence, null, 64, token);
                     Check(after is not null && after.Items.Count > 0 && after.Items.All(entry => entry.Revision == 4) &&
                         trace.ToString().Split("volatile work", StringSplitOptions.None).Length == 2 &&
                         trace.ToString().Split("cold work", StringSplitOptions.None).Length == 2,
@@ -481,7 +481,7 @@ internal static class InlineRootPromotionChecks
                     await WaitForFinishAsync(coldOwner, cold, parentRun.Reference.Id);
                     Check(await cold.ReadFirstRootAsync(scope.Tenant, parentRun.Reference.Id, token) is
                         { Revision: 3, TerminalAt: { } parentEnd, Status: InstanceStatus.Finished, Children: null } &&
-                        await cold.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
+                        await cold.Reads.ReadTerminalOutputAsync(scope.Tenant, parentRun.Reference.Id, parentEnd, true, token) is { Values: not null } childOutput &&
                         System.Text.Encoding.UTF8.GetString(childOutput.Values).Contains("selected inline child", StringComparison.Ordinal),
                         "a fresh owner resolves the exact selected child and resumes the parent without replaying its creator");
                     await RecoverParkAsync(coldOwner, cold, parkedRun);
@@ -553,7 +553,7 @@ internal static class InlineRootPromotionChecks
                     Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Finished) &&
                         row is
                             { Revision: 2, TerminalRevision: 2, TerminalAt: { } ended, Status: InstanceStatus.Finished } &&
-                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.Reads.ReadTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("committed terminal", StringComparison.Ordinal),
                         $"the first durable terminal checkpoint records its output and terminal time in the same commit ({disposition}, row status {row?.Status}, prepared {checkpoint?.Row?.Status})");
                     await using var births = Open();
@@ -683,7 +683,7 @@ internal static class InlineRootPromotionChecks
                     var parked = await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token);
                     Check(disposition == new InlineRootResult(InlineRootDisposition.Committed, InstanceStatus.Faulted) &&
                         parked is { Status: InstanceStatus.Faulted, Revision: 2, ParkAt: > 0, TerminalAt: null } &&
-                        await physical.ReadRootActorAsync(scope.Tenant, queued.Reference.Id, token) is { Item.ParkRevision: 2 },
+                        await physical.Reads.ReadActorAsync(scope.Tenant, queued.Reference.Id, token) is { Item.ParkRevision: 2 },
                         $"the first physical checkpoint is the selected Park ({disposition}, row status {parked?.Status})");
                     var actor = parked!.Actor.Id;
                     await using var db = Open();
@@ -694,7 +694,7 @@ internal static class InlineRootPromotionChecks
                             AND EXISTS (SELECT 1 FROM "elsa_engine_root" WHERE "Reference" = {queued.Reference.Id} AND "FirstRevision" = 2)
                             AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {actor} AND "Revision" = 2) = 1 AS "Value"
                         """).SingleAsync(token);
-                    Check(kept && await physical.ReadRootSequencedJournalAsync(scope.Tenant, queued.Reference.Id, 0, null, 64, token) is
+                    Check(kept && await physical.Reads.ReadSequencedJournalAsync(scope.Tenant, queued.Reference.Id, 0, null, 64, token) is
                             { RetainedFromSequence: 1 } history && history.Items.All(entry => entry.Revision == 2) &&
                         trace.ToString().Split("before inline Park", StringSplitOptions.None).Length == 2,
                         "Park keeps the exact failed local timer and committed history without a replay creator or pseudo revision");
@@ -731,7 +731,7 @@ internal static class InlineRootPromotionChecks
                         await WaitForFinishAsync(owner, physical, queued.Reference.Id);
                     ControlledJob.Attempts.Clear();
                     Check(await physical.ReadFirstRootAsync(scope.Tenant, queued.Reference.Id, token) is { Status: InstanceStatus.Finished, TerminalAt: { } ended } &&
-                        await physical.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
+                        await physical.Reads.ReadTerminalOutputAsync(scope.Tenant, queued.Reference.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("timeout", StringComparison.OrdinalIgnoreCase),
                         "its workflow handles the timeout");
                 }
@@ -773,7 +773,7 @@ internal static class InlineRootPromotionChecks
                         current = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
                     } while (current?.Revision < 2);
                     Check(current is { Revision: 2, Status: InstanceStatus.Faulted, ParkAt: > 0, State: null } && FailInitialTurn.Entries == 1 &&
-                        await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) is { Item.ParkRevision: 1 } &&
+                        await backend.Reads.ReadActorAsync(scope.Tenant, parked.Id, token) is { Item.ParkRevision: 1 } &&
                         await ChangeRetryAsync(wrong, content.Payload) == 1,
                         "a Retry of another start than the selected one is refused, and the workflow stays parked");
 
@@ -834,7 +834,7 @@ internal static class InlineRootPromotionChecks
                             $"owned {successor.Owns}. Recent journal entries: {string.Join(" | ", entries)}. Inbox: {string.Join(" | ", inbox)}");
                     }
                     Check(current is { ParkAt: null, TerminalAt: { } ended } && current.Revision >= retryRevision + 2 && FailInitialTurn.Entries == 3 &&
-                        await backend.WorkflowReads.ReadRootTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
+                        await backend.Reads.ReadTerminalOutputAsync(scope.Tenant, parked.Id, ended, true, token) is { Values: not null } output &&
                         System.Text.Encoding.UTF8.GetString(output.Values).Contains("original initial input", StringComparison.Ordinal),
                         $"cold Recover re-enters the original uncommitted start with the exact input and same actor identity " +
                         $"(revision {current?.Revision}, status {current?.Status}, entries {FailInitialTurn.Entries}, fault {current?.Fault})");
@@ -847,7 +847,7 @@ internal static class InlineRootPromotionChecks
 
                 async Task AdmitRecoveryAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked, string operation, bool retry = false)
                 {
-                    var (projected, _) = await backend.ReadRootActorAsync(scope.Tenant, parked.Id, token) ??
+                    var (projected, _) = await backend.Reads.ReadActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
                     var window = TimeSpan.FromHours(1);
                     var admission = new RootAdmission(Open, window);

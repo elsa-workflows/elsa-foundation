@@ -10,27 +10,27 @@ internal static partial class DeliveryChecks
 {
     private const string Slot = "orders";
 
-    private static EventStartAdmission StartsOf(Host host, string tenant = Tenant) => new(host.Store, ContractScopes.Bind(tenant), pressure: null);
+    private static EventStartAdmission StartsOf(TestHost host, string tenant = Tenant) => new(host.Store, ContractScopes.Bind(tenant), pressure: null);
 
     private static EventStartRegistration Registration(string node = "begin", string key = Paid) =>
-        new(node, key, "activation", "reference", "artifact", "selection", new ActorStart(DeliverySide.Workflow, "d"));
+        new(node, key, "activation", "reference", "artifact", "selection", new ActorStart(HostSide.Workflow, "d"));
 
-    private static Task<EventRegistrationResult> RegisterAsync(Host host, long revision, params EventStartRegistration[] registrations) =>
+    private static Task<EventRegistrationResult> RegisterAsync(TestHost host, long revision, params EventStartRegistration[] registrations) =>
         StartsOf(host).ApplyAsync(Slot, revision, registrations, default);
 
-    private static Task<Admission> StartAsync(Host host, EventStartTarget target, string? exclusiveKey = null) =>
+    private static Task<Admission> StartAsync(TestHost host, EventStartTarget target, string? exclusiveKey = null) =>
         StartsOf(host).AdmitAsync(target.Id, selected => selected.Registration.Template with { Input = selected.Payload, ExclusiveKey = exclusiveKey },
             (_, _) => new(true), default);
 
     /// <summary>Publishes an event, and returns the starts that are pending once it is delivered.</summary>
-    private static async Task<IReadOnlyList<EventStartTarget>> AskForStartsAsync(Host host, string id)
+    private static async Task<IReadOnlyList<EventStartTarget>> AskForStartsAsync(TestHost host, string id)
     {
         await PublishAsync(host, id);
         await DeliveredAsync(host, id);
         return await StartsOf(host).ListPendingAsync();
     }
 
-    private static async Task EventStarts(Host host)
+    private static async Task EventStarts(TestHost host)
     {
         var (begin, elsewhere) = (Registration(), Registration("elsewhere", "event:shipped"));
         Equal(EventRegistrationResult.Applied, await RegisterAsync(host, 1, begin, elsewhere), "the registration");
@@ -57,7 +57,7 @@ internal static partial class DeliveryChecks
             host.Store.RunAsync((transaction, token) => transaction.ForgetSettledEventStartsAsync(tenant, later, 10, token), default);
     }
 
-    private static async Task ConcurrentEventStart(Host host)
+    private static async Task ConcurrentEventStart(TestHost host)
     {
         await RegisterAsync(host, 1, Registration());
         var target = (await AskForStartsAsync(host, "1")).Single();
@@ -66,11 +66,11 @@ internal static partial class DeliveryChecks
         Equal(1, started.Select(start => start.Actor).Distinct().Count(), "workflows that the starts name");
     }
 
-    private static async Task RefusedEventStart(Host host)
+    private static async Task RefusedEventStart(TestHost host)
     {
         await RegisterAsync(host, 1, Registration());
         var target = (await AskForStartsAsync(host, "1")).Single();
-        var changed = await StartsOf(host).AdmitAsync(target.Id, _ => new(DeliverySide.Workflow, "another definition"), (_, _) => new(true), default);
+        var changed = await StartsOf(host).AdmitAsync(target.Id, _ => new(HostSide.Workflow, "another definition"), (_, _) => new(true), default);
         Equal(RefusalReason.TargetMismatch, changed.Reason, "a start of something else than what was registered");
         var unprotected = await StartsOf(host).AdmitAsync(target.Id, selected => selected.Registration.Template, (_, _) => new(false), default);
         Equal(RefusalReason.TargetMismatch, unprotected.Reason, "a start that its host does not protect");
@@ -81,7 +81,7 @@ internal static partial class DeliveryChecks
         Equal(0, (await StartsOf(host).ListPendingAsync()).Count, "starts that wait for the end of that workflow");
     }
 
-    private static async Task ReplacedRegistration(Host host)
+    private static async Task ReplacedRegistration(TestHost host)
     {
         await StartsOf(host).ApplyAsync("another slot", 1, [Registration()], default);
         await RegisterAsync(host, 1, Registration());
@@ -98,7 +98,7 @@ internal static partial class DeliveryChecks
         Equal(0, (await AskForStartsAsync(host, "2")).Count(start => start.Slot == Slot), "starts by an event after the change");
     }
 
-    private static async Task RegistrationOrder(Host host)
+    private static async Task RegistrationOrder(TestHost host)
     {
         Equal(EventRegistrationResult.Applied, await RegisterAsync(host, 5, Registration()), "the first revision");
         Equal(EventRegistrationResult.Duplicate, await RegisterAsync(host, 5, Registration()), "its repeat");
@@ -110,7 +110,7 @@ internal static partial class DeliveryChecks
         Equal("node-13", (await AskForStartsAsync(host, "1")).Single().Registration.Node, "the node that the newest revision starts");
     }
 
-    private static async Task NoChangeWhilePublishing(Host host)
+    private static async Task NoChangeWhilePublishing(TestHost host)
     {
         await WaitsAsync(host, () => RegisterAsync(host, 1, Registration()), HoldKeyAsync);
         await WaitsAsync(host, () => RegisterAsync(host, 2), HoldKeyAsync);
@@ -119,7 +119,7 @@ internal static partial class DeliveryChecks
         static Task HoldKeyAsync(IDeliveryTransaction transaction, CancellationToken token) => transaction.LockEventKeysAsync([PaidKey], token);
     }
 
-    private static async Task PagesOfEventStarts(Host host)
+    private static async Task PagesOfEventStarts(TestHost host)
     {
         await RegisterAsync(host, 1, Registration());
         var starts = StartsOf(host);
@@ -135,7 +135,7 @@ internal static partial class DeliveryChecks
         That(await starts.ReadPendingTailAsync(default) > tail, "a later start did not come after the earlier ones");
     }
 
-    private static async Task Outbox(Host host)
+    private static async Task Outbox(TestHost host)
     {
         var outbox = new EventOutbox(host.Store, ContractScopes.Bind(Tenant));
         var (publisher, foreign) = (await host.StartAsync("order"), await host.StartAsync("order", tenant: "other"));
@@ -159,7 +159,7 @@ internal static partial class DeliveryChecks
 
         async Task PublishFromAsync(Admission workflow, string content, string tenant)
         {
-            await host.SendAsync(workflow, content, Probe.Publish, tenant);
+            await host.SendAsync(workflow, content, TestWorkflow.Publish, tenant);
             await host.RunUntilAsync(() => host.ReceivedBy(workflow).Any(message => message.Payload == content));
         }
     }

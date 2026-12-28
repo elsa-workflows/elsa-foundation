@@ -168,7 +168,7 @@ internal static class ServerRootParkedOperatorChecks
             Check(!probe.Saw(late, "ordinary"), "the shipped profile keeps the now-due input as an arrival");
         }
         Check(await main.TerminateAsync(late, "terminate-late", parkLate), "a Terminate with the root's Park selection is admitted");
-        var inbox = (await main.Cold.ReadRootInboxAsync(tenant.Tenant, late.Id, 0, 10, stop)).Rows;
+        var inbox = (await main.Cold.Reads.ReadInboxAsync(tenant.Tenant, late.Id, 0, 10, stop)).Rows;
         Check(inbox is [{ Id: "withheld" } first, { Id: "fail-late", KeptBy: ParkKeepReason.Consumed }, { Id: "terminate-late", KeptBy: null }] &&
             first.KeptBy == ParkKeepReason.Arrived,
             "inspection lists the ordinary input, the kept fault input and the pending Terminate in FIFO order");
@@ -722,7 +722,7 @@ internal static class ServerRootParkedOperatorChecks
             set.Probe.FailsOn.Add((root.Id, ActorCore.Kinds.JobFinished));
             Check(await set.SendAsync(root, "issue-result", "issue-faulting-result"), "the shipped root admits a timed job with a result handler that throws");
             var parked = await set.DriveAsync(root, row => row is { Status: InstanceStatus.Faulted });
-            var view = (await set.Cold.ReadRootActorAsync(tenant.Tenant, root.Id, stop))?.Item;
+            var view = (await set.Cold.Reads.ReadActorAsync(tenant.Tenant, root.Id, stop))?.Item;
             var kept = await ReadResultAsync(actor, stop);
             Check(before is { Revision: 2, Status: InstanceStatus.Running, NextJobGeneration: 1, Jobs: not null } &&
                 parked is { Revision: 3, TerminalRevision: null, TerminalAt: null, NextJobGeneration: 1 } &&
@@ -2114,7 +2114,7 @@ internal static class ServerRootParkedOperatorChecks
                         {reply}, 0, 0, 0, false)
                     """);
             }
-            var pending = (await set.Cold.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows;
+            var pending = (await set.Cold.Reads.ReadInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows;
             Check(pending.Where(row => row.Kind == Kinds.Terminate).Select(row => row.Id)
                     .SequenceEqual(new[] { "stale-terminate", "stale-terminate-delete" }),
                 "the composed inbox projects both durable Park-selected command envelopes before settlement");
@@ -2302,7 +2302,7 @@ internal static class ServerRootParkedOperatorChecks
                 SELECT -6, 'job/' || b."Actor" || '/0', b."Partition", b."Actor", 'engine.job', 0, 0, 0, 0, false, 1
                 FROM "elsa_engine_root" b WHERE b."Reference" = {root.Id}
                 """, stop) >= 3, "the jobs fixture parks the root, keeps its first input and adds a job row");
-            Check((await store.ReadRootInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows is
+            Check((await store.Reads.ReadInboxAsync(tenant.Tenant, root.Id, 0, 10, stop)).Rows is
                     [{ Id: "kept", KeptBy: ParkKeepReason.Consumed }, { Id: "pending", KeptBy: null }],
                 "inspection of the Park and jobs set lists the kept and the pending input and no job row");
         }
@@ -2527,7 +2527,7 @@ internal static class ServerRootParkedOperatorChecks
         {
             var image = await ImageAsync(root);
             var journal = await Cold.ReadJournalOfAsync(0, image.Actor.Id, 0, stop);
-            var listed = (await Cold.ReadRootActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
+            var listed = (await Cold.Reads.ReadActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
             var selection = (await _reads.GetAsync(tenant, root, stop))?.Selection;
             Check(journal is [.., { Entries: var entry } last] && last.Revision == image.Revision &&
                     entry == Json.Write(new { Outcome = "terminated", Operation = operation, Cleared = cleared }) &&
@@ -2545,7 +2545,7 @@ internal static class ServerRootParkedOperatorChecks
         {
             var image = await ImageAsync(root);
             var journal = await Cold.ReadJournalOfAsync(0, image.Actor.Id, 0, stop);
-            var listed = (await Cold.ReadRootActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
+            var listed = (await Cold.Reads.ReadActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
             var selection = (await _reads.GetAsync(tenant, root, stop))?.Selection;
             Check(journal is [.., { Entries: var entry } last] && last.Revision == image.Revision &&
                     entry == Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = operation, Cleared = cleared }) &&
@@ -2606,7 +2606,7 @@ internal static class ServerRootParkedOperatorChecks
                 await _owner.RunAsync(stop);
                 await Task.Delay(10, stop);
             }
-            Check(await Cold.ReadRootActorAsync(tenant.Tenant, root.Id, stop) is null && await _reads.GetAsync(tenant, root, stop) is null,
+            Check(await Cold.Reads.ReadActorAsync(tenant.Tenant, root.Id, stop) is null && await _reads.GetAsync(tenant, root, stop) is null,
                 $"the Delete retires {_names[root.Id]}: its checkpoint and list row are gone");
         }
 
@@ -2629,7 +2629,7 @@ internal static class ServerRootParkedOperatorChecks
         {
             var image = await ImageAsync(root);
             var journal = await Cold.ReadJournalOfAsync(0, image.Actor.Id, 0, stop);
-            var listed = (await Cold.ReadRootActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
+            var listed = (await Cold.Reads.ReadActorAsync(tenant.Tenant, root.Id, stop))!.Value.Item;
             using var entry = journal is [.., { Entries: var text }] ? JsonDocument.Parse(text) : null;
             Check(journal.Any(row => row.Entries == """["parked"]""") && journal[^1].Revision == image.Revision && entry?.RootElement is
                     { ValueKind: JsonValueKind.Object } refusal && refusal.GetProperty("Outcome").GetString() == "refused" &&

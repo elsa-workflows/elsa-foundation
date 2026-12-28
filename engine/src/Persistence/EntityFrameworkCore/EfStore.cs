@@ -1,3 +1,5 @@
+using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Durable;
 using Microsoft.EntityFrameworkCore;
 using NodeSignalEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeSignalEntity;
 using StoredNode = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity;
@@ -85,6 +87,10 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
     }, LazyThreadSafetyMode.PublicationOnly);
 
     private EngineDialect Database => _database.Value;
+
+    internal IReadStore Reads => new ReadStore(create);
+
+    internal RootReads OpenRootReads(FoundationReadCursor cursor, int pageSize) => new(Reads, new DeliveryStore(create), cursor, pageSize);
 
     internal const string RootClockMilliseconds = "floor(extract(epoch from clock_timestamp()) * 1000)::bigint";
 

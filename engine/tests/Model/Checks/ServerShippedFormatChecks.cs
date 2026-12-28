@@ -372,13 +372,13 @@ internal static class ServerShippedFormatChecks
         {
             await RequireMarkerRefusedAsync(db, "the host refuses a store of another format", token);
             await RefusesFormatAsync(() => store.PartitionCountAsync(token).AsTask());
-            await RefusesFormatAsync(() => store.ReadRootActorAsync("tenant", "missing", token));
-            await RefusesFormatAsync(() => store.ReadRootActorListAsync("tenant", new(), default, 1, token));
+            await RefusesFormatAsync(() => store.Reads.ReadActorAsync("tenant", "missing", token));
+            await RefusesFormatAsync(() => store.Reads.ListActorsAsync("tenant", new(), default, 1, token));
             var policies = new RootRetention(new DeliveryStore(open), "workflow");
             await RefusesFormatAsync(() => policies.ReadRetentionPolicyAsync(ContractScopes.Bind("tenant"), token).AsTask());
             await RefusesFormatAsync(() => policies.TryApplyRetentionPolicyAsync(ContractScopes.Bind("tenant"), 0, new(), 0, cancellationToken: token).AsTask());
-            await RefusesFormatAsync(() => store.ReadRootJournalAsync("tenant", "missing", 1, 1, token));
-            await RefusesFormatAsync(() => store.ReadRootInboxAsync("tenant", "missing", 0, 1, token));
+            await RefusesFormatAsync(() => store.Reads.ReadJournalAsync("tenant", "missing", 1, 1, token));
+            await RefusesFormatAsync(() => store.Reads.ReadInboxAsync("tenant", "missing", 0, 1, token));
             Require(true, "the owner and all shipped snapshot readers refuse a store of another format");
         }
         finally

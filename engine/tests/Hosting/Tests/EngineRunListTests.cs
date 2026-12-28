@@ -63,7 +63,7 @@ public sealed class EngineRunListTests
         public string? CommittedState { get; init; }
 
         public ValueTask<CommittedActorCheckpoint?> ReadCommittedStateAsync(BoundScope scope, ActorRef actor, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<CommittedActorCheckpoint?>(CommittedState is null ? null : new(CommittedState, ActorStatus.Finished, false));
+            ValueTask.FromResult<CommittedActorCheckpoint?>(CommittedState is null ? null : new("", CommittedState, ActorStatus.Finished, false));
 
         public List<ActorQuery> Queries { get; } = [];
         public List<(BoundScope Scope, ActorRef Actor)> Gets { get; } = [];

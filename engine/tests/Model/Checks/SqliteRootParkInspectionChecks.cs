@@ -52,7 +52,7 @@ internal static partial class SqliteHostLifetimeChecks
                 earlierEpoch = (await FenceAsync(file, token)).Epoch;
                 var observation = new SnapshotPause();
                 var observing = new EfStore(() => OpenDb(file, observation));
-                var previous = observing.ReadRootActorAsync(scope.Tenant, actor.Id, token);
+                var previous = observing.Reads.ReadActorAsync(scope.Tenant, actor.Id, token);
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;
                 Require(await ingress.SendAsync(scope, target, "poison", "fail", "\"poison\"", cancellationToken: token) is

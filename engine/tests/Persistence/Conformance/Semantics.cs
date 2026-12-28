@@ -178,6 +178,8 @@ internal static class Semantics
         .. OwnedSetChecks.Cases,
         .. NodeLeaseChecks.Cases,
         .. DeliveryChecks.Cases,
+        .. ReadChecks.Cases,
+        .. JobChecks.Cases,
         new("actor addressing: an unwritten workflow retains its identity, state and owed job on alias delivery", Level.Required, VirtualActorAliases.Run),
         new("actor addressing: ids that differ in case are different actors", Level.Required, async c =>
         {

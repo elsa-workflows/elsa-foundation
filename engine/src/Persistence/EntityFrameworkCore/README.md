@@ -20,8 +20,8 @@ rows with one expected result for both engines.
 
 ## Workflow reads
 
-`EfStore.OpenRootReads` composes the actor read store with `WorkflowReadStore` for both SQLite and server hosts.
-The workflow store reads playback, terminal output and recorded values under the caller’s bound tenant.
+`ReadStore` reads workflows for hosts and operators, each time from one snapshot. The rules are in the engine project:
+`RootReads` for pages, cursors and tenants, `RecordedValues` for the values that workflows recorded.
 A payload read holds the exact value until its audit commits. Erasure and expiry keep the record without its payload.
 
 ## Search and cleanup

@@ -147,7 +147,7 @@ public sealed partial class EfStore
         return await ReadFirstRootAsync(snapshot.Engine, tenant, reference, cancellationToken);
     }
 
-    private static async Task<RootImage?> ReadFirstRootAsync(EngineDbContext engine, string tenant, string reference,
+    internal static async Task<RootImage?> ReadFirstRootAsync(EngineDbContext engine, string tenant, string reference,
         CancellationToken cancellationToken)
     {
         var workflow = await (
