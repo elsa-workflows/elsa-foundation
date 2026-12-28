@@ -135,6 +135,8 @@ internal static partial class EngineAuthoredEventChecks
                   (await events.For(scope).ListPendingAsync(token)).Any(item => item == selectedOld),
                 "a process can refuse one prepared pin and prove fenced absence while the exact accepted target survives");
 
+            if (provider == "sqlite") await CheckCancelledStartAsync();
+
             var prepared = new System.Collections.Concurrent.ConcurrentDictionary<ActorCore.ActorRef, PendingRootStart>();
             var bothPrepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             async ValueTask<bool> ProtectBoth(PendingRootStart request, CancellationToken ct)
@@ -243,6 +245,34 @@ internal static partial class EngineAuthoredEventChecks
                     Input = NativeExecutionModel.Start(workflow.Id, definition: workflow.Definition, triggerNode: registration.Node,
                         trigger: target.Payload is null ? null : JsonNode.Parse(target.Payload)).Input
                 };
+            }
+
+            // Another program holds the file when the host asks for the workflow, and the host gives up before it gets its turn.
+            async Task CheckCancelledStartAsync()
+            {
+                using var caller = CancellationTokenSource.CreateLinkedTokenSource(token);
+                await using var busy = open();
+                await busy.Database.OpenConnectionAsync(token);
+                var cancelled = false;
+                try { await events.For(scope).AdmitAsync(selectedOld.Id, Compose, HoldFileAsync, caller.Token); }
+                catch (OperationCanceledException) { cancelled = true; }
+                await Task.Delay(500, token);
+                Check(cancelled && (await events.For(scope).ListPendingAsync(token)).Contains(selectedOld), "a start does not go on after its caller gave up");
+
+                async ValueTask<bool> HoldFileAsync(PendingRootStart prepared, CancellationToken stopping)
+                {
+                    await busy.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE", token);
+                    _ = ReleaseAsync();
+                    return true;
+                }
+
+                async Task ReleaseAsync()
+                {
+                    await Task.Delay(100, token);
+                    await caller.CancelAsync();
+                    await Task.Delay(200, token);
+                    await busy.Database.ExecuteSqlRawAsync("ROLLBACK", token);
+                }
             }
 
             async Task<ActorCore.ActorView> OutputAsync(ActorCore.ActorRef actorReference, string? expected)

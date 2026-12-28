@@ -226,14 +226,18 @@ public static partial class SqliteEmbeddedHosting
             }
 
             /// <summary>
-            /// The same, for work that nobody waits for. It leaves the thread of the caller, because SQLite waits for its lock synchronously, and a
-            /// caller that is cancelled does not wait for the end of the work.
+            /// The same, on a thread of its own, because SQLite waits for its lock synchronously. Cancelled work can go on for a moment, and is left
+            /// behind. Only a <c>caller</c> waits for its end, to hear of a commit that landed, and to keep alive what cancels the work.
             /// </summary>
-            private sealed class BackgroundFileStore(Admission admission) : IDeliveryStore
+            private sealed class WorkerFileStore(Admission admission) : IDeliveryStore
             {
                 public Task<T> RunAsync<T>(Func<IDeliveryTransaction, CancellationToken, Task<T>> work, CancellationToken token, bool readOnly = false,
-                    CancellationToken? caller = null) =>
-                    admission.OnWriteWorkerAsync(() => new FileStore(admission).RunAsync(work, token, readOnly), caller ?? token);
+                    CancellationToken? caller = null)
+                {
+                    return caller is null ? admission.OnWriteWorkerAsync(RunAsync, token) : Task.Run(RunAsync, token);
+
+                    Task<T> RunAsync() => new FileStore(admission).RunAsync(work, token, readOnly);
+                }
 
                 public bool IsTemporary(Exception error) => DatabaseFailures.IsTemporary(error);
             }
@@ -250,7 +254,7 @@ public static partial class SqliteEmbeddedHosting
                     bounded.CancelAfter(Patience);
                     try
                     {
-                        return await new BackgroundFileStore(admission).RunAsync(work, bounded.Token, readOnly);
+                        return await new WorkerFileStore(admission).RunAsync(work, bounded.Token, readOnly);
                     }
                     catch (OperationCanceledException error) when (!token.IsCancellationRequested)
                     {
@@ -265,17 +269,17 @@ public static partial class SqliteEmbeddedHosting
 
             // Stopping the owner waits for the worker. The caller cancels first, so a removal that holds the file ends before its host does.
             internal Task<int> PrunePreparedStartsAsync(ActorCore.BoundScope scope, CancellationToken token) =>
-                new PreparedStartProofs(new BackgroundFileStore(this), scope).PruneAsync(token);
+                new PreparedStartProofs(new WorkerFileStore(this), scope).PruneAsync(token);
 
             internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
                 OnWriteWorkerAsync(() => WriteWithFileAsync(RootAdmissionKind.Start, null,
                     (admission, ct) => admission.ClaimExclusiveKeyAsync(tenant, reference, exclusiveKey, ct), token), token);
 
             internal IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) =>
-                new EventStartAdmission(new BackgroundFileStore(this), scope, owner.Pressure, WakeStartedActor);
+                new EventStartAdmission(new WorkerFileStore(this), scope, owner.Pressure, WakeStartedActor);
 
             internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) =>
-                new EventOutbox(new BackgroundFileStore(this), scope);
+                new EventOutbox(new WorkerFileStore(this), scope);
 
             internal Task<PreparedWaitReceipt> DeliverPreparedWaitsAsync(ActorCore.BoundScope scope, string operation, string sourceDigest,
                 IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token) =>

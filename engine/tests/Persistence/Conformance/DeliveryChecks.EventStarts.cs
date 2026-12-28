@@ -83,18 +83,19 @@ internal static partial class DeliveryChecks
 
     private static async Task ReplacedRegistration(Host host)
     {
+        await StartsOf(host).ApplyAsync("another slot", 1, [Registration()], default);
         await RegisterAsync(host, 1, Registration());
-        await PublishAsync(host, "1");
         Equal(false, await StartsOf(host).ConfirmDrainedAsync(Slot, 1, default), "whether the current revision is done");
+        await PublishAsync(host, "1");
         await RegisterAsync(host, 2, Registration("shipped", "event:shipped"));
         Equal(false, await StartsOf(host).ConfirmDrainedAsync(Slot, 1, default), "whether the old revision is done while its event is being delivered");
         await DeliveredAsync(host, "1");
-        var target = (await StartsOf(host).ListPendingAsync()).Single();
+        var target = (await StartsOf(host).ListPendingAsync()).Single(start => start.Slot == Slot);
         Equal((1L, Registration()), (target.Revision, target.Registration), "what the event starts");
         Equal(false, await StartsOf(host).ConfirmDrainedAsync(Slot, 1, default), "whether the old revision is done while its start is pending");
         Equal(AdmissionOutcome.Accepted, (await StartAsync(host, target)).Outcome, "the start");
-        Equal(true, await StartsOf(host).ConfirmDrainedAsync(Slot, 1, default), "whether the old revision is done after its last start");
-        Equal(0, (await AskForStartsAsync(host, "2")).Count, "starts by an event after the change");
+        Equal(true, await StartsOf(host).ConfirmDrainedAsync(Slot, 1, default), "whether the old revision is done after its last start, although another slot has one");
+        Equal(0, (await AskForStartsAsync(host, "2")).Count(start => start.Slot == Slot), "starts by an event after the change");
     }
 
     private static async Task RegistrationOrder(Host host)
