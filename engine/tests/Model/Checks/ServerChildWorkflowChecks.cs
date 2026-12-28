@@ -272,16 +272,16 @@ internal static class ServerChildWorkflowChecks
 
         async Task CheckCreatorParkAsync()
         {
-            var (parent, parkedRef, creatorId) = await ParkCreatorAsync("terminate");
+            var (parent, parkedRef, parkedActor) = await ParkCreatorAsync("terminate");
             Check((await foundation.SendAsync(scope, new ActorCore.Target.Ref(parent), "terminate-faulted-creator",
                 ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the original owner accepts the parent's exact request to terminate the child's Park");
             await WaitForAsync(parkedRef, row => row is { Revision: 2, Status: InstanceStatus.Cancelled, ParkAt: null }, service);
             await WaitForAsync(parent, row => row.Children is null, service);
-            Check(!await db.Messages.AnyAsync(row => row.InboxScope == 0 && row.Id == creatorId, token),
-                "terminal settlement removes the retained child creator and closes the parent registry");
+            Check(!await db.Messages.AnyAsync(row => row.Target == parkedActor && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+                "terminal settlement removes the child's failed start and closes the parent registry");
 
-            (parent, parkedRef, creatorId) = await ParkCreatorAsync("recover");
+            (parent, parkedRef, _) = await ParkCreatorAsync("recover");
             var parkedView = await foundation.GetAsync(scope, parkedRef, token);
             Check(parkedView?.Selection is { } selection && await foundation.SendAsync(scope, new ActorCore.Target.Ref(parkedRef),
                 "recover-creator", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
@@ -289,17 +289,26 @@ internal static class ServerChildWorkflowChecks
             var afterRecovery = await WaitForAsync(parkedRef, row => row.Revision == 2, service);
             var refusedRecovery = Json.Write(new { Outcome = "refused", Operation = "recover-creator", Reason = "plan" });
             Check(afterRecovery is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
-                await db.Messages.AnyAsync(row => row.InboxScope == 0 && row.Id == creatorId && row.Done, token) &&
                 await db.Journal.AnyAsync(row => row.Actor == afterRecovery.Actor.Id && row.Revision == 2 &&
                     row.Entries == refusedRecovery, token),
-                "Recover records a plan refusal and retains the creator when Native has no committed state");
-            Check(await foundation.SendAsync(scope, new ActorCore.Target.Ref(parent), "terminate-recovery-refused-child",
-                ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
-                "the parent can terminate the child after the recovery refusal");
-            await WaitForAsync(parkedRef, row => row is { Revision: 3, Status: InstanceStatus.Cancelled, ParkAt: null }, service);
-            await WaitForAsync(parent, row => row.Children is null, service);
+                "a child that failed at its start has no state to go on from without it");
+            actor.FailsOnChildEnd = true;
+            await RetryAsync(parkedRef);
+            await WaitForAsync(parkedRef, row => row is { Status: InstanceStatus.Finished, ParkAt: null }, service);
+            await WaitForAsync(parent, row => row is { Status: InstanceStatus.Faulted, ParkAt: not null, Children: not null }, service);
+            actor.FailsOnChildEnd = false;
+            await RetryAsync(parent);
+            await WaitForAsync(parent, row => row is { Status: InstanceStatus.Finished, Children: null }, service);
+            Check(true, "a child that failed at its start and a parent that failed on the child's end both finish after a Retry");
 
-            async Task<(ActorCore.ActorRef Parent, ActorCore.ActorRef Child, string CreatorId)> ParkCreatorAsync(string operation)
+            async Task RetryAsync(ActorCore.ActorRef failed)
+            {
+                var retry = new ActorCore.OperatorCommand((await foundation.GetAsync(scope, failed, token))!.Selection!, ActorCore.RecoverMode.Retry);
+                Check(await foundation.SendAsync(scope, new ActorCore.Target.Ref(failed), "retry-" + failed.Id, ActorCore.Kinds.Recover, Json.Write(retry),
+                    cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the workflow can be retried");
+            }
+
+            async Task<(ActorCore.ActorRef Parent, ActorCore.ActorRef Child, string Actor)> ParkCreatorAsync(string operation)
             {
                 var admitted = await foundation.SendAsync(scope, new ActorCore.Target.Start(
                     Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("creator-fault-parent"))),
@@ -311,19 +320,18 @@ internal static class ServerChildWorkflowChecks
                 ActorCore.ActorRef address = new(await ReferenceAsync(exactChild));
                 var parked = await WaitForAsync(address, row => row is { Revision: 1, ParkAt: not null }, service);
                 var noticed = await WaitForAsync(target, row => row.Revision == 2, service);
-                var creator = "root:" + parked.Actor.Id;
                 Check(parked.Parent == registered.Actor.Id && noticed is { Status: InstanceStatus.Running, Children: not null } &&
                     await db.Database.SqlQuery<bool>($"""
-                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Id" = {creator} AND "Target" = {parked.Actor.Id}
-                            AND "InboxScope" = 0 AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
-                        """).SingleAsync(token), "the first child checkpoint retains the failed creator and commits the non-final parent notice");
+                        SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id}
+                            AND "InboxScope" = {EfStore.RootSelfScope} AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
+                        """).SingleAsync(token), "the first child checkpoint keeps the failed start and commits the non-final parent notice");
                 var creatorPark = await ChildBirthProofChecks.ReadBirthAsync(Open, scope, target, address, 1, token);
                 if (protection is not null)
                     Check(await protection.MatchesBirthAsync(address, creatorPark, token) && protection.Attempts(address) == 1,
                         "creator Park keeps the original exact protection and does not request another");
                 Check(await creatorPark.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
                     "a child parked at its first creator checkpoint keeps the existing birth pin");
-                return (target, address, creator);
+                return (target, address, parked.Actor.Id);
             }
         }
 
@@ -422,6 +430,7 @@ internal static class ServerChildWorkflowChecks
         internal const string SpawnAndTerminate = "spawn-and-terminate";
         internal const string TerminateChild = "terminate-child";
         internal const string Finish = "finish-parent";
+        internal volatile bool FailsOnChildEnd;
         public string Type => workflow.Type;
         public IReadOnlyList<Type> ContributionTypes => workflow.ContributionTypes;
         public bool Withholds(ActorCore.ActorHeader header) => workflow.Withholds(header);
@@ -434,7 +443,9 @@ internal static class ServerChildWorkflowChecks
             if (parkOnStart is not null && turn.StartSettings is not null &&
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(turn.Header)?.Workflow == parkOnStart)
                 throw new InvalidOperationException(Fault);
-            if (turn.Inbox.Any(message => message.Kind == Fault)) throw new InvalidOperationException(Fault);
+            if (FailsOnChildEnd && turn.Inbox.Any(message => message.Kind == ActorCore.Kinds.ChildFinished &&
+                    Json.Read<ActorCore.ChildFinished>(message.Payload!).Final) ||
+                turn.Inbox.Any(message => message.Kind == Fault)) throw new InvalidOperationException(Fault);
             if (turn.Inbox.Any(message => message.Kind == Finish))
             {
                 turn.End(ActorCore.ActorStatus.Finished);

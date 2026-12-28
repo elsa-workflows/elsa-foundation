@@ -5,7 +5,7 @@ import { createRequestId } from "../../shared/requestId";
 const recoveryLink = "workflow-instance-recovery";
 
 export type WorkflowParkRecovery =
-  | { status: "Available"; parkedAt: string; token: string; canRetry?: boolean }
+  | { status: "Available"; parkedAt: string; token: string; canRetry?: boolean; canResume?: boolean }
   | { status: "Unavailable"; parkedAt: string }
   | { status: "NotParked"; activityRetries?: ActivityRetry[] };
 

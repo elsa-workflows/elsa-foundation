@@ -53,6 +53,9 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool CanRetry { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CanResume { get; init; }
+
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<ActivityRetry>? ActivityRetries { get; init; }
     }
@@ -97,7 +100,8 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
         return Results.Ok(view.Header.Status == ActorStatus.Faulted && park.OpenResolution is null && view.Selection is { } selection
             ? new RecoveryView("Available", at, selection)
             {
-                CanRetry = await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, selection, token)
+                CanRetry = await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, selection, token),
+                CanResume = await CanResumeAsync(view.Header.Ref, token)
             }
             : new RecoveryView("Unavailable", at));
     }
@@ -105,6 +109,10 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
     internal static ValueTask<bool> CanRetryAsync(EngineOperatorIngress ingress, BoundScope scope, ActorRef actor,
         string selection, CancellationToken token) =>
         ingress.CanRetryDelivery?.Invoke(scope, actor, selection, token) ?? ValueTask.FromResult(false);
+
+    // A run that failed at its start has no state to go on from: only its start, delivered again, gives it one.
+    private async Task<bool> CanResumeAsync(ActorRef actor, CancellationToken token) =>
+        await foundation.ReadCommittedStateAsync(actor, token) is { State: not null };
 
     private async Task<IResult> RecoverAsync(string workflowExecutionId, Selection selection, HttpContext context, CancellationToken token)
     {
@@ -116,9 +124,10 @@ internal sealed class EngineParkRecovery(EngineRunReader runs, EngineRuns founda
             return await RetryActivityAsync(view.Header, selection, context, token);
         if (view is not { Header.Status: ActorStatus.Faulted, Park: { OpenResolution: null }, Selection: not null } ||
             selection.ParkCommand(view.Header.Ref) is not { } command) return Results.Conflict();
-        if (command.Mode == RecoverMode.Retry &&
-            !await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, token))
-            return Results.Conflict();
+        var possible = command.Mode == RecoverMode.Retry
+            ? await CanRetryAsync(operators, foundation.Tenant, view.Header.Ref, command.Selection!, token)
+            : await CanResumeAsync(view.Header.Ref, token);
+        if (!possible) return Results.Conflict();
 
         var binding = foundation.Tenant;
         var actor = view.Header.Ref;

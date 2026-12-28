@@ -1,0 +1,158 @@
+using Elsa.Workflows.Engine.Actors;
+using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
+
+namespace Elsa.Workflows.Engine.Model.Checks;
+
+/// <summary>A workflow that failed at its start or on the result of a job goes on after a Retry, exactly once, also when its host is lost in between.</summary>
+internal static class RootParkRetryChecks
+{
+    internal static async Task<int> RunAsync(bool server)
+    {
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token = budget.Token;
+        var directory = server ? null : Directory.CreateTempSubdirectory("root-park-retry-");
+        try
+        {
+            var options = new DbContextOptionsBuilder<EngineDb>();
+            if (server) options.UseServer(ServerDatabase.Connection);
+            else options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory!.FullName, "park.db") }.ConnectionString);
+            var events = new RootPublicEventHost(Probe.ActorType);
+            EngineDb Open() => new(options.Options, events);
+            var store = new EfStore(Open);
+            await using var db = Open();
+            await ProductStore.PrepareAsync(db, token);
+            await store.PrepareOwnerAsync(token);
+
+            const string tenant = "park-retry";
+            const string input = "with null\0 and unmatched \ud800";
+            var probe = new Probe();
+            var adapter = new ActorAdapter(new EfStore.RootHeaders(store.BindWorkerNode(probe.Withholds)), probe, store.RootSelfIssuer,
+                rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
+            var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
+
+            var early = await StartAsync("early");
+            Check(await admission.AdmitDirectAsync(tenant, early.Id, "before-first-turn", "note", null, cancellationToken: token) == true,
+                "a message arrives before the first turn");
+            EfStore.RootImage parked;
+            await using (var owner = await OwnAsync("first"))
+            {
+                parked = await DriveAsync(owner, early, row => row is { Status: InstanceStatus.Faulted, Revision: 2 });
+                await RecoverAsync(early, "resume", retry: false);
+                parked = await DriveAsync(owner, early, row => row.Revision > 2);
+                Check(parked is { Status: InstanceStatus.Faulted, State: null } && probe.Starts.Count == 1 &&
+                      (await store.ReadJournalOfAsync(0, parked.Actor.Id, 0, token)).Any(entry => entry.Entries.Contains("\"Reason\":\"plan\"", StringComparison.Ordinal)),
+                    "a workflow without state can't resume without its start");
+
+                await RecoverAsync(early, "still-failing", retry: true);
+                await DriveAsync(owner, early, row => row.Status == InstanceStatus.Faulted && probe.Starts.Count == 2);
+                await RecoverAsync(early, "retry", retry: true);
+                probe.Repaired = true;
+                await DriveAsync(owner, early, row => row.Status == InstanceStatus.Running, stopBeforeNextTurn: true);
+                Check(probe.Starts.Count == 2, "the host is lost after it saved the Retry and before it delivered the start");
+            }
+
+            await using var successor = await OwnAsync("second");
+            await DriveAsync(successor, early, row => row.State is not null && probe.Notes == 1);
+            Check(probe.Starts.SequenceEqual([input, input, input]), "the next host delivers the same start once, before the message that arrived after it");
+
+            await DriveAsync(successor, early, row => row.Status == InstanceStatus.Faulted && probe.Results.Count == 1);
+            await RecoverAsync(early, "retry-result", retry: true);
+            var finished = await DriveAsync(successor, early, row => row.Status == InstanceStatus.Finished);
+            Check(probe.Results is ["\"done\"", "\"done\""] && probe.Jobs == 1 && probe.Starts.Count == 3 && finished.Jobs is null,
+                "a workflow that failed on the result of its job gets that result again, and the job does not run again");
+            Check(!await db.Messages.AnyAsync(row => row.Target == finished.Actor.Id && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+                "nothing that the workflow kept is left");
+            return 0;
+
+            async Task<ActorCore.ActorRef> StartAsync(string operation) =>
+                new((await admission.AdmitAsync(tenant, operation, new StartSpec(Probe.ActorType, "{}", input), cancellationToken: token)).Reference);
+
+            async Task RecoverAsync(ActorCore.ActorRef target, string operation, bool retry)
+            {
+                var (item, _) = await store.ReadRootActorAsync(tenant, target.Id, token) ?? throw new InvalidOperationException("The parked workflow is missing.");
+                var selection = RootSelection.SealPark(await admission.OpenJournalCursorAsync(token), tenant, target.Id, item.ParkRevision!.Value, item.ParkAt!.Value);
+                Check(await store.CanRetryParkDeliveryAsync(tenant, target.Id, new(item.ParkRevision.Value, item.ParkAt.Value), token) &&
+                      (await admission.OperateAsync(tenant, target, operation, Kinds.Recover, selection, null, null, token, retryFailedDelivery: retry))
+                          .Outcome == ActorCore.AdmissionOutcome.Accepted, $"the workflow offers a Retry, and {operation} is accepted");
+            }
+
+            async Task<Worker> OwnAsync(string name)
+            {
+                var worker = new Worker(name, 0, store, adapter, new WorkerOptions { Lease = TimeSpan.FromSeconds(30), PassTurnBudget = 1, MaxAttempts = 3 });
+                Check(await new DurableHost([worker]).ActivateAsync(0, token) == worker, $"the {name} host takes the partition");
+                return worker;
+            }
+
+            async Task<EfStore.RootImage> DriveAsync(Worker owner, ActorCore.ActorRef target, Func<EfStore.RootImage, bool> ready, bool stopBeforeNextTurn = false)
+            {
+                probe.HoldsStart = stopBeforeNextTurn;
+                await using var jobs = CheckJobWorkers.Run(store, owner, adapter, tenant, probe);
+                while (true)
+                {
+                    if (await store.ReadFirstRootAsync(tenant, target.Id, token) is { } row && ready(row)) return row;
+                    await owner.WokenAsync(null, token);
+                    await owner.RunAsync(token);
+                    await Task.Delay(10, token);
+                }
+            }
+        }
+        finally { directory?.Delete(recursive: true); }
+    }
+
+    private static void Check(bool passed, string description)
+    {
+        if (!passed) throw new InvalidOperationException(description);
+        Console.WriteLine("ok " + description);
+    }
+
+    private sealed class Probe : ActorCore.IActorType
+    {
+        internal const string ActorType = "park-retry";
+        private int _jobs;
+        internal bool Repaired { get; set; }
+        internal bool HoldsStart { get; set; }
+        internal List<string?> Starts { get; } = [];
+        internal List<string?> Results { get; } = [];
+        internal int Notes { get; private set; }
+        internal int Jobs => _jobs;
+        public string Type => ActorType;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [new("work", null)], []);
+
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _jobs);
+            return ValueTask.FromResult<object?>("done");
+        }
+
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
+        {
+            foreach (var message in turn.Inbox)
+                switch (message.Kind)
+                {
+                    case ActorCore.Kinds.Start:
+                        if (HoldsStart) await Task.Delay(Timeout.Infinite, cancellationToken);
+                        Starts.Add(message.Payload);
+                        if (!Repaired) throw new InvalidOperationException("the start failed");
+                        turn.StartJob("work", timeout: TimeSpan.FromSeconds(30));
+                        turn.State = "\"started\"";
+                        break;
+                    case "note":
+                        if (turn.State is null) throw new InvalidOperationException("the message came before the start");
+                        Notes++;
+                        break;
+                    case ActorCore.Kinds.JobFinished:
+                        Results.Add(Json.Read<JobFinished>(message.Payload!).Result);
+                        if (Results.Count == 1) throw new InvalidOperationException("the result failed");
+                        turn.End(ActorCore.ActorStatus.Finished);
+                        break;
+                }
+        }
+    }
+}

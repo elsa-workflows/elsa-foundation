@@ -79,7 +79,7 @@ internal sealed partial class ActorAdapter
             : facts.Clearing is not null ? "clearing"
             : command.RecoverMode == Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry && !retriesFailed ? "failed-delivery"
             : !facts.Page.Fits ? "page"
-            : !CanRecoverRootWaits(row, facts, rearms, subscriptions) ? "plan" : null;
+            : !(facts.FailedAtStart ? retriesFailed : CanRecoverRootWaits(row, facts, rearms, subscriptions)) ? "plan" : null;
         return Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
 
         Elsa.Workflows.Engine.Durable.TurnOutcome Outcome(string? refusal, Elsa.Workflows.Engine.Durable.ParkTimerRecipe[]? recipes)
@@ -254,13 +254,6 @@ internal sealed partial class ActorAdapter
     private bool CanRecoverRootWaits(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.FoundationRootParkFacts facts,
         List<Elsa.Workflows.Engine.Durable.ParkTimerRecipe> rearms, List<Elsa.Workflows.Engine.Durable.SubscriptionRow> subscriptions)
     {
-        if (roots is not null && row is { FoundationNullState: true, Parent: null })
-        {
-            if (facts.KeepsInlineRetry)
-                return facts.InlineRetry is { } retry && issueSelf is { } issuer && Elsa.Workflows.Engine.Durable.FoundationInlineRetry.Matches(issuer, row, retry);
-            // A first-turn inline Park has no ordinary creator. A later Park can follow a valid null checkpoint.
-            if (facts.Mark?.Revision == 1 && !facts.KeepsQueuedCreator) return false;
-        }
         try
         {
             var header = RootHeader(row);

@@ -93,7 +93,7 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
             : "Recovery is unavailable for this run." });
           const park = stale ? await readWorkflowParkRecovery(context, path, signal).catch(() => null) : null;
           if (action.current !== attempt) return;
-          if (park?.status !== "Available" || (mode === "Retry" && !park.canRetry)) focusStatusBeforeRemovingAction();
+          if (park?.status !== "Available" || !(mode === "Retry" ? park.canRetry : park.canResume)) focusStatusBeforeRemovingAction();
           setState({ context, path, park });
         } else if (error instanceof StudioHttpError && error.retryAfterSeconds) {
           const retry = error.retryAfterSeconds;
@@ -157,12 +157,12 @@ export function RunParkRecovery({ context, workflowExecutionId, inspect, refresh
     {current && selected ? <div ref={controls} className="wf-park-recovery-actions">
       {selected.canRetry === true ? <StudioButton type="button" size="sm" variant="primary" aria-disabled={pending}
         onClick={() => { if (!pending) void recover(current.path, selected, "Retry"); }}>Retry failed delivery</StudioButton> : null}
-      <details>
+      {selected.canResume === true ? <details>
         <summary>Advanced</summary>
         <p>Skipping the failed delivery can leave this run waiting indefinitely.</p>
         <StudioButton type="button" size="sm" aria-disabled={pending}
           onClick={() => { if (!pending) void recover(current.path, selected, "Resume"); }}>Resume without retry</StudioButton>
-      </details>
+      </details> : null}
     </div> : null}
   </div>;
 }

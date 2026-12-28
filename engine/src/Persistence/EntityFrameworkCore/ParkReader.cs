@@ -66,7 +66,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
             command = new(null) { RootParkMark = park.Mark, RootParkWindow = (long)TimeSpan.FromHours(1).TotalMilliseconds };
         }
         var facts = park?.Mark is null ? new FoundationRootParkFacts(null, workflow?.Revision ?? 0, new(0, 0, true))
-            : message.Kind == Kinds.Recover ? await park.ReadForRecoveryAsync(issuer, token)
+            : message.Kind == Kinds.Recover ? await park.ReadForRecoveryAsync(command, issuer, token)
             : await park.ReadForEndAsync(message, command, token);
         return message with { Operator = command with { RootParkFacts = facts } };
     }
@@ -93,7 +93,8 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
 
     private IQueryable<StoredMessage> Arrived => _inbox.Kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived);
 
-    private async Task<FoundationRootParkFacts> ReadForRecoveryAsync(FoundationSelfIssuer? issuer, CancellationToken token)
+    private async Task<FoundationRootParkFacts> ReadForRecoveryAsync(FoundationOperatorCommand command, FoundationSelfIssuer? issuer,
+        CancellationToken token)
     {
         var page = await ReadPageAsync(Arrived, token);
         var facts = new FoundationRootParkFacts(Mark, workflow.Revision, page)
@@ -102,16 +103,16 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         };
         if (workflow.ParkClearing is not null || !page.Fits) return facts;
 
-        var (keepsRetry, retry) = await ReadInlineRetryAsync(issuer, token);
         var failed = await ReadFailedDeliveryAsync(token);
-        return facts with
+        facts = facts with
         {
             Consumed = await _inbox.Kept.CountAsync(row => row.KeptBy == (short)ParkKeepReason.Consumed, token) + (workflow.ParkJobResult is null ? 0 : 1),
             Timers = issuer is null ? null : await ReadTimersAsync(issuer, token),
-            KeepsQueuedCreator = await _inbox.Kept.AnyAsync(row => row.InboxScope == 0, token),
-            KeepsInlineRetry = keepsRetry, InlineRetry = retry,
+            FailedAtStart = issuer is not null && await KeepsStartAsync(issuer, token),
             FailedInput = failed, RetryFitsPage = failed is not null && FitsWith(failed, page)
         };
+        // A job whose result is delivered again is still waited for.
+        return facts.RestoresFailedDelivery(command) ? facts with { RemainingJobs = workflow.Jobs } : facts;
     }
 
     private async Task<FoundationRootParkFacts> ReadForEndAsync(Message message, FoundationOperatorCommand command, CancellationToken token)
@@ -168,13 +169,10 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));
     }
 
-    /// <summary>The first turn of a workflow that failed while its caller waited. The input is null when the workflow failed on it again.</summary>
-    private async Task<(bool Kept, Message? Input)> ReadInlineRetryAsync(FoundationSelfIssuer? issuer, CancellationToken token)
+    private Task<bool> KeepsStartAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
-        if (issuer is null) return default;
-        var id = FoundationInlineRetry.Key(issuer, workflow.Id).Id;
-        var row = await _inbox.Kept.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id && row.InboxScope == RootSelfScope, token);
-        return row is null ? default : (true, row.KeptBy == (short)ParkKeepReason.Arrived ? DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer) : null);
+        var start = FailedStart.Key(issuer, workflow.Id).Id;
+        return _inbox.Kept.AnyAsync(row => row.Id == start && row.InboxScope == RootSelfScope, token);
     }
 
     private async Task<FoundationFailedParkDelivery?> ReadFailedDeliveryAsync(CancellationToken token)
@@ -184,11 +182,12 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         var sizes = await failed.Take(2).Select(StoredSize).ToListAsync(token);
         if (sizes is not [var bytes and <= RootContentBytes]) return null;
         var row = await failed.AsNoTracking().SingleAsync(token);
-        if (row.ReplyTo is not null || row.JobGeneration != 0) return null;
+        if (row.ReplyTo is not null) return null;
 
-        var direct = row.InboxScope == InboxKey.FoundationOccurrenceScope ? InspectDirect(row) : null;
-        if (direct is null && !(row.InboxScope == RootSelfScope && row is { Start: null, KeepUntil: null, Kind: RootSelfWire or RootSelfTimerWire, Payload: not null }))
-            return null;
+        // What the workflow sent to itself (its failed start too), the result of its job, and what its parent or child sent can always be delivered again.
+        var isFromOutside = row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Sender is null;
+        var direct = isFromOutside ? InspectDirect(row) : null;
+        if (isFromOutside && direct is null || row.InboxScope == RootPublicEventTicket.Scope) return null;
         // The operator's command carries this digest, so that it cannot deliver another message than the one the operator saw.
         var proof = FoundationRootCreator.OperationDigest(DurableKeyJson.Write(new
         {

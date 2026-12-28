@@ -171,7 +171,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     public bool SelectsAlone(string? model, Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         RefusesAuxiliaryInput(row, delivery) || SettlesEndedChildNotice(row, delivery.Message) ||
         roots is not null && row is not null && issueSelf is { } issuer &&
-            Elsa.Workflows.Engine.Durable.FoundationInlineRetry.Matches(issuer, row, delivery.Message) ||
+            Elsa.Workflows.Engine.Durable.FailedStart.Matches(issuer, row, delivery.Message) ||
         roots?.SupportsChildren == true && delivery.Message.Kind == Elsa.Workflows.Engine.Durable.Kinds.Terminate && MatchesRootChildInput(row, delivery.Message) ||
         roots is not null && delivery.Message.Operator is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null } ||
         !delivery.Held && (SingleMessage(delivery.Message) || delivery.Message.ReplyTo is not null ||
@@ -595,19 +595,13 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             ? Elsa.Workflows.Engine.Durable.Json.Write((object[])[.. entries, "parked"])
             : Elsa.Workflows.Engine.Durable.Json.Write(new[] { "parked" });
         result.Header = next.FoundationInlineHeader ?? (row is null ? InitialHeader(next.Definition, spec!.Labels) : null);
-        if (roots is not null)
-        {
-            if (row is null && taken is [{ Durable: false, Message: { FoundationRootBinding: { } binding } }]
-                && next.FoundationInlineBirth is not null)
-                result.Row = next with
-                {
-                    FoundationDispatchHeader = new(binding.Tenant, binding.Reference, result.Header!),
-                    NextJobGeneration = rootJobHandle is null ? null : 0
-                };
-            else if (row is not null && issueSelf is { } issuer && taken is [{ Durable: true, Message: var retry }] &&
-                Elsa.Workflows.Engine.Durable.FoundationInlineRetry.Matches(issuer, row, retry))
-                result.FoundationKeep = Elsa.Workflows.Engine.Durable.ParkKeepReason.Arrived;
-        }
+        // The host goes on with this row. Without the header it could not take a message or a command for the workflow.
+        if (roots is not null && row is null && taken is [{ Message.FoundationRootBinding: { } binding }])
+            result.Row = next with
+            {
+                FoundationDispatchHeader = new(binding.Tenant, binding.Reference, result.Header!),
+                NextJobGeneration = rootJobHandle is null ? null : 0
+            };
         if (row?.ParkRecovery is { } recovery)
         {
             result.Cancelled.Add(recovery.Control);

@@ -111,9 +111,8 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Re
         command.RecoverMode == ParkRecoveryMode.Retry && RetryFitsPage &&
         FailedInput is { } input && input.Proof == command.FailedDeliveryProof;
 
-    internal Message? InlineRetry { get; init; }
-    internal bool KeepsInlineRetry { get; init; }
-    internal bool KeepsQueuedCreator { get; init; }
+    /// <summary>The workflow failed on its first turn. It has no state to go on from, so only its start can bring it back.</summary>
+    internal bool FailedAtStart { get; init; }
     /// <summary>The jobs that go on after a recovery.</summary>
     internal string? RemainingJobs { get; init; }
     /// <summary>The timers that are still there after a recovery. Null when they are too many to recover.</summary>
