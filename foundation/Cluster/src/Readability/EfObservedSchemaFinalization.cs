@@ -23,7 +23,7 @@ namespace Elsa.Cluster.Readability;
 /// <c>Elsa.Persistence.EntityFrameworkCore</c> as well as one compiled into the host, and takes no EF Core itself (#2143).
 /// </para>
 /// </remarks>
-public sealed class EfObservedSchemaFinalization(EfSchemaFinalizationGates? gates = null) : IObservedSchemaFinalization
+internal sealed class EfObservedSchemaFinalization(EfSchemaFinalizationGates? gates = null) : IObservedSchemaFinalization
 {
     public SchemaFamilyObservation? Find(string family)
     {

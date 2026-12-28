@@ -5,7 +5,6 @@ using Elsa.Foundation.Identity.AspNetCoreIdentity.Models;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Iam;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Modularity.Api.Authorization;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
 using Microsoft.AspNetCore.Identity;
@@ -86,13 +85,13 @@ internal static class QualificationPrincipals
                 http.Response.Headers.CacheControl = "no-store";
                 return AuthorityAsync(registry, shellName, entries, profiles, index, null, ct);
             })
-            .RequirePermission(ModuleManagementPermissionKeys.Read);
+            .RequirePermission("module-management:read");
         endpoints.MapPost(route + "/grant-profile", (int index, HttpContext http, CancellationToken ct) =>
             {
                 http.Response.Headers.CacheControl = "no-store";
                 return AuthorityAsync(registry, shellName, entries, profiles, index, http.Request, ct);
             })
-            .RequirePermission(ModuleManagementPermissionKeys.Manage);
+            .RequirePermission("module-management:manage");
     }
 
     private static async Task<IResult> AuthorityAsync(IShellRegistry registry, string shellName, Entry[] entries,

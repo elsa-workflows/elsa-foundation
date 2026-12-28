@@ -6,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 namespace Elsa.Modularity.Api.Endpoints;
 
 /// <summary>Maps the module-management surface using ordinary ASP.NET Core endpoints.</summary>
-public static class ModularityApi
+internal static class ModularityApi
 {
     internal const string OwnerId = "Elsa.Modularity.Api";
 

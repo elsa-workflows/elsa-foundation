@@ -55,7 +55,7 @@ public sealed class StrategyOptionsDraftRoundTripTests
         using var host = await WorkflowsDesignTestHost.CreateAsync();
         var draftId = await SeedEmptyDraft(host);
         var strategy = new IncidentStrategyReference("Contoso.Operations", "vNext");
-        var state = State(activities: [Node("a")]) with
+        var state = State(Node("a")) with
         {
             StrategyOptions = new WorkflowStrategyOptions { IncidentStrategy = strategy }
         };
@@ -67,7 +67,7 @@ public sealed class StrategyOptionsDraftRoundTripTests
     }
 
     private static WorkflowDefinitionState StateWithPersistenceMode(string persistenceMode) =>
-        State(activities: [Node("a")]) with
+        State(Node("a")) with
         {
             StrategyOptions = new WorkflowStrategyOptions { PersistenceMode = persistenceMode }
         };

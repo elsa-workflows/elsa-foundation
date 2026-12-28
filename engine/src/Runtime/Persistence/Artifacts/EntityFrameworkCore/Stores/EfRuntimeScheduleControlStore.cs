@@ -96,22 +96,21 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
                 if (CanonicalScope(current.Scope) != CanonicalScope(replacement.Scope) || current.ScheduleKey != replacement.ScheduleKey ||
                     current.DefinitionId != replacement.DefinitionId || current.TriggerNode != replacement.TriggerNode)
                     throw InvalidControl();
-                if (current.Owner is { Continuity: { } priorContinuity } former &&
-                    replacement.Owner is { Continuity: { } nextContinuity } successor &&
-                    priorContinuity.Stimulus == nextContinuity.Stimulus)
+                if (current.Owner is { } former && replacement.Owner is { } successor &&
+                    former.Continuity.Stimulus == successor.Continuity.Stimulus)
                 {
                     if (former.PublicationRevision == successor.PublicationRevision)
-                        replacement = replacement with { Owner = successor with { Continuity = priorContinuity } };
+                        replacement = replacement with { Owner = successor with { Continuity = former.Continuity } };
                     else
                     {
                         replacement = await StampAsync(replacement with
                         {
-                            Owner = successor with { Continuity = nextContinuity with { Stamp = priorContinuity.Stamp } }
+                            Owner = successor with { Continuity = successor.Continuity with { Stamp = former.Continuity.Stamp } }
                         });
                         // Freeze the first cutover for an older actor, even if it skips subsequent controls.
                         context.EngineScheduleCutovers.Add(new()
                         {
-                            Id = CutoverId(persistence, slotId, former.PublicationRevision, priorContinuity.Stamp),
+                            Id = CutoverId(persistence, slotId, former.PublicationRevision, former.Continuity.Stamp),
                             ActivatedAtUtcTicks = cutover!.Value.UtcTicks,
                             SchemaVersion = RuntimeSchemaWriteVersion.For(context, RuntimeScheduleControlEfModule.SchemaFamily,
                                 RuntimeScheduleControlEfModule.SchemaVersion)
@@ -141,10 +140,10 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
 
         async ValueTask<RuntimeScheduleControl> StampAsync(RuntimeScheduleControl control)
         {
-            if (control.Owner is not { Continuity: { } continuity } owner) return control;
+            var owner = control.Owner!;
             if (readCutover is null) throw new InvalidOperationException("A managed schedule needs the workflow engine publication clock.");
             cutover ??= await readCutover(cancellationToken);
-            return control with { Owner = owner with { Continuity = continuity with { FoundationActivatedAt = cutover.Value } } };
+            return control with { Owner = owner with { Continuity = owner.Continuity with { FoundationActivatedAt = cutover.Value } } };
         }
     }
 
@@ -166,23 +165,17 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
                 string.IsNullOrWhiteSpace(node) || string.IsNullOrWhiteSpace(binding.ArtifactHash) ||
                 binding.Cardinality != TriggerCardinality.ReservationOnly ||
                 !binding.Metadata.TryGetValue(RuntimeScheduleControl.ScheduleKeyMetadata, out var key) ||
+                !binding.Metadata.TryGetValue(ScheduleStimulusMetadata, out var stimulus) || !IsDigest(stimulus) ||
                 key != LogicalKey(source.DefinitionId, node) || binding.StimulusHash != RuntimeScheduleOccurrence.ReservationKey(key) ||
                 binding.TriggerBindingId != WorkflowTriggerBinding.BuildId(source.ActivationId!, source.ArtifactId, node, binding.StimulusHash))
-                throw new InvalidDataException("The schedule binding does not match its exact logical key and publication source.");
+                throw new InvalidDataException("The schedule binding lacks its stimulus or does not match its exact logical key and publication source.");
 
             var executable = new WorkflowExecutableIdentity(source.ArtifactId, source.DefinitionId, source.DefinitionVersionId,
                 source.ArtifactVersion, binding.ArtifactHash);
             var owner = new RuntimeScheduleControlOwner(slot.SlotId, slot.SlotName, source.ActivationId!, slot.Revision,
-                source.SourceReferenceId, executable);
-            if (binding.Metadata.TryGetValue(ScheduleStimulusMetadata, out var stimulus))
-            {
-                if (!IsDigest(stimulus)) throw InvalidControl();
-                owner = owner with
-                {
-                    Continuity = new(CompositeId(scope.Persistence.Value, "engine-schedule-continuity-v1", slot.SlotId, key,
-                        source.ActivationId!, slot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)), stimulus, default)
-                };
-            }
+                source.SourceReferenceId, executable,
+                new(CompositeId(scope.Persistence.Value, "engine-schedule-continuity-v1", slot.SlotId, key,
+                    source.ActivationId!, slot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)), stimulus, default));
             controls.Add(new(scope, key, source.DefinitionId, node, 0, owner));
         }
         if (controls.Select(control => control.ScheduleKey).Distinct(StringComparer.Ordinal).Count() != controls.Count)
@@ -222,15 +215,15 @@ internal sealed partial class EfRuntimeScheduleControlStore(RuntimeDbContext con
             string.IsNullOrWhiteSpace(control.DefinitionId) || string.IsNullOrWhiteSpace(control.TriggerNode) ||
             control.ScheduleKey != LogicalKey(control.DefinitionId, control.TriggerNode) || row.Id != Identity(control.Scope, control.ScheduleKey) ||
             row.ScopeKeyHash != Hash(physicalScope.Value) || row.TenantKeyHash != TenantHash(control.Scope) ||
-            (control.Owner is { } owner ? !MatchesOwner(row, control.DefinitionId, owner) : row.OwnerSlotHash is not null) ||
-            control.Owner?.Continuity is { } continuity &&
-            (!IsDigest(continuity.Stamp) || !IsDigest(continuity.Stimulus) || continuity.FoundationActivatedAt <= DateTimeOffset.UnixEpoch))
+            (control.Owner is { } owner ? !MatchesOwner(row, control.DefinitionId, owner) : row.OwnerSlotHash is not null))
             throw InvalidControl();
         return control;
     }
 
     private static bool MatchesOwner(RuntimeScheduleControlEntity row, string definition, RuntimeScheduleControlOwner owner) =>
         owner.PublicationRevision > 0 && owner.Executable is { } executable && executable.DefinitionId == definition &&
+        owner.Continuity is { } continuity && IsDigest(continuity.Stamp) && IsDigest(continuity.Stimulus) &&
+        continuity.FoundationActivatedAt > DateTimeOffset.UnixEpoch &&
         !string.IsNullOrWhiteSpace(owner.SlotName) && !string.IsNullOrWhiteSpace(owner.ActivationId) &&
         owner.SlotId == WorkflowActivationSlotIdentity.Create(definition, owner.SlotName) &&
         owner.SourceReferenceId == WorkflowActivationReferenceIdentity.Create(owner.ActivationId) && row.OwnerSlotHash == Hash(owner.SlotId);

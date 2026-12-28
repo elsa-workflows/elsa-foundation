@@ -61,13 +61,11 @@ public sealed partial class EfWorkflowActivationSwitch
         if (!onlySchedules)
             await new EfRuntimeEventPublicationStore(_context, _accessContextAccessor)
                 .StageAsync(scope, slot, source, eventEntries, inheritEventTenant, ct);
-        if (desired.Length == 0 && !previous.Any(claim => claim.StimulusType == RuntimeScheduleOccurrence.ReservationType))
-            return null;
-
         var controls = new EfRuntimeScheduleControlStore(_context, _accessContextAccessor);
-        if (!desired.Any(control => control.Owner?.Continuity is not null))
+        if (desired.Length == 0)
         {
-            await controls.StageAsync(persistence, slot.SlotId, desired, ct, adoptSchedules: adoptedSchedules is not null);
+            if (previous.Any(claim => claim.StimulusType == RuntimeScheduleOccurrence.ReservationType))
+                await controls.StageAsync(persistence, slot.SlotId, [], ct);
             return null;
         }
 

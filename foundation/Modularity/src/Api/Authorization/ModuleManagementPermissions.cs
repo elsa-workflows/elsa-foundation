@@ -7,7 +7,7 @@ namespace Elsa.Modularity.Api.Authorization;
 /// first-class identity permissions but their ownership stays with the feature that owns the host-control
 /// surface, so they are contributed here rather than hard-coded into the identity domain.
 /// </summary>
-public static class ModuleManagementPermissionKeys
+internal static class ModuleManagementPermissionKeys
 {
     public const string OwnerId = "elsa.modularity.module-management";
 
@@ -19,7 +19,7 @@ public static class ModuleManagementPermissionKeys
 /// <summary>
 /// Contributes the coarse module-management host-control permissions to the shared permission catalog.
 /// </summary>
-public sealed class ModuleManagementPermissionContributor : IPermissionContributor
+internal sealed class ModuleManagementPermissionContributor : IPermissionContributor
 {
     private const string Category = "Module management";
 

@@ -26,4 +26,8 @@
     <ProjectReference Include="..\..\..\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Modularity.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
 </Project>

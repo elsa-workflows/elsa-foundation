@@ -11,7 +11,7 @@ namespace Elsa.Cluster.Readability;
 /// The shared <see cref="NuplanePackageGenerations"/> source is intentionally not a build participant: CShells excludes
 /// participant registrations from copied shell providers. This adapter is resolved only from the root provider.
 /// </remarks>
-public sealed class NuplanePackageGenerationBuildParticipant(
+internal sealed class NuplanePackageGenerationBuildParticipant(
     NuplanePackageGenerations generations,
     IServiceProvider rootProvider) : IShellGenerationBuildParticipant, IDisposable
 {

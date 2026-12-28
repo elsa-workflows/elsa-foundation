@@ -45,18 +45,29 @@ public sealed class ValidationLifecycleTests
         var draftId = await SeedEmptyDraft(host);
 
         // 1. Desired state has duplicate variable names, so the validator emits an error.
-        await Update(host, draftId, State(
-            variables: [Variable("v1", "duplicate"), Variable("v2", "Duplicate")],
-            activities: [Node("start", isStart: true)]));
+        await Update(host, draftId, State(Node("start"), [Variable("v1", "duplicate"), Variable("v2", "Duplicate")]));
 
         await AssertDerivedErrors(host, draftId, expectedTypes: ["Variables/Uniqueness"]);
 
         // 2. Rename one variable; the next validation pass recomputes the error set wholesale.
-        await Update(host, draftId, State(
-            variables: [Variable("v1", "duplicate"), Variable("v2", "unique")],
-            activities: [Node("start", isStart: true)]));
+        await Update(host, draftId, State(Node("start"), [Variable("v1", "duplicate"), Variable("v2", "unique")]));
 
         await AssertDerivedErrors(host, draftId, expectedTypes: []);
+    }
+
+    [Fact]
+    public async Task Saving_a_draft_changed_or_not_publishes_only_the_validation_pair()
+    {
+        using var host = await WorkflowsDesignTestHost.CreateAsync();
+        var draftId = await SeedEmptyDraft(host);
+        var state = State(Node("start"), [Variable("v1", "MyVar")]);
+        var before = host.EventPublisher.CapturedEvents.Count;
+
+        await Update(host, draftId, state);
+        await Update(host, draftId, state);
+
+        Assert.Equal([typeof(DraftValidating), typeof(DraftValidated), typeof(DraftValidating), typeof(DraftValidated)],
+            host.EventPublisher.CapturedEvents.Skip(before).Select(published => published.GetType()));
     }
 
     private static async Task AssertDerivedErrors(WorkflowsDesignTestHost host, string draftId, string[] expectedTypes)

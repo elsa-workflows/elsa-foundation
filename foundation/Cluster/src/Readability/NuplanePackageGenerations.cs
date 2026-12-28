@@ -78,7 +78,7 @@ namespace Elsa.Cluster.Readability;
 /// and asynchronous publication does not promise persisted readability before an initializer runs.
 /// </para>
 /// </remarks>
-public sealed class NuplanePackageGenerations : ISupersededAssemblySource, IShellLifecycleSubscriber
+internal sealed class NuplanePackageGenerations : ISupersededAssemblySource, IShellLifecycleSubscriber
 {
     /// <summary>
     /// The assembly that defines every load context Nuplane gives a package, a graph's or a single package's
