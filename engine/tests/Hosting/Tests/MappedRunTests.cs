@@ -383,6 +383,43 @@ public sealed class MappedRunTests
         Assert.Equal((isForOtherHost, "Notify"), (refusal.IsRegistrationRefusal, refusal.DisplayName));
     }
 
+    /// <summary>During an upgrade, a run and its jobs go from a newer host to an older one with the inputs that the newer one saved.</summary>
+    [Fact]
+    public async Task An_older_host_runs_a_job_of_a_newer_host_without_the_input_that_it_lacks()
+    {
+        const string key = "Acme.Notify";
+        const string consumer = Activities.ActivityRegistry.CatalogConsumer;
+        var newer = new Activities.ActivityDescriptor(key, "1.1.0", Activities.ActivityKind.Leaf, [new("priority", "Int32", false) { IsNullable = true }], [],
+            ["Done", "Sent"], [], null, false, Activities.SideEffectProfile.External, false, false, new(null, 0, null), new("Notify"));
+        var payload = JsonSerializer.SerializeToElement(newer, JsonBaseline.Options);
+        var contract = new ActivityContract(key, newer.Version, consumer, payload,
+            [new("priority", "Priority", new ValueTypeDescriptor("Int32"), false, true, true, JsonSerializer.SerializeToElement(3), ActivityValuePolicy.Default)],
+            new(new("Unit"), false, ActivityValuePolicy.Default, []), newer.Outcomes, new(consumer, key));
+        var executable = Executable(new ExecutableNode("notify", "notify", key, newer.Version, consumer, payload,
+            new Dictionary<string, RuntimeInputBinding> { ["priority"] = Literal("priority", 3, "Int32") }, new Dictionary<string, string>(), activityContract: contract));
+        Native.Workflow MapOn(Activities.ActivityDescriptor installed) => NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: new Activities.ActivityRegistry([new(installed, _ => new NotifyLeaf())]));
+        var onNewer = MapOn(newer);
+        var onOlder = MapOn(newer with { Version = "1.0.0", Inputs = [], Outcomes = ["Sent"] });
+        var run = await NativeTurn.StartAsync(onNewer, new FixtureNativeOptions());
+        var recipe = Assert.Single(run.Native.Waits).Value.Job!;
+        Assert.Contains("priority", recipe.Arguments, StringComparison.Ordinal);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var invoker = new RegisteredLeafInvocation();
+        var olderHost = new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(onOlder), new FixtureNativeOptions
+        {
+            RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
+        });
+
+        var result = Assert.IsType<Native.BackgroundResult>(await olderHost.ExecuteJobAsync(
+            new BackgroundJob(run.Instance.Ref, recipe.Key, recipe.Arguments), CancellationToken.None));
+
+        Assert.Equal(("Sent", null), (result.Outcome, result.Fault));
+        Assert.Equal(onNewer.Root.Hosted!.Outcomes, onOlder.Root.Hosted!.Outcomes);
+        // A step that waits for a retry goes on only on the workflow that it was saved for.
+        Assert.True(JsonNode.DeepEquals(Native.NativeRecoveryMaterial.Describe(onNewer), Native.NativeRecoveryMaterial.Describe(onOlder)));
+    }
+
     private sealed class NotifyLeaf : Activities.IActivity
     {
         public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>

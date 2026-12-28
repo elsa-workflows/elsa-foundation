@@ -727,7 +727,8 @@ public static partial class NativeExecutableMapper
 
             return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
-                Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
+                // A background job can run on a host with a later release and end with an outcome that this host's class lacks.
+                Outcomes = [.. ResolveOutcomes(source, registration).Union(source.ActivityContract?.Outcomes ?? []).Order(StringComparer.Ordinal)],
                 ResultRequired = source.ActivityContract?.Result.IsRequired == true,
                 RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                     .OrderBy(output => output.Key, StringComparer.Ordinal)
@@ -743,6 +744,7 @@ public static partial class NativeExecutableMapper
                 KeyPrefix = registration.KeyPrefix,
                 WorkflowReferenceInputs = descriptor.Inputs.Where(input => input.WorkflowReference)
                     .Select(input => input.Key).Order(StringComparer.Ordinal).ToArray(),
+                UnusedInputs = [.. source.InputBindings.Keys.Where(key => IsUnusedAddition(source, key, descriptor))],
                 UsesScripts = source.Metadata.ContainsKey(RuntimeMetadataKeys.ScriptResultInputKey),
                 Secrets = CredentialSecrets(source, descriptor),
                 Background = BackgroundPlacement(source, descriptor),
@@ -1126,13 +1128,12 @@ public static partial class NativeExecutableMapper
             if (node.PreExecutionRefusal is not null) return;
             var id = source.ExecutableNodeId;
             // An installed activity reads its inputs by the keys its contract declares; each passes as it is bound.
-            var descriptor = registrations![id].Descriptor;
+            var inputs = registrations![id].Descriptor.Inputs;
             foreach (var (key, binding) in source.InputBindings.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                if (IsUnusedAddition(source, key, descriptor)) continue;
                 // A credential's secret is the host's to resolve when the activity runs (spec 1263), never a Native input.
                 if (node.Hosted!.Secrets?.ContainsKey(key) == true || MapBinding(binding, id, key, scope) is not { } mapped) continue;
-                if (mapped is Native.LiteralBinding { Value: null } && descriptor.Inputs.Any(input => input.Key == key && input.OmitNullLiteral)) continue;
+                if (mapped is Native.LiteralBinding { Value: null } && inputs.Any(input => input.Key == key && input.OmitNullLiteral)) continue;
                 if (!node.Inputs.TryAdd(key, mapped))
                     throw NativeMappingRefusedException.Binding(id, key,
                         $"Two inputs of this activity are named '{key}' apart from case, which this host does not tell apart. Rename one of them.");
