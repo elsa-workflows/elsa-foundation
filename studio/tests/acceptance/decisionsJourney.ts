@@ -110,8 +110,9 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
 
   await page.goto(studioBackendLink(page, "/"));
   await openPage(page, "Build", "Decisions");
-  await expect(surface.locator("#decisions-title")).toHaveText("Decisions");
-  await expect(surface.locator(".studio-skeleton-list")).toHaveCount(0); await part("decisions-list", surface.locator("#decisions-title"));
+  const listHeading = surface.getByRole("heading", { level: 2, name: "Decisions", exact: true });
+  await expect(listHeading).toBeVisible();
+  await expect(surface.locator(".studio-skeleton-list")).toHaveCount(0); await part("decisions-list", listHeading);
   await tabTitle("Decisions");
   // The shared search shell draws the only border; the field inside it must not add a second one.
   const search = surface.getByRole("searchbox", { name: "Search decisions", exact: true });
@@ -205,7 +206,7 @@ export async function decisionsJourney(page: Page, info: TestInfo, capture: Capt
   await part("decision-history", surface.getByRole("region", { name: "Decision test results" }));
 
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Decisions", exact: true }).click(); await surface.getByRole("searchbox", { name: "Search decisions", exact: true }).fill(`no-match-${suffix}`);
-  await expect(surface.getByRole("heading", { name: "No matching decisions", exact: true })).toBeVisible(); await part("decisions-no-matches", surface.getByRole("heading", { name: "No matching decisions", exact: true }));
+  await expect(surface.getByRole("heading", { name: "No decisions match your search", exact: true })).toBeVisible(); await part("decisions-no-matches", surface.getByRole("heading", { name: "No decisions match your search", exact: true }));
   await button("Clear search").click(); await page.getByLabel("Import DMN file", { exact: true }).setInputFiles(sourcePath);
   const prompt = page.getByRole("dialog").or(page.getByRole("alertdialog")); await expect(prompt).toBeVisible();
   await prompt.getByRole("textbox").fill(`Imported approval ${suffix}`); await prompt.getByRole("button", { name: "Import", exact: true }).click();

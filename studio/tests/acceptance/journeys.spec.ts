@@ -304,7 +304,7 @@ test("feature filtering and settings dialogs", async ({ page }, info) => {
 test("collections and connection creation", async ({ page }, info) => {
   const stamp = `${info.project.name}-${Date.now()}`;
   await page.goto("/workflows/activity-definitions");
-  await expect(page.getByRole("table", { name: "Activity Definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
+  await expect(page.getByRole("table", { name: "Activity definitions", exact: true }).or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library-initial");
   await page.goto("/security/connections");
   await expect(page.getByRole("region", { name: "Connections", exact: true }).getByRole("heading", { name: "Connections", exact: true })).toBeVisible();
@@ -655,7 +655,7 @@ test("area navigation and page search", async ({ page }, info) => {
   await openPage(page, "Library", "Templates");
   await expectCurrentPage(page, "Library", "Templates");
   await openPage(page, "Library", "Activity definitions");
-  await expect(page.getByRole("table", { name: "Activity Definitions", exact: true })
+  await expect(page.getByRole("table", { name: "Activity definitions", exact: true })
     .or(page.getByRole("heading", { name: "No designed activities yet", exact: true }))).toBeVisible();
   await capture(page, info, "library");
 
@@ -917,10 +917,10 @@ test("workflow template metadata defaults", async ({ page }, info) => {
   await expect(description).toBeFocused();
   for (const control of [startingPoint, name, description]) {
     await control.focus();
-    const frame = control.locator("xpath=ancestor::fieldset[1]");
+    const frame = control.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' studio-form-control ')][1]");
     const focus = await frame.evaluate(element => {
       const style = getComputedStyle(element);
-      const probe = document.createElement("span"); probe.style.color = "var(--studio-accent)";
+      const probe = document.createElement("span"); probe.style.color = "var(--studio-focus)";
       element.append(probe); const color = getComputedStyle(probe).color; probe.remove();
       return { border: style.borderColor, focus: color, outline: style.outlineStyle };
     });

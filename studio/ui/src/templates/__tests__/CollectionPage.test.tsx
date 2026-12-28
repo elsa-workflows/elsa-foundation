@@ -260,6 +260,33 @@ describe("StudioCollectionPage", () => {
     expect(host.textContent).toContain("No secrets in this viewEvery secret is valid.");
   });
 
+  it("links the chosen view to its results", () => {
+    const views = { value: "all", options: [{ id: "all", label: "All" }, { id: "expired", label: "Expired" }], onChange: vi.fn() };
+    const host = render({ views });
+    const linked = () => {
+      const tab = host.querySelector('[role="tab"][aria-selected="true"]')!;
+      const panel = host.querySelector('[role="tabpanel"]')!;
+      return tab.getAttribute("aria-controls") === panel.id && panel.getAttribute("aria-labelledby") === tab.id;
+    };
+    expect(linked()).toBe(true);
+    update({ views: { ...views, value: "expired" } });
+    expect(linked()).toBe(true);
+  });
+
+  it("names the results after the page when the current view is not offered", () => {
+    const host = render({ views: { value: "deleted", options: [{ id: "all", label: "All" }], onChange: vi.fn() } });
+    const results = host.querySelector("[role=group][tabindex='-1']")!;
+    expect(document.getElementById(results.getAttribute("aria-labelledby")!)?.textContent).toBe("Secrets");
+  });
+
+  it("lets the keyboard scroll a table whose rows don't open", () => {
+    const host = render({ items: secrets });
+    const table = () => host.querySelector('[role="region"][aria-label="Secrets table"]');
+    expect(table()?.getAttribute("tabindex")).toBe("0");
+    update({ onOpen: vi.fn() });
+    expect(table()).toBeNull();
+  });
+
   it("names the chosen part on the button of the panel, and closes the panel after a choice", () => {
     const aside = { label: "Folders", value: "All", content: (close: () => void) => <button onClick={close}>Finance</button> };
     const host = render({ aside });

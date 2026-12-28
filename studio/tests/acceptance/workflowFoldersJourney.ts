@@ -63,8 +63,9 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
     await page.getByRole("menuitem", { name: item, exact: true }).click();
   };
   const views = page.getByRole("tablist", { name: "Workflows views", exact: true });
-  const folders = page.getByRole("complementary", { name: "Folders", exact: true });
-  const toggle = folders.getByRole("button", { name: /^Folders: / });
+  const organize = page.getByRole("complementary", { name: "Organize", exact: true });
+  const folders = organize.getByRole("region", { name: "Folders", exact: true });
+  const toggle = organize.getByRole("button", { name: /^Organize: / });
   const showFolders = async () => { if (await toggle.isVisible()) await toggle.click(); };
   const expectFits = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
@@ -87,7 +88,7 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await move.getByRole("button", { name: "Move", exact: true }).click();
   await expect(row).toHaveCount(0);
   // The workflow left the folder that the list shows, so the keyboard goes to the list.
-  await expect(page.getByRole("group", { name: "Workflow definitions", exact: true })).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "All", exact: true })).toBeFocused();
   await folders.locator(`[data-folder-id="${child.id}"]`).click();
   await expect(row).toBeVisible();
 
@@ -118,7 +119,8 @@ export async function workflowFoldersJourney(page: Page, info: TestInfo, capture
   await capture(page, info, "definitions-organized");
 
   await page.goto("/workflows/definitions");
-  await page.getByRole("combobox", { name: "Saved view", exact: true }).selectOption({ label: viewName });
+  await page.getByRole("button", { name: "Views: Default", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: viewName, exact: true }).click();
   await expect(row).toContainText(tagName);
 
   await openMenu("Delete");

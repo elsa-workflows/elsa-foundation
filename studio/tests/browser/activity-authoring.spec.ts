@@ -111,9 +111,9 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const bounds = (await add.boundingBox())!;
     expect(bounds.height).toBeGreaterThanOrEqual(30);
     expect(bounds.width).toBeGreaterThanOrEqual(95);
-    const normal = await add.evaluate(element => getComputedStyle(element).backgroundColor);
+    const normal = await add.evaluate(element => getComputedStyle(element).borderColor);
     await add.hover();
-    await expect.poll(() => add.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(normal);
+    await expect.poll(() => add.evaluate(element => getComputedStyle(element).borderColor)).not.toBe(normal);
     await add.focus();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Shift+Tab");
