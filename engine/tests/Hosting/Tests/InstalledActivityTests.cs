@@ -1402,7 +1402,7 @@ public sealed class InstalledActivityTests
     public void A_declared_activity_key_by_itself_does_not_select_an_implementation(string key)
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(Node("activity", key, descriptor: new { }))));
+            NativeExecutableMapper.Map(Executable(Node("activity", key, descriptor: new { })), EngineHostCapabilities.All, null));
         Assert.Equal("activity", refused.Node);
     }
 

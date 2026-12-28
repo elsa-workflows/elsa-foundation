@@ -24,7 +24,7 @@ public sealed class LogOnEngineTests
     public void Log_requires_its_installed_registration()
     {
         var refused = Assert.Throws<NativeMappingRefusedException>(() =>
-            NativeExecutableMapper.Map(Executable(Node("log", LogKey))));
+            NativeExecutableMapper.Map(Executable(Node("log", LogKey)), EngineHostCapabilities.All, null));
         Assert.Equal("log", refused.Node);
     }
 
