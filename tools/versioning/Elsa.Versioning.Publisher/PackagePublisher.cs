@@ -314,12 +314,16 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
             : throw new InvalidOperationException($"The packages {string.Join(", ", waitingOn.Keys.Order(StringComparer.Ordinal))} depend on each other in a cycle; nothing was pushed.");
     }
 
-    /// <summary>The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed (FR-014).</summary>
+    /// <summary>
+    /// The record with an entry for each recorded package, and this commit as its latest publish; no entry is removed
+    /// (FR-014), and a preview keeps the last release its package had.
+    /// </summary>
     internal static PublishedVersions Updated(PublishedVersions record, IEnumerable<PublishedPackage> published, string commit)
     {
         var entries = published.ToArray();
         var ids = entries.Select(entry => entry.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new PublishedVersions(commit, record.Packages.Where(entry => !ids.Contains(entry.PackageId)).Concat(entries));
+        return new PublishedVersions(commit, record.Packages.Where(entry => !ids.Contains(entry.PackageId))
+            .Concat(entries.Select(entry => entry with { ReleasedVersion = entry.ReleasedVersion ?? record.Find(entry.PackageId)?.ReleasedVersion })));
     }
 
     private static string Message(PublishPlan plan, IReadOnlyList<PackageOutcome> recorded)

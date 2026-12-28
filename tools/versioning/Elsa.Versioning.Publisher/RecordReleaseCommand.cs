@@ -25,7 +25,7 @@ public static class RecordReleaseCommand
             throw new InvalidOperationException($"Recomputing the candidate at {plan.Commit} gives other versions than its {PlanFiles.Computation}.");
 
         var released = PackagePublisher.Updated(
-            record, computation.Packages.Select(package => new PublishedPackage(package.PackageId, package.Version, plan.Commit)), plan.Commit);
+            record, computation.Packages.Select(package => new PublishedPackage(package.PackageId, package.Version, plan.Commit, package.Version)), plan.Commit);
         if (tip != plan.StateCommit)
         {
             // A promotion that stopped after this step runs it again.

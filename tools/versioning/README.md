@@ -83,14 +83,14 @@ Each line's `major.minor` comes from `ElsaVersion` (Line B) and `ElsaContractsVe
   "schema_version": 1,
   "last_publish_commit": "<the main commit the most recent publish was built from>",
   "packages": [
-    { "package_id": "Elsa.Tasks", "version": "4.0.7-preview", "commit": "<the commit that version was built from>" }
+    { "package_id": "Elsa.Tasks", "version": "4.0.7-preview", "commit": "<the commit that version was built from>", "released_version": "4.0.6" }
   ]
 }
 ```
 
 Entries are ordered by package id and never removed; package ids compare case-insensitively, as a feed compares
 them. Commits are full lowercase object ids. `last_publish_commit` is null only while there are no entries, before
-the first publish. Reading is strict: an unknown schema version or property, a duplicate id, or a malformed version
+the first publish. `released_version` is the last stable release; a package that never had one lacks it. Reading is strict: an unknown schema version or property, a duplicate id, or a malformed version
 or commit is refused. `PublishedVersions.Serialize()` is the one serialization.
 
 ## Output (schema 1)
@@ -168,7 +168,7 @@ reference's version from the restore, not the build. It does not plan again. It 
 `elsa-foundation-nuget-packages` artifact of the Packages run that built the same commit.
 
 The file sets `ElsaVersionComputationCommit`, and for each packable project, selected by project name,
-`ElsaComputedPackageVersion` and `ElsaInputFingerprint`. [`PackageVersioning.props`](../../PackageVersioning.props) at
+`ElsaComputedPackageVersion`, `ElsaInputFingerprint` and, after a stable release, `ElsaReleasedPackageVersion`. [`PackageVersioning.props`](../../PackageVersioning.props) at
 the repository root reads them for every project under `src/`, and makes the computed version both the package's and
 its assemblies' version. The file is a pure function of its inputs and is
 never committed, so the calculator never reads it as an input; a hook rather than an import in the root build files,
@@ -193,6 +193,22 @@ because the calculator refuses an import whose path it cannot resolve statically
   Every one of these effects is gated on this file's own `ElsaVersionComputationCommit`: a pack that does not import
   it - a dev pack, or a local pack with only a global `/p:Version` - bounds nothing and carries no fingerprint, the
   same shape packing has always had.
+- **Version step.** A package that had a stable release is compared with it by the .NET SDK's package validation, and the
+  pack fails when its version step is smaller than the change to its public API ([ADR 0067](../../docs/adr/0067-package-versioning-uses-two-lines-with-computed-patch.md)):
+  - the same `major.minor`: no change to the public API;
+  - a higher minor: additions only;
+  - a higher major: anything.
+
+  To fix it, undo the change or raise `ElsaVersion` (`ElsaContractsVersion` for Line A) in `VersionLines.props`. A type marked
+  `[Experimental]` may change in a minor release, which the check does not know: accept such a change in a reviewed
+  [`CompatibilitySuppressions.xml`](https://learn.microsoft.com/dotnet/fundamentals/apicompat/overview) in the
+  project's folder, written by packing with `-p:ApiCompatGenerateSuppressionFile=true`. The check compares types and
+  members. It does not see a changed constant or default value, which the diff of the public API files shows, nor a
+  changed attribute, such as `[Obsolete]` that became an error.
+
+  The check holds for previews too, so a change that needs a higher minor shows up in the first nightly run after it.
+  Before a package's first release there is nothing to compare. The release comes from NuGet.org, and a missing one fails the restore.
+  [`Directory.Build.targets`](../../Directory.Build.targets) sets it up; `PackagePublicApiStepTests` proves it on real packs.
 - **Fingerprint and source commit (FR-018).** The fingerprint is `elsa-input-fingerprint.json` at the package root,
   `{"schema_version":1,"fingerprint":"sha256:<hex>"}`: NuGet has no custom nuspec metadata, and silently drops an
   element it does not know. The source commit is the nuspec's `<repository commit="…"/>`, and the pack fails unless

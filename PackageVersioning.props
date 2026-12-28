@@ -17,7 +17,8 @@
           -p:CustomBeforeDirectoryBuildProps=<the file's full path>
 
         It sets ElsaVersionComputationCommit and, for each packable project, ElsaComputedPackageVersion (the final
-        version, prerelease label included) and ElsaInputFingerprint. Version and PackageVersion both take the computed
+        version, prerelease label included), ElsaInputFingerprint and, once it was released as stable, ElsaReleasedPackageVersion,
+        which Directory.Build.targets compares its public API with. Version and PackageVersion both take the computed
         version, so the assemblies a package carries claim the package's version. packages.yml packs this way, and
         only this way. The file comes in through that hook rather than an Import here because the calculator reads this
         file as a build input of every package and refuses an import whose path it cannot resolve statically.
