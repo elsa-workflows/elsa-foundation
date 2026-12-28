@@ -34,8 +34,6 @@ namespace Elsa.Activities.Design.Reconciliation.Services;
 ///    and compare to the persisted one:
 ///    - Hash difference that is only input presentation (<c>Tier</c>, display label or help text)
 ///      → refresh the stored version in place so the catalog picks up the new disclosure group or UI wording.
-///      Pre-GA: the first upgrade after those fields enter the hash re-reconciles existing rows
-///      rather than throwing.
 ///    - Any other hash difference → <see cref="ActivityVersionHashMismatchException"/> (the source
 ///      is broken — same logical identity, different content).
 ///    - Hashes match → honor <see cref="DuplicateHandling"/>; refresh changed palette hints when skipping.
