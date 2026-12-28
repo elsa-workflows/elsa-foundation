@@ -36,6 +36,7 @@ internal sealed partial class EventAdmission
                     return delivered.Request == request ? delivered.Receipt
                         : throw new InvalidOperationException("The source identity already names a different wait handoff.");
                 if (!allowNew) throw new NotSupportedException("The current HTTP route does not allow a new wait handoff.");
+                attempt?.RequireCapacity();
 
                 var messages = await SelectAsync(transaction, tenant, operation, ordered, now, ct);
                 EventMessages.RequireFits(messages);

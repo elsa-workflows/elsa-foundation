@@ -28,7 +28,10 @@ internal sealed class KeptEvents(IDeliveryStore store)
         }
     }
 
-    /// <summary>Lets one wait look at the next events that were there before it, and delivers the first that it is entitled to. False when there was nothing to do.</summary>
+    /// <summary>
+    /// Lets one wait look at the next events that were there before it, and delivers the first that it is entitled to. False when there was nothing
+    /// to do.
+    /// </summary>
     internal async Task<bool> CatchUpAsync(CancellationToken token)
     {
         var wait = await store.RunAsync((transaction, ct) => transaction.FindWaitBehindAsync(ct), token, readOnly: true);

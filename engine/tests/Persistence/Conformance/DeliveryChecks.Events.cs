@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 internal static partial class DeliveryChecks
 {
-    private const string Paid = "event:paid";
+    private const string Paid = "event:paid", PaidKey = Tenant + "_" + Paid;
     private static readonly AddOptions KeepForAnHour = new() { KeepFor = TimeSpan.FromHours(1) };
 
     private static EventAdmission EventsOf(Host host, TimeSpan? window = null) => new(host.Store, window ?? Window, pressure: null);
@@ -35,7 +35,7 @@ internal static partial class DeliveryChecks
         host.RunUntilAsync(async () => (await ReceiptAsync(host, id))!.Status == PublicationStatus.Matched);
 
     private static Task<EventReceipt?> ReceiptAsync(Host host, string id) =>
-        host.Store.RunAsync((transaction, token) => transaction.FindEventReceiptAsync(Tenant, Tenant + "_" + Paid, id, token), default, readOnly: true);
+        host.Store.RunAsync((transaction, token) => transaction.FindEventReceiptAsync(Tenant, PaidKey, id, token), default, readOnly: true);
 
     private static async Task Events(Host host)
     {
@@ -78,32 +78,57 @@ internal static partial class DeliveryChecks
         Equal("content of 1", await CatchUpAsync(host, late), "what the first event, which is still kept, brings to a later wait");
     }
 
-    private static async Task HeldWaits(Host host)
+    private static async Task NoEndMeanwhile(Host host)
     {
-        var waiting = await host.WaitForAsync(Paid, "waiting");
-        var starting = await host.StartAsync("starting");
+        var waiting = await host.WaitForAsync(Paid, "order");
+        await WaitsAsync(host, () => EndAsync(host, waiting), async (transaction, token) =>
+            Equal(waiting.Actor!.Value.Id, (await transaction.HoldEventWaitsAsync(Tenant, PaidKey, "1", 10, token)).Single().Reference, "the workflow that waits"));
+    }
+
+    private static async Task NoWaitMeanwhile(Host host)
+    {
+        var starting = await host.StartAsync("order");
         await host.RunUntilAsync(() => host.ReceivedBy(starting).Count == 1);
-        await host.SendAsync(starting, Paid, Probe.Wait);
-        Task? others = null;
+        await WaitsAsync(host, async () =>
+        {
+            await host.SendAsync(starting, Paid, Probe.Wait);
+            await host.RunUntilAsync(async () => (await host.Store.RunAsync((transaction, token) =>
+                transaction.HoldEventWaitsAsync(Tenant, PaidKey, "1", 10, token), default)).Count == 1);
+        }, (transaction, token) => transaction.LockEventKeysAsync([PaidKey], token));
+    }
+
+    private static async Task NoEndWhileCatchingUp(Host host)
+    {
+        await PublishAsync(host, "1", KeepForAnHour);
+        await DeliveredAsync(host, "1");
+        var waiting = await host.WaitForAsync(Paid, "order");
+        await WaitsAsync(host, () => EndAsync(host, waiting), async (transaction, token) =>
+        {
+            var behind = (await transaction.FindWaitBehindAsync(token))!;
+            await transaction.LockEventKeysAsync([behind.Key], token);
+            Equal(waiting.Actor!.Value.Id, (await transaction.HoldWaitBehindAsync(behind, token))?.Receiver?.Reference, "the workflow that looks at the event");
+        });
+    }
+
+    private static async Task EndAsync(Host host, Admission workflow)
+    {
+        await host.SendAsync(workflow, "stop", Probe.End);
+        await host.RunUntilAsync(async () => (await host.ReadAsync(workflow))!.Terminal is not null);
+    }
+
+    /// <summary>Checks that <paramref name="other"/> cannot finish before a transaction ends that did <paramref name="hold"/>.</summary>
+    private static async Task WaitsAsync(Host host, Func<Task> other, Func<IDeliveryTransaction, CancellationToken, Task> hold)
+    {
+        Task? started = null;
         await host.Store.RunAsync(async (transaction, token) =>
         {
-            var key = Tenant + "_" + Paid;
-            await transaction.LockEventKeysAsync([key], token);
-            Equal(waiting.Actor!.Value.Id, (await transaction.HoldEventWaitsAsync(Tenant, key, "1", 10, token)).Single().Reference, "the workflow that waits");
-            others ??= Task.Run(async () =>
-            {
-                await host.SendAsync(waiting, "stop", Probe.End);
-                await host.RunUntilAsync(async () => (await host.ReadAsync(waiting))?.Terminal is not null);
-            }, token);
-            await Task.WhenAny(others, Task.Delay(500, token));
-            That(!others.IsCompleted, "the workflow ended");
-            Equal(1, (await transaction.HoldEventWaitsAsync(Tenant, key, "1", 10, token)).Count, "workflows that wait meanwhile");
+            await hold(transaction, token);
+            started ??= Task.Run(other, token);
+            await Task.WhenAny(started, Task.Delay(500, token));
+            That(!started.IsCompleted, "the other work did not wait");
             return true;
         }, default);
-        await others!;
-        await PublishAsync(host, "1");
-        await host.RunUntilAsync(() => EventsFor(host, starting) == "content of 1");
-        Equal("", EventsFor(host, waiting), "what the ended workflow got");
+        await started!;
     }
 
     private static async Task KeptEvent(Host host)
@@ -131,20 +156,40 @@ internal static partial class DeliveryChecks
         var kept = new KeptEvents(host.Store);
         await PublishAsync(host, "short");
         await PublishAsync(host, "long", KeepForAnHour);
-        await PublishAsync(host, "seen", new() { KeepFor = TimeSpan.FromSeconds(2) }, TimeSpan.Zero);
         await Task.Delay(20);
         That(!await kept.CleanUpAsync(default), "an event went before it was delivered");
+        await DeliveredAsync(host, "short");
+        var waiting = await host.StartAsync("order");
+        await host.RunUntilAsync(() => host.ReceivedBy(waiting).Count == 1);
+
+        // The wait has to begin within this time.
+        await PublishAsync(host, "seen", new() { KeepFor = TimeSpan.FromSeconds(5) }, TimeSpan.Zero);
+        var deadline = await host.Store.RunAsync((transaction, token) => transaction.ReadClockAsync(token), default, readOnly: true) + 5_000;
         await DeliveredAsync(host, "seen");
-        var waiting = await host.WaitForAsync(Paid, "order");
-        await Task.Delay(2_100);
+        await host.SendAsync(waiting, Paid, Probe.Wait);
+        await host.RunUntilAsync(() => host.ReceivedBy(waiting).Count == 2);
+        while (await host.Store.RunAsync((transaction, token) => transaction.ReadClockAsync(token), default, readOnly: true) <= deadline) await Task.Delay(100);
 
         That(await kept.CleanUpAsync(default) && !await kept.CleanUpAsync(default), "the clean-up did not take one step");
         Equal(AdmissionOutcome.Duplicate, (await PublishAsync(host, "short")).Outcome, "a repeat of an event of which the receipt is left");
         Equal("content of long, content of seen", await CatchUpAsync(host, waiting), "what the wait got that began in time");
         That(await kept.CleanUpAsync(default) && !await kept.CleanUpAsync(default), "the event stayed that the wait has seen");
         That(await ReceiptAsync(host, "seen") is null, "an event without a receipt stayed");
-
         Equal("content of long", await CatchUpAsync(host, await host.WaitForAsync(Paid, "late")), "what the wait got that began too late");
+    }
+
+    private static async Task EventHorizon(Host host)
+    {
+        await PublishAsync(host, "1", KeepForAnHour);
+        await PublishAsync(host, "2", new() { KeepFor = TimeSpan.FromHours(3) });
+        await DeliveredAsync(host, "2");
+        await host.Store.RunAsync(async (transaction, token) =>
+        {
+            var now = await transaction.ReadClockAsync(token);
+            foreach (var hours in new[] { 2, 0 }) await transaction.RaiseEventHorizonAsync(Tenant, now + hours * 3_600_000, token);
+            return true;
+        }, default);
+        Equal("content of 2", await CatchUpAsync(host, await host.WaitForAsync(Paid, "order")), "what the workflow got");
     }
 
     private static async Task ForgottenDeliveries(Host host)
@@ -155,6 +200,8 @@ internal static partial class DeliveryChecks
         var expired = await host.Store.RunAsync(async (transaction, token) =>
             await transaction.ReadExpiredEventsAsync(await transaction.ReadClockAsync(token) + 1, among: null, 10, token), default, readOnly: true);
         Equal(2, expired.Count, "events whose time is over");
+        Equal(0, (await host.Store.RunAsync((transaction, token) =>
+            transaction.ReadExpiredEventsAsync(expired[0].KeptUntil!.Value, among: null, 10, token), default, readOnly: true)).Count, "events that went before their time was over");
         foreach (var (step, done) in new[] { (1, false), (2, true) })
             Equal(done, await host.Store.RunAsync((transaction, token) =>
                 transaction.ForgetDeliveriesAsync([.. expired.Select(row => row.Occurrence)], 4, token), default), "whether step " + step + " is the last");

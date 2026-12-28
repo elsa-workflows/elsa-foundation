@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// <summary>
 /// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
 /// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
-/// events that could not be delivered or that an operator skipped, the kept responses, each kind of work that keeps an ended workflow, and
+/// events that could not be delivered or that an operator skipped, an event that is sent again after its message is gone, the kept responses, each kind of work that keeps an ended workflow, and
 /// what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
 /// No case can show from outside which errors pass, or that a commit which has begun waits for the caller only.
 /// </summary>
@@ -54,8 +54,11 @@ internal static partial class DeliveryChecks
         New("an event reaches the workflows that wait for it, once", Events),
         New("one of many equal events at the same time is accepted", ConcurrentEvents),
         New("an event id can be used again once its receipt ended", ReusedEventId),
-        New("a workflow neither ends nor begins to wait while an event looks for those that wait", HeldWaits),
+        New("a workflow does not end while an event looks for those that wait", NoEndMeanwhile),
+        New("a workflow does not begin to wait while an event is published", NoWaitMeanwhile),
         New("a kept event reaches a workflow that begins to wait later", KeptEvent),
+        New("a workflow does not end while its wait looks at a kept event", NoEndWhileCatchingUp),
+        New("a wait gets no event that is kept shorter than one that is gone", EventHorizon),
         New("a kept event goes once its time is over and every wait has looked at it", ExpiredEvents),
         New("an event with many deliveries is cleaned up in steps", ForgottenDeliveries),
         New("an event whose publisher waits goes at once to those that wait for it", HeldEvent),
