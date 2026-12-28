@@ -78,7 +78,7 @@ public sealed class RepairTests : PublishingHistory
 
         // Simulate a lost record entry: Elsa.Tasks's own entry reverts to the bootstrap, while
         // the feed still holds what was actually pushed and last_publish_commit still names the real latest publish.
-        SetRecordEntry(PackageId, "4.0.0-preview", bootstrapCommit);
+        SetRecordEntry(PackageId, "4.0.0-preview", bootstrapCommit, releasedVersion: "4.0.0");
 
         Edit("src/Tasks/Scheduler.cs");
         CommitAndPush();
@@ -99,6 +99,7 @@ public sealed class RepairTests : PublishingHistory
         Assert.True(next.Report!.Succeeded, next.Report.Failure);
         Assert.Equal(PackageOutcomeKind.Pushed, next.Report.Packages.Single(package => package.PackageId == PackageId).Kind);
         Assert.Equal("4.0.2-preview", RecordedVersions[PackageId]);
+        Assert.Equal("4.0.0", OriginRecord!.Find(PackageId)!.ReleasedVersion.ToString());
         Assert.Equal(["4.0.0-preview", "4.0.1-preview", "4.0.2-preview"], Feed.Versions(PackageId));
     }
 
@@ -182,12 +183,12 @@ public sealed class RepairTests : PublishingHistory
     }
 
     /// <summary>Sets a package's record entry directly, bypassing the repair, to build the defect a repair settles.</summary>
-    private void SetRecordEntry(string packageId, string version, string commit)
+    private void SetRecordEntry(string packageId, string version, string commit, string? releasedVersion = null)
     {
         var tip = State.FetchTip()!;
         var record = State.Read(tip);
         var updated = new PublishedVersions(record.LastPublishCommit, record.Packages.Select(entry =>
-            entry.PackageId == packageId ? entry with { Version = PackageVersionNumber.Parse(version, "test"), Commit = commit } : entry));
+            entry.PackageId == packageId ? entry with { Version = PackageVersionNumber.Parse(version, "test"), Commit = commit, ReleasedVersion = releasedVersion is null ? null : PackageVersionNumber.Parse(releasedVersion, "test") } : entry));
         State.Write(updated, tip, "Simulate a corrupted record entry");
     }
 

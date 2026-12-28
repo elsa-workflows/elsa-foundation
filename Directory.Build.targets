@@ -1,4 +1,17 @@
 <Project>
+  <!--
+    The size of a version step follows from the change to the public API (ADR 0067). The SDK's package validation compares
+    a package being published with its last stable release and fails the pack: the same major.minor allows no change to
+    the public API, a higher minor allows additions, and a higher major allows everything. PackageVersioning.props says
+    where ElsaReleasedPackageVersion comes from. A tool or template package has no public API.
+  -->
+  <PropertyGroup Condition="'$(ElsaReleasedPackageVersion)' != '' and '$(PackAsTool)' != 'true' and '$(IncludeBuildOutput)' != 'false' and $(ElsaReleasedPackageVersion.Split('.')[0]) == $(PackageVersion.Split('.')[0])">
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>$(ElsaReleasedPackageVersion)</PackageValidationBaselineVersion>
+    <EnableStrictModeForBaselineValidation Condition="$(ElsaReleasedPackageVersion.Split('.')[1]) == $(PackageVersion.Split('.')[1])">true</EnableStrictModeForBaselineValidation>
+    <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+  </PropertyGroup>
+
   <!-- Run after the generator adds its canonical manifest to NuGet's pack inputs.
        This also checks the existing file when building and packing are separate steps. -->
   <PropertyGroup Condition="'$(GenerateElsaPackageManifest)' == 'true' and '$(ElsaPackageManifestIncludeInPackage)' == 'true'">

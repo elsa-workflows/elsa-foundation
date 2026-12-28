@@ -92,6 +92,8 @@ The environment `release` must require the owner's approval, because nothing els
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
 16. Save the databases of the released Essentials image with the [upgrade check](../../tools/upgrade/README.md), and attach the
     folder to the GitHub release.
-17. Resume previews. Main's next preview follows the released versions.
+17. Resume previews. Main's next preview follows the released versions. Packing one fails when it changes the public API of
+    a released package more than its version step allows, so raise `ElsaVersion` to `4.1` with the first addition
+    ([the rule](../../tools/versioning/README.md#packing)).
 18. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
     migration never changes again.

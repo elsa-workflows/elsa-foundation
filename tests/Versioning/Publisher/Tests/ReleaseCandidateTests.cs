@@ -78,6 +78,11 @@ public sealed class ReleaseCandidateTests : PublishingHistory
         CommitAndPush();
         var next = await RunAsync();
         Assert.Equal(["Elsa.Tasks 4.0.2-preview"], next.Report!.Packages.Select(package => $"{package.PackageId} {package.Version}"));
+
+        // The preview is held to the public API of the release, and so is everything after it.
+        Assert.Contains("<ElsaReleasedPackageVersion>4.0.1</ElsaReleasedPackageVersion>",
+            File.ReadAllText(Path.Join(next.Directory, PlanFiles.PackProperties)), StringComparison.Ordinal);
+        Assert.Equal("4.0.1", State.Read(OriginStateTip!).Find("Elsa.Tasks")!.ReleasedVersion.ToString());
     }
 
     [Fact]

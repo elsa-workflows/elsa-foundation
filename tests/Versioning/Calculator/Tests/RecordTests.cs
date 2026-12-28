@@ -78,7 +78,7 @@ public sealed class RecordTests : SyntheticHistory
         var record = new PublishedVersions(Baseline,
         [
             new PublishedPackage("dotnet-elsa", PackageVersionNumber.Parse("4.0.5-preview", "test"), Baseline),
-            new PublishedPackage("Elsa.Tasks", PackageVersionNumber.Parse("4.0.7-preview", "test"), Baseline)
+            new PublishedPackage("Elsa.Tasks", PackageVersionNumber.Parse("4.0.7-preview", "test"), Baseline, PackageVersionNumber.Parse("4.0.6", "test"))
         ]);
 
         var json = record.Serialize();
@@ -92,7 +92,8 @@ public sealed class RecordTests : SyntheticHistory
                 {
                   "package_id": "Elsa.Tasks",
                   "version": "4.0.7-preview",
-                  "commit": "{{Baseline}}"
+                  "commit": "{{Baseline}}",
+                  "released_version": "4.0.6"
                 },
                 {
                   "package_id": "dotnet-elsa",

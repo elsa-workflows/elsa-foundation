@@ -260,9 +260,9 @@ shared assemblies, with the entries as shipped and with one at another major. De
 [#2150](https://github.com/elsa-workflows/elsa-foundation/issues/2150).
 
 **Version magnitude is enforced, not asserted.** `Microsoft.CodeAnalysis.PublicApiAnalyzers` makes an
-unacknowledged public addition a build error, and `Microsoft.DotNet.ApiCompat.Tool` detects removals
-and signature changes against the last released package. A gate compares the resulting delta class
-against the bump and fails when the bump is smaller than the delta requires. The gate runs against
+unacknowledged public addition a build error, and ApiCompat, run by the .NET SDK's package validation, compares
+each package being published with its last released one. The pack fails when the bump is smaller than the delta
+requires: a patch allows no change to the public API, a minor allows additions. The gate runs against
 the release baseline, not per pull request.
 
 **A compatible dependency update does not oblige dependents to republish.** Only a major change

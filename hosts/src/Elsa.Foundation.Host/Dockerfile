@@ -124,7 +124,8 @@ COPY tools/Analyzers/ tools/Analyzers/
 # and the host-composed ones (the cluster contracts, Elsa.Persistence.EntityFrameworkCore and the EF Core packages) host-provided. The restore has to see it too: deps.json takes a project reference's
 # version from the restore, not the build, so a publish alone would stamp the assemblies
 # and still record the dev versions. The restore above stays free of it and keeps its
-# cache; this one only rewrites the assets file from the packages that stage downloaded.
+# cache; this one rewrites the assets file from the packages that stage downloaded, and
+# once Elsa has a stable release also downloads it for the packages being published.
 #
 # Left at its default, source-build, the image is built as a source build: dev versions
 # and the committed appsettings.Production.json, which leaves the Elsa shares

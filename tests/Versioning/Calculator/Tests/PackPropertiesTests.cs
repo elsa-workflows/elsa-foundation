@@ -72,6 +72,18 @@ public sealed class PackPropertiesTests : SyntheticHistory
         Assert.All(packages.Values, package => Assert.DoesNotContain('-', package.Version));
     }
 
+    /// <summary>A package being published names the release its public API is compared with; the packages that stay as they are need none.</summary>
+    [Fact]
+    public void A_published_package_names_its_last_release()
+    {
+        Record = new PublishedVersions(Record.LastPublishCommit, Record.Packages.Select(package => package with { ReleasedVersion = package.Version with { Label = null } }));
+        Edit("src/Tasks/Scheduler.cs");
+
+        var released = XDocument.Parse(PackProperties.Render(CommitAndCompute(), "main")).Descendants(PackProperties.ReleasedVersionProperty);
+
+        Assert.Equal("4.0.8", Assert.Single(released).Value);
+    }
+
     [Fact]
     public void The_file_names_the_commit_it_was_computed_for_and_is_the_same_every_time()
     {
