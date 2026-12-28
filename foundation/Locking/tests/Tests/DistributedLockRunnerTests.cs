@@ -21,9 +21,8 @@ public sealed class DistributedLockRunnerTests
     }
 
     [Fact]
-    public async Task A_failure_of_the_action_passes_through_also_when_the_release_fails()
+    public async Task A_failure_of_the_action_passes_through()
     {
-        _handle.ReleaseFailure = new IOException("connection closed");
         var failure = new InvalidOperationException("action failed");
 
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => new Provider(_handle).RunUnderLockAsync<int>("orders", _ => throw failure)));
@@ -58,8 +57,6 @@ public sealed class DistributedLockRunnerTests
     [Fact]
     public async Task Work_that_was_done_when_the_lock_was_lost_is_reported_as_done()
     {
-        _handle.ReleaseFailure = new IOException("connection closed");
-
         Assert.Equal(42, await new Provider(_handle).RunUnderLockAsync("orders", _ =>
         {
             _handle.Lose();
@@ -98,7 +95,6 @@ public sealed class DistributedLockRunnerTests
     private sealed class Handle : IDistributedSynchronizationHandle
     {
         private readonly CancellationTokenSource _lost = new();
-        public Exception? ReleaseFailure { get; set; }
         public bool IsReleased { get; private set; }
         public CancellationToken HandleLostToken => _lost.Token;
         public void Lose() => _lost.Cancel();
@@ -107,7 +103,7 @@ public sealed class DistributedLockRunnerTests
         public ValueTask DisposeAsync()
         {
             IsReleased = true;
-            return ReleaseFailure is null ? ValueTask.CompletedTask : ValueTask.FromException(ReleaseFailure);
+            return ValueTask.CompletedTask;
         }
     }
 }

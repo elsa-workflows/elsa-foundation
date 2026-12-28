@@ -96,32 +96,6 @@ public sealed class TaskExecutorSingleNodeTests
     }
 
     [Fact]
-    public async Task A_release_that_fails_after_the_lock_was_lost_does_not_replace_the_lost_lock_failure()
-    {
-        // As a database provider's release does once the connection that held the lock is gone.
-        var handle = new FakeHandle(canBeLost: true, failsToRelease: true);
-        _locks.Acquire = (_, _) => handle;
-
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Executor().ExecuteTaskAsync(new SingleNodeAwaitingTask(handle.Lose), CancellationToken.None));
-
-        Assert.IsAssignableFrom<OperationCanceledException>(failure.InnerException);
-        Assert.True(handle.Released);
-    }
-
-    [Fact]
-    public async Task A_release_that_fails_after_the_task_completed_does_not_fail_it()
-    {
-        var handle = new FakeHandle(failsToRelease: true);
-        _locks.Acquire = (_, _) => handle;
-
-        await Executor().ExecuteTaskAsync(_task, CancellationToken.None);
-
-        Assert.True(_task.Executed);
-        Assert.True(handle.Released);
-    }
-
-    [Fact]
     public async Task Cancelling_the_shell_while_the_lock_is_held_stays_a_cancellation()
     {
         using var shutdown = new CancellationTokenSource();
@@ -392,7 +366,7 @@ public sealed class TaskExecutorSingleNodeTests
         }
     }
 
-    private sealed class FakeHandle(bool canBeLost = false, bool failsToRelease = false) : IDistributedSynchronizationHandle
+    private sealed class FakeHandle(bool canBeLost = false) : IDistributedSynchronizationHandle
     {
         private readonly CancellationTokenSource _lost = new();
 
@@ -405,8 +379,6 @@ public sealed class TaskExecutorSingleNodeTests
         public void Dispose()
         {
             Released = true;
-            if (failsToRelease)
-                throw new InvalidOperationException("Connection is not open.");
         }
 
         public ValueTask DisposeAsync()

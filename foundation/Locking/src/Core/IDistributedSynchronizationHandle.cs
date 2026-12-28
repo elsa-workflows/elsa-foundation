@@ -4,6 +4,10 @@ namespace Elsa.Locking.Core;
 /// A handle representing an acquired distributed lock or synchronization primitive.
 /// Dispose (synchronously or asynchronously) to release.
 /// </summary>
+/// <remarks>
+/// A release never throws, because that would hide the result or the failure of the work under the lock. A provider that can't
+/// release a lock has lost it, or loses it with its connection.
+/// </remarks>
 public interface IDistributedSynchronizationHandle : IDisposable, IAsyncDisposable
 {
     /// <summary>

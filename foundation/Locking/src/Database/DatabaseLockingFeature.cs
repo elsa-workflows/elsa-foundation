@@ -6,6 +6,7 @@ using Medallion.Threading.Postgres;
 using Medallion.Threading.SqlServer;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Elsa.Locking.Database;
 
@@ -63,7 +64,8 @@ public class DatabaseLockingFeature : IShellFeature
         services.AddSingleton<IDistributedLockProvider>(serviceProvider =>
         {
             var resolved = ResolveConnectionString(serviceProvider.GetService<IConfiguration>(), connectionString, connectionName);
-            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved), defaultTimeout);
+            return new MedallionDistributedLockProvider(CreateEngineProvider(engine, resolved), defaultTimeout,
+                serviceProvider.GetRequiredService<ILogger<MedallionDistributedLockProvider>>());
         });
     }
 
