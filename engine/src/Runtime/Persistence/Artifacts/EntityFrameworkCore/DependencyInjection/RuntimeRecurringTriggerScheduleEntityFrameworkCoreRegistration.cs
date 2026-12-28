@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core recurring-start schedule store (R27).</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistration
+internal static class RuntimeRecurringTriggerScheduleEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeRecurringTriggerScheduleEntityFrameworkCore(this IServiceCollection services)
     {

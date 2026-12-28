@@ -13,7 +13,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -68,7 +67,7 @@ internal static class ServerHttpPreview
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
         await using var app = builder.Build();
         Message pending;
-        Contract.PageToken before;
+        ActorCore.PageToken before;
         Task<HttpResponseMessage> request;
         using var client = new HttpClient();
         await using (first)

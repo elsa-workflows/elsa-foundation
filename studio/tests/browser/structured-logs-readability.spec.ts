@@ -89,7 +89,7 @@ for (const mode of ["light", "dark"]) {
       await table.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       await page.getByRole("combobox", { name: "Minimum log level", exact: true }).selectOption("Warning");
       await page.getByRole("combobox", { name: "Source", exact: true }).selectOption("studio");
-      const categoryFilter = page.getByRole("textbox", { name: "Filter by category", exact: true });
+      const categoryFilter = page.getByRole("searchbox", { name: "Filter by category", exact: true });
       await categoryFilter.fill("no-match-readability");
       const empty = table.getByText("No logs match these filters.", { exact: true });
       await expect(empty).toBeVisible();
@@ -126,7 +126,7 @@ test("dock reset restores filters and level focus after copying and scrolling", 
   await table.getByRole("separator", { name: "Resize Category column" }).press("End");
   const rows = table.getByRole("row", { name: /Select Information structured log/ });
   await expect(rows).toHaveCount(2);
-  await expect(page.getByRole("textbox", { name: "Filter by category", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Filter by category", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await rows.first().getByRole("button", { name: /Copy structured log message/ }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(entries[0].message);

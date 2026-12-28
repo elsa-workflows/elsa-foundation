@@ -15,7 +15,7 @@ using System.Text.Json;
 namespace Elsa.Workflows.Runtime.Api.JavaScript;
 
 /// <summary>Maps JavaScript activity execution using ordinary ASP.NET Core endpoints.</summary>
-public static class JavaScriptExecutionApi
+internal static class JavaScriptExecutionApi
 {
     // Endpoint and permission ownership is stable across package renames.
     internal const string OwnerId = "Elsa.Workflows.Runtime.JavaScript";

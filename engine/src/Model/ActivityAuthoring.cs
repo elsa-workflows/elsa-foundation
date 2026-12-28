@@ -257,6 +257,13 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
     internal string? KeyPrefix { get; init; }
     internal IReadOnlyList<string> WorkflowReferenceInputs { get; init; } = [];
     internal IReadOnlyList<string>? PreserveAbsentCaptures { get; init; }
+
+    /// <summary>
+    /// The inputs that a later release added and this host's class lacks. The node keeps them, since they are part of the workflow and a run
+    /// can come from a host that has them; the class doesn't get them.
+    /// </summary>
+    internal IReadOnlyList<string> UnusedInputs { get; init; } = [];
+
     internal bool AccessesWorkflowState { get; init; }
     internal bool UsesInvocationVariables { get; init; }
     internal bool UsesScripts { get; init; }
@@ -293,6 +300,7 @@ internal sealed record HostedActivityRef(string Activity, bool External = true)
         Background == other.Background &&
         Waiting == other.Waiting && KeyPrefix == other.KeyPrefix &&
         WorkflowReferenceInputs.SequenceEqual(other.WorkflowReferenceInputs, StringComparer.Ordinal) &&
+        UnusedInputs.SequenceEqual(other.UnusedInputs, StringComparer.Ordinal) &&
         AccessesWorkflowState == other.AccessesWorkflowState && UsesInvocationVariables == other.UsesInvocationVariables &&
         UsesScripts == other.UsesScripts && UsesInvocationIdentity == other.UsesInvocationIdentity &&
         SameSecrets(Secrets, other.Secrets);
@@ -318,10 +326,12 @@ internal static class RegisteredLeaf
             return Fault("hosted.unavailable", $"This host runs no installed .NET activities, so '{activity}' cannot run.");
         if (leaf.AccessesWorkflowState && context.StepState is null)
             return Fault("workflow.state.refused", "Workflow state requires a recorded inline invocation outside a closed reusable graph.");
+        var known = (JsonObject)inputs.DeepClone();
+        foreach (var key in leaf.UnusedInputs) known.Remove(key);
         Transition transition;
         try
         {
-            transition = await runInScope(new NativeHostedCall(activity, (JsonObject)inputs.DeepClone(), context.Instance.Id, context.FrameId,
+            transition = await runInScope(new NativeHostedCall(activity, known, context.Instance.Id, context.FrameId,
                 context.NodeId, context.Attempt, context.EffectKey, context.IterationPath)
             {
                 PinnedVersion = leaf.PinnedVersion,

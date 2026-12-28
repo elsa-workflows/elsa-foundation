@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -57,7 +56,7 @@ internal static class ContractWorkload
     internal interface IDriver : IAsyncDisposable
     {
         ActorCore.IIngress Ingress { get; }
-        Contract.IActorReads Reads { get; }
+        ActorCore.IActorReads Reads { get; }
         long Now { get; }
         void Advance(long milliseconds);
         Task Start(IReadOnlyList<(ActorCore.BoundScope Scope, ActorCore.ActorRef Ref)> actors);
@@ -101,7 +100,7 @@ internal static class ContractWorkload
             await Send(_subjects[0], keyed: false, due: driver.Now + 10);
             await Pass();
             var pending = await driver.Reads.InboxAsync(_subjects[0].Scope, _subjects[0].Reference);
-            Require(pending.Items.Any(input => input is { Kind: Timer, State: Contract.DeliveryState.Pending } && input.Due == driver.Now + 10),
+            Require(pending.Items.Any(input => input is { Kind: Timer, State: ActorCore.DeliveryState.Pending } && input.Due == driver.Now + 10),
                 "future input must still be pending before its due time");
             await Move();
             await Lose(landed: false);
@@ -213,7 +212,7 @@ internal static class ContractWorkload
             var label = $"{subject.Scope.Tenant}/{subject.CallerKey}";
             var remaining = new Dictionary<string, Expected>(subject.Expected, StringComparer.Ordinal);
             var credits = new List<string>();
-            Contract.PageToken? tail = null;
+            ActorCore.PageToken? tail = null;
             for (var pageNumber = 0; pageNumber <= subject.Expected.Count + 1; pageNumber++)
             {
                 var page = await driver.Reads.TailAsync(subject.Scope, subject.Reference, tail);
@@ -326,7 +325,7 @@ internal static class ContractWorkload
         }
 
         public ActorCore.IIngress Ingress { get; }
-        public Contract.IActorReads Reads { get; }
+        public ActorCore.IActorReads Reads { get; }
         public long Now { get; private set; } = Initial;
 
         public void Advance(long milliseconds) => Now += milliseconds;

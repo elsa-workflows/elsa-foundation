@@ -66,10 +66,8 @@ test("associates a concrete catalog availability reason with a disabled root cho
 
   const dialog = page.getByRole("dialog", { name: "New workflow" });
   const flowchart = dialog.getByRole("radio", { name: "Flowchart" });
-  const flowchartReason = dialog.locator("#wf-root-availability-flowchart");
-  await expect(flowchartReason).toHaveText("The selected engine does not expose Flowchart right now.");
   await expect(flowchart).toBeDisabled();
-  await expect(flowchart).toHaveAttribute("aria-describedby", "wf-root-availability-flowchart");
+  await expect(flowchart).toHaveAccessibleDescription(/The selected engine does not expose Flowchart right now\.$/);
   await expect(dialog.getByRole("radio", { name: "Sequence" })).toBeDisabled();
 
   await dialog.getByRole("textbox", { name: "Display name" }).fill("Unavailable root workflow");

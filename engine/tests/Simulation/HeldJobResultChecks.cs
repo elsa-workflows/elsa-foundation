@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -346,7 +345,7 @@ internal static class HeldJobResultChecks
                 var reads = new ActorList(store, 1);
                 var first = await reads.InboxAsync(scope, target.Actor);
                 var second = first.Next is { } next ? await reads.InboxAsync(scope, target.Actor, next) : null;
-                check(first.Items is [{ Kind: ActorCore.Kinds.JobFinished, State: Contract.DeliveryState.Held }] &&
+                check(first.Items is [{ Kind: ActorCore.Kinds.JobFinished, State: ActorCore.DeliveryState.Held }] &&
                     second?.Items is [{ Kind: "release" }] && second.Next is null,
                     "paged inbox inspection agrees with delivery order across the held result and stimulus");
             }

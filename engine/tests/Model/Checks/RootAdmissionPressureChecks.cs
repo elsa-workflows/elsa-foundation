@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -60,7 +59,7 @@ internal static class RootAdmissionPressureChecks
                 ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate;
 
             ActorCore.IIngress ingress;
-            Contract.IActorReads reads;
+            ActorCore.IActorReads reads;
             RuntimeNode owner;
             if (server)
             {

@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 
-public static class RuntimeWorkflowTestScopeEntityFrameworkCoreRegistration
+internal static class RuntimeWorkflowTestScopeEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeWorkflowTestScopeEntityFrameworkCore(this IServiceCollection services, RuntimeWorkflowTestScopeEntityFrameworkCoreOptions options)
     {

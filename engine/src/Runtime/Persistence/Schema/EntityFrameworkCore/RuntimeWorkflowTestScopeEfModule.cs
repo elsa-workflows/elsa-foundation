@@ -3,7 +3,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 /// <summary>Schema and projection limits for the R13 workflow test-scope ledger.</summary>
-public static class RuntimeWorkflowTestScopeEfModule
+internal static class RuntimeWorkflowTestScopeEfModule
 {
     public const string TableName = "elsa_runtime_workflow_test_scope";
     public const string SchemaVersion = "1.0.0";

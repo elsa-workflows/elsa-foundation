@@ -113,8 +113,7 @@ internal static class InProcessShellHost
         await using var scope = await OpenScopeAsync(shell);
         var services = scope.ServiceProvider;
         var receipt = await services.GetRequiredService<IWorkflowStartDispatcher>().DispatchAsync(
-            new(artifactId, "fixture", runKind: WorkflowRunKind.PublishedRun,
-                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference), cancellationToken: token);
+            new(artifactId, "fixture", runKind: WorkflowRunKind.PublishedRun), cancellationToken: token);
         Assert.Equal(WorkflowExecutionCommandDispatchStatus.Accepted, receipt.CommandDispatch.Status);
         var runs = services.GetRequiredService<EngineRuns>();
         var actor = new ActorRef(receipt.WorkflowExecutionId);

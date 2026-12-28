@@ -1,5 +1,4 @@
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -80,7 +79,7 @@ internal static partial class ContractActorWorkload
         Require(schedule.Attempts.Count == 3 && replacement.Job.AttemptId != trial.Job.AttemptId &&
             !replacement.Token.IsCancellationRequested, "the job did not retry with a fresh physical attempt after the control settled");
         Require(hold
-            ? target.Header.Status == ActorCore.ActorStatus.Running && targetInbox is [{ State: Contract.DeliveryState.Held }]
+            ? target.Header.Status == ActorCore.ActorStatus.Running && targetInbox is [{ State: ActorCore.DeliveryState.Held }]
             : target.Header.Status == ActorCore.ActorStatus.Cancelled && targetInbox.Length == 0,
             $"the qualified control did not settle after the lost-clear boundary ({loss}, held={hold})");
         if (cold) Require(schedule.ControlReads > holds, "the cold checkpoint's deferred predicate was not reevaluated after yield");
@@ -392,7 +391,7 @@ internal static partial class ContractActorWorkload
         internal Task Pass(int count = 8) => Driver.Pass(count);
         public ValueTask DisposeAsync() => Driver.DisposeAsync();
         internal Task<List<WorkEntry>> Journal(ActorCore.ActorRef? actor = null) => Entries<WorkEntry>(Driver, Scope, actor ?? Job, nameof(WorkEntry.Action));
-        internal async Task<Contract.ActorView> Target() =>
+        internal async Task<ActorCore.ActorView> Target() =>
             await Driver.Reads.GetAsync(Scope, ControlTarget) ?? throw new InvalidOperationException("control target unavailable");
 
         internal async Task<ActorCore.ActorRef> Begin(string name, string? key = null)

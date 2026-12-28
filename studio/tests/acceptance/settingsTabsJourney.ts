@@ -96,7 +96,7 @@ export async function settingsTabsJourney(page: Page, info: TestInfo, capture: C
 type Capture = (page: Page, info: TestInfo, name: string) => Promise<void>;
 
 async function selectHost(page: Page, list: Locator, host: "Server" | "Studio") {
-  await selectByKey(list, host === "Server" ? "Home" : "End", new RegExp(`^${host}$`));
+  await selectByKey(list, host === "Studio" ? "Home" : "End", new RegExp(`^${host}$`));
   await expect(page).toHaveURL(new RegExp(`host=${host.toLowerCase()}`));
 }
 
@@ -142,8 +142,8 @@ async function packageFeedsPage(page: Page, info: TestInfo, capture: Capture) {
   const feeds = page.getByRole("region", { name: "Feeds table" });
   await expect(feeds).toBeVisible();
   const refresh = page.getByRole("button", { name: "Refresh package feeds", exact: true });
-  await expect(refresh).toHaveCSS("width", "32px");
-  await expect(refresh).toHaveCSS("height", "32px");
+  await expect(refresh).toHaveCSS("width", "34px");
+  await expect(refresh).toHaveCSS("height", "34px");
   await capture(page, info, "feeds-studio");
 
   const actions = feeds.getByRole("button", { name: /^Actions for / }).first();

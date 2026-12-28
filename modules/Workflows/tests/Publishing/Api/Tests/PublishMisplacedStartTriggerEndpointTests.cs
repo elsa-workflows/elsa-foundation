@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -58,7 +59,7 @@ public sealed class PublishMisplacedStartTriggerEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
         services.RemoveAll<IWorkflowExecutableStore>();
@@ -192,7 +193,7 @@ public sealed class PublishMisplacedStartTriggerRealExtractorEndpointTests : IAs
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(new WorkflowTriggerBindingExtractor([_provider], []));
         services.RemoveAll<IWorkflowExecutableStore>();

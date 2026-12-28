@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -135,8 +134,8 @@ internal static class ServerRootOperatorChecks
             Check(await Settled(command), "the resumed checkpoint and exact occurrence share a transaction");
             while ((await Image(root)).Status != InstanceStatus.Finished) await Pass(owner);
             var finished = await Image(root);
-            var entries = new List<Contract.JournalEntry>();
-            Contract.PageToken? from = null;
+            var entries = new List<ActorCore.JournalEntry>();
+            ActorCore.PageToken? from = null;
             do
             {
                 var tail = await basic.TailAsync(blue, root, from, ct);

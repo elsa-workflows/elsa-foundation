@@ -53,7 +53,7 @@ public sealed class SchedulingTriggerIndexTests
     public void The_module_registers_alongside_an_existing_recurrence_index()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
+        new WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
         services.AddKeyedSingleton<ITriggerIndex, OtherRecurrence>(TriggerReach.Recurrence);
         new ActivitiesSchedulingFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider();
@@ -77,7 +77,7 @@ public sealed class SchedulingTriggerIndexTests
     private static ServiceProvider Module()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IRecurringScheduleCalculator, RecurringScheduleCalculator>();
+        new WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
         new ActivitiesSchedulingFeature().ConfigureServices(services);
         return services.BuildServiceProvider();
     }

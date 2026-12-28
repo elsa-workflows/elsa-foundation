@@ -49,7 +49,7 @@ export async function structuredLogsReadabilityJourney(page: Page, info: TestInf
   expect(await download.failure()).toBeNull();
   await section.getByRole("button", { name: "Close structured log details", exact: true }).click();
   await table.evaluate(element => { element.scrollLeft = element.scrollWidth; });
-  const category = section.getByRole("textbox", { name: "Filter by category", exact: true });
+  const category = section.getByRole("searchbox", { name: "Filter by category", exact: true });
   await category.fill("no-match-readability-acceptance");
   const empty = table.getByText("No logs match these filters.", { exact: true });
   await expect(empty).toBeVisible();

@@ -14,7 +14,7 @@ export async function phoneContentJourney(page: Page, info: TestInfo, capture: (
     const graph = provider.locator('option[value^="elsa.activity-graph|"]');
     await provider.selectOption((await graph.first().getAttribute("value"))!);
   }
-  await page.locator("label.wf-root-card").filter({ has: page.getByRole("radio", { name: "Sequence", exact: true }) }).click();
+  await page.getByRole("radio", { name: "Sequence", exact: true }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("region", { name: "Activity designer canvas", exact: true })).toBeVisible();
   await expect(editorTitle(page)).toHaveText(activityName);

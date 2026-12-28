@@ -40,14 +40,14 @@ Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Schedule.get -> Elsa.Actors.Cor
 Elsa.Workflows.Engine.Actors.EngineOwnerSettings.Schedule.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreAccess
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.<Clone>$() -> Elsa.Workflows.Engine.Actors.EngineStoreAccess!
-Elsa.Workflows.Engine.Actors.EngineStoreAccess.Deconstruct(out Elsa.Actors.Core.IIngress! Ingress, out Elsa.Workflows.Engine.Core.IActorReads! Reads, out Elsa.Workflows.Engine.Core.IActorRetentionPolicies! RetentionPolicies) -> void
-Elsa.Workflows.Engine.Actors.EngineStoreAccess.EngineStoreAccess(Elsa.Actors.Core.IIngress! Ingress, Elsa.Workflows.Engine.Core.IActorReads! Reads, Elsa.Workflows.Engine.Core.IActorRetentionPolicies! RetentionPolicies) -> void
+Elsa.Workflows.Engine.Actors.EngineStoreAccess.Deconstruct(out Elsa.Actors.Core.IIngress! Ingress, out Elsa.Actors.Core.IActorReads! Reads, out Elsa.Actors.Core.IActorRetentionPolicies! RetentionPolicies) -> void
+Elsa.Workflows.Engine.Actors.EngineStoreAccess.EngineStoreAccess(Elsa.Actors.Core.IIngress! Ingress, Elsa.Actors.Core.IActorReads! Reads, Elsa.Actors.Core.IActorRetentionPolicies! RetentionPolicies) -> void
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.Equals(Elsa.Workflows.Engine.Actors.EngineStoreAccess? other) -> bool
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.Ingress.get -> Elsa.Actors.Core.IIngress!
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.Ingress.init -> void
-Elsa.Workflows.Engine.Actors.EngineStoreAccess.Reads.get -> Elsa.Workflows.Engine.Core.IActorReads!
+Elsa.Workflows.Engine.Actors.EngineStoreAccess.Reads.get -> Elsa.Actors.Core.IActorReads!
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.Reads.init -> void
-Elsa.Workflows.Engine.Actors.EngineStoreAccess.RetentionPolicies.get -> Elsa.Workflows.Engine.Core.IActorRetentionPolicies!
+Elsa.Workflows.Engine.Actors.EngineStoreAccess.RetentionPolicies.get -> Elsa.Actors.Core.IActorRetentionPolicies!
 Elsa.Workflows.Engine.Actors.EngineStoreAccess.RetentionPolicies.init -> void
 Elsa.Workflows.Engine.Actors.EngineStoreHost
 Elsa.Workflows.Engine.Actors.EngineStoreHost.<Clone>$() -> Elsa.Workflows.Engine.Actors.EngineStoreHost!

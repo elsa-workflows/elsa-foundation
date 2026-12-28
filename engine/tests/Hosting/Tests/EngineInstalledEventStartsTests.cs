@@ -1133,7 +1133,7 @@ public sealed class EngineInstalledEventStartsTests
                     return JsonNode.Parse(output!.Values!)!["seen"]!.GetValue<long>();
                 }
 
-                async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(Contract.IActorReads reads)
+                async Task<Dictionary<string, (string Delivery, long Due)>> ReadTimersAsync(ActorCore.IActorReads reads)
                 {
                     await using System.Data.Common.DbConnection db = server ? ServerTestDatabase.Connect(foundation) :
                         new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ToString());
@@ -1159,7 +1159,7 @@ public sealed class EngineInstalledEventStartsTests
                     var timers = new Dictionary<string, (string Delivery, long Due)>();
                     foreach (var (actor, delivery, due) in selected)
                     {
-                        var view = Assert.IsType<Contract.ActorView>(await reads.GetAsync(Tenant, actor, token));
+                        var view = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(Tenant, actor, token));
                         var header = JsonSerializer.Deserialize<Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleHeader>(view.Header.TypeData)!;
                         timers.Add(header.StartKey, (delivery, due));
                     }
@@ -1557,7 +1557,7 @@ public sealed class EngineInstalledEventStartsTests
             persistenceMode: mode);
     }
 
-    private static bool Completed(Contract.SequencedJournalEntry entry, string node)
+    private static bool Completed(ActorCore.SequencedJournalEntry entry, string node)
     {
         if (entry.Entry is null) return false;
         using var document = JsonDocument.Parse(entry.Entry);

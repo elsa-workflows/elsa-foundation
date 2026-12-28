@@ -1,5 +1,4 @@
 using Elsa.Workflows.Runtime.Graph.Contracts;
-using Elsa.Workflows.Runtime.Graph.Internal.Policies;
 
 namespace Elsa.Workflows.Runtime.Graph;
 
@@ -14,11 +13,10 @@ public sealed class FlowchartOptions
     /// Two are registered. The default, <see cref="FlowchartPolicyKinds.DeadPathJoin"/>, decides from the
     /// arrivals a target already holds. <see cref="FlowchartPolicyKinds.ReachabilityJoin"/> is the historical
     /// search over live work, kept registered rather than deleted: the conformance corpus runs every scenario
-    /// through both and asserts they agree, and a host that hits an unexpected divergence can fall back with
-    /// one setting rather than a downgrade.
+    /// through both and asserts they agree.
     /// </para>
     /// </summary>
-    public string JoinPolicyKind { get; set; } = FlowchartPolicyKinds.DeadPathJoin;
+    internal string JoinPolicyKind { get; set; } = FlowchartPolicyKinds.DeadPathJoin;
 
     /// <summary>
     /// Deliberate defects for the graph invariants G1, G2, G3 and G5 of the simulation, so that its mutation check can show

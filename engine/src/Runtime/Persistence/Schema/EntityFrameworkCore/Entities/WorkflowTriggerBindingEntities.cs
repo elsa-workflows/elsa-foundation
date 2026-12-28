@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 
 /// <summary>Relational envelope and bounded lookup projections for one workflow trigger binding.</summary>
-public sealed class WorkflowTriggerBindingEntity
+internal sealed class WorkflowTriggerBindingEntity
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;
@@ -35,7 +35,7 @@ public sealed class WorkflowTriggerBindingEntity
 }
 
 /// <summary>Atomic activation projection marker for trigger-binding preparation and activation.</summary>
-public sealed class WorkflowTriggerBindingProjectionStateEntity : IActivationProjectionState
+internal sealed class WorkflowTriggerBindingProjectionStateEntity : IActivationProjectionState
 {
     public string Id { get; set; } = null!;
     public string ScopeKey { get; set; } = null!;

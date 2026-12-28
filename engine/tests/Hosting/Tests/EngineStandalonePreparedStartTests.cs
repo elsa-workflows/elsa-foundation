@@ -137,7 +137,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 Assert.Equal(0, probe.Starts);
 
                 var foundationStore = await storage.OpenAsync(token);
-                var waiting = Assert.IsType<Contract.ActorView>(await foundationStore.Reads.GetAsync(ownerScope, actor, token));
+                var waiting = Assert.IsType<ActorCore.ActorView>(await foundationStore.Reads.GetAsync(ownerScope, actor, token));
                 Assert.Equal((historical.Identity.ArtifactId, Definition), (WorkflowActor.DescribeRun(waiting.Header)?.Workflow,
                     WorkflowActor.DescribeRun(waiting.Header)?.Definition));
                 var resumed = await foundationStore.Ingress.SendAsync(ownerScope, new ActorCore.Target.Ref(actor), "finish-old",
@@ -233,11 +233,11 @@ public sealed partial class EngineStandalonePreparedStartTests
 
     private static RuntimeRecipientProgress Progress(RuntimePostCommitOutboxItem item) => Assert.Single(item.SubscriptionDelivery.Progress);
 
-    private static async Task<Contract.ActorView> WaitForAsync(Contract.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-        Func<Contract.ActorView, bool> ready, CancellationToken token)
+    private static async Task<ActorCore.ActorView> WaitForAsync(ActorCore.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+        Func<ActorCore.ActorView, bool> ready, CancellationToken token)
     {
         var until = DateTimeOffset.UtcNow.AddSeconds(10);
-        Contract.ActorView? latest;
+        ActorCore.ActorView? latest;
         do
         {
             latest = await reads.GetAsync(scope, actor, token);

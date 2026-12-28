@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 /// family, must leave the revision alone, or a prepared state reads as replaced.
 /// </para>
 /// </remarks>
-public static class ActivationProjectionStateLifecycle
+internal static class ActivationProjectionStateLifecycle
 {
     /// <summary>The revision a projection state is created at.</summary>
     public const long CreationRevision = 1;

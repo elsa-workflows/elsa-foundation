@@ -1,5 +1,4 @@
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -67,7 +66,7 @@ internal static partial class ContractActorWorkload
         await driver.Pass(12);
         Require(await Version(counter) == "2" &&
             (await CounterJournal(counter)).SequenceEqual(beforeRollback) &&
-            (await driver.Reads.InboxAsync(scope, counter)).Items is [{ Id: "held-by-older-owner", State: Contract.DeliveryState.Pending }],
+            (await driver.Reads.InboxAsync(scope, counter)).Items is [{ Id: "held-by-older-owner", State: ActorCore.DeliveryState.Pending }],
             "an older owner applied or downgraded the newer checkpoint");
         await driver.TakeOver(newer);
         await driver.Pass(12);

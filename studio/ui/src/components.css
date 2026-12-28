@@ -338,6 +338,11 @@ html[data-theme-appearance="high-contrast"] .studio-tabs[data-variant="segmented
   display: inline;
 }
 
+/* A date in running text wraps with it, so that it fits a narrow screen. In a table it stays on one line. */
+.studio-timestamp--inline:not(:is(td, [role="cell"]) *) {
+  white-space: normal;
+}
+
 .studio-timestamp-date {
   color: var(--studio-text);
   font-size: var(--studio-body-size);

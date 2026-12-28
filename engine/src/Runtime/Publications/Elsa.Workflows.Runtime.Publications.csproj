@@ -2,6 +2,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Serving" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Scheduling.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore" />

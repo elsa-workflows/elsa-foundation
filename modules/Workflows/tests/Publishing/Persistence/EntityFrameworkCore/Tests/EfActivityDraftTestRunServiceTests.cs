@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Data.Common;
 using System.Text.Json;
 using Elsa.Activities.Design.Core.Services;
@@ -16,7 +17,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Extensions;
@@ -29,7 +29,6 @@ using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -75,7 +74,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
         await using (var verify = Open())
         {
             var receipt = (await verify.Receipts.FindAsync(runId))!; Assert.Equal(ActivityDraftTestRunReceiptStatus.Preparing, receipt.Status);
-            Assert.Single(await verify.Runtime.WorkflowExecutables.AsNoTracking().ToArrayAsync());
+            Assert.Single(await verify.Artifacts.ListAllAsync());
             var row = (await verify.Runtime.WorkflowExecutableSourceReferences.AsNoTracking().ToArrayAsync()).SingleOrDefault(IsWrapperSource);
             Assert.Equal(committed, row is not null); firstBytes = row?.ContentJson; firstIncarnation = row?.IncarnationId;
         }
@@ -94,7 +93,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
         var actual = (await fresh.Artifacts.FindAsync(final.ArtifactId!))!;
         var templateSource = (await fresh.Sources.FindAsync(actual.RootActivity.Metadata["activity.sourceReferenceId"]))!;
         Assert.Equal(Template.TemplateId, templateSource.ArtifactId); Assert.True(templateSource.IsLive(clock.Now));
-        Assert.Single(await fresh.Runtime.WorkflowExecutables.AsNoTracking().ToArrayAsync());
+        Assert.Single(await fresh.Artifacts.ListAllAsync());
     }
 
     [Fact]
@@ -190,7 +189,7 @@ public sealed class EfActivityDraftTestRunServiceTests : IAsyncLifetime
                     new RuntimeOutputCaptureCompiler()),
                 new Elsa.Workflows.Publishing.Services.WorkflowExecutableHasher(), Artifacts, Dispatcher,
                 new InMemoryWorkflowTestScopeStore(), new Partition(), Receipts, new DefaultActivityDraftTestRunCancellationPolicy(), clock,
-                new WorkflowExecutableRootWriteLeaseManager(Artifacts, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock),
+                RuntimeDefaults.RootWriteLeases(Artifacts, clock),
                 (IActivityDefinitionVersionPublicationStore)definitions, new NoEvidence(),
                 new WorkflowExecutableInputValidator(SerializationServices.TypeRegistry()));
         }

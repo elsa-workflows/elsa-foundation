@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 
 /// <summary>EF lifecycle and admission store for immutable workflow test scopes (R13).</summary>
-public sealed class EfWorkflowTestScopeStore(
+internal sealed class EfWorkflowTestScopeStore(
     RuntimeDbContext context,
     IPersistenceAccessContextAccessor accessContextAccessor,
     IRuntimeRecoveryContinuationCodec continuationCodec) : IWorkflowTestScopeStore, IWorkflowTestScopeAdmissionStore

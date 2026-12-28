@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -51,7 +50,7 @@ internal static class NativeTerminalJobRecallChecks
     }
 
     internal static async Task<Ended[]> VerifyFirstOwnerAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
-        ActorCore.IIngress ingress, Contract.IActorReads reads, CancellationToken token)
+        ActorCore.IIngress ingress, ActorCore.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
         var endedRuns = new List<Ended>();
@@ -79,7 +78,7 @@ internal static class NativeTerminalJobRecallChecks
             var sent = await SignalAsync(ingress, scope, actor, "win-" + name, shape.Name, token);
             if (sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"{name} event was refused ({sent.Outcome}).");
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             do
             {
                 view = await reads.GetAsync(scope, actor, token);
@@ -103,7 +102,7 @@ internal static class NativeTerminalJobRecallChecks
     }
 
     internal static async Task VerifyReopenAsync(Func<EngineDb> open, ActorCore.BoundScope scope,
-        ActorCore.IIngress ingress, Contract.IActorReads reads, Ended[] endedRuns, CancellationToken token)
+        ActorCore.IIngress ingress, ActorCore.IActorReads reads, Ended[] endedRuns, CancellationToken token)
     {
         var count = JobEntries.Count;
         foreach (var end in endedRuns)
@@ -133,7 +132,7 @@ internal static class NativeTerminalJobRecallChecks
         Console.WriteLine($"ok all {endedRuns.Length} terminal runs survive late distinct events and an independent completion after reopen");
     }
 
-    private static bool MatchesEnd(Contract.ActorView? view, bool faulted)
+    private static bool MatchesEnd(ActorCore.ActorView? view, bool faulted)
     {
         if (view is not { Park: null, Header.EndedAt: not null }) return false;
         if (!faulted) return view.Header.Status == ActorCore.ActorStatus.Finished;

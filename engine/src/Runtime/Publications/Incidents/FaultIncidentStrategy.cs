@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Runtime.Services.Incidents;
 
 /// <summary>Built-in default strategy that faults the containing workflow.</summary>
 [IncidentStrategy("Fault", "1", DisplayName = "Fault")]
-public sealed class FaultIncidentStrategy : IIncidentStrategy
+internal sealed class FaultIncidentStrategy : IIncidentStrategy
 {
     public ValueTask<IIncidentResolutionAction> ResolveAsync(IncidentStrategyContext context, CancellationToken cancellationToken)
     {

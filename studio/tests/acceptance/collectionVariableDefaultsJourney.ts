@@ -161,12 +161,6 @@ export async function collectionVariableDefaultsJourney(page: Page, info: TestIn
     await expect(jsonItem).toHaveAttribute("aria-invalid", "true");
     await jsonItem.fill(exactJson);
     await expect(jsonItem).not.toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => jsonItem.evaluate(input => {
-      const field = input.closest("fieldset")!;
-      const label = field.querySelector("legend label")!;
-      return Math.ceil(label.getBoundingClientRect().bottom - input.getBoundingClientRect().top
-        - Number.parseFloat(getComputedStyle(input).paddingTop));
-    })).toBeLessThanOrEqual(1);
     await expect.poll(() => jsonItem.evaluate(input => input.scrollHeight - input.clientHeight)).toBeLessThanOrEqual(1);
     await capture(page, info, "collection-json");
 

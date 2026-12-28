@@ -656,7 +656,6 @@ internal sealed class ActivityDraftTestRunService(
                     triggerNodeId: null,
                     runKind: WorkflowRunKind.TestRun,
                     sourceSelection: new WorkflowExecutableSourceSelection(sourceReferenceId: receipt.SourceReferenceId),
-                    provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference,
                     parentWorkflowExecutionId: null,
                     correlationId: correlationId,
                     tenantId: receipt.TenantId,

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -22,7 +21,7 @@ internal static class ContractHeldRequestChecks
         var requests = new Requests("request-node");
         var transport = new Replies(requests);
         ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "request-node");
-        Contract.IActorReads reads = new ActorList(store, 16);
+        ActorCore.IActorReads reads = new ActorList(store, 16);
         var model = new Probe();
         var loseReplyCommit = false;
         var triedReplyCommit = 0;
@@ -50,7 +49,7 @@ internal static class ContractHeldRequestChecks
         await Pump(first);
         var held = await reads.InboxAsync(scope, reference);
         check(!response.IsCompleted && transport.Sent == 0 && held.Items is
-            [{ Id: "held-request", State: Contract.DeliveryState.Held }],
+            [{ Id: "held-request", State: ActorCore.DeliveryState.Held }],
             "a live public request remains unanswered while its input is durably held");
 
         if (!reset) now += lease + 1;
@@ -61,7 +60,7 @@ internal static class ContractHeldRequestChecks
             await Pump(successor);
             check(held.Items is [{ Handle: var originalHandle }] &&
                 (await reads.InboxAsync(scope, reference)).Items is
-                [{ Id: "held-request", State: Contract.DeliveryState.Held, Handle: var handle }] &&
+                [{ Id: "held-request", State: ActorCore.DeliveryState.Held, Handle: var handle }] &&
                 handle == originalHandle && transport.Sent == 0,
                 "a successor sees the same opaque held request and cannot release it before new input");
         }

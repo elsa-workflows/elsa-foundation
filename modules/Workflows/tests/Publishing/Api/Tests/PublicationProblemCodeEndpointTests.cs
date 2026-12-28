@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +15,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -62,7 +62,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
     }

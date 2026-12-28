@@ -62,7 +62,7 @@ public static partial class Compiled
         var services = new ServiceCollection();
         services.AddSingleton(new Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeTriggerCapabilities(storedPublishStarts: true)
             { ServedRequestStarts = true, ServedRequestWaits = capabilities.RequestWaits });
-        services.AddSingleton<Elsa.Workflows.Runtime.Scheduling.IRecurringScheduleCalculator, Elsa.Workflows.Runtime.Scheduling.RecurringScheduleCalculator>();
+        new Elsa.Workflows.Runtime.Scheduling.WorkflowsRuntimeScheduleCalculationFeature().ConfigureServices(services);
         new Elsa.Activities.Scheduling.ActivitiesSchedulingFeature().ConfigureServices(services);
         new Elsa.Activities.Http.ActivitiesHttpFeature().ConfigureServices(services);
         var modules = services.BuildServiceProvider();

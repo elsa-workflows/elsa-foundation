@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Graph.Exceptions;
 
 namespace Elsa.Workflows.Runtime.Graph.Internal;
 
-public sealed class FlowchartPolicyRegistry : IFlowchartPolicyRegistry
+internal sealed class FlowchartPolicyRegistry : IFlowchartPolicyRegistry
 {
     private readonly object _syncRoot = new();
     private readonly Dictionary<string, IFlowchartPolicy> _policies = new(StringComparer.Ordinal);

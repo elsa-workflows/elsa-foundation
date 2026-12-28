@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Testing;
@@ -12,18 +13,15 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Publishing.Services;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Recovery;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore.Tests;
@@ -628,14 +626,14 @@ internal static class PublicationJournalConvergence
             Authority = new EfWorkflowActivationAuthority(_runtime, access);
             Bindings = new EfWorkflowTriggerBindingStore(_runtime, access);
             References = new EfWorkflowExecutableSourceReferenceStore(_runtime, access, ActivityPublicationScope.RecoveryCodec);
-            var indexer = new WorkflowTriggerIndexer(extractor, Bindings);
+            var indexer = RuntimeDefaults.TriggerIndexer(extractor, Bindings);
             var activationSwitch = new EfWorkflowActivationSwitch(Authority, Bindings, References, access, time);
             var records = wrapRecords?.Invoke(Records) ?? Records;
             var coordinator = new WorkflowActivationCoordinator(
                 Authority,
                 wrapSwitch?.Invoke(activationSwitch, Authority) ?? activationSwitch,
                 References,
-                new WorkflowExecutableRootWriteLeaseManager(executables, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), time),
+                RuntimeDefaults.RootWriteLeases(executables, time),
                 time,
                 indexer,
                 Bindings,

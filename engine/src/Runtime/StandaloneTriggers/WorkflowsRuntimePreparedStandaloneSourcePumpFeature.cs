@@ -19,7 +19,7 @@ namespace Elsa.Workflows.Runtime.Scheduling;
     DisplayName = "Workflows Runtime Prepared Standalone Source Pump",
     Description = "Drains bounded pages of protected standalone source deliveries to the workflow engine.",
     DependsOn = new object[] { "WorkflowsRuntimePreparedStandaloneEntityFrameworkCorePersistence", "Tasks" })]
-public sealed class WorkflowsRuntimePreparedStandaloneSourcePumpFeature : IShellFeature
+public class WorkflowsRuntimePreparedStandaloneSourcePumpFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services) =>
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRecurringTask, PreparedStandaloneSourcePump>());

@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 /// same publish; an observer that throws also fails the publish (same "indexing failure fails the publish"
 /// rule).
 /// </remarks>
-public sealed class WorkflowTriggerIndexer : IWorkflowTriggerIndexer
+internal sealed class WorkflowTriggerIndexer : IWorkflowTriggerIndexer
 {
     private readonly IWorkflowTriggerBindingExtractor _extractor;
     private readonly IWorkflowTriggerBindingStore _store;

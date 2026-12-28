@@ -6,7 +6,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Services.Incidents;
 
 /// <summary>Startup-built, descriptor-only incident-strategy registry.</summary>
-public sealed class IncidentStrategyCatalog : IIncidentStrategyCatalog, IIncidentStrategyRegistrationLookup
+internal sealed class IncidentStrategyCatalog : IIncidentStrategyCatalog, IIncidentStrategyRegistrationLookup
 {
     private readonly IReadOnlyCollection<IncidentStrategyDescriptor> _descriptors;
     private readonly IReadOnlyDictionary<IncidentStrategyReference, IncidentStrategyRegistration> _registrations;

@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Primitives.Exceptions;
@@ -1701,10 +1702,10 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         services.AddSingleton<IPublicationPolicyStore>(_policyStore);
         services.AddSingleton(versions ?? new FakeVersionStore(new WorkflowDefinitionVersion("definition-1", "1.0.0") { Id = "version-1" }));
         services.AddSingleton<IDistributedLockProvider>(_locks);
-        services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(TestRootWriteLeases.Create(_store));
+        services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(RuntimeDefaults.RootWriteLeases(_store));
         var extractor = new WorkflowTriggerBindingExtractor([]);
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(extractor);
-        services.AddSingleton<IWorkflowTriggerIndexer>(new WorkflowTriggerIndexer(extractor, _bindingStore));
+        services.AddSingleton<IWorkflowTriggerIndexer>(RuntimeDefaults.TriggerIndexer(extractor, _bindingStore));
         // The publish engine (compiler, stores, the PublishWorkflow handler) moved to the
         // WorkflowsPublishing engine feature; compose it explicitly alongside the transport feature.
         new WorkflowsPublishingFeature().ConfigureServices(services);
@@ -1785,9 +1786,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             _activationAuthority,
             ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
             _referenceStore,
-            TestRootWriteLeases.Create(_store),
+            RuntimeDefaults.RootWriteLeases(_store),
             TimeProvider.System,
-            new WorkflowTriggerIndexer(extractor, _bindingStore),
+            RuntimeDefaults.TriggerIndexer(extractor, _bindingStore),
             _bindingStore);
 
     /// <summary>Puts an activation from <paramref name="owner"/> into the empty default slot, as an artifact mount does.</summary>

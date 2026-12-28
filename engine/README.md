@@ -7,9 +7,9 @@ them, and one database commit saves the new state, the timers, the jobs and the 
 |---|---|
 | `Elsa.Activities.Core` | What an activity is written against |
 | `Elsa.Workflows.Runtime.Core` | What the modules may use of the engine: executables, runs and their inspection |
-| [`Elsa.Actors.Core`](../foundation/Actors/src/Core/README.md) | Actor identity, `BoundScope`, ingress, messages, turns, jobs and recovery contracts |
+| [`Elsa.Actors.Core`](../foundation/Actors/src/Core/README.md) | Actor identity, `BoundScope`, ingress, messages, turns, jobs, recovery, reads and retention contracts |
 | [`Elsa.Actors.Hosting`](../foundation/Actors/src/Hosting/README.md) | Binds the configured tenant for an embedded actor host |
-| `Elsa.Workflows.Engine.Core` | Execution model contracts, workflow operations and read APIs |
+| `Elsa.Workflows.Engine.Core` | Execution model contracts, workflow operations, playback, recorded values and named outputs |
 | `Elsa.Workflows.Engine` | Inbox, commits, timers, jobs and journal (`Durable`); which node owns which run (`Partitions`); a node's schedule and lifetime (`Nodes`). It names no database |
 | `Elsa.Workflows.Engine.Model` | The rules of a workflow turn, without I/O |
 | `Elsa.Workflows.Runtime.Graph` | The rules of a flowchart, which the model uses |

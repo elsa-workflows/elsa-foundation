@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Simulation;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
@@ -114,8 +113,8 @@ internal static class NativeMigrationApplyChecks
             Json.Write(new MigrationRequest("done", "target", endedPlan)));
         await PumpAsync(older);
         var held = await reads.InboxAsync(scope, actor);
-        check(held.Items is [{ Id: "wait-for-stale", State: Contract.DeliveryState.Held },
-                { Id: "wait-for-version", State: Contract.DeliveryState.Pending }] &&
+        check(held.Items is [{ Id: "wait-for-stale", State: ActorCore.DeliveryState.Held },
+                { Id: "wait-for-version", State: ActorCore.DeliveryState.Pending }] &&
             foundation.ReadCheckpoint(scope.Tenant, actor.Id)!.State == state &&
             (await reads.InboxAsync(scope, plan)).Items.Count == 0 &&
             (await reads.InboxAsync(scope, stalePlan)).Items.Count == 0 &&
@@ -123,7 +122,7 @@ internal static class NativeMigrationApplyChecks
             "an older owner holds the stale-source migration ahead of the next command, without a result or marker");
         var endedHeld = (await reads.GetAsync(scope, ended))!.Header;
         check(endedBefore.Status == ActorCore.ActorStatus.Finished &&
-            (await reads.InboxAsync(scope, ended)).Items is [{ Id: "wait-for-ended-version", State: Contract.DeliveryState.Held }] &&
+            (await reads.InboxAsync(scope, ended)).Items is [{ Id: "wait-for-ended-version", State: ActorCore.DeliveryState.Held }] &&
             (await reads.InboxAsync(scope, endedPlan)).Items.Count == 0 &&
             endedHeld.TypeData == endedBefore.TypeData && endedHeld.Labels.GetValueOrDefault("migration-plan") is null,
             "an older owner holds the migration of an unreadable finished checkpoint without answering");

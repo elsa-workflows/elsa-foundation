@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Configuration;
 
-public sealed class WorkflowTestScopeEntityConfiguration : IEntityTypeConfiguration<WorkflowTestScopeEntity>
+internal sealed class WorkflowTestScopeEntityConfiguration : IEntityTypeConfiguration<WorkflowTestScopeEntity>
 {
     public void Configure(EntityTypeBuilder<WorkflowTestScopeEntity> b)
     {

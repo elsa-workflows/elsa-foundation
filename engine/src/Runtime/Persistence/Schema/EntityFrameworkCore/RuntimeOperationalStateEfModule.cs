@@ -3,7 +3,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
 /// <summary>Names and bounded sizes of the recurring schedule tables.</summary>
-public static class RuntimeOperationalStateEfModule
+internal static class RuntimeOperationalStateEfModule
 {
     public const string RecurringScheduleTableName = "elsa_runtime_recurring_trigger_schedule";
     public const string RecurringScheduleProjectionStateTableName = "elsa_runtime_recurring_schedule_projection_state";

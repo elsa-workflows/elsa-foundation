@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Model;
 using static Elsa.Workflows.Engine.Model.Wf;
 using static Elsa.Workflows.Engine.Model.TestWf;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -54,7 +53,7 @@ internal static class LabelChecks
         check(header.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" && header.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Order order-42" &&
               header.Labels.GetValueOrDefault("definition") == "labelled" && !header.Labels.ContainsKey("version"),
             $"the correlation id and instance name are labels on the header, beside the actor's own ({string.Join(", ", header.Labels.Select(p => p.Key + "=" + p.Value))})");
-        var found = await driver.Reads.ListAsync(scope, new Contract.ActorQuery(Type: PublicWorkflow.ActorType,
+        var found = await driver.Reads.ListAsync(scope, new ActorCore.ActorQuery(Type: PublicWorkflow.ActorType,
             Labels: new Dictionary<string, string> { [NativeLabels.CorrelationId] = "order-42" }));
         check(found.Items is [var only] && only.Header.Ref == labelled, $"a read filters instances by correlation id ({found.Items.Count})");
 
@@ -107,7 +106,7 @@ internal static class LabelChecks
 
         var invoicing = await Start("invoicing");
         await driver.PassAll(6);
-        var invoices = await driver.Reads.ListAsync(scope, new Contract.ActorQuery(Type: PublicWorkflow.ActorType,
+        var invoices = await driver.Reads.ListAsync(scope, new ActorCore.ActorQuery(Type: PublicWorkflow.ActorType,
             Labels: new Dictionary<string, string> { ["definition"] = "invoices" }));
         check(invoices.Items is [var invoice] && invoice.Header.TypeData.Contains("\"Workflow\":\"invoices@3\"", StringComparison.Ordinal) &&
               (await Header(invoicing)).Labels.GetValueOrDefault("definition") == "invoicing",

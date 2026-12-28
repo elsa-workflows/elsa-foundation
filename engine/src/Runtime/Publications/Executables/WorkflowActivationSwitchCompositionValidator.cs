@@ -24,7 +24,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// commit together and is not checked.
 /// </para>
 /// </remarks>
-public sealed class WorkflowActivationSwitchCompositionValidator(IServiceScopeFactory scopes, IServiceProviderIsService services) : IShellInitializer
+internal sealed class WorkflowActivationSwitchCompositionValidator(IServiceScopeFactory scopes, IServiceProviderIsService services) : IShellInitializer
 {
     /// <summary>After the EF provider-binding check, at -100, and before the EF module migrators, at 0.</summary>
     internal const int PrepareOrder = -50;

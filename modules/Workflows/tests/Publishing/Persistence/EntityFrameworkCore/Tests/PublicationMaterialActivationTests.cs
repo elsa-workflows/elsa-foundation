@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
@@ -9,7 +10,6 @@ using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Api.Requests;
 using Elsa.Workflows.Publishing.Exceptions;
 using Elsa.Workflows.Publishing.Handlers;
-using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
@@ -260,10 +260,10 @@ public sealed class PublicationMaterialActivationTests
         var references = new InMemoryWorkflowExecutableSourceReferenceStore(materials);
         var authority = new InMemoryWorkflowActivationAuthority();
         var bindings = new InMemoryWorkflowTriggerBindingStore();
-        var indexer = new WorkflowTriggerIndexer(new WorkflowTriggerBindingExtractor([]), bindings);
+        var indexer = RuntimeDefaults.TriggerIndexer(new WorkflowTriggerBindingExtractor([]), bindings);
         var coordinator = new WorkflowActivationCoordinator(materials, authority,
             ActivationSwitchDecoration.Create(authority, references, TimeProvider.System, bindings), references,
-            new WorkflowExecutableRootWriteLeaseManager(materials, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), TimeProvider.System),
+            RuntimeDefaults.RootWriteLeases(materials),
             TimeProvider.System, triggerIndexer: indexer, triggerBindingStore: bindings);
         var publications = new InMemoryPublicationRecordStore();
         var activator = new PublicationActivator(coordinator, publications, authority, references, TimeProvider.System);
@@ -416,7 +416,7 @@ public sealed class PublicationMaterialActivationTests
 
         public WorkflowActivationCoordinator Coordinator(IWorkflowTriggerIndexObserver? observer = null) =>
             new(Materials, Authority, _switch, References,
-                new WorkflowExecutableRootWriteLeaseManager(Materials, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), TimeProvider.System),
+                RuntimeDefaults.RootWriteLeases(Materials),
                 TimeProvider.System, triggerIndexer: CreateTriggerIndexer(),
                 triggerBindingStore: _bindings, recurringScheduleStore: _schedules,
                 triggerObservers: observer is null ? [] : [observer]);

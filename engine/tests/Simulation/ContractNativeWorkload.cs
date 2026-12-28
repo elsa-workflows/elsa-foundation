@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Simulation.Native;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
@@ -142,17 +141,17 @@ internal static class ContractNativeWorkload
             return result;
         }
 
-        async Task<Contract.DeliveryView> PendingTimer(Started actor)
+        async Task<ActorCore.DeliveryView> PendingTimer(Started actor)
         {
             var inbox = await runtime.InboxAsync(scope, actor.Ref);
-            var timers = inbox.Items.Where(item => item.Kind == NativeKinds.Timer && item.State == Contract.DeliveryState.Pending).ToArray();
+            var timers = inbox.Items.Where(item => item.Kind == NativeKinds.Timer && item.State == ActorCore.DeliveryState.Pending).ToArray();
             Require(timers is [{ Due: not null }], $"{actor.Workflow} must have exactly one pending Native timer");
             return timers[0];
         }
 
-        async Task<Contract.ActorView?[]> Views()
+        async Task<ActorCore.ActorView?[]> Views()
         {
-            var views = new Contract.ActorView?[started.Count];
+            var views = new ActorCore.ActorView?[started.Count];
             for (var i = 0; i < started.Count; i++) views[i] = await driver.Reads.GetAsync(scope, started[i].Ref);
             return views;
         }
@@ -232,10 +231,10 @@ internal static class ContractNativeWorkload
                 $"{run.Workflow} {node} did not use {count} stable effect key(s)");
     }
 
-    private static async Task<List<string>> ReadJournal(Contract.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor)
+    private static async Task<List<string>> ReadJournal(ActorCore.IActorReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef actor)
     {
         var entries = new List<string>();
-        Contract.PageToken? token = null;
+        ActorCore.PageToken? token = null;
         for (var pageNumber = 0; pageNumber < 1_024; pageNumber++)
         {
             var page = await reads.TailAsync(scope, actor, token);

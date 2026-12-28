@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -90,7 +89,7 @@ internal static class RootSelfTimedParkChecks
             if (retryFailed)
             {
                 var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
-                Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
+                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
                     "the stopped and reopened store offers Retry for the one consumed timer");
                 Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                     "a modified Park selection cannot authorize retry");

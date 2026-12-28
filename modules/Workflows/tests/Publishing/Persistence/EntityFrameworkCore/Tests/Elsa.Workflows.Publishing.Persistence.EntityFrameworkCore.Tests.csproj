@@ -4,6 +4,7 @@
     <Compile Include="../../../Api/Tests/Support/TestRunDispatcherStub.cs" Link="TestRunDispatcherStub.cs" />
     <Compile Include="../../../Api/Tests/Support/InMemoryWorkflowTestScopeStore.cs" Link="InMemoryWorkflowTestScopeStore.cs" />
     <Compile Include="../../../Api/Tests/Support/ActivationSwitchDecoration.cs" Link="ActivationSwitchDecoration.cs" />
+    <Compile Include="../../../Api/Tests/Support/RuntimeDefaults.cs" Link="RuntimeDefaults.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CShells.AspNetCore" />

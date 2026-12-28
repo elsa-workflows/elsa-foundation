@@ -119,7 +119,7 @@ public sealed partial class EnginePublishedExecuteTests
             using var http = new HttpClient { BaseAddress = new(address) };
             var bound = EmbeddedTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
-            var journal = Assert.IsAssignableFrom<Contract.IActorSequencedJournalReads>(reads);
+            var journal = Assert.IsAssignableFrom<ActorCore.IActorSequencedJournalReads>(reads);
             var playback = Assert.IsAssignableFrom<Contract.IActorPlaybackReads>(reads);
             foreach (var executable in shapes)
             {
@@ -130,7 +130,7 @@ public sealed partial class EnginePublishedExecuteTests
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await response.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
                 var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 while ((view = await reads.GetAsync(bound, actor, token)) is null or { Header.Status: ActorCore.ActorStatus.Running })
                     await Task.Delay(10, token);
                 report.AppendLine($"## {executable.Identity.ArtifactId}: {view.Header.Status}");

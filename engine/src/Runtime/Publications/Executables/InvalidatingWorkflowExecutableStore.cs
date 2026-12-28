@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// <summary>
 /// Preserves direct reads while invalidating shared-cache entries after provider-authoritative mutations.
 /// </summary>
-public sealed class InvalidatingWorkflowExecutableStore : WorkflowExecutableStoreDecorator, IWorkflowExecutableStore
+internal sealed class InvalidatingWorkflowExecutableStore : WorkflowExecutableStoreDecorator, IWorkflowExecutableStore
 {
     IWorkflowExecutableStore IWorkflowExecutableStore.GetMaterialStore() => Inner.GetMaterialStore();
     bool IWorkflowExecutableStore.SupportsModelMaterial => Inner.SupportsModelMaterial;

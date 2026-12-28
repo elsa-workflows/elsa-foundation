@@ -352,7 +352,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                         RuntimeStandaloneIngressSource.BuildOutboxItemId(Persistence, Persistence.Value, trigger, family, authored.Occurrence), token);
             }
 
-            async Task AssertResourceRecurrenceAsync(IServiceProvider services, Contract.IActorReads reads, ActorCore.BoundScope owner,
+            async Task AssertResourceRecurrenceAsync(IServiceProvider services, ActorCore.IActorReads reads, ActorCore.BoundScope owner,
                 IRecurringTask recurrence, IRecurringTask sourcePump)
             {
                 const string cronId = "prepared-standalone-cron";

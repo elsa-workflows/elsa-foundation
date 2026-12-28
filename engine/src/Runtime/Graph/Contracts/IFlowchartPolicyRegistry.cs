@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Runtime.Graph.Contracts;
 
-public interface IFlowchartPolicyRegistry
+internal interface IFlowchartPolicyRegistry
 {
     IReadOnlyCollection<IFlowchartPolicy> Policies { get; }
     bool TryGet(string policyKind, out IFlowchartPolicy policy);

@@ -32,6 +32,6 @@ test("deleting a run from its menu keeps the keyboard in the list and blocks a s
   await page.keyboard.press("Escape");
   await expect(runRow(page, "quote-completed")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "1 run deleted." })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Runs", exact: true })).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "All", exact: true })).toBeFocused();
   expect(await page.evaluate(() => (window as Window & { workflowRunDeletionRequests?: string[] }).workflowRunDeletionRequests)).toEqual(["quote-completed"]);
 });

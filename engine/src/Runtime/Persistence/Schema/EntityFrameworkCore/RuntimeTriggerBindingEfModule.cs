@@ -2,7 +2,7 @@ using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 
-public static class RuntimeTriggerBindingEfModule
+internal static class RuntimeTriggerBindingEfModule
 {
     public const string TableName = "elsa_runtime_workflow_trigger_binding";
     public const string ProjectionStateTableName = "elsa_runtime_trigger_binding_projection_state";

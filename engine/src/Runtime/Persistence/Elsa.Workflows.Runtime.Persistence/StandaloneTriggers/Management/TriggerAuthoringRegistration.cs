@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace Elsa.Workflows.Runtime.Services.Triggers.Management;
 
 /// <summary>Composes authoring metadata and validation without enabling any runtime source or delivery pump.</summary>
-public static class TriggerAuthoringRegistration
+internal static class TriggerAuthoringRegistration
 {
     public static void AddServices(IServiceCollection services)
     {

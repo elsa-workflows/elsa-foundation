@@ -8,7 +8,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -40,8 +39,8 @@ internal static partial class SqliteHostLifetimeChecks
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
             var raw = new EfStore(() => OpenDb(file));
-            Contract.ActorView park;
-            Contract.Page<Contract.DeliveryView> first;
+            ActorCore.ActorView park;
+            ActorCore.Page<ActorCore.DeliveryView> first;
             long earlierEpoch;
             await using (var owner = Host("park-reader-one", probe))
             {
@@ -76,10 +75,10 @@ internal static partial class SqliteHostLifetimeChecks
                     await reads.InboxAsync(other, actor, cancellationToken: token) is { Items.Count: 0, Next: null, AsOf: > 0 },
                     "a different tenant cannot read the root or enumerate its delivery metadata");
                 first = await reads.InboxAsync(scope, actor, cancellationToken: token);
-                Require(first is { Items: [{ Id: "poison", Kind: "fail", State: Contract.DeliveryState.Consumed, Size: > 0, Sender: null }], Next: not null } &&
+                Require(first is { Items: [{ Id: "poison", Kind: "fail", State: ActorCore.DeliveryState.Consumed, Size: > 0, Sender: null }], Next: not null } &&
                     first.AsOf >= park.Park!.At, "the first inbox page reports the consumed fault with a continuation token");
                 Require(await reads.InboxAsync(scope, actor, first.Next, token) is
-                    { Items: [{ Id: "later", Kind: "continue", State: Contract.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
+                    { Items: [{ Id: "later", Kind: "continue", State: ActorCore.DeliveryState.Pending, Due: var due }], Next: null } && due == later,
                     "the next page reports the still-pending delivery with its original due time");
                 await ExpectFailureAsync<ArgumentException>(() => reads.InboxAsync(other, actor, first.Next, token).AsTask(),
                     "an inbox cursor cannot be reused under another tenant");
@@ -108,7 +107,7 @@ internal static partial class SqliteHostLifetimeChecks
             await InsertLaterOperatorAsync(db, actor.Id, physical, token);
             var pending = await reads.InboxAsync(scope, actor, first.Next, token);
             Require(pending.Next is not null && await reads.InboxAsync(scope, actor, pending.Next, token) is
-                { Items: [{ Id: "later-park-terminate", Kind: ActorCore.Kinds.Terminate, State: Contract.DeliveryState.Pending }], Next: null },
+                { Items: [{ Id: "later-park-terminate", Kind: ActorCore.Kinds.Terminate, State: ActorCore.DeliveryState.Pending }], Next: null },
                 "inspection reports the stored Park-selected control as pending before its runtime stage");
             await CheckReplyProjectionAsync(physical);
             if (!OperatingSystem.IsWindows())

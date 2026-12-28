@@ -4,7 +4,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Services.Dispatch;
 
 /// <summary>What an open test scope is. Every store applies this rule in its own transaction, to the record it read there.</summary>
-public static class WorkflowTestScopeAdmission
+internal static class WorkflowTestScopeAdmission
 {
     /// <summary>
     /// Ensures the persisted scope is the same scope, still open, and unexpired at <paramref name="observedAt"/>. The message

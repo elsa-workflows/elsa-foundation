@@ -8,7 +8,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -168,9 +167,9 @@ internal static class ServerRootParkOpeningChecks
             var view = await reads.GetAsync(tenant, actor, stop);
             var inbox = await reads.InboxAsync(tenant, actor, cancellationToken: stop);
             Check(view?.Park == parked!.Park && view!.Header.Fault == fault, "arrivals preserve the original projected Park timestamp");
-            Check(inbox.Items is [{ Id: "later", State: Contract.DeliveryState.Arrived },
-                { Id: "poison", State: Contract.DeliveryState.Consumed },
-                { Id: "fresh", State: Contract.DeliveryState.Arrived }],
+            Check(inbox.Items is [{ Id: "later", State: ActorCore.DeliveryState.Arrived },
+                { Id: "poison", State: ActorCore.DeliveryState.Consumed },
+                { Id: "fresh", State: ActorCore.DeliveryState.Arrived }],
                 "public inspection distinguishes arrival and fault-causing input (" +
                 string.Join(", ", inbox.Items.Select(item => item.Id + "/" + item.State)) + ")");
             var history = await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop);
@@ -199,7 +198,7 @@ internal static class ServerRootParkOpeningChecks
                 await Drive(third, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
 
             var repeated = (await reads.InboxAsync(tenant, actor, cancellationToken: stop)).Items.Where(item => item.Id == "poison").ToArray();
-            Check(repeated is [{ State: Contract.DeliveryState.Consumed }, { State: Contract.DeliveryState.Arrived }] &&
+            Check(repeated is [{ State: ActorCore.DeliveryState.Consumed }, { State: ActorCore.DeliveryState.Arrived }] &&
                 repeated[0].Handle != repeated[1].Handle && (await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park,
                 "the same outside id has two distinct kept handles and one unchanged Park");
 
@@ -213,7 +212,7 @@ internal static class ServerRootParkOpeningChecks
                 await Drive(fourth, row => row is { Revision: 6, Status: InstanceStatus.Faulted });
 
             var reparked = (await reads.InboxAsync(tenant, actor, cancellationToken: stop)).Items.Single(item => item.Id == "exhausted");
-            Check(reparked.State == Contract.DeliveryState.Consumed && (await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park &&
+            Check(reparked.State == ActorCore.DeliveryState.Consumed && (await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park &&
                 (await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop)) is [_, { Revision: 2 }, { Revision: 6, Entries: "[\"parked\"]" }],
                 "an exhausted occurrence continues the same Park with the consumed reason and its own journal fact");
             Check(reparkControlsRan, "the exhausted re-park ran its refusal controls before it landed");
@@ -234,8 +233,8 @@ internal static class ServerRootParkOpeningChecks
                 .Where(item => item.Id is "mixed-exhausted" or "mixed-fresh").ToArray();
             var mixedRows = (await ReadInputs(before.Actor.Id)).Where(row => mixed.Any(input => input.InboxKey.Id == row.Id)).ToArray();
             Check((await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop)) is { Revision: 7, State: original, Fault: fault } &&
-                mixedKept is [{ Id: "mixed-exhausted", State: Contract.DeliveryState.Consumed },
-                    { Id: "mixed-fresh", State: Contract.DeliveryState.Consumed }] &&
+                mixedKept is [{ Id: "mixed-exhausted", State: ActorCore.DeliveryState.Consumed },
+                    { Id: "mixed-fresh", State: ActorCore.DeliveryState.Consumed }] &&
                 mixedRows is [{ Done: true, KeptBy: (short)ParkKeepReason.Consumed },
                     { Done: true, Payload: payload, KeptBy: (short)ParkKeepReason.Consumed }] &&
                 (await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop)) is
@@ -374,15 +373,15 @@ internal static class ServerRootParkOpeningChecks
             var selection = parked?.Selection ?? throw new InvalidOperationException("The parked view has no Park selection.");
             Check(parked.Park?.At == opened!.At && (await reads.GetAsync(tenant, sibling, stop))?.Selection is { } running && running != selection,
                 "the public view of the parked root carries a Park selection of its own");
-            var parkReads = (Contract.IActorParkInboxReads)await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 1);
+            var parkReads = (ActorCore.IActorParkInboxReads)await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 1);
             var firstPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, cancellationToken: stop);
-            Check(firstPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: not null },
+            Check(firstPage is { Items: [{ Kind: "ordinary", State: ActorCore.DeliveryState.Arrived }], Next: not null },
                 "the exact Park inbox starts with the oldest kept arrival");
             var secondPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, firstPage!.Next, stop);
-            Check(secondPage is { Items: [{ Kind: "fail", State: Contract.DeliveryState.Consumed }], Next: not null } &&
+            Check(secondPage is { Items: [{ Kind: "fail", State: ActorCore.DeliveryState.Consumed }], Next: not null } &&
                 secondPage.Items[0].Handle != firstPage.Items[0].Handle, "the next Park inbox page carries the consumed delivery's own handle");
             var thirdPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, secondPage!.Next, stop);
-            Check(thirdPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: null },
+            Check(thirdPage is { Items: [{ Kind: "ordinary", State: ActorCore.DeliveryState.Arrived }], Next: null },
                 "the exact Park inbox stops after the last kept input");
             ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef target, string id, ActorCore.OperatorCommand command) =>
                 ingress.SendAsync(tenant, new ActorCore.Target.Ref(target), id, ActorCore.Kinds.Recover, JsonSerializer.Serialize(command),

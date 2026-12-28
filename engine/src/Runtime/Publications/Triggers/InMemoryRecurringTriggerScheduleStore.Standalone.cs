@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 namespace Elsa.Workflows.Runtime.Services.Triggers;
 
-public sealed partial class InMemoryRecurringTriggerScheduleStore
+internal sealed partial class InMemoryRecurringTriggerScheduleStore
 {
     public ValueTask<bool> ExhaustClaimAsync(RecurringTriggerOccurrenceClaim claim, CancellationToken cancellationToken = default)
     {
