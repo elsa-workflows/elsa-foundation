@@ -424,8 +424,12 @@ internal sealed partial class ActorAdapter
         private ActorCore.Message Project(Elsa.Workflows.Engine.Durable.Message message)
         {
             if (_roots is not null && _issueSelf is { } issuer &&
-                Elsa.Workflows.Engine.Durable.FoundationInlineRetry.Matches(issuer, _row, message))
-                return new(message.Id, ActorCore.Kinds.Start, message.Payload);
+                Elsa.Workflows.Engine.Durable.FailedStart.Matches(issuer, _row, message))
+            {
+                var starter = Elsa.Workflows.Engine.Durable.FailedStart.Starter(message);
+                return new(message.Id, ActorCore.Kinds.Start, message.Payload,
+                    starter is { } address && SenderReference(address.Id, address.Creation) is { } parent ? new ActorCore.ActorRef(parent) : null);
+            }
             var sender = message.Sender == _row.Id && message.SenderCreation == _row.Creation ? Header.Ref
                 : message.Sender is { } source && SenderReference(source, message.SenderCreation) is { } reference
                     ? new ActorCore.ActorRef(reference) : (ActorCore.ActorRef?)null;

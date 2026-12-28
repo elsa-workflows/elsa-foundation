@@ -89,7 +89,7 @@ internal static class RootSelfTimedParkChecks
             if (retryFailed)
             {
                 var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
-                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
+                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRecoverAsync(scope, root, selection, ActorCore.RecoverMode.Retry, token),
                     "the stopped and reopened store offers Retry for the one consumed timer");
                 Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                     "a modified Park selection cannot authorize retry");

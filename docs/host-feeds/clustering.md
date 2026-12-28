@@ -76,16 +76,21 @@ feature is the same on every host, since an engine database is bound to it by th
 version. A workflow published on a newer host also runs on the older ones, with the activities each host has. Use what a
 release adds (a new activity, or a new input or output of an existing one) only once every host has that release: an older
 host can't run it, so it refuses to start such a workflow, and a run that reaches it is set aside as faulted. Its data is
-kept, but only some of these runs can continue once every host is upgraded:
+kept. Once every host is upgraded, open the run in Studio. If it offers **Retry failed delivery**, choose that and the run
+goes on. It does so for runs that failed at their start, on a timer, on an event, on the result of a background job or on the
+end of a child workflow. If it offers only **Resume without retry**, under **Advanced**, what that does depends on the run:
 
-- If Studio offers **Retry failed delivery** on the run, choose it and the run goes on. That is so for most runs that failed
-  on a timer or an event.
-- If it doesn't, as for a run that failed at its start or on the result of a background job or a child workflow, start the
-  workflow again ([#7620](https://github.com/elsa-workflows/elsa-foundation/issues/7620)), or its parent when the run is a
-  child. The new run does everything from the beginning, also what the old one had already done. The old run stays faulted.
+- A run that failed on an HTTP request whose caller waited for the answer waits for a new request.
+- A run that failed while it published an event publishes that event again.
+- An Ephemeral run that failed after it had waited, but before it was saved, gets what it failed on again.
+- A run that failed on several messages at once, such as two events, loses them and can wait forever.
 
-Don't choose **Resume without retry**: it drops what the run failed on, so the run can wait forever. A new outcome isn't
-refused: an older host never takes it.
+For that last one, and for a run that offers neither because too much arrived after it failed, start the workflow again, or
+its parent when the run is a child. The new run does everything from the beginning, also what the old one had already done.
+
+Where Studio offers both, don't choose **Resume without retry**: it drops what the run failed on.
+
+A new outcome isn't refused: an older host never takes it.
 
 **Rolling a new module version out.** Install the new release of an EF module on one host and it reads the new schema
 version, but the version is finalized only once every live host can read it (spec 181). Until then that host writes the

@@ -52,7 +52,7 @@ public sealed class RegisteredSwitchTests
         Assert.Equal(typeof(Native.HostedComposite), workflow.Nodes["switch"].Type);
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
 

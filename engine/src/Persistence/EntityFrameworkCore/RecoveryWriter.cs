@@ -40,7 +40,8 @@ internal sealed class RecoveryWriter(EngineDb db, EngineDbContext engine, RootPa
             await inbox.AddTimerAgainAsync(timer, recovery.JournalRevision, token);
             await engine.SaveChangesAsync(token);
         }
-        if (failedResult is not null) await new JobMessages(EngineDialect.For(db), engine, row.Id).DeleteFailedResultAsync(failedResult, token);
+        if (failedResult is not null && failedResult != recovery.Retried?.Id)
+            await new JobMessages(EngineDialect.For(db), engine, row.Id).DeleteFailedResultAsync(failedResult, token);
 
         var until = db.FencedAt + command.Operator!.RootParkWindow!.Value;
         await DeliverAgainAsync(inbox, until, token);
@@ -52,7 +53,7 @@ internal sealed class RecoveryWriter(EngineDb db, EngineDbContext engine, RootPa
     private void Resume(StoredActor row)
     {
         (row.Status, row.Fault) = ((int)InstanceStatus.Running, null);
-        row.Jobs = JobMessages.WithoutFailed(row.Jobs, row.Id, row.ParkJobResult);
+        row.Jobs = recovery.Jobs;
         (row.Revision, row.WriteRevision) = (recovery.JournalRevision, recovery.JournalRevision);
         (row.ParkAt, row.ParkRevision, row.ParkJobResult) = (null, null, null);
     }
@@ -61,10 +62,10 @@ internal sealed class RecoveryWriter(EngineDb db, EngineDbContext engine, RootPa
     private Task<int> DeliverAgainAsync(WorkflowInbox inbox, long until, CancellationToken token)
     {
         var (failed, scope) = (recovery.Retried?.Id, recovery.Retried?.Scope);
-        return inbox.Kept.Where(row => row.KeptBy == (short)ParkKeepReason.Arrived || row.Id == failed && row.InboxScope == scope)
+        return inbox.Messages.Where(row => row.Done && (row.KeptBy == (short)ParkKeepReason.Arrived || row.Id == failed && row.InboxScope == scope))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, false).SetProperty(row => row.KeptBy, (short?)null)
                 .SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0).SetProperty(row => row.Attempts, 0)
-                .SetProperty(row => row.KeepUntil, row => row.InboxScope == RootSelfScope ? null : until), token);
+                .SetProperty(row => row.KeepUntil, row => row.KeepUntil == null ? null : until), token);
     }
 
     /// <summary>Remembers the event that the operator did not deliver again, so that a repeated one does not reach the same wait either.</summary>

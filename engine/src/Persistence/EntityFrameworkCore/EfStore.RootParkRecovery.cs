@@ -37,7 +37,7 @@ public sealed partial class EfStore
             throw RootShape();
         command = WithoutParkFacts(command);
         QualifiedRootCheckpoint checkpoint = recovered
-            ? new RootParkRecover(root, expected, command, RootSelfIssuer, rearms ?? [],
+            ? new RootParkRecover(root, expected, command, RootSelfIssuer, rearms ?? [], facts.RemainingJobs,
                 retriesFailed ? facts.FailedInput : null, retriesFailed ? null : facts.FailedInput)
             : current.Status == InstanceStatus.Running
                 ? new RecoveredParkRefusal(root, expected, command, current.Suspended, AuthoredWithholding(root, current), RootSelfIssuer)
@@ -47,10 +47,10 @@ public sealed partial class EfStore
 
     /// <summary>
     /// Resumes a parked workflow. <paramref name="Retried"/> is the message on which it failed, when the operator asked to deliver it again, and
-    /// otherwise <paramref name="Skipped"/> is.
+    /// otherwise <paramref name="Skipped"/> is. <paramref name="Jobs"/> are the jobs that go on.
     /// </summary>
     internal sealed record RootParkRecover(WorkerRoot Root, long Expected, Message Command, FoundationSelfIssuer? SelfIssuer,
-        IReadOnlyList<ParkTimerRecipe> Rearms, FoundationFailedParkDelivery? Retried, FoundationFailedParkDelivery? Skipped)
+        IReadOnlyList<ParkTimerRecipe> Rearms, string? Jobs, FoundationFailedParkDelivery? Retried, FoundationFailedParkDelivery? Skipped)
         : QualifiedRootCheckpoint(checked(Expected + 1))
     {
         internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => RecoveryWriter.TrySaveAsync(db, this, token);

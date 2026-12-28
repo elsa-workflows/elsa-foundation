@@ -33,7 +33,7 @@ internal static class CatalogChecks
 
     private static NativeMappingRefusedException? Refusal(string type, string node)
     {
-        try { NativeExecutableMapper.Map(Executable(Node(node, type, descriptor: new { }))); return null; }
+        try { NativeExecutableMapper.Map(Executable(Node(node, type, descriptor: new { })), EngineHostCapabilities.All, null); return null; }
         catch (NativeMappingRefusedException refused) { return refused; }
     }
 }

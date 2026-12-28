@@ -19,14 +19,22 @@ internal static class FirstTurnWriter
         await using var engine = EngineDialect.For(db).Open(db);
         if (await ReadStartAsync(db, engine, first, token) is not { } start ||
             !first.MatchesCreator(CreatorRows.Decode(WorkflowInbox.ToEngine(start)))) return false;
-        // A failed start stays, so that a recovery can run it again.
-        if (first.Parks) WorkflowInbox.Keep(start, ParkKeepReason.Consumed);
-        else engine.Remove(start);
+        if (first.KeptStart is not { } failed) engine.Remove(start);
+        else if (!await KeepFailedAsync(engine, start, failed, token)) return false;
         AddWorkflow(db, engine, first);
         try { await engine.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return false; }
         return await ChildWriter.TrySaveAsync(db, engine, first.Tenant, first.ChildEffects, token);
     }
+
+    /// <summary>Puts <paramref name="failed"/> in the place of the start, so that a recovery delivers it before everything that arrived later.</summary>
+    private static async Task<bool> KeepFailedAsync(EngineDbContext engine, StoredMessage start, Message failed, CancellationToken token) =>
+        await engine.Set<StoredMessage>().Where(row => row.Id == start.Id && row.InboxScope == start.InboxScope && !row.Done)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Id, failed.InboxKey.Id).SetProperty(row => row.InboxScope, RootSelfScope)
+                .SetProperty(row => row.Kind, failed.Kind).SetProperty(row => row.Payload, failed.Payload).SetProperty(row => row.Start, (string?)null)
+                .SetProperty(row => row.Sender, failed.Sender).SetProperty(row => row.ReplyTo, (string?)null).SetProperty(row => row.Due, 0)
+                .SetProperty(row => row.Done, true).SetProperty(row => row.Trial, 0)
+                .SetProperty(row => row.KeptBy, (short)ParkKeepReason.Consumed), token) == 1;
 
     private static Task<StoredMessage?> ReadStartAsync(EngineDb db, EngineDbContext engine, FirstRootCheckpoint first, CancellationToken token)
     {

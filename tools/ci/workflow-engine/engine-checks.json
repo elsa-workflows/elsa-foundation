@@ -4,6 +4,7 @@
     "engine-sb7-broadcast server authored",
     "inline-root-promotion server",
     "root-failed-delivery-retry server",
+    "root-park-retry server",
     "root-job-writer server",
     "engine-public-event-failed-delivery server resume",
     "engine-public-event-failed-delivery server retry",

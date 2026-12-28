@@ -103,14 +103,9 @@ public sealed class EngineCoordinatorTests
         AssertStarts(host.Serving, "orders", "orders@1", "in");
         Assert.False(host.Serving.Registry.Contains("orders@2"));
 
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
         var direct = Assert.Throws<NativeMappingRefusedException>(() =>
             NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: registry));
-        var stored = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
-            await NativeExecutableMapper.MapStoredAsync(store, registry, executable.Identity.ArtifactId));
         Assert.Equal("owner", direct.Node);
-        Assert.Equal(direct.Reason, stored.Reason);
         Assert.Contains("child slots", direct.Reason, StringComparison.Ordinal);
 
         static ExecutableNode Line(string id) => WriteLine(id, Literal("text", id));
@@ -1326,7 +1321,7 @@ public sealed class EngineCoordinatorTests
     /// <summary>The Native model of a host over its serving state, loading what its registry lacks from the host's executable store.</summary>
     private static Native.NativeExecutionModel ModelOf(Host host) => new(host.Serving.Registry, new FixtureNativeOptions
     {
-        ResolveWorkflow = (workflow, token) => NativeExecutableMapper.MapStoredAsync(host.Executables, host.Coordinator.ActivityRegistry!, workflow, token),
+        ResolveWorkflow = (workflow, token) => StoredExecutable.MapAsync(host.Executables, host.Coordinator.ActivityRegistry!, workflow, token),
     });
 
     [Fact]
@@ -1357,8 +1352,8 @@ public sealed class EngineCoordinatorTests
         Assert.Null(rejected.Slot.ActiveActivationId);
         Assert.Null(await host.ReferenceAsync("leaf-background"));
         Assert.False(host.Serving.Registry.Contains(background.Identity.ArtifactId));
-        var reopened = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
-            await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, background.Identity.ArtifactId));
+        var reopened = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(background, EngineHostCapabilities.All, null, registry));
         Assert.Equal("leaf", reopened.Node);
         Assert.Contains("[Background]", reopened.Reason, StringComparison.Ordinal);
 
@@ -1366,7 +1361,7 @@ public sealed class EngineCoordinatorTests
             descriptor, new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, RuntimeOutputCapture>(),
             new Dictionary<string, string>()));
         Assert.True((await host.ActivateAsync(inline, "leaf-inline", coordinator: coordinator)).Succeeded);
-        Assert.False((await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, inline.Identity.ArtifactId))!.Root.Background);
+        Assert.False(NativeExecutableMapper.Map(inline, EngineHostCapabilities.All, null, activityRegistry: registry).Root.Background);
     }
 
     [Theory]
@@ -1398,7 +1393,7 @@ public sealed class EngineCoordinatorTests
         var previousRegistry = new Elsa.Activities.ActivityRegistry([new(pinned, original.Create)]);
         var previous = host.NewCoordinator(host.Switch, activityRegistry: previousRegistry);
         Assert.True((await host.ActivateAsync(executable, "worker-original", coordinator: previous)).Succeeded);
-        var originalWorkflow = (await NativeExecutableMapper.MapStoredAsync(host.Executables, previousRegistry, executable.Identity.ArtifactId))!;
+        var originalWorkflow = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null, activityRegistry: previousRegistry);
         var queued = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(originalWorkflow), new FixtureNativeOptions()), originalWorkflow);
         Assert.Single(queued.Jobs);
 
@@ -1407,8 +1402,8 @@ public sealed class EngineCoordinatorTests
         var restored = Assert.Single(await cold.ServeActiveSlotsAsync());
         Assert.Equal(WorkflowActivationStep.ActivityRegistration, restored.FailedStep);
         Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
-        var read = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
-            await NativeExecutableMapper.MapStoredAsync(host.Executables, drift, executable.Identity.ArtifactId));
+        var read = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, EngineHostCapabilities.All, null, drift));
         Assert.Equal("worker", read.Node);
         Assert.Contains("pinned background placement", read.Reason, StringComparison.Ordinal);
 
@@ -1433,9 +1428,8 @@ public sealed class EngineCoordinatorTests
         var original = Assert.Single(scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>().All);
         using var host = new Host();
         var executable = RegisteredWorkerArtifact(original.Descriptor);
-        await host.Executables.SaveAsync(executable);
-        var before = (await NativeExecutableMapper.MapStoredAsync(host.Executables,
-            scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>(), executable.Identity.ArtifactId))!;
+        var before = NativeExecutableMapper.Map(executable, EngineHostCapabilities.All, null,
+            activityRegistry: scope.ServiceProvider.GetRequiredService<Elsa.Activities.IActivityRegistry>());
         var queued = await NativeTurn.StartAsync(new Native.NativeExecutionModel(new Native.WorkflowRegistry().Add(before), new FixtureNativeOptions()), before);
         var arguments = System.Text.Json.JsonSerializer.Deserialize<Native.BackgroundArgs>(Assert.Single(queued.Jobs).Arguments!)!;
         Assert.Equal(1_000, arguments.TimeLimit);
@@ -1473,8 +1467,7 @@ public sealed class EngineCoordinatorTests
         Func<Native.NativeHostedCall, CancellationToken, ValueTask<Native.Transition>> worker) =>
         new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = async (id, token) => NativeExecutableMapper.MapForRun(
-                (await host.Executables.FindAsync(id, token))!, EngineHostCapabilities.All, definition: null, activityRegistry: registry),
+            ResolveWorkflow = (id, token) => StoredExecutable.MapAsync(host.Executables, registry, id, token),
             RunRegisteredLeaf = worker
         });
 
@@ -1493,36 +1486,33 @@ public sealed class EngineCoordinatorTests
         Assert.Null(await host.ReferenceAsync("leaf-1"));
         Assert.False(host.Serving.Registry.Contains(executable.Identity.ArtifactId));
 
-        var store = new InMemoryWorkflowExecutableStore();
-        await store.SaveAsync(executable);
-        var refused = await Assert.ThrowsAsync<NativeMappingRefusedException>(async () =>
-            await NativeExecutableMapper.MapStoredAsync(store, executable.Identity.ArtifactId));
+        var refused = Assert.Throws<NativeMappingRefusedException>(() =>
+            NativeExecutableMapper.MapForRun(executable, EngineHostCapabilities.All, null, activityRegistry: null));
         Assert.Equal("write", refused.Node);
         Assert.True(refused.IsRegistrationRefusal);
         Assert.Contains("Elsa.WriteLine", refused.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_public_coordinator_and_resolver_require_a_registration_for_a_module_composite()
+    public async Task The_public_coordinator_and_mapper_require_a_registration_for_a_module_composite()
     {
         using var host = new Host();
         var standalone = host.NewCoordinator(host.Switch, useStandaloneMapper: true);
-        var rejected = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: standalone);
+        var waits = Waits("waits@1", "previous");
+        var rejected = await host.ActivateAsync(waits, "waits-1", coordinator: standalone);
         Assert.False(rejected.Succeeded);
         Assert.Equal(WorkflowActivationStep.Mapping, rejected.FailedStep);
         Assert.Contains("Install a compatible registration for composite Elsa.Sequence", rejected.Diagnostic, StringComparison.Ordinal);
-        await Assert.ThrowsAsync<NativeMappingRefusedException>(() => NativeExecutableMapper.MapStoredAsync(host.Executables, "waits@1").AsTask());
+        Assert.Throws<NativeMappingRefusedException>(() => NativeExecutableMapper.Map(waits, EngineHostCapabilities.All, null));
 
         using var services = RegisteredParallelTests.Host.BuildServices();
         var registry = services.GetRequiredService<Elsa.Activities.IActivityRegistry>();
         var registered = host.NewCoordinator(host.Switch, activityRegistry: registry);
-        var activated = await host.ActivateAsync(Waits("waits@1", "previous"), "waits-1", coordinator: registered);
+        var activated = await host.ActivateAsync(waits, "waits-1", coordinator: registered);
         Assert.Equal(WorkflowActivationOutcome.Activated, activated.Outcome);
-        var resolved = await NativeExecutableMapper.MapStoredAsync(host.Executables, registry, "waits@1");
-        Assert.NotNull(resolved);
+        var resolved = NativeExecutableMapper.Map(waits, EngineHostCapabilities.All, null, activityRegistry: registry);
         Assert.Equal(typeof(Native.HostedComposite), resolved.Root.Type);
         Assert.Equal(["delay", "done"], resolved.Root.Children.Select(child => child.Id));
-        Assert.Null(await NativeExecutableMapper.MapStoredAsync(host.Executables, "absent"));
 
         var provided = new Elsa.Activities.ActivityRegistry([]);
         var exact = host.NewCoordinator(host.Switch, activityRegistry: provided);

@@ -104,9 +104,9 @@ internal static partial class EngineAuthoredEventChecks
                 detached = await db.Database.SqlQuery<string>($"""
                     SELECT child."Reference" AS "Value"
                     FROM "elsa_engine_actor" parent
-                    JOIN "elsa_engine_message" creator ON creator."Sender" = parent."Id" AND creator."InboxScope" = 0
-                        AND creator."Kind" = {ActorCore.Kinds.Start} AND creator."Done" AND creator."KeptBy" = 0
-                    JOIN "elsa_engine_actor" child ON child."Id" = creator."Target" AND child."Partition" = creator."Partition"
+                    JOIN "elsa_engine_message" start ON start."InboxScope" = {EfStore.RootSelfScope} AND start."Done" AND start."KeptBy" = 0
+                        AND start."Payload" LIKE '%elsa.failed-start/' || parent."Id" || '%'
+                    JOIN "elsa_engine_actor" child ON child."Id" = start."Target" AND child."Partition" = start."Partition"
                     WHERE parent."Reference" = {issuingParent.Id} AND parent."Tenant" = {scope.Tenant}
                         AND child."Tenant" = parent."Tenant" AND child."Parent" IS NULL
                         AND child."ParkAt" IS NOT NULL
@@ -115,7 +115,7 @@ internal static partial class EngineAuthoredEventChecks
             });
             var detachedPublisher = new ActorCore.ActorRef(detached!);
             Check((await ViewAsync(scope, detachedPublisher))?.Header.Parent is null,
-                "the detached creator has the exact retained issuing sender and no parent attachment");
+                "the kept start of a detached child names the workflow that sent it, which is not its parent");
             await CheckParkAndRollbackAsync(detachedPublisher);
             foreach (var waiter in overflowWaits.Append(rolledBack))
                 if ((await ViewAsync(scope, waiter))?.Header.Status != ActorCore.ActorStatus.Running)

@@ -28,7 +28,7 @@ internal interface IRootReadStore
     /// <summary>The deliveries that a Park keeps. Null when the actor left <paramref name="mark"/> or its Park changed after <paramref name="afterRevision"/>.</summary>
     Task<ParkInboxSnapshot?> ReadRootParkInboxAsync(string tenant, string reference, FoundationParkMark mark, long afterRevision, long after,
         int limit, CancellationToken token);
-    Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
+    Task<bool> CanRecoverParkAsync(string tenant, string reference, FoundationParkMark mark, ActorCore.RecoverMode mode, CancellationToken token);
 }
 
 /// <summary>An actor's state as its last commit left it.</summary>

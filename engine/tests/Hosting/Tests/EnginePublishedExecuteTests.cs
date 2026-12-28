@@ -193,6 +193,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     new { source = new { nodeId = "output", port = "Done" }, target = new { nodeId = "reply" } }
                 }
             }), slots: [Slot("Flowchart.Activities", RecoveryNodes(flowchartRoute))]));
+        var failsAtStart = ExecutableOf("execute-fails-at-start", "fails-at-start", Sequence("sequence",
+            SetOutput("first-output", "message", Expression("value", "JavaScript", "'recovered'", "String"))));
         // Its item always faults, so the run goes on until somebody retries the item or cancels the run. It holds every
         // label that a model can set.
         var retryable = ExecutableOf("execute-retryable", "retryable", Sequence("sequence",
@@ -330,6 +332,8 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             await materials.SaveAsync(recoverableFlowchart, token);
             await PublishAsync(recoverable, "default");
             await PublishAsync(recoverableFlowchart, "default");
+            await materials.SaveAsync(failsAtStart, token);
+            await PublishAsync(failsAtStart, "default");
             await materials.SaveAsync(retryable, token);
             await PublishAsync(retryable, "default");
         }
@@ -512,7 +516,30 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             {
                 var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
                 await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
+                await VerifyFailedStartRecoveryAsync(owner, recoveryReads);
                 await VerifyRunAwaitingRetryAsync();
+            }
+
+            // #7620: a run that failed at its start has no state, so its start can only be delivered again.
+            async Task VerifyFailedStartRecoveryAsync(ActorCore.BoundScope owner, ActorCore.IActorReads recoveryReads)
+            {
+                expressions.IsAvailable = false;
+                using var start = await ExecuteAsync(failsAtStart.Identity.ArtifactId, new { });
+                var actor = new ActorCore.ActorRef(Assert.IsType<string>(
+                    (await start.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token))?.WorkflowExecutionId));
+                var projected = new ProjectedRun(recoveryReads, owner, actor, failsAtStart.Identity.DefinitionId, ActorCore.History.Full);
+                var park = await projected.ReadAsync(ActorCore.ActorStatus.Faulted, parked: true, token);
+                expressions.IsAvailable = true;
+
+                using var parked = await RequestRecoveryAsync(actor, HttpMethod.Get);
+                var offered = await parked.Content.ReadFromJsonAsync<JsonElement>(token);
+                Assert.True(offered.GetProperty("canRetry").GetBoolean());
+                Assert.False(offered.TryGetProperty("canResume", out _));
+                using var resumed = await RequestRecoveryAsync(actor, HttpMethod.Post, selection: park.Selection);
+                Assert.Equal(HttpStatusCode.Conflict, resumed.StatusCode);
+                using var retried = await RequestRecoveryAsync(actor, HttpMethod.Post, selection: park.Selection, retry: true);
+                Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
+                await projected.ReadAsync(ActorCore.ActorStatus.Finished, parked: false, token);
             }
 
             async Task VerifyRunAwaitingRetryAsync()
@@ -835,6 +862,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.True(status.GetProperty("status").GetString() == "Available",
                     $"Recovery status {status}; workflow HTTP {(int)first.StatusCode}: {await first.Content.ReadAsStringAsync(token)}");
                 Assert.NotEmpty(status.GetProperty("token").GetString()!);
+                Assert.True(status.GetProperty("canResume").GetBoolean());
                 Assert.Contains(actor.Id, await ListRunIdsAsync("Faulted", needsAttention: true));
                 var selected = Assert.IsType<string>(park.Selection);
                 if (otherSelection is null)
@@ -950,10 +978,11 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<HttpResponseMessage> RequestRecoveryAsync(ActorCore.ActorRef actor, HttpMethod method, bool manage = true,
-                string? tenant = null, string? selection = null, string subject = "accepted")
+                string? tenant = null, string? selection = null, string subject = "accepted", bool retry = false)
             {
                 using var request = new HttpRequestMessage(method, $"/runtime/workflows/instances/{actor.Id}/recovery");
-                if (method == HttpMethod.Post) request.Content = JsonContent.Create(new { token = selection });
+                if (method == HttpMethod.Post)
+                    request.Content = retry ? JsonContent.Create(new { mode = "Retry", retryToken = selection }) : JsonContent.Create(new { token = selection });
                 request.Headers.Add("X-Fixture-Subject", subject);
                 if (manage) request.Headers.Add("X-Fixture-Manage", "yes");
                 if (tenant is not null) request.Headers.Add("X-Fixture-Tenant", tenant);

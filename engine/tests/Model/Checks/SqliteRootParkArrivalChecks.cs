@@ -455,16 +455,16 @@ internal static partial class SqliteHostLifetimeChecks
                 var initial = await admission.StartAsync(scope.Tenant, "creator-recover", spec, null, null, token);
                 var root = initial.Actor!.Value;
                 var park = await DriveAsync(owner, root, row => row is { Revision: 1, Status: InstanceStatus.Faulted });
-                Require(await db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == 0 && row.Done, token),
-                    "a first-turn fault retains its creator under the Park");
+                Require(await KeepsStartAsync(), "a first-turn fault keeps its start under the Park");
                 var selection = (await reads.GetAsync(scope, root, token))!.Selection!;
                 Require(await admission.OperateAsync(scope.Tenant, root, "from-creator", Kinds.Recover, selection, null, null, token) is
                     { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a Park after a first-turn fault admits Recover");
-                await DriveAsync(owner, root, row => row is { Revision: 2, Status: InstanceStatus.Running });
+                await DriveAsync(owner, root, row => row is { Revision: 2, Status: InstanceStatus.Faulted });
                 var repeated = await admission.StartAsync(scope.Tenant, "creator-recover", spec, null, null, token);
-                Require(!await db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == 0, token) &&
-                    repeated is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && repeated.Actor == root,
-                    "Recover removes the consumed creator and keeps its immutable start receipt");
+                Require(await KeepsStartAsync() && repeated is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && repeated.Actor == root,
+                    "a Resume, which would drop the start of a run without state, is refused and leaves the run as it was");
+
+                Task<bool> KeepsStartAsync() => db.Messages.AnyAsync(row => row.Target == park.Actor.Id && row.InboxScope == EfStore.RootSelfScope && row.Done, token);
             }
 
             async Task CheckParkInboxCatchUpAsync(Worker owner)

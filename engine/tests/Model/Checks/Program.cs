@@ -176,6 +176,8 @@ if (args is ["root-self-timed-park", var parkUnionProvider and ("server" or "sql
     return await RootSelfTimedParkChecks.RunAsync(parkUnionProvider == "server");
 if (args is ["root-failed-delivery-retry", var retryProvider and ("server" or "sqlite")])
     return await RootSelfTimedParkChecks.RunAsync(retryProvider == "server", retryFailed: true);
+if (args is ["root-park-retry", var parkRetryProvider and ("server" or "sqlite")])
+    return await RootParkRetryChecks.RunAsync(parkRetryProvider == "server");
 if (args is ["root-timer-rearm", var rearmProvider and ("server" or "sqlite")])
     return await RootSelfTimedParkChecks.RunAsync(rearmProvider == "server", rearm: true);
 if (args is ["sqlite-root-timed-jobs"])

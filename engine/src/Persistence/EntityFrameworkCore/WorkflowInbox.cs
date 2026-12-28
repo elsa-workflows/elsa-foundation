@@ -19,11 +19,11 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
         Messages.Where(row => (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
 
     /// <summary>
-    /// What a parked workflow keeps for a recovery: the messages on which it failed, the ones that arrived later, and the start message of a workflow
-    /// that failed on its first turn. The park remembers a job result and an event that it could not publish in other ways.
+    /// What a parked workflow keeps for a recovery: the messages on which it failed, and the ones that arrived later. The park remembers a job result
+    /// and an event that it could not publish in other ways.
     /// </summary>
     internal IQueryable<StoredMessage> Kept => Messages.Where(row => row.Done && row.KeptBy != null &&
-        (row.InboxScope == 0 || row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope));
+        (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope));
 
     /// <summary>
     /// Settles the first messages that are due, in the order in which they arrived, and returns them. They must be exactly

@@ -92,7 +92,7 @@ internal sealed record FoundationTerminalStamp(long Revision, long At);
 internal sealed record FoundationParkMark(long Revision, long At);
 
 /// <summary>The message on which a workflow failed. <paramref name="Proof"/> is a digest of it.</summary>
-internal sealed record FoundationFailedParkDelivery(string Id, long Scope, long Bytes, string Proof, string? EventKey, string? EventWait, string? EventId);
+internal sealed record FoundationFailedParkDelivery(string Id, long Scope, string Proof, string? EventKey, string? EventWait, string? EventId);
 
 /// <summary>How many of the messages that a parked workflow keeps one commit can settle, and whether those are all of them.</summary>
 internal readonly record struct FoundationParkPage(int Rows, long Bytes, bool Fits);
@@ -106,14 +106,11 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Re
     /// <summary>The messages that a recovery clears, because the workflow failed on them.</summary>
     internal int Consumed { get; init; }
     internal FoundationFailedParkDelivery? FailedInput { get; init; }
-    internal bool RetryFitsPage { get; init; }
     internal bool RestoresFailedDelivery(FoundationOperatorCommand command) =>
-        command.RecoverMode == ParkRecoveryMode.Retry && RetryFitsPage &&
-        FailedInput is { } input && input.Proof == command.FailedDeliveryProof;
+        command.RecoverMode == ParkRecoveryMode.Retry && FailedInput is { } input && input.Proof == command.FailedDeliveryProof;
 
-    internal Message? InlineRetry { get; init; }
-    internal bool KeepsInlineRetry { get; init; }
-    internal bool KeepsQueuedCreator { get; init; }
+    /// <summary>The workflow failed on its first turn. It has no state to go on from, so only its start can bring it back.</summary>
+    internal bool FailedAtStart { get; init; }
     /// <summary>The jobs that go on after a recovery.</summary>
     internal string? RemainingJobs { get; init; }
     /// <summary>The timers that are still there after a recovery. Null when they are too many to recover.</summary>
