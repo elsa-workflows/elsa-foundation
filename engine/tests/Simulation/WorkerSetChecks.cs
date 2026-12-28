@@ -2,7 +2,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>
 /// One worker owns several virtual partitions on the in-memory store. Turns in several partitions flush as
-/// one owned batch. A refused fence rolls the whole flush back, and the worker then takes back, one at a time and at a
+/// one owned batch. A refused fence rolls the whole flush back, and the worker then takes back, at a
 /// new epoch, each partition it still holds; a lost answer does the same. Slice 2b: suspects, trials and child ids per
 /// virtual-partition epoch.
 /// </summary>
@@ -140,7 +140,9 @@ internal static class WorkerSetChecks
         await WithoutOwnedSets(check);
         await SuspectsAndTrials(check);
         await ChildIds(check);
-        await StandDownDuringRetake(check);
+        await GiveUpDuringRetake(check, everything: true, fails: false);
+        await GiveUpDuringRetake(check, everything: true, fails: true);
+        await GiveUpDuringRetake(check, everything: false, fails: false);
         await StandDownMeetsRefusedFlush(check);
         await NodeSet(check);
         await SharedPassDeadline(check);
@@ -324,30 +326,30 @@ internal static class WorkerSetChecks
         job.SetResult(null);
     }
 
-    // A stand-down while a retake is in flight: the retake installs nothing, gives up what it took, and gives up what it
-    // had not reached yet (partition 2) at the epoch it held.
-    private static async Task StandDownDuringRetake(Action<bool, string> check)
+    // The host gives everything up, or partition 0 only, while a retake is in flight: the retake installs none of it and
+    // releases it, at the new epoch, or at the held one when the retake never reached the store.
+    private static async Task GiveUpDuringRetake(Action<bool, string> check, bool everything, bool fails)
     {
         const long time = 100;
         var store = new InMemoryStore(3, () => time);
         var wire = new DelayedCommit(store);
         var worker = new Worker("a", [0, 1, 2], wire, new WorkflowInstance([new Counter()]), new() { Monotonic = () => time, Partitions = 3 });
         await new DurableHost([worker]).ActivateAsync(0);
-        var (e0, e2) = (worker.EpochOf(0), worker.EpochOf(2));
+        var held = worker.Fences;
         await store.AddAsync(Add(InstanceRef.In(1, "y"), "two"));
         await Step(worker);
         store.Nodes[store.Partitions[1].Owner!].LeaseUntil = 0;
         await store.TakeAsync(1, "b", Defaults.Lease);
-        wire.DelayRetake = true;
-        var flush = worker.FlushAsync();        // refused: the retake of 0 executes, and its answer waits
+        (wire.DelayRetake, wire.FailRetake) = (!fails, fails);
+        var flush = worker.FlushAsync();        // refused: the retake of 0 and 2 waits for its answer
         await wire.Retaken.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await worker.DisposeAsync();
+        if (everything) await worker.DisposeAsync(); else await worker.LoseAsync([0]);
         wire.RetakeReply.SetResult();
         await flush.WaitAsync(TimeSpan.FromSeconds(5));
-        check(!worker.Owns && store.Partitions[0].Epoch == e0 + 1 && store.Partitions[0].Owner is null,
-            $"a stand-down during a retake installs nothing and releases what the retake took: owns {worker.Owns}, partition 0 owner {store.Partitions[0].Owner ?? "none"} at {store.Partitions[0].Epoch}");
-        check(store.Partitions[2].Epoch == e2 && store.Partitions[2].Owner is null && store.Partitions[1].Owner == "b",
-            $"and it releases the partition the retake had not reached, at its epoch: partition 2 owner {store.Partitions[2].Owner ?? "none"} at {store.Partitions[2].Epoch}");
+        int[] kept = everything ? [] : [2];
+        check(store.Partitions[1].Owner == "b" && worker.Fences.Select(f => f.Partition).SequenceEqual(kept)
+            && held.Where(f => f.Partition != 1).All(f => store.Partitions[f.Partition] is var row && row.Epoch == f.Epoch + (fails ? 0 : 1) && row.Owner == (kept.Contains(f.Partition) ? "a" : null)),
+            $"{(everything ? "everything" : "partition 0")} given up during a retake{(fails ? " that fails" : "")} is released, not installed: held [{string.Join(", ", worker.Fences)}], {string.Join(", ", store.Partitions.Select((row, p) => $"{p} owner {row.Owner ?? "none"} at {row.Epoch}"))}");
     }
 
     // A stand-down whose own flush (writing what it holds in memory only) is refused takes nothing back.

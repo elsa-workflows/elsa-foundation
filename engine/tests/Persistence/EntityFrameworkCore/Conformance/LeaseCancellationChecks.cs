@@ -39,7 +39,7 @@ internal static class LeaseCancellationChecks
             throw new InvalidOperationException("The next take must land after the expired transaction unwinds.");
         Console.WriteLine("ok timed operations left no renewal or owner and the next take landed");
 
-        await CheckCallerAsync("retake open", (s, token) => s.RetakeAsync(0, "fresh-take", owner.Epoch, Lease, token).AsTask());
+        await CheckCallerAsync("retake open", (s, token) => s.RetakeAsync([owner], "fresh-take", Lease, countDeaths: false, token).AsTask());
         var afterRetake = await db.Partitions.AsNoTracking().SingleAsync();
         if (afterRetake.Owner != "fresh-take" || afterRetake.Epoch != owner.Epoch)
             throw new InvalidOperationException("Cancelling the retake changed the original fence.");

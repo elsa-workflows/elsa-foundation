@@ -271,27 +271,24 @@ public sealed partial class EfStore
         });
     }
 
-    /// <summary>A take after a reset, only if this node still has the partition at <paramref name="epoch"/>. No death: no attempt is counted.</summary>
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        RetakeAsync(partition, node, epoch, lease, countDeaths: false, cancellationToken);
-
     /// <summary>
-    /// The same. With <paramref name="countDeaths"/> (#4837, a pending partition) it counts an attempt as a take from an expired owner does.
-    /// The taker's node record is written also when the retake is refused.
+    /// Takes the partitions again that this node still has at the epochs of <paramref name="held"/>. With <paramref name="countDeaths"/>
+    /// (#4837, pending partitions) it counts an attempt as a take from an expired owner does.
+    /// The taker's node record is written also when nothing is retaken.
     /// </summary>
-    public async ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
+    public async ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
     {
-        var taken = await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
+        var epochs = held.ToDictionary(fence => fence.Partition, fence => fence.Epoch);
+        return await TakeInTransactionAsync(lease, cancellationToken, async (db, abort, token) =>
         {
             var (now, _, _) = await ReadAndRenewAsync(db, [], node, lease, abort, token);
             await using var engine = Database.Open(db);
-            if (await HoldPartitionsAsync(engine, [partition], token) is not [var held] || held.Owner != node || held.Epoch != epoch) return new([], now);
-            held.Epoch++;
+            var taken = (await HoldPartitionsAsync(engine, epochs.Keys, token)).Where(row => row.Owner == node && row.Epoch == epochs[row.Id]).ToList();
+            foreach (var row in taken) row.Epoch++;
             await engine.SaveChangesAsync(token);
-            if (countDeaths) await CountDeathsAsync(engine, [partition], token);
-            return new([new(partition, held.Epoch, held.Position)], now);
+            if (countDeaths) await CountDeathsAsync(engine, [.. taken.Select(row => row.Id)], token);
+            return new([.. taken.Select(row => new PartitionFence(row.Id, row.Epoch, row.Position))], now);
         });
-        return taken.Taken is [var one] ? new Lease(one.Epoch, one.Position, taken.Now) : null;
     }
 
     /// <summary>Gives back the partitions that still have the epoch of <paramref name="owned"/>.</summary>

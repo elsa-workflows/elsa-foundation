@@ -170,10 +170,8 @@ internal sealed class WatchedStore(Watchdog watchdog, IWorkerStore inner) : IWor
         watchdog.RunAsync("take", cancellationToken, token => inner.TakeAsync(partition, node, lease, token));
     public ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("take", cancellationToken, token => inner.TakeAsync(partitions, node, lease, token));
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) =>
-        watchdog.RunAsync("take", cancellationToken, token => inner.RetakeAsync(partition, node, epoch, lease, token));
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
-        watchdog.RunAsync("take", cancellationToken, token => inner.RetakeAsync(partition, node, epoch, lease, countDeaths, token));
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) =>
+        watchdog.RunAsync("take", cancellationToken, token => inner.RetakeAsync(held, node, lease, countDeaths, token));
     public ValueTask<Polled> PollAsync(int partition, long epoch, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>
         watchdog.RunAsync("poll", cancellationToken, token => inner.PollAsync(partition, epoch, horizon, limit, token));
     public ValueTask<Polled> PollAsync(IReadOnlyCollection<PartitionFence> owned, TimeSpan horizon, int limit, CancellationToken cancellationToken = default) =>

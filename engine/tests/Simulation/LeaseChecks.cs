@@ -820,7 +820,7 @@ public sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
     public bool PhysicalRetirementAvailable => inner.PhysicalRetirementAvailable;
     public bool CommitClockAvailable => inner.CommitClockAvailable;
     public bool OwnedSetsAvailable => !WithoutOwnedSets && inner.OwnedSetsAvailable;   // the set operations go through this wrapper's own calls
-    public bool DelayNext, DelayTake, LoseNext, WithoutOwnedSets, DelayRetake;
+    public bool DelayNext, DelayTake, LoseNext, WithoutOwnedSets, DelayRetake, FailRetake;
     public Action? OnAbort;
     public bool AbortOnToken;       // The delayed commit aborts on its token, as a store whose connection is closed does
     public TaskCompletionSource Retaken = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -870,17 +870,11 @@ public sealed class DelayedCommit(IWorkerStore inner) : IWorkerStore
     {
         if (DelayTake) { DelayTake = false; Taken.TrySetResult(); await TakeReply.Task; }
     }
-    public async ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken ct = default)
+    public async ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken ct = default)
     {
-        var result = await inner.RetakeAsync(partition, node, epoch, lease, ct);
+        if (FailRetake) { Retaken.TrySetResult(); await RetakeReply.Task; throw new IOException("the retake never reached the store"); }
+        var result = await inner.RetakeAsync(held, node, lease, countDeaths, ct);
         if (DelayRetake) { DelayRetake = false; Retaken.TrySetResult(); await RetakeReply.Task; }
-        return result;
-    }
-    public async ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken ct = default)
-    {
-        if (!countDeaths) return await RetakeAsync(partition, node, epoch, lease, ct);
-        var result = await inner.RetakeAsync(partition, node, epoch, lease, countDeaths, ct);
-        if (DelayRetake) { DelayRetake = false; Retaken.TrySetResult(); await RetakeReply.Task; }      // A counting retake's reply waits too
         return result;
     }
     public Func<NodeBeat, Task<NodeBeat>>? HeartbeatReply;      // The answer as the wire delivers it (delayed or altered)

@@ -23,8 +23,8 @@ public static class WatchdogChecks
     private static readonly (string What, Func<IWorkerStore, Task> Call)[] OwnerPath =
     [
         ("commit", s => s.CommitAsync(null!).AsTask()), ("take", s => s.TakeAsync(0, "n", Lease).AsTask()),
-        ("set take", s => s.TakeAsync([0], "n", Lease).AsTask()), ("retake", s => s.RetakeAsync(0, "n", 1, Lease).AsTask()),
-        ("counting retake", s => s.RetakeAsync(0, "n", 1, Lease, true).AsTask()), ("poll", s => s.PollAsync(0, 1, Lease, 1).AsTask()),
+        ("set take", s => s.TakeAsync([0], "n", Lease).AsTask()), ("retake", s => s.RetakeAsync([new(0, 1, 0)], "n", Lease, countDeaths: false).AsTask()),
+        ("poll", s => s.PollAsync(0, 1, Lease, 1).AsTask()),
         ("set poll", s => s.PollAsync([], Lease, 1).AsTask()), ("load", s => s.LoadAsync([]).AsTask()),
         ("actor load", s => s.LoadActorsAsync([]).AsTask()), ("node heartbeat", s => s.NodeHeartbeatAsync("n", Lease, Lease).AsTask()),
         ("membership heartbeat", s => s.HeartbeatAsync("n", Lease).AsTask()),

@@ -140,15 +140,8 @@ internal static class OwnedSetChecks
         }
 
         // The reset: a retakes what it keeps, each at a new epoch and the same position, and polls them.
-        var held = a.Taken.ToDictionary(f => f.Partition);
-        var kept = new List<PartitionFence>();
-        foreach (var p in new[] { pa, pc })
-        {
-            var again = await c.S.RetakeAsync(p, "a", held[p].Epoch, Context.Long);
-            Context.Equal(new PartitionFence(p, held[p].Epoch + 1, 0), again?.For(p), $"a's retake of kept partition {p}");
-            kept.Add(again!.For(p));
-        }
-        Context.That(await c.S.RetakeAsync(pb, "a", held[pb].Epoch, Context.Long) is null, $"a retook partition {pb}, which b holds");
+        var kept = (await c.S.RetakeAsync(a.Taken, "a", Context.Long, countDeaths: false)).Taken;
+        Context.Equal(string.Join(" ", a.Taken.Where(f => f.Partition != pb).Select(f => f with { Epoch = f.Epoch + 1 })), string.Join(" ", kept), $"a's retake of its set, of which b holds {pb}");
         var polled = (await c.S.PollAsync(kept, TimeSpan.Zero, 100)).Messages.Select(m => m.Message.Id.ToString()).Order(StringComparer.Ordinal);
         Context.Equal(string.Join(" ", new[] { pa, pc }.SelectMany(p => new[] { $"m{p}", $"s{p}", $"t{p}" }).Order(StringComparer.Ordinal)), string.Join(" ", polled),
             "the poll of the kept partitions at their new epochs: what a marked there is read back, nothing stranded");
@@ -335,23 +328,20 @@ internal static class OwnedSetChecks
         await c.Lands(() => c.S.CommitAsync(Flush([at[1]], [Make.New("1/i")], trial: ["t1"])).AsTask(), "a flush in 1 putting t1 on trial");
 
         // Held at that epoch: the epoch moves on, the position stays, nothing is counted as a death.
-        var again = await c.S.RetakeAsync(1, "a", at[1].Epoch, Context.Long);
-        Context.Equal(new PartitionFence(1, at[1].Epoch + 1, 1), again?.For(1), "the retake of 1");
+        var again = (await c.S.RetakeAsync([at[1]], "a", Context.Long, countDeaths: false)).Taken.Single();
+        Context.Equal(new PartitionFence(1, at[1].Epoch + 1, 1), again, "the retake of 1");
         Context.Equal(0, (await c.Row(1, "t1"))!.Attempts, "attempts of t1 after the retake");
         Context.Equal("not landed", await c.Refused(() => c.Commit(1, at[1].Epoch, 1, [Make.New("1/j")])), "a commit in 1 at the epoch before the retake");
 
-        // Refused, and the row is as it was: retaken at another epoch, released, taken by another node, asked by another node.
-        Context.That(await c.S.RetakeAsync(1, "a", at[1].Epoch, Context.Long) is null, "a second retake of 1 at the old epoch was granted");
-        await c.Lands(() => c.Commit(again!, 1, [Make.New("1/j")]), "a commit in 1 at the retaken epoch");
-        await c.S.ReleaseAsync([at[2]]);
-        Context.That(await c.S.RetakeAsync(2, "a", at[2].Epoch, Context.Long) is null, "a retake of the released 2 was granted");
-        Context.Equal(at[2].Epoch + 1, (await c.Take(2, "b")).Epoch, "epoch of 2 at b's take after the refused retake");
-        await c.S.ReleaseAsync([at[3]]);
+        // Left out, and the row is as it was: asked by another node, retaken at another epoch, released, taken by another node.
+        Context.Equal(0, Ids(await c.S.RetakeAsync([at[4]], "b", Context.Long, countDeaths: false)).Count, "partitions b got from a retake of a's partition 4");
+        await c.S.ReleaseAsync([at[2], at[3]]);
         var b = await c.Take(3, "b");
-        Context.That(await c.S.RetakeAsync(3, "a", at[3].Epoch, Context.Long) is null, "a retake of 3, taken by b, was granted");
+        Context.Equal("4", string.Join(" ", Ids(await c.S.RetakeAsync(a.Taken, "a", Context.Long, countDeaths: false))), "a's retake of 1 at the old epoch, the released 2, 3 which b took, and 4");
+        await c.Lands(() => c.S.CommitAsync(Flush([again], [Make.New("1/j")])).AsTask(), "a commit in 1 at the retaken epoch");
+        Context.Equal(at[2].Epoch + 1, (await c.Take(2, "b")).Epoch, "epoch of 2 at b's take after the refused retake");
         await c.Lands(() => c.Commit(b, 3, [Make.New("3/i")]), "b's commit in 3 after a's refused retake");
-        Context.That(await c.S.RetakeAsync(4, "b", at[4].Epoch, Context.Long) is null, "b's retake of a's partition 4 was granted");
-        await c.Lands(() => c.S.CommitAsync(Flush([at[4]], [Make.New("4/i")])).AsTask(), "a's flush in 4 after b's refused retake");
+        await c.Lands(() => c.S.CommitAsync(Flush([at[4] with { Epoch = at[4].Epoch + 1 }], [Make.New("4/i")])).AsTask(), "a's flush in 4 at the retaken epoch");
     }
 
     private static async Task SetTakeDeath(Context c)

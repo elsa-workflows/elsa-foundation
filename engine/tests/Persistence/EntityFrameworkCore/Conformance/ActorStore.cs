@@ -17,8 +17,7 @@ internal sealed class ActorStore(EfStore store, Func<EngineDb> open) : IWorkerSt
     public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) => store.NodeHeartbeatAsync(node, lease, window, cancellationToken);
     public ValueTask<Lease?> TakeAsync(int partition, string node, TimeSpan lease, CancellationToken cancellationToken = default) => store.TakeAsync(partition, node, lease, cancellationToken);
     public ValueTask<OwnedLease> TakeAsync(IReadOnlyCollection<int> partitions, string node, TimeSpan lease, CancellationToken cancellationToken = default) => store.TakeAsync(partitions, node, lease, cancellationToken);
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default) => store.RetakeAsync(partition, node, epoch, lease, cancellationToken);
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => store.RetakeAsync(partition, node, epoch, lease, countDeaths, cancellationToken);
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default) => store.RetakeAsync(held, node, lease, countDeaths, cancellationToken);
     public ValueTask ReleaseAsync(int partition, long epoch, CancellationToken cancellationToken = default) => store.ReleaseAsync(partition, epoch, cancellationToken);
     public ValueTask ReleaseAsync(IReadOnlyCollection<PartitionFence> owned, CancellationToken cancellationToken = default) => store.ReleaseAsync(owned, cancellationToken);
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default) => store.CommitAsync(batch, cancellationToken);

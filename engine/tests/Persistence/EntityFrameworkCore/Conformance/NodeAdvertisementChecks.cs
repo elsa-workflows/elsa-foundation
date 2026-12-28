@@ -34,8 +34,8 @@ internal static class NodeAdvertisementChecks
             "node heartbeat replaces all three values, renews the lease, and reads the owned epoch");
 
         await Stale(owner);
-        var retake = await store.RetakeAsync(0, owner, 1, lease);
-        Check.That(retake is { Epoch: 2 } && Renewed(await Read(owner)),
+        var retake = await store.RetakeAsync([new(0, 1, 0)], owner, lease, countDeaths: false);
+        Check.That(retake.Taken is [{ Epoch: 2 }] && Renewed(await Read(owner)),
             "retake replaces all three stale values and preserves the renewed node deadline");
 
         var refused = await store.TakeAsync(0, other, lease);

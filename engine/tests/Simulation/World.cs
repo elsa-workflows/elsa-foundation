@@ -151,19 +151,17 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
         return Send("take", $"take p{partition}", () => world.Take(partition, node, lease));
     }
 
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, CancellationToken cancellationToken = default)
+    public ValueTask<OwnedLease> RetakeAsync(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
     {
-        actor.PendingSendings.RemoveAll(s => new InstanceRef(s.Instance).Partition == partition);
-        actor.Took(partition);
-        return Send("take", $"retake p{partition} e{epoch}", () => world.Store.RetakeAsync(partition, node, epoch, lease));
-    }
-
-    public ValueTask<Lease?> RetakeAsync(int partition, string node, long epoch, TimeSpan lease, bool countDeaths, CancellationToken cancellationToken = default)
-    {
-        if (!countDeaths) return RetakeAsync(partition, node, epoch, lease, cancellationToken);
-        actor.PendingSendings.RemoveAll(s => new InstanceRef(s.Instance).Partition == partition);
-        actor.Took(partition);
-        return Send("take", $"retake p{partition} e{epoch}, counting deaths", () => world.RetakeCounting(partition, node, epoch, lease));
+        foreach (var fence in held)
+        {
+            actor.PendingSendings.RemoveAll(s => new InstanceRef(s.Instance).Partition == fence.Partition);
+            actor.Took(fence.Partition);
+        }
+        var text = $"retake {string.Join(" ", held.Select(f => $"p{f.Partition} e{f.Epoch}"))}";
+        return countDeaths
+            ? Send("take", $"{text}, counting deaths", () => world.RetakeCounting(held, node, lease))
+            : Send("take", text, () => world.Store.RetakeAsync(held, node, lease, countDeaths));
     }
 
     public ValueTask<NodeBeat> NodeHeartbeatAsync(string node, TimeSpan lease, TimeSpan window, CancellationToken cancellationToken = default) =>
@@ -602,22 +600,23 @@ internal sealed partial class World
     }
 
     /// <summary>
-    /// The retake of a partition the guard stood down (pending), watched as a take is: it counts a death for the rows on
-    /// trial at the epoch it was held, as a take from an expired owner does.
+    /// The retake of partitions the guard stood down (pending), watched as a take is: it counts a death for the rows on
+    /// trial at the epoch each was held, as a take from an expired owner does.
     /// </summary>
-    public ValueTask<Lease?> RetakeCounting(int partition, string node, long epoch, TimeSpan lease)
+    public ValueTask<OwnedLease> RetakeCounting(IReadOnlyCollection<PartitionFence> held, string node, TimeSpan lease)
     {
-        var taken = Store.RetakeAsync(partition, node, epoch, lease, countDeaths: true);
-        if (taken.Result is not null) Count("pending retaken");
+        var retaken = Store.RetakeAsync(held, node, lease, countDeaths: true);
+        var ended = retaken.Result.Taken.Select(f => (f.Partition, f.Epoch - 1)).ToHashSet();
+        foreach (var _ in ended) Count("pending retaken");
         foreach (var row in Store.Messages.Values)
         {
-            var onTrial = taken.Result is not null && !row.Done && row.Trial == epoch && row.Message.Target.Partition == partition;
+            var onTrial = !row.Done && ended.Contains((row.Message.Target.Partition, row.Trial));
             if (onTrial) Count("attempts charged");
             var expected = _attempts.GetValueOrDefault(row.Message.Id) + (onTrial ? 1 : 0);
-            if (row.Attempts != expected) Faults.Add($"I14 the counting retake of partition {partition} by {node} left {row.Message.Id} at {row.Attempts} attempts; it should be {expected}");
+            if (row.Attempts != expected) Faults.Add($"I14 the counting retake by {node} left {row.Message.Id} at {row.Attempts} attempts; it should be {expected}");
             _attempts[row.Message.Id] = row.Attempts;
         }
-        return taken;
+        return retaken;
     }
 
     /// <summary>The take, watched: taking from another owner means that owner was lost, the only thing that may raise attempts.</summary>
