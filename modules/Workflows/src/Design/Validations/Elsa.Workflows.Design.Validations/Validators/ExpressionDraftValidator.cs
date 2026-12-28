@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// Contributes known expression errors to the ordinary draft-validation lifecycle.
 /// Tooling unavailability is intentionally left to consequential-operation policy.
 /// </summary>
-public sealed class ExpressionDraftValidator(IExpressionDraftSemanticValidator semanticValidator) : IDraftValidator
+internal sealed class ExpressionDraftValidator(IExpressionDraftSemanticValidator semanticValidator) : IDraftValidator
 {
     public async ValueTask<IEnumerable<ValidationError>> Validate(
         IWorkflowDefinitionDraft draft,

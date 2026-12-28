@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// Reports the host's credential-literal rule, the default or its replacement, in draft validation. The validation panel
 /// and file reconciliation then judge a state by the same rule as every other writer of workflow state.
 /// </summary>
-public sealed class CredentialLiteralDraftValidator(ICredentialLiteralValidator credentialLiterals) : IDraftValidator
+internal sealed class CredentialLiteralDraftValidator(ICredentialLiteralValidator credentialLiterals) : IDraftValidator
 {
     /// <inheritdoc />
     public async ValueTask<IEnumerable<ValidationError>> Validate(IWorkflowDefinitionDraft draft, CancellationToken cancellationToken) =>

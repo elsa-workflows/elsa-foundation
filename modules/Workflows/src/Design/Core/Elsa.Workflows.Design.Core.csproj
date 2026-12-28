@@ -15,4 +15,13 @@
   <ItemGroup>
     <ProjectReference Include="../../../../../foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Api" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Api.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Reconciliation" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Design.Validations" />
+  </ItemGroup>
+
 </Project>

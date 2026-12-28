@@ -24,7 +24,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// <see cref="ActivityTreeWalker"/>; max depth is
 /// <see cref="WorkflowDesignValidatorOptions.MaxRecursionDepth"/>.
 /// </remarks>
-public sealed class UnhandledActivityStructureValidator(
+internal sealed class UnhandledActivityStructureValidator(
     CatalogVersionResolver catalogResolver,
     IActivityStructureService activityStructureService,
     IOptions<WorkflowDesignValidatorOptions> options,

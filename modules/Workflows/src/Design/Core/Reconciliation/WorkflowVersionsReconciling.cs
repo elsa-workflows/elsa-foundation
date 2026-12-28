@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Core.Contracts;
 namespace Elsa.Workflows.Design.Core.Reconciliation;
 
 /// <summary>
-/// Contribution event published by <see cref="IWorkflowVersionReconciler"/> on each pass. The
+/// Contribution event published by the workflow reconciler on each pass. The
 /// single <c>WorkflowVersionsReconcilingHandler</c> resolves every workflow reconciliation source
 /// and adds the workflow versions they observe to <see cref="Versions"/>; the reconciler reads the
 /// accumulated set after dispatch.
