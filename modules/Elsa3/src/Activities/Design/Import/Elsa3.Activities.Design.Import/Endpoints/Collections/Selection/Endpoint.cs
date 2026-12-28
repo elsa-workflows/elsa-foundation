@@ -8,7 +8,7 @@ namespace Elsa3.Activities.Design.Import.Endpoints.Collections.Selection;
 
 [Post("migration/elsa3/reusable-activities/collections/{collectionHandle}/selection")]
 [RequirePermission(Elsa3ImportPermissions.Read)]
-public sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpoint<ReusableActivityImportSelectionRequest, ReusableActivityImportSelectionReadiness>
+internal sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpoint<ReusableActivityImportSelectionRequest, ReusableActivityImportSelectionReadiness>
 {
     public override void Configure(ApiEndpointOptions options)
     {

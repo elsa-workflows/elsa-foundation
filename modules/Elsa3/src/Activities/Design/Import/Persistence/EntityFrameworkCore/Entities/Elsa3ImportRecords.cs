@@ -5,7 +5,7 @@ namespace Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.Entitie
 // material every read verifies before it returns a domain value.
 
 /// <summary>L01: one immutable, expiring collection upload in its exact tenant-plus-user scope.</summary>
-public sealed class Elsa3ImportCollectionRecord
+internal sealed class Elsa3ImportCollectionRecord
 {
     public string TenantKey { get; set; } = null!;
     public string UserIdHash { get; set; } = null!;
@@ -22,7 +22,7 @@ public sealed class Elsa3ImportCollectionRecord
 }
 
 /// <summary>L02: one durable, immutable apply receipt for an idempotency key in its exact tenant-plus-user scope.</summary>
-public sealed class Elsa3ImportReceiptRecord
+internal sealed class Elsa3ImportReceiptRecord
 {
     public string TenantKey { get; set; } = null!;
     public string UserIdHash { get; set; } = null!;
@@ -42,7 +42,7 @@ public sealed class Elsa3ImportReceiptRecord
 }
 
 /// <summary>L03: tenant-owned provenance binding one imported Design definition to its Elsa 3 source lineage.</summary>
-public sealed class Elsa3ImportDefinitionBindingRecord
+internal sealed class Elsa3ImportDefinitionBindingRecord
 {
     public string TenantKey { get; set; } = null!;
     public string BindingIdHash { get; set; } = null!;

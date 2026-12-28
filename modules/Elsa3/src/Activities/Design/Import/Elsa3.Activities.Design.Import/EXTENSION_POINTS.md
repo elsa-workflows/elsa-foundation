@@ -42,7 +42,6 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
 - **Kind:** atomic persistence command.
 - **Purpose:** commits one selected dependency closure across Activity Design and Workflow Design.
 - **Default implementation:** `EfReusableActivityImportCommand`, registered by `Elsa3ImportActivitiesEntityFrameworkCoreFeature`.
-- **Opt-in EF Core implementation:** `EfReusableActivityImportCommand`, registered by `Elsa3ImportActivitiesEntityFrameworkCoreFeature`.
   It enlists the import ledger, Activities Design, and Workflows Design contexts in one `EfSharedTransaction`
   and writes through those lanes' own commands and atomic writers, so all three must name the same database;
   a split target is refused before any write.
@@ -51,16 +50,15 @@ applied only as a reviewed dependency-closed mutation; Runtime never consumes th
   provenance bindings are tenant-owned Design resources. User identity never participates in a
   provenance binding, so another user in the same tenant reuses exact imported resources.
 - **Composition:** the generic `Elsa3ImportActivitiesFeature` depends only on mapping and contracts.
-  A host selects `Elsa3ImportActivitiesEntityFrameworkCoreFeature` or `Elsa3ImportActivitiesEntityFrameworkCoreFeature`
-  explicitly. Both register through `Elsa3ImportPersistenceBackend`: a repeat is idempotent, either order
-  switches cleanly, and a custom store or command is refused rather than silently replaced.
+  A host selects `Elsa3ImportActivitiesEntityFrameworkCoreFeature` explicitly. Repeating it with the same options
+  changes nothing; other options, or a store or command the host registered before it, are refused at composition.
 
 ### `IReusableActivityImportOperationStore`
 
 - **Kind:** scoped durable operation store.
 - **Purpose:** stores immutable expiring collection handles, deletes them, and reads completed apply receipts.
-- **Default implementation:** `EfReusableActivityImportOperationStore`; opt-in EF Core
-  implementation `EfReusableActivityImportOperationStore`.
+- **Default implementation:** `EfReusableActivityImportOperationStore`, registered by
+  `Elsa3ImportActivitiesEntityFrameworkCoreFeature`.
 - **Invariant:** a stored row is never rewritten: receipts are append-only and a collection upload is deleted,
   never updated. Reads are bound to the exact ambient tenant plus user scope; authorization mismatches are
   indistinguishable from absence.

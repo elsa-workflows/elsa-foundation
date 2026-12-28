@@ -14,7 +14,7 @@ namespace Elsa3.Mapping;
 /// fallback-free. Order: registered alias first, then legacy CLR-name resolution, then
 /// <see cref="object"/> when the type's assembly is not present.
 /// </remarks>
-public static class LegacyClrTypeResolver
+internal static class LegacyClrTypeResolver
 {
     public static Type Resolve(IWellKnownTypeRegistry wellKnownTypeRegistry, string legacyTypeToken) =>
         wellKnownTypeRegistry.TryGetTypeOrDefault(legacyTypeToken, out var type)

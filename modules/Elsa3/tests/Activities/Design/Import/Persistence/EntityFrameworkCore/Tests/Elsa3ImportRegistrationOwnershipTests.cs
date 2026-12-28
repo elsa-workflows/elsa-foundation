@@ -3,7 +3,6 @@ using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Design.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
-using Elsa3.Activities.Design.Import.Composition;
 using Elsa3.Activities.Design.Import.Contracts;
 using Elsa3.Activities.Design.Import.Models;
 using Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.DependencyInjection;
@@ -27,11 +26,9 @@ public sealed class Elsa3ImportRegistrationOwnershipTests
     {
         services.AddElsa3ImportEntityFrameworkCore(SqliteOptions);
         var before = services.ToArray();
-        var backend = Elsa3ImportPersistenceBackend.Find(services);
 
         services.AddElsa3ImportEntityFrameworkCore(new() { Provider = "sqlite", ConnectionString = "Data Source=import.db" });
 
-        Assert.Same(backend, Elsa3ImportPersistenceBackend.Find(services));
         AssertUnchanged(before);
     }
 
@@ -60,20 +57,6 @@ public sealed class Elsa3ImportRegistrationOwnershipTests
         Assert.Throws<InvalidOperationException>(() => services.AddElsa3ImportEntityFrameworkCore(SqliteOptions));
 
         AssertUnchanged(before);
-        Assert.Null(Elsa3ImportPersistenceBackend.Find(services));
-    }
-
-    [Fact]
-    public void Corrupted_ef_ownership_fails_closed_without_mutating_the_collection()
-    {
-        services.AddElsa3ImportEntityFrameworkCore(SqliteOptions);
-        var backend = Elsa3ImportPersistenceBackend.Find(services)!;
-        services.Remove(backend.Descriptors[0]);
-        var corrupt = services.ToArray();
-
-        Assert.Throws<InvalidOperationException>(() => services.AddElsa3ImportEntityFrameworkCore(SqliteOptions));
-
-        AssertUnchanged(corrupt);
     }
 
     [Fact]

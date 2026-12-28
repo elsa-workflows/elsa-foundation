@@ -10,7 +10,7 @@ namespace Elsa3.Activities.Design.Import.Endpoints.Collections.ApplyDrafts;
 [Post(ReusableActivityImportApi.ApplyDraftsRoute)]
 // Both choices retain the import and publication authority required by the collection Apply contract (spec 246 D-4).
 [RequireAllPermissions(Elsa3ImportPermissions.Manage, Elsa3ImportPermissions.PublishingManage)]
-public sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpointWithResult<ReusableActivityDraftApplyHttpRequest, ReusableActivityImportReceipt>
+internal sealed class Endpoint(IReusableActivityImportOperationService service) : ApiEndpointWithResult<ReusableActivityDraftApplyHttpRequest, ReusableActivityImportReceipt>
 {
     public override void Configure(ApiEndpointOptions options)
     {

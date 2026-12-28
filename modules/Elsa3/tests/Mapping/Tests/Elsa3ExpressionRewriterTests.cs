@@ -132,12 +132,12 @@ public sealed class Elsa3ExpressionRewriterTests
     }
 
     [Theory]
-    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return { meta: meta };", Elsa3JavaScriptMode.Expression)]
-    [InlineData("return { meta: getMeta(), orderId: getOrderId() };", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return meta;", Elsa3JavaScriptMode.Script)]
-    public void Input_expression_that_changes_a_copy_of_a_workflow_input_converts(string source, Elsa3JavaScriptMode mode)
+    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return { meta: meta };", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("return { meta: getMeta(), orderId: getOrderId() };", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var meta = Object.assign({}, getMeta()); meta.orderId = getOrderId(); return meta;", nameof(Elsa3JavaScriptMode.Script))]
+    public void Input_expression_that_changes_a_copy_of_a_workflow_input_converts(string source, string mode)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, mode);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveInputs, Enum.Parse<Elsa3JavaScriptMode>(mode));
 
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
     }
@@ -162,19 +162,19 @@ public sealed class Elsa3ExpressionRewriterTests
     /// of the variable, so they convert. A Run JavaScript body writes variables, so the same change converts there.
     /// </summary>
     [Theory]
-    [InlineData("const items = getArrayVariable().slice(); items.push(1); return items;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var order = Object.assign({}, getOrder()); order.status = 'Paid'; return order;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var order = JSON.parse(JSON.stringify(getOrder())); order.lines[0].quantity = 2; return order;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var total = getOrder().total; total++; return total;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("const name = getHttpRequestBody().name; var result = {}; result[name] = getHttpRequestBody().value; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("getArrayVariable().map(item => item * 2)", Elsa3JavaScriptMode.Expression)]
-    [InlineData("getOrder().total.toFixed(2)", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var order = getOrder(); getHttpRequestBody().hooks.register(function () { order.touched = true; }); return order.status;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var order = getOrder(); return { status: order.status, lines: order.lines.length };", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var order = getOrder(); order.status = 'Paid'; return order;", Elsa3JavaScriptMode.Script)]
-    public void Input_expression_that_changes_no_value_it_read_converts(string source, Elsa3JavaScriptMode mode)
+    [InlineData("const items = getArrayVariable().slice(); items.push(1); return items;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var order = Object.assign({}, getOrder()); order.status = 'Paid'; return order;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var order = JSON.parse(JSON.stringify(getOrder())); order.lines[0].quantity = 2; return order;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var total = getOrder().total; total++; return total;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("const name = getHttpRequestBody().name; var result = {}; result[name] = getHttpRequestBody().value; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("getArrayVariable().map(item => item * 2)", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("getOrder().total.toFixed(2)", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var order = getOrder(); getHttpRequestBody().hooks.register(function () { order.touched = true; }); return order.status;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var order = getOrder(); return { status: order.status, lines: order.lines.length };", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var order = getOrder(); order.status = 'Paid'; return order;", nameof(Elsa3JavaScriptMode.Script))]
+    public void Input_expression_that_changes_no_value_it_read_converts(string source, string mode)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode));
 
         Assert.DoesNotContain(result.Issues, issue => issue.Code == Elsa3ImportDiagnosticCodes.InputChangesVariable);
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
@@ -186,18 +186,18 @@ public sealed class Elsa3ExpressionRewriterTests
     /// destructuring pattern.
     /// </summary>
     [Theory]
-    [InlineData("var result = {}; result[getHttpRequestBody().name] = 1; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var result = {}; result[getHttpRequestBody().name] = getHttpRequestBody().value; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var result = { lines: {} }; result.lines[getOrder().id] = 1; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var result = { lines: [{}] }; result.lines[getOrder().index].quantity = 2; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var counts = {}; counts[getVariable('Order').status] = 0; counts[getVariable('Order').status]++; return counts;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var result = {}; result[getOrder()[getHttpRequestBody().name]] = 1; return result;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var target = []; [target[getOrder().index]] = [1]; return target;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var key; ({ [getOrder().field]: key } = { status: 'Paid' }); return key;", Elsa3JavaScriptMode.Expression)]
-    [InlineData("var result = {}; result[getHttpRequestBody().name] = 1; return result;", Elsa3JavaScriptMode.Script)]
-    public void Change_of_a_local_object_whose_computed_key_reads_a_variable_converts(string source, Elsa3JavaScriptMode mode)
+    [InlineData("var result = {}; result[getHttpRequestBody().name] = 1; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var result = {}; result[getHttpRequestBody().name] = getHttpRequestBody().value; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var result = { lines: {} }; result.lines[getOrder().id] = 1; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var result = { lines: [{}] }; result.lines[getOrder().index].quantity = 2; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var counts = {}; counts[getVariable('Order').status] = 0; counts[getVariable('Order').status]++; return counts;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var result = {}; result[getOrder()[getHttpRequestBody().name]] = 1; return result;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var target = []; [target[getOrder().index]] = [1]; return target;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var key; ({ [getOrder().field]: key } = { status: 'Paid' }); return key;", nameof(Elsa3JavaScriptMode.Expression))]
+    [InlineData("var result = {}; result[getHttpRequestBody().name] = 1; return result;", nameof(Elsa3JavaScriptMode.Script))]
+    public void Change_of_a_local_object_whose_computed_key_reads_a_variable_converts(string source, string mode)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode));
 
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
         Assert.Empty(result.Issues);
@@ -282,33 +282,33 @@ public sealed class Elsa3ExpressionRewriterTests
     /// value, the value of an = or ??= assignment). A computed key on the way only reads.
     /// </summary>
     [Theory]
-    [InlineData("getCorrelationId().x++", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("getCorrelationId().x++", Elsa3JavaScriptMode.Script, false, "getCorrelationId")]
-    [InlineData("getCorrelationId().x++", Elsa3JavaScriptMode.Script, true, "getCorrelationId")]
-    [InlineData("--getCorrelationId().x", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("getCorrelationId().x += 'acme'", Elsa3JavaScriptMode.Script, false, "getCorrelationId")]
-    [InlineData("getCorrelationId() = 'acme'", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("getCorrelationId() += 'acme'", Elsa3JavaScriptMode.Script, true, "getCorrelationId")]
-    [InlineData("getCorrelationId().x ??= 'acme'", Elsa3JavaScriptMode.Script, false, "getCorrelationId")]
-    [InlineData("getCorrelationId().lines[getHttpRequestBody().index].quantity = 2", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("getWorkflowInstanceId().x = 1", Elsa3JavaScriptMode.Expression, false, "getWorkflowInstanceId")]
-    [InlineData("getWorkflowInstanceId().x = 1", Elsa3JavaScriptMode.Script, false, "getWorkflowInstanceId")]
-    [InlineData("getWorkflowInstanceId().x = 1", Elsa3JavaScriptMode.Script, true, "getWorkflowInstanceId")]
-    [InlineData("getWorkflowInstanceId()[getHttpRequestBody().name]--", Elsa3JavaScriptMode.Script, true, "getWorkflowInstanceId")]
-    [InlineData("getWorkflowInstanceName().x = 1", Elsa3JavaScriptMode.Script, false, "getWorkflowInstanceName")]
-    [InlineData("(Math.random() > 0.5 ? getCorrelationId() : {}).x = 1", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("var a = {}; (a || getCorrelationId()).x = 1", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("var a = {}; (Math.random() > 0.5 ? a : getWorkflowInstanceId()).x = 1", Elsa3JavaScriptMode.Script, false, "getWorkflowInstanceId")]
-    [InlineData("var a = {}; (getCorrelationId() ?? a).x = 1", Elsa3JavaScriptMode.Script, true, "getCorrelationId")]
-    [InlineData("var a = {}; (a, getWorkflowInstanceId()).x = 1", Elsa3JavaScriptMode.Script, true, "getWorkflowInstanceId")]
-    [InlineData("async function f() { (await getCorrelationId()).x = 1; } f(); return 1;", Elsa3JavaScriptMode.Script, false, "getCorrelationId")]
-    [InlineData("var a; (a = getWorkflowInstanceId()).x = 1", Elsa3JavaScriptMode.Expression, false, "getWorkflowInstanceId")]
-    [InlineData("var a; (a ??= getCorrelationId()).x = 1", Elsa3JavaScriptMode.Script, true, "getCorrelationId")]
-    [InlineData("({ status: getCorrelationId().x } = { status: 'Paid' })", Elsa3JavaScriptMode.Expression, false, "getCorrelationId")]
-    [InlineData("[getWorkflowInstanceId().x] = [1]", Elsa3JavaScriptMode.Script, false, "getWorkflowInstanceId")]
-    public void Change_through_a_workflow_instance_value_is_refused(string source, Elsa3JavaScriptMode mode, bool reusable, string reader)
+    [InlineData("getCorrelationId().x++", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("getCorrelationId().x++", nameof(Elsa3JavaScriptMode.Script), false, "getCorrelationId")]
+    [InlineData("getCorrelationId().x++", nameof(Elsa3JavaScriptMode.Script), true, "getCorrelationId")]
+    [InlineData("--getCorrelationId().x", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("getCorrelationId().x += 'acme'", nameof(Elsa3JavaScriptMode.Script), false, "getCorrelationId")]
+    [InlineData("getCorrelationId() = 'acme'", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("getCorrelationId() += 'acme'", nameof(Elsa3JavaScriptMode.Script), true, "getCorrelationId")]
+    [InlineData("getCorrelationId().x ??= 'acme'", nameof(Elsa3JavaScriptMode.Script), false, "getCorrelationId")]
+    [InlineData("getCorrelationId().lines[getHttpRequestBody().index].quantity = 2", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("getWorkflowInstanceId().x = 1", nameof(Elsa3JavaScriptMode.Expression), false, "getWorkflowInstanceId")]
+    [InlineData("getWorkflowInstanceId().x = 1", nameof(Elsa3JavaScriptMode.Script), false, "getWorkflowInstanceId")]
+    [InlineData("getWorkflowInstanceId().x = 1", nameof(Elsa3JavaScriptMode.Script), true, "getWorkflowInstanceId")]
+    [InlineData("getWorkflowInstanceId()[getHttpRequestBody().name]--", nameof(Elsa3JavaScriptMode.Script), true, "getWorkflowInstanceId")]
+    [InlineData("getWorkflowInstanceName().x = 1", nameof(Elsa3JavaScriptMode.Script), false, "getWorkflowInstanceName")]
+    [InlineData("(Math.random() > 0.5 ? getCorrelationId() : {}).x = 1", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("var a = {}; (a || getCorrelationId()).x = 1", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("var a = {}; (Math.random() > 0.5 ? a : getWorkflowInstanceId()).x = 1", nameof(Elsa3JavaScriptMode.Script), false, "getWorkflowInstanceId")]
+    [InlineData("var a = {}; (getCorrelationId() ?? a).x = 1", nameof(Elsa3JavaScriptMode.Script), true, "getCorrelationId")]
+    [InlineData("var a = {}; (a, getWorkflowInstanceId()).x = 1", nameof(Elsa3JavaScriptMode.Script), true, "getWorkflowInstanceId")]
+    [InlineData("async function f() { (await getCorrelationId()).x = 1; } f(); return 1;", nameof(Elsa3JavaScriptMode.Script), false, "getCorrelationId")]
+    [InlineData("var a; (a = getWorkflowInstanceId()).x = 1", nameof(Elsa3JavaScriptMode.Expression), false, "getWorkflowInstanceId")]
+    [InlineData("var a; (a ??= getCorrelationId()).x = 1", nameof(Elsa3JavaScriptMode.Script), true, "getCorrelationId")]
+    [InlineData("({ status: getCorrelationId().x } = { status: 'Paid' })", nameof(Elsa3JavaScriptMode.Expression), false, "getCorrelationId")]
+    [InlineData("[getWorkflowInstanceId().x] = [1]", nameof(Elsa3JavaScriptMode.Script), false, "getWorkflowInstanceId")]
+    public void Change_through_a_workflow_instance_value_is_refused(string source, string mode, bool reusable, string reader)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode, reusableWorkflow: reusable);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode), reusableWorkflow: reusable);
 
         Assert.False(result.Succeeded, result.Definition?.Source);
         var issue = Assert.Single(result.Issues);
@@ -324,19 +324,19 @@ public sealed class Elsa3ExpressionRewriterTests
     /// value; elsewhere, and for the instance ID, no route is named. The instance ID is never described as possibly null.
     /// </summary>
     [Theory]
-    [InlineData("getCorrelationId().x = 1", Elsa3JavaScriptMode.Script, false, "Remove the change, or keep the member on a local object of the script's own, ")]
-    [InlineData("getCorrelationId() += 'acme'", Elsa3JavaScriptMode.Script, false, "(let value = getCorrelationId();) and change the local; to change the instance's correlation ID, call setCorrelationId(value), ")]
-    [InlineData("getCorrelationId() = 'acme'", Elsa3JavaScriptMode.Expression, false, "(let value = getCorrelationId();) and change the local, in the Elsa 3 workflow before import.")]
-    [InlineData("[getCorrelationId()] = [1]", Elsa3JavaScriptMode.Expression, false, "JavaScript changes the value 'getCorrelationId()' returns itself.")]
-    [InlineData("getWorkflowInstanceId().x = 1", Elsa3JavaScriptMode.Expression, false, "That value is the workflow instance's text, which")]
-    [InlineData("getCorrelationId() = 'acme'", Elsa3JavaScriptMode.Script, true, "(let value = getCorrelationId();) and change the local, in the Elsa 3 workflow before import.")]
-    [InlineData("getCorrelationId()++", Elsa3JavaScriptMode.Expression, false, "JavaScript changes the value 'getCorrelationId()' returns itself.")]
-    [InlineData("getWorkflowInstanceName() = 'acme'", Elsa3JavaScriptMode.Script, false, "; to change the instance's name, call setWorkflowInstanceName(value), ")]
-    [InlineData("getWorkflowInstanceId() = 'acme'", Elsa3JavaScriptMode.Script, false, "and change the local, in the Elsa 3 workflow before import.")]
+    [InlineData("getCorrelationId().x = 1", nameof(Elsa3JavaScriptMode.Script), false, "Remove the change, or keep the member on a local object of the script's own, ")]
+    [InlineData("getCorrelationId() += 'acme'", nameof(Elsa3JavaScriptMode.Script), false, "(let value = getCorrelationId();) and change the local; to change the instance's correlation ID, call setCorrelationId(value), ")]
+    [InlineData("getCorrelationId() = 'acme'", nameof(Elsa3JavaScriptMode.Expression), false, "(let value = getCorrelationId();) and change the local, in the Elsa 3 workflow before import.")]
+    [InlineData("[getCorrelationId()] = [1]", nameof(Elsa3JavaScriptMode.Expression), false, "JavaScript changes the value 'getCorrelationId()' returns itself.")]
+    [InlineData("getWorkflowInstanceId().x = 1", nameof(Elsa3JavaScriptMode.Expression), false, "That value is the workflow instance's text, which")]
+    [InlineData("getCorrelationId() = 'acme'", nameof(Elsa3JavaScriptMode.Script), true, "(let value = getCorrelationId();) and change the local, in the Elsa 3 workflow before import.")]
+    [InlineData("getCorrelationId()++", nameof(Elsa3JavaScriptMode.Expression), false, "JavaScript changes the value 'getCorrelationId()' returns itself.")]
+    [InlineData("getWorkflowInstanceName() = 'acme'", nameof(Elsa3JavaScriptMode.Script), false, "; to change the instance's name, call setWorkflowInstanceName(value), ")]
+    [InlineData("getWorkflowInstanceId() = 'acme'", nameof(Elsa3JavaScriptMode.Script), false, "and change the local, in the Elsa 3 workflow before import.")]
     public void Change_through_a_workflow_instance_value_gets_a_message_and_guidance_that_fit_the_change(
-        string source, Elsa3JavaScriptMode mode, bool reusable, string expected)
+        string source, string mode, bool reusable, string expected)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode, reusableWorkflow: reusable);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode), reusableWorkflow: reusable);
 
         var issue = Assert.Single(result.Issues);
         Assert.Contains(expected, issue.Message + " " + issue.Guidance, StringComparison.Ordinal);
@@ -348,15 +348,15 @@ public sealed class Elsa3ExpressionRewriterTests
     /// destructuring target are still reported.
     /// </summary>
     [Theory]
-    [InlineData("getCorrelationId(1).x = 2", Elsa3JavaScriptMode.Expression, "JavaScript calls 'getCorrelationId' with arguments, which it does not take.")]
-    [InlineData("var workflowState = 1; getCorrelationId().x = 2;", Elsa3JavaScriptMode.Script, "JavaScript declares its own 'workflowState', and a converted read in its scope would become 'workflowState' too, reading the script's value instead of the workflow's.")]
-    [InlineData("[getInput('a').x, getCorrelationId().y] = [1, 2]", Elsa3JavaScriptMode.Script, "JavaScript changes workflow input 'a' in place: it assigns to the value or to a member of it.")]
-    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'acme', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.")]
-    [InlineData("[getCorrelationId().x, arguments.y] = [1, 2]; return 1;", Elsa3JavaScriptMode.Script, "JavaScript uses 'arguments' outside a function. Elsa 3 failed there; Elsa 4 would return an empty value.")]
-    [InlineData("[getCorrelationId().x, acme] = [1, 2]; return acme;", Elsa3JavaScriptMode.Script, "JavaScript assigns to 'acme', which it never declares. Elsa 3 created a global; Elsa 4 runs in strict mode, where the assignment fails.")]
-    public void Change_through_a_workflow_instance_value_keeps_the_other_refusals(string source, Elsa3JavaScriptMode mode, string otherMessage)
+    [InlineData("getCorrelationId(1).x = 2", nameof(Elsa3JavaScriptMode.Expression), "JavaScript calls 'getCorrelationId' with arguments, which it does not take.")]
+    [InlineData("var workflowState = 1; getCorrelationId().x = 2;", nameof(Elsa3JavaScriptMode.Script), "JavaScript declares its own 'workflowState', and a converted read in its scope would become 'workflowState' too, reading the script's value instead of the workflow's.")]
+    [InlineData("[getInput('a').x, getCorrelationId().y] = [1, 2]", nameof(Elsa3JavaScriptMode.Script), "JavaScript changes workflow input 'a' in place: it assigns to the value or to a member of it.")]
+    [InlineData("[getCorrelationId().x, acme.y] = [1, 2]; return 1;", nameof(Elsa3JavaScriptMode.Script), "JavaScript uses 'acme', which nothing declares: the script has no variable, parameter or function of that name, and neither Elsa 4 nor a registered host function provides one.")]
+    [InlineData("[getCorrelationId().x, arguments.y] = [1, 2]; return 1;", nameof(Elsa3JavaScriptMode.Script), "JavaScript uses 'arguments' outside a function. Elsa 3 failed there; Elsa 4 would return an empty value.")]
+    [InlineData("[getCorrelationId().x, acme] = [1, 2]; return acme;", nameof(Elsa3JavaScriptMode.Script), "JavaScript assigns to 'acme', which it never declares. Elsa 3 created a global; Elsa 4 runs in strict mode, where the assignment fails.")]
+    public void Change_through_a_workflow_instance_value_keeps_the_other_refusals(string source, string mode, string otherMessage)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode));
 
         Assert.False(result.Succeeded);
         Assert.Contains(result.Issues, issue => issue.Message.StartsWith("JavaScript may change a member reached through the value 'getCorrelationId()' returns.", StringComparison.Ordinal));
@@ -390,11 +390,11 @@ public sealed class Elsa3ExpressionRewriterTests
     /// #6230: a += or -= assignment makes a new value, so a change of what it returns is no change of the instance value.
     /// </summary>
     [Theory]
-    [InlineData("var a = ''; (a += getCorrelationId()).x = 1; return 1;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var n = 1; (n -= getWorkflowInstanceId()).x = 1; return 1;", Elsa3JavaScriptMode.Script, true)]
-    public void Change_of_a_compound_assignment_with_an_instance_value_is_no_instance_change(string source, Elsa3JavaScriptMode mode, bool reusable)
+    [InlineData("var a = ''; (a += getCorrelationId()).x = 1; return 1;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var n = 1; (n -= getWorkflowInstanceId()).x = 1; return 1;", nameof(Elsa3JavaScriptMode.Script), true)]
+    public void Change_of_a_compound_assignment_with_an_instance_value_is_no_instance_change(string source, string mode, bool reusable)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode, reusableWorkflow: reusable);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode), reusableWorkflow: reusable);
 
         Assert.DoesNotContain(result.Issues, issue => issue.Message.Contains("()' returns", StringComparison.Ordinal));
     }
@@ -419,23 +419,23 @@ public sealed class Elsa3ExpressionRewriterTests
     /// expression; as does, in a Run JavaScript body, writing it into a variable (spec 1231 FR-032).
     /// </summary>
     [Theory]
-    [InlineData("return getCorrelationId() + '-acme';", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var id = getCorrelationId(); id = id + '-acme'; return id;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var id = getWorkflowInstanceId(); id += '-acme'; return id;", Elsa3JavaScriptMode.Script, true)]
-    [InlineData("var name = getWorkflowInstanceName(); name += '-acme'; return name;", Elsa3JavaScriptMode.Script, false)]
-    [InlineData("var result = {}; result[getCorrelationId()] = 1; return result;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var result = {}; result[getWorkflowInstanceId()] = 1; return result;", Elsa3JavaScriptMode.Script, true)]
-    [InlineData("getOrder().correlationId = getCorrelationId();", Elsa3JavaScriptMode.Script, false)]
-    [InlineData("variables.Order[getWorkflowInstanceId()] = 1;", Elsa3JavaScriptMode.Script, false)]
-    [InlineData("var wrap = function (id) { return { id: id }; }; wrap(getCorrelationId()).x = 1; return 1;", Elsa3JavaScriptMode.Script, false)]
-    [InlineData("var wrap = function (id) { return { id: id }; }; wrap(getWorkflowInstanceId()).x = 1; return 1;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var a = {}, b = {}; (getCorrelationId() === 'acme' ? a : b).x = 1; return a;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("[getCorrelationId()][0] = 1; return 1;", Elsa3JavaScriptMode.Script, true)]
-    [InlineData("({ id: getWorkflowInstanceId() }).id = 'acme'; return 1;", Elsa3JavaScriptMode.Expression, false)]
-    [InlineData("var a = {}; (a, getWorkflowInstanceName(), a).x = 1; return a;", Elsa3JavaScriptMode.Script, false)]
-    public void Read_or_local_copy_of_a_workflow_instance_value_converts(string source, Elsa3JavaScriptMode mode, bool reusable)
+    [InlineData("return getCorrelationId() + '-acme';", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var id = getCorrelationId(); id = id + '-acme'; return id;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var id = getWorkflowInstanceId(); id += '-acme'; return id;", nameof(Elsa3JavaScriptMode.Script), true)]
+    [InlineData("var name = getWorkflowInstanceName(); name += '-acme'; return name;", nameof(Elsa3JavaScriptMode.Script), false)]
+    [InlineData("var result = {}; result[getCorrelationId()] = 1; return result;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var result = {}; result[getWorkflowInstanceId()] = 1; return result;", nameof(Elsa3JavaScriptMode.Script), true)]
+    [InlineData("getOrder().correlationId = getCorrelationId();", nameof(Elsa3JavaScriptMode.Script), false)]
+    [InlineData("variables.Order[getWorkflowInstanceId()] = 1;", nameof(Elsa3JavaScriptMode.Script), false)]
+    [InlineData("var wrap = function (id) { return { id: id }; }; wrap(getCorrelationId()).x = 1; return 1;", nameof(Elsa3JavaScriptMode.Script), false)]
+    [InlineData("var wrap = function (id) { return { id: id }; }; wrap(getWorkflowInstanceId()).x = 1; return 1;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var a = {}, b = {}; (getCorrelationId() === 'acme' ? a : b).x = 1; return a;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("[getCorrelationId()][0] = 1; return 1;", nameof(Elsa3JavaScriptMode.Script), true)]
+    [InlineData("({ id: getWorkflowInstanceId() }).id = 'acme'; return 1;", nameof(Elsa3JavaScriptMode.Expression), false)]
+    [InlineData("var a = {}; (a, getWorkflowInstanceName(), a).x = 1; return a;", nameof(Elsa3JavaScriptMode.Script), false)]
+    public void Read_or_local_copy_of_a_workflow_instance_value_converts(string source, string mode, bool reusable)
     {
-        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, mode, reusableWorkflow: reusable);
+        var result = _sut.Rewrite("JavaScript", source, new TypeReference("Object"), ResolveVariables, Enum.Parse<Elsa3JavaScriptMode>(mode), reusableWorkflow: reusable);
 
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.Message}")));
         Assert.Empty(result.Issues);

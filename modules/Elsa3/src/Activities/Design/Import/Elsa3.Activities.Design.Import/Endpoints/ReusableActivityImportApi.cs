@@ -12,7 +12,7 @@ using System.Text.Json;
 namespace Elsa3.Activities.Design.Import.Endpoints;
 
 /// <summary>Maps the Elsa 3 reusable-activity import surface using ordinary ASP.NET Core endpoints.</summary>
-public static class ReusableActivityImportApi
+internal static class ReusableActivityImportApi
 {
     internal const string OwnerId = "Elsa3.Activities.Design.Import";
     internal const string CollectionsRoute = "migration/elsa3/reusable-activities/collections";
@@ -36,11 +36,11 @@ public static class ReusableActivityImportApi
     }
 }
 
-public sealed record ReusableActivityImportSelectionRequest(string PlanId, IReadOnlyCollection<string> SelectedSourceVersionIds);
+internal sealed record ReusableActivityImportSelectionRequest(string PlanId, IReadOnlyCollection<string> SelectedSourceVersionIds);
 
-public sealed record ReusableActivityImportApplyHttpRequest(string PlanId, IReadOnlyCollection<string> SelectedSourceVersionIds, string IdempotencyKey);
+internal sealed record ReusableActivityImportApplyHttpRequest(string PlanId, IReadOnlyCollection<string> SelectedSourceVersionIds, string IdempotencyKey);
 
-public sealed record ReusableActivityDraftApplyHttpRequest(
+internal sealed record ReusableActivityDraftApplyHttpRequest(
     string PlanId, IReadOnlyCollection<string> SelectedSourceVersionIds, string IdempotencyKey, bool? PublishImportedActivities = null);
 
 internal static class Elsa3ImportPermissions
@@ -58,7 +58,7 @@ internal static class Elsa3ImportPermissions
 
 internal sealed class RawCollectionOnlyException() : Exception("This import service accepts raw JSON arrays only.");
 
-public static class ReusableActivityImportHttp
+internal static class ReusableActivityImportHttp
 {
     private const string ElsaTenantClaim = "elsa.identity.tenant_id";
     private const string ConventionalTenantClaim = "tenant_id";
