@@ -133,13 +133,11 @@ module's availability reason for the pinned activity version.
   `HttpRoutes` and `NativeSchedules` built over it. The engine's hosting passes `ServedWorkflow` as
   `NativeExecutionOptions.ServedWorkflow`, and `NativeExecutableMapper.MapForRun` on the stored executable with its installed activity registry as
   `NativeExecutionOptions.ResolveWorkflow`, so an instance started on a version no slot serves after a restart still runs.
-- Schedule actors are not a contract a host supplies. The feature gives the coordinator `RuntimeManagedScheduleActors`
-  when the host's `EngineHostCapabilities` say `Schedules`: the shell applies the schedules that the publication
-  transaction committed, the switch reserves each schedule key in the activation transaction, and the coordinator
-  verifies exact active claim bindings before it arms a schedule. Provider occurrence fencing is tracked in
-  [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774). Without `Schedules` it gives
-  `UnavailableScheduleActors`: a Timer or Cron is refused where it is mapped first, setting a schedule throws the
-  reason, and stopping does nothing.
+- Schedules are not a contract a host supplies. When the host's `EngineHostCapabilities` say `Schedules`, the switch
+  reserves each schedule key in the activation transaction, the coordinator verifies exact active claim bindings
+  before it serves a schedule, and the host's schedule owner applies the controls that transaction committed. Provider
+  occurrence fencing is tracked in [#5774](https://github.com/elsa-workflows/elsa-foundation/issues/5774). Without
+  `Schedules`, a Timer or Cron is refused where it is mapped.
 - `EngineHostCapabilities` describes what the foundation runs, including schedules, timers, child workflows, self-sends,
   and whether its HTTP edge serves wait routes. The coordinator maps with it, so a node that needs more is refused
   as `definition_unsupported`.

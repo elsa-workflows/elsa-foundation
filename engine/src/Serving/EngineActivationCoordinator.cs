@@ -31,8 +31,8 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <item>Check: the serving set's routes and schedules are built with the candidate in place of what its slot serves; a
 /// conflict fails at <see cref="WorkflowActivationStep.ServingCheck"/>.</item>
 /// <item>Switch: the slot moves, under the lease.</item>
-/// <item>Serve: the workflow joins the registry, the routes are rebuilt, and each schedule is set at the slot's revision.
-/// A failure reverts the switch.</item>
+/// <item>Serve: the workflow joins the registry and the routes are rebuilt. A failure reverts the switch. The host's
+/// schedule owner sets and stops schedules from the controls the switch committed.</item>
 /// </list>
 /// After each committed activation, deactivation and repair it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, as
 /// the old core does, so that Studio's workflow library refreshes; a failure after an activation or a deactivation reverts
@@ -47,7 +47,6 @@ internal sealed class EngineActivationCoordinator(
     IWorkflowExecutableStore executableStore,
     IWorkflowTriggerBindingStore triggerBindingStore,
     EngineServing serving,
-    IScheduleActors schedules,
     TimeProvider timeProvider,
     IRecurringTriggerScheduleStore? recurringScheduleStore = null,
     ActivationChannelOptions? channels = null,
@@ -360,40 +359,26 @@ internal sealed class EngineActivationCoordinator(
     // ---- serving -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Serves <paramref name="plan"/>: its workflow joins the registry and its routes replace the table, then each schedule of
-    /// the workflow it serves is set at <paramref name="revision"/>, and each schedule that only the workflow it replaces had is
-    /// stopped. A managed owner reconciles the Runtime transaction's schedule controls separately, so it only checks the active
-    /// claims here.
+    /// Serves <paramref name="plan"/>: its workflow joins the registry and its routes replace the table. The schedules of the
+    /// workflow it serves need their active publication claims; the host's schedule owner sets and stops the schedules
+    /// themselves from the controls the publication transaction committed.
     /// </summary>
-    /// <param name="replaced">
-    /// The workflow whose schedules the slot served before, when this host may not serve it (a deactivation after a restart);
-    /// otherwise what the slot serves on this host.
-    /// </param>
-    private async ValueTask ServeAsync(EngineServingPlan plan, long revision, CancellationToken cancellationToken, Workflow? replaced = null,
+    private async ValueTask ServeAsync(EngineServingPlan plan, long revision, CancellationToken cancellationToken,
         WorkflowExecutableSourceReference? restoredSource = null, RuntimeEventPublication? publication = null)
     {
         var state = plan.State;
-        NativeSchedule[] after = [];
         if (plan.Served is { } served)
         {
-            after = state.Schedules.All.Where(schedule => schedule.Workflow == served.Workflow.Id &&
+            var schedules = state.Schedules.All.Where(schedule => schedule.Workflow == served.Workflow.Id &&
                 schedule.Definition == served.DefinitionId).ToArray();
-            await RequireScheduleClaimsAsync(served, after, cancellationToken);
+            await RequireScheduleClaimsAsync(served, schedules, cancellationToken);
             // The slot's revision is known only once the switch commits.
             var committed = WithPublishStarts(state.Slots[plan.SlotId] with { Revision = revision }, publication);
             if (serving.ProtectsRequestStarts && committed.RequestStarts is { Count: > 0 })
                 committed = committed with { RequestPublication = await ReadRequestPublicationAsync(committed, restoredSource, cancellationToken) };
             state = state with { Slots = new Dictionary<string, EngineServedSlot>(state.Slots, StringComparer.Ordinal) { [plan.SlotId] = committed } };
         }
-        var before = (replaced ?? serving.Find(plan.SlotId)?.Workflow) is { } previous ? serving.SchedulesOf(previous) : [];
         serving.Apply(plan with { State = state });
-        if (schedules is not RuntimeManagedScheduleActors)
-        {
-            foreach (var schedule in after)
-                await schedules.SetAsync(schedule.Key, revision, Recurring(schedule), schedule.StartKey, cancellationToken);
-            foreach (var schedule in before.Where(old => after.All(now => now.Key != old.Key)))
-                await schedules.StopAsync(schedule.Key, revision, cancellationToken);
-        }
         await ApplyTriggerIndexesAsync(cancellationToken);
     }
 
@@ -406,7 +391,7 @@ internal sealed class EngineActivationCoordinator(
 
     private async ValueTask RequireScheduleClaimsAsync(EngineServedSlot served, NativeSchedule[] expected, CancellationToken token)
     {
-        if (!schedules.RequiresPublicationClaims || expected.Length == 0) return;
+        if (expected.Length == 0) return;
         var claims = (await ReadPublicationClaimsAsync(served.ActivationId, token))
             .Where(claim => claim.StimulusType == RuntimeScheduleOccurrence.ReservationType).ToArray();
         if (claims.Length != expected.Length || expected.Any(schedule => !claims.Any(claim => EngineScheduleClaim.Matches(claim, served, schedule))))
@@ -472,9 +457,6 @@ internal sealed class EngineActivationCoordinator(
 
         return EngineSourceStamp.Published(source, slot, subjectId: null);
     }
-
-    private static RecurringSchedule Recurring(NativeSchedule schedule) =>
-        new(schedule.Kind == NativeSchedule.Cron ? RecurringSchedule.Cron : RecurringSchedule.Interval, schedule.Value);
 
     /// <summary>
     /// Serving failed after the switch committed: the switch reverts this call's transition while the slot still stands
@@ -559,7 +541,7 @@ internal sealed class EngineActivationCoordinator(
                 new(true, WorkflowActivationOutcome.AlreadyInactive, empty);
         }
 
-        // What the slot serves, whether or not this host serves it (after a restart it may not), so its schedules are stopped.
+        // What the slot serves, whether or not this host serves it (after a restart it may not), to restore it if an observer fails.
         var served = await ServedOrMappedAsync(slot, activationId, command.Executable, cancellationToken);
 
         WorkflowActivationTransition transition;
@@ -599,9 +581,8 @@ internal sealed class EngineActivationCoordinator(
             return new(false, WorkflowActivationOutcome.Conflict, transition.Slot, ReplacedActivationId: activationId, Conflict: transition.Conflict,
                 Diagnostic: Truncate(transition.Diagnostic ?? "The activation slot transition was refused."));
 
-        // 5. The slot stops serving: it leaves the serving set and the routes, and each schedule is stopped, then its run
-        // removed. The registry keeps the workflow for the instances that run it. The deactivation stands either way: a
-        // schedule that could not be stopped is reported in the result and the log.
+        // 5. The slot stops serving: it leaves the serving set and the routes. The registry keeps the workflow for the
+        // instances that run it. The deactivation stands either way: a failure is reported in the result and the log.
         RuntimeEventPublication? eventPublication;
         try { eventPublication = await ReadEventPublicationAsync(transition.Slot, CancellationToken.None); }
         catch (Exception error) when (IsOwnFailure(error, CancellationToken.None))
@@ -611,12 +592,12 @@ internal sealed class EngineActivationCoordinator(
         string? servingFailure = null;
         try
         {
-            await ServeAsync(serving.Plan(slot.SlotId, null), transition.Slot.Revision, CancellationToken.None, served?.Workflow);
+            await ServeAsync(serving.Plan(slot.SlotId, null), transition.Slot.Revision, CancellationToken.None);
         }
         catch (Exception exception)
         {
             servingFailure = $"Serving compensation failed: {SafeMessage(exception)}";
-            logger?.LogError(exception, "Definition {DefinitionId} slot {SlotName} is deactivated, but its schedules could not all be stopped", definitionId, command.SlotName);
+            logger?.LogError(exception, "Definition {DefinitionId} slot {SlotName} is deactivated, but this host could not stop serving it", definitionId, command.SlotName);
         }
 
         try
@@ -723,7 +704,7 @@ internal sealed class EngineActivationCoordinator(
     // ---- ensuring serving ----------------------------------------------------------------------------------------
 
     internal bool CanRefreshPeerPublications =>
-        authority is IWorkflowActivationSnapshot { SupportsPeerRefresh: true } && schedules is RuntimeManagedScheduleActors;
+        authority is IWorkflowActivationSnapshot { SupportsPeerRefresh: true } && serving.Capabilities.Schedules;
 
     /// <summary>Reconciles this node's serving projection from the shared publication authority.</summary>
     internal async ValueTask<bool> RefreshPeerPublicationsAsync(CancellationToken cancellationToken)
@@ -875,7 +856,7 @@ internal sealed class EngineActivationCoordinator(
             {
                 var empty = slot ?? EmptySlot(workflowDefinitionId, slotName);
                 // A slot that serves nothing, while this host still serves something for it (a deactivation whose finish was
-                // lost), stops serving here: its routes go, and its schedules are stopped and their runs removed.
+                // lost), stops serving here: its routes go.
                 if (serving.Find(empty.SlotId) is not null)
                     await ServeAsync(serving.Plan(empty.SlotId, null), empty.Revision, cancellationToken);
                 return await EnsureEventPublicationAsync(empty, cancellationToken) ??
@@ -943,7 +924,7 @@ internal sealed class EngineActivationCoordinator(
         var repaired = false;
         var adopted = false;
         RestorePlan? restore = null;
-        var adoption = schedules is RuntimeManagedScheduleActors ? activationSwitch as IWorkflowScheduleAdoption : null;
+        var adoption = serving.Capabilities.Schedules ? activationSwitch as IWorkflowScheduleAdoption : null;
         try
         {
             for (var repairs = 0; ; repairs++)
@@ -1147,25 +1128,14 @@ internal sealed class EngineActivationCoordinator(
 
     private WorkflowTriggerBinding[] ScheduleClaims(EngineServingPlan plan, WorkflowExecutableIdentity identity,
         string activationId, DateTimeOffset createdAt) =>
-        schedules.RequiresPublicationClaims
-            ? plan.State.Schedules.All.Where(schedule => schedule.Workflow == identity.ArtifactId && schedule.Definition == identity.DefinitionId)
-                .Select(schedule => EngineScheduleClaim.Create(identity, activationId, plan.SlotId, schedule, createdAt,
-                    managed: schedules is RuntimeManagedScheduleActors))
-                .ToArray()
-            : [];
+        plan.State.Schedules.All.Where(schedule => schedule.Workflow == identity.ArtifactId && schedule.Definition == identity.DefinitionId)
+            .Select(schedule => EngineScheduleClaim.Create(identity, activationId, plan.SlotId, schedule, createdAt))
+            .ToArray();
 
     private async ValueTask<WorkflowTriggerBinding[]> ReadPublicationClaimsAsync(string activationId, CancellationToken cancellationToken)
     {
-        try
-        {
-            return (await triggerBindingStore.ListAllByActivationAsync(activationId, cancellationToken))
-                .Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly).ToArray();
-        }
-        catch (NotSupportedException) when (!schedules.RequiresPublicationClaims && EventPublications is null)
-        {
-            // Legacy stores could support switching without exposing an activation-scoped binding query.
-            return [];
-        }
+        return (await triggerBindingStore.ListAllByActivationAsync(activationId, cancellationToken))
+            .Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly).ToArray();
     }
 
     private (IReadOnlyDictionary<string, Elsa.Activities.TriggerStart> Starts, Elsa.Activities.ActivityFault? Refusal)
