@@ -8,8 +8,8 @@ using System.Text.Json.Serialization;
 using Elsa.Activities.Design.Core.Contracts;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Api.AspNetCore;
+using Elsa.Api.Capabilities.Extensions;
 using Elsa.Api.Capabilities.Contracts;
-using Elsa.Api.Capabilities.Services;
 using Elsa.Expressions.Core.Contracts;
 using Elsa.Expressions.Core.Models;
 using Elsa.Foundation.Identity.Core.Authorization;
@@ -97,7 +97,7 @@ public sealed class ActivityDataContextEndpointTests
     [Fact]
     public async Task Untouched_input_uses_the_real_analyzer_without_language_modules_and_the_mapped_route_is_no_store()
     {
-        using var host = new Host();
+        using var host = new Host(services => services.AddApiCapabilities());
         var result = await host.Invoke(host.Request());
         Assert.Equal("supported", result.Body.State);
         Assert.Equal("no-store", result.CacheControl);
@@ -119,7 +119,7 @@ public sealed class ActivityDataContextEndpointTests
         Assert.Equal(new TypeReference("String"), result.Body.Analysis.Target.Type);
         Assert.Contains(result.Body.Analysis.Sources, source => source.Id == "activity:producer:$result" && source.Shape.State == ActivitySerializedShapeState.Unknown);
         Assert.Empty(host.Services.GetServices<IExpressionToolingProvider>());
-        var capability = await new ApiCapabilityCatalog([], host.Services.GetServices<IApiCapabilitySource>()).GetAsync();
+        var capability = await host.Services.GetRequiredService<IApiCapabilityCatalog>().GetAsync();
         var data = Assert.Single(capability.Capabilities, item => item.Id == "elsa.api.activity-data-selection");
         Assert.Equal("1", data.ContractVersion);
         Assert.Contains(data.Links, link => link.Rel == "workflow-data-context" && link.Href == "design/workflows/activity-data/context");

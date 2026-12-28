@@ -9,7 +9,7 @@ namespace Elsa.Api.Capabilities.Endpoints.Capabilities.Get;
 
 [Get("/capabilities")]
 [RequirePermission(ApiCapabilitiesPermissions.Read)]
-public sealed class Endpoint(IApiCapabilityCatalog catalog) : ApiEndpointWithoutRequest<ApiCapabilitiesDocument>
+internal sealed class Endpoint(IApiCapabilityCatalog catalog) : ApiEndpointWithoutRequest<ApiCapabilitiesDocument>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetCapabilities";
 

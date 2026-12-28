@@ -107,7 +107,7 @@ a readiness-gated load balancer never sends one: the node would stay live, not r
   next, with the exception. `/health/ready` keeps answering 503 and gives every shell that is not active a `reason`, which is
   a stable code and, for a failed activation, the `attempts` so far and `nextAttemptAt`: `activation-failed` (a fault, and the
   host retries), `activation-refused` (an EF module refused; an operator resolves it), `shell-not-serving` (between states)
-  or `not-activated` (no attempt has failed yet). The codes are `ShellNotActiveReasonCodes`. That is all the probe says,
+  or `not-activated` (no attempt has failed yet). That is all the probe says,
   because it is public and unauthenticated: it never names the exception, the EF module or its migrations.
 - **Attention carries the detail.** While a shell is not active, the `shell-activation` Attention contributor lists it: a
   warning for a fault (with the exception *type*), critical for a refusal (with the EF module, its code and the pending

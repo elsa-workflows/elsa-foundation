@@ -4,17 +4,11 @@ Elsa.Api.Capabilities.ApiCapabilitiesFeature
 Elsa.Api.Capabilities.ApiCapabilitiesFeature.ApiCapabilitiesFeature() -> void
 Elsa.Api.Capabilities.ApiCapabilitiesFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 Elsa.Api.Capabilities.ApiCapabilitiesFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void
-Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor
-Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.ApiCapabilitiesPermissionContributor() -> void
-Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.Contribute() -> System.Collections.Generic.IEnumerable<Elsa.Foundation.Identity.Core.Authorization.Permission!>!
-Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissionContributor.OwnerId.get -> string!
 Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions
 Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog
 Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
 Elsa.Api.Capabilities.Contracts.IApiCapabilitySource
 Elsa.Api.Capabilities.Contracts.IApiCapabilitySource.GetCapabilitiesAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>!>
-Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint
-Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.Endpoint(Elsa.Api.Capabilities.Contracts.IApiCapabilityCatalog! catalog) -> void
 Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting
 Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.<Clone>$() -> Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting!
 Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.ApiCapabilitiesCollecting(System.Collections.Generic.ICollection<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>! Declarations) -> void
@@ -82,14 +76,9 @@ Elsa.Api.Capabilities.Models.ApiCapabilityView.Reason.get -> string? (forwarded,
 Elsa.Api.Capabilities.Models.ApiCapabilityView.Reason.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
 Elsa.Api.Capabilities.Models.ApiCapabilityView.Status.get -> string? (forwarded, contained in Elsa.Api.Capabilities.Core)
 Elsa.Api.Capabilities.Models.ApiCapabilityView.Status.init -> void (forwarded, contained in Elsa.Api.Capabilities.Core)
-Elsa.Api.Capabilities.Services.ApiCapabilityCatalog
-Elsa.Api.Capabilities.Services.ApiCapabilityCatalog.ApiCapabilityCatalog(System.Collections.Generic.IEnumerable<Elsa.Api.Capabilities.Models.ApiCapabilityDeclaration!>! staticDeclarations, System.Collections.Generic.IEnumerable<Elsa.Api.Capabilities.Contracts.IApiCapabilitySource!>! sources, Elsa.Events.Core.Contracts.IInlineEventPublisher? eventPublisher = null) -> void
-Elsa.Api.Capabilities.Services.ApiCapabilityCatalog.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
 MinimalEndpoints.Generated.ElsaApiCapabilitiesEndpoints
 const Elsa.Api.Capabilities.Authorization.ApiCapabilitiesPermissions.Read = "api-capabilities:read" -> string!
 const Elsa.Api.Capabilities.Models.ApiCapabilityView.DormantStatus = "dormant" -> string! (forwarded, contained in Elsa.Api.Capabilities.Core)
-override Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.Configure(MinimalEndpoints.ApiEndpointOptions! options) -> void
-override Elsa.Api.Capabilities.Endpoints.Capabilities.Get.Endpoint.HandleAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Elsa.Api.Capabilities.Models.ApiCapabilitiesDocument!>!
 override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.Equals(object? obj) -> bool
 override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.GetHashCode() -> int
 override Elsa.Api.Capabilities.Events.ApiCapabilitiesCollecting.ToString() -> string!

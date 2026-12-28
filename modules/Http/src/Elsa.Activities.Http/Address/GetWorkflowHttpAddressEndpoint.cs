@@ -7,7 +7,7 @@ namespace Elsa.Activities.Http.Address;
 
 [Get("/_elsa/workflow-http-address")]
 [RequirePermission(ApiCapabilitiesPermissions.Read)]
-public sealed class GetWorkflowHttpAddressEndpoint(IOptions<HttpEndpointOptions> options) : ApiEndpointWithoutRequest<WorkflowHttpAddressResponse>
+internal sealed class GetWorkflowHttpAddressEndpoint(IOptions<HttpEndpointOptions> options) : ApiEndpointWithoutRequest<WorkflowHttpAddressResponse>
 {
     public override void Configure(ApiEndpointOptions endpointOptions) => endpointOptions.Operation = "GetWorkflowHttpAddress";
 

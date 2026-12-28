@@ -6,7 +6,7 @@ using Elsa.Events.Core.Contracts;
 
 namespace Elsa.Api.Capabilities.Services;
 
-public sealed class ApiCapabilityCatalog(
+internal sealed class ApiCapabilityCatalog(
     IEnumerable<ApiCapabilityDeclaration> staticDeclarations,
     IEnumerable<IApiCapabilitySource> sources,
     IInlineEventPublisher? eventPublisher = null) : IApiCapabilityCatalog

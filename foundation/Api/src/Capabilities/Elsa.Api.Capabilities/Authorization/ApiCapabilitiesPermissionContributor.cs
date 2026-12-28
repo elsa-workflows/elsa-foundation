@@ -2,7 +2,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 
 namespace Elsa.Api.Capabilities.Authorization;
 
-public sealed class ApiCapabilitiesPermissionContributor : IPermissionContributor
+internal sealed class ApiCapabilitiesPermissionContributor : IPermissionContributor
 {
     public string OwnerId => "Elsa.Api.Capabilities";
 

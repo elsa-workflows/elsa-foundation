@@ -14,7 +14,7 @@ namespace Elsa.Http.Content;
 /// type or empty body → <c>null</c>. A <c>charset</c> (or other) parameter is tolerated.
 /// </para>
 /// </remarks>
-public sealed class HttpRequestBodyParser : IHttpRequestBodyParser
+internal sealed class HttpRequestBodyParser : IHttpRequestBodyParser
 {
     /// <inheritdoc />
     public JsonElement? Parse(string? contentType, string body)

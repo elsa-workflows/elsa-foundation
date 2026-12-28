@@ -1,11 +1,7 @@
 #nullable enable
 Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity!>! builder) -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.DataProtectionKeyEntityConfiguration() -> void
 Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext
 Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext.DataProtectionKeysDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysDbContext.Keys.get -> Microsoft.EntityFrameworkCore.DbSet<Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity!>!
 Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule
 Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext
 Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext.DataProtectionKeysMySqlDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysMySqlDbContext!>! options) -> void
@@ -22,16 +18,6 @@ Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyRepository
 Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreExtensions
 Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions
 Elsa.Foundation.DataProtection.EntityFrameworkCore.EfDataProtectionKeyStoreOptions.EfDataProtectionKeyStoreOptions() -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.DataProtectionKeyEntity() -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.FriendlyName.get -> string?
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.FriendlyName.set -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Id.get -> string!
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Id.set -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.SchemaVersion.get -> string!
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.SchemaVersion.set -> void
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Xml.get -> string!
-Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities.DataProtectionKeyEntity.Xml.set -> void
 Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial
 Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.MySql.Initial.Initial() -> void
 Elsa.Foundation.DataProtection.EntityFrameworkCore.Migrations.DataProtectionKeys.PostgreSql.Initial
@@ -47,7 +33,6 @@ const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.Certi
 const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.DefaultApplicationName = "Elsa" -> string!
 const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.EnabledKey = "Enabled" -> string!
 const Elsa.Foundation.DataProtection.DataProtectionConfigurationExtensions.SectionName = "Elsa:DataProtection" -> string!
-const Elsa.Foundation.DataProtection.EntityFrameworkCore.Configuration.DataProtectionKeyEntityConfiguration.IdLength = 32 -> int
 const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.HistoryModuleName = "ElsaDataProtectionKeys" -> string!
 const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.Name = "DataProtection.Keys" -> string!
 const Elsa.Foundation.DataProtection.EntityFrameworkCore.DataProtectionKeysEfModule.SchemaFamily = "DataProtectionKeys" -> string!

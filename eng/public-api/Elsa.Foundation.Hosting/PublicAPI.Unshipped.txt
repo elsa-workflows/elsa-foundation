@@ -48,37 +48,8 @@ Elsa.Foundation.Hosting.ShellActivationTracker.Failing() -> System.Collections.G
 Elsa.Foundation.Hosting.ShellActivationTracker.FailureOf(string! shell) -> Elsa.Foundation.Hosting.ShellActivationFailure?
 Elsa.Foundation.Hosting.ShellActivationTracker.ShellActivationTracker(System.TimeProvider? timeProvider = null) -> void
 Elsa.Foundation.Hosting.ShellActivationTracker.TimeProvider.get -> System.TimeProvider!
-Elsa.Foundation.Hosting.ShellNotActiveReason
-Elsa.Foundation.Hosting.ShellNotActiveReason.<Clone>$() -> Elsa.Foundation.Hosting.ShellNotActiveReason!
-Elsa.Foundation.Hosting.ShellNotActiveReason.Attempts.get -> int?
-Elsa.Foundation.Hosting.ShellNotActiveReason.Attempts.init -> void
-Elsa.Foundation.Hosting.ShellNotActiveReason.Code.get -> string!
-Elsa.Foundation.Hosting.ShellNotActiveReason.Code.init -> void
-Elsa.Foundation.Hosting.ShellNotActiveReason.Deconstruct(out string! Code, out int? Attempts, out System.DateTimeOffset? NextAttemptAt) -> void
-Elsa.Foundation.Hosting.ShellNotActiveReason.Equals(Elsa.Foundation.Hosting.ShellNotActiveReason? other) -> bool
-Elsa.Foundation.Hosting.ShellNotActiveReason.NextAttemptAt.get -> System.DateTimeOffset?
-Elsa.Foundation.Hosting.ShellNotActiveReason.NextAttemptAt.init -> void
-Elsa.Foundation.Hosting.ShellNotActiveReason.ShellNotActiveReason(string! Code, int? Attempts = null, System.DateTimeOffset? NextAttemptAt = null) -> void
-Elsa.Foundation.Hosting.ShellNotActiveReasonCodes
-Elsa.Foundation.Hosting.ShellReloadFailure
-Elsa.Foundation.Hosting.ShellReloadFailure.<Clone>$() -> Elsa.Foundation.Hosting.ShellReloadFailure!
-Elsa.Foundation.Hosting.ShellReloadFailure.Deconstruct(out string! Shell, out string! Error, out Elsa.Foundation.Hosting.ShellActivationRefusal? Refusal, out System.Exception! Exception) -> void
-Elsa.Foundation.Hosting.ShellReloadFailure.Equals(Elsa.Foundation.Hosting.ShellReloadFailure? other) -> bool
-Elsa.Foundation.Hosting.ShellReloadFailure.Error.get -> string!
-Elsa.Foundation.Hosting.ShellReloadFailure.Error.init -> void
-Elsa.Foundation.Hosting.ShellReloadFailure.Exception.get -> System.Exception!
-Elsa.Foundation.Hosting.ShellReloadFailure.Exception.init -> void
-Elsa.Foundation.Hosting.ShellReloadFailure.Refusal.get -> Elsa.Foundation.Hosting.ShellActivationRefusal?
-Elsa.Foundation.Hosting.ShellReloadFailure.Refusal.init -> void
-Elsa.Foundation.Hosting.ShellReloadFailure.Shell.get -> string!
-Elsa.Foundation.Hosting.ShellReloadFailure.Shell.init -> void
-Elsa.Foundation.Hosting.ShellReloadFailure.ShellReloadFailure(string! Shell, string! Error, Elsa.Foundation.Hosting.ShellActivationRefusal? Refusal, System.Exception! Exception) -> void
 const Elsa.Foundation.Hosting.ModuleManagementOptions.ApiKeyHeader = "X-Elsa-Module-Management-Key" -> string!
 const Elsa.Foundation.Hosting.ModuleManagementOptions.SectionName = "Elsa:ModuleManagement" -> string!
-const Elsa.Foundation.Hosting.ShellNotActiveReasonCodes.ActivationFailed = "activation-failed" -> string!
-const Elsa.Foundation.Hosting.ShellNotActiveReasonCodes.ActivationRefused = "activation-refused" -> string!
-const Elsa.Foundation.Hosting.ShellNotActiveReasonCodes.NotActivated = "not-activated" -> string!
-const Elsa.Foundation.Hosting.ShellNotActiveReasonCodes.ShellNotServing = "shell-not-serving" -> string!
 override Elsa.Foundation.Hosting.ModuleManagementOptions.Equals(object? obj) -> bool
 override Elsa.Foundation.Hosting.ModuleManagementOptions.GetHashCode() -> int
 override Elsa.Foundation.Hosting.ModuleManagementOptions.ToString() -> string!
@@ -88,12 +59,6 @@ override Elsa.Foundation.Hosting.ShellActivationFailure.ToString() -> string!
 override Elsa.Foundation.Hosting.ShellActivationRefusal.Equals(object? obj) -> bool
 override Elsa.Foundation.Hosting.ShellActivationRefusal.GetHashCode() -> int
 override Elsa.Foundation.Hosting.ShellActivationRefusal.ToString() -> string!
-override Elsa.Foundation.Hosting.ShellNotActiveReason.Equals(object? obj) -> bool
-override Elsa.Foundation.Hosting.ShellNotActiveReason.GetHashCode() -> int
-override Elsa.Foundation.Hosting.ShellNotActiveReason.ToString() -> string!
-override Elsa.Foundation.Hosting.ShellReloadFailure.Equals(object? obj) -> bool
-override Elsa.Foundation.Hosting.ShellReloadFailure.GetHashCode() -> int
-override Elsa.Foundation.Hosting.ShellReloadFailure.ToString() -> string!
 static Elsa.Foundation.Hosting.FoundationHealthEndpoints.MapFoundationHealth(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! hostOwner) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
 static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationNuplane(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
 static Elsa.Foundation.Hosting.FoundationShellHostingExtensions.AddFoundationShellHosting(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, System.Action<CShells.DependencyInjection.CShellsBuilder!>? configure = null) -> Elsa.Foundation.Hosting.ShellActivationTracker!
@@ -106,11 +71,3 @@ static Elsa.Foundation.Hosting.ShellActivationFailure.operator !=(Elsa.Foundatio
 static Elsa.Foundation.Hosting.ShellActivationFailure.operator ==(Elsa.Foundation.Hosting.ShellActivationFailure? left, Elsa.Foundation.Hosting.ShellActivationFailure? right) -> bool
 static Elsa.Foundation.Hosting.ShellActivationRefusal.operator !=(Elsa.Foundation.Hosting.ShellActivationRefusal? left, Elsa.Foundation.Hosting.ShellActivationRefusal? right) -> bool
 static Elsa.Foundation.Hosting.ShellActivationRefusal.operator ==(Elsa.Foundation.Hosting.ShellActivationRefusal? left, Elsa.Foundation.Hosting.ShellActivationRefusal? right) -> bool
-static Elsa.Foundation.Hosting.ShellNotActiveReason.For(CShells.Lifecycle.IShell? active, Elsa.Foundation.Hosting.ShellActivationFailure? failure) -> Elsa.Foundation.Hosting.ShellNotActiveReason!
-static Elsa.Foundation.Hosting.ShellNotActiveReason.operator !=(Elsa.Foundation.Hosting.ShellNotActiveReason? left, Elsa.Foundation.Hosting.ShellNotActiveReason? right) -> bool
-static Elsa.Foundation.Hosting.ShellNotActiveReason.operator ==(Elsa.Foundation.Hosting.ShellNotActiveReason? left, Elsa.Foundation.Hosting.ShellNotActiveReason? right) -> bool
-static Elsa.Foundation.Hosting.ShellReloadFailure.From(System.Collections.Generic.IEnumerable<CShells.Lifecycle.ReloadResult!>! results, string! hostDirectory) -> System.Collections.Generic.IReadOnlyList<Elsa.Foundation.Hosting.ShellReloadFailure!>!
-static Elsa.Foundation.Hosting.ShellReloadFailure.HostDirectory.get -> string!
-static Elsa.Foundation.Hosting.ShellReloadFailure.LogNuplaneReloadResults(System.Collections.Generic.IReadOnlyList<CShells.Lifecycle.ReloadResult!>! results, Microsoft.Extensions.Logging.ILogger! logger) -> System.Threading.Tasks.ValueTask
-static Elsa.Foundation.Hosting.ShellReloadFailure.operator !=(Elsa.Foundation.Hosting.ShellReloadFailure? left, Elsa.Foundation.Hosting.ShellReloadFailure? right) -> bool
-static Elsa.Foundation.Hosting.ShellReloadFailure.operator ==(Elsa.Foundation.Hosting.ShellReloadFailure? left, Elsa.Foundation.Hosting.ShellReloadFailure? right) -> bool

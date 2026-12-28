@@ -20,7 +20,7 @@ using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Graph.Design.Services;
 using Elsa.Api.Capabilities.Contracts;
 using Elsa.Api.Capabilities.Models;
-using Elsa.Api.Capabilities.Services;
+using Elsa.Api.Capabilities.Extensions;
 using Elsa.Expressions.Core.Models;
 using Elsa.Primitives.Diagnostics;
 using Elsa.Workflows.Design.Core.Contracts;
@@ -512,14 +512,14 @@ public sealed class ActivityDataSelectionContextTests
     {
         var services = new ServiceCollection();
         new ActivitiesDesignApiFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider();
-        var sources = provider.GetServices<IApiCapabilitySource>().ToArray();
-        var catalog = new ApiCapabilityCatalog(provider.GetServices<ApiCapabilityDeclaration>(), sources);
-        var activity = Assert.Single((await catalog.GetAsync()).Capabilities, x => x.Id == "elsa.api.activity-data-selection");
+        services.AddApiCapabilities();
+        await using var alone = services.BuildServiceProvider();
+        var activity = Assert.Single((await alone.GetRequiredService<IApiCapabilityCatalog>().GetAsync()).Capabilities, x => x.Id == "elsa.api.activity-data-selection");
         Assert.Equal("1", activity.ContractVersion);
         Assert.Equal("activity-data-context", Assert.Single(activity.Links).Rel);
-        var combined = new ApiCapabilityCatalog([], sources.Append(new OtherOwnerCapability()));
-        Assert.Equal(2, Assert.Single((await combined.GetAsync()).Capabilities).Links.Count);
+        services.AddApiCapabilitySource<OtherOwnerCapability>();
+        await using var combined = services.BuildServiceProvider();
+        Assert.Equal(2, Assert.Single((await combined.GetRequiredService<IApiCapabilityCatalog>().GetAsync()).Capabilities, x => x.Id == "elsa.api.activity-data-selection").Links.Count);
     }
 
     private static JsonElement Element<T>(T value) => JsonSerializer.SerializeToElement(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));

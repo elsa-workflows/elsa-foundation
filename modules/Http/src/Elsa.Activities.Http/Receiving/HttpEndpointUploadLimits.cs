@@ -14,7 +14,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// <param name="AllowedFileExtensions">Only these extensions (with the dot, any case) are allowed; empty allows all.</param>
 /// <param name="BlockedFileExtensions">These extensions (with the dot, any case) are refused; empty refuses none.</param>
 /// <param name="AllowedMimeTypes">Only these content types (any case) are allowed; empty allows all.</param>
-public sealed record HttpEndpointUploadLimits(
+internal sealed record HttpEndpointUploadLimits(
     long? FileSizeLimit,
     IReadOnlyList<string> AllowedFileExtensions,
     IReadOnlyList<string> BlockedFileExtensions,
@@ -122,4 +122,4 @@ public sealed record HttpEndpointUploadLimits(
 }
 
 /// <summary>An upload the endpoint refuses before dispatch: the status code and Elsa 3's message.</summary>
-public sealed record HttpEndpointUploadRejection(int StatusCode, string Message);
+internal sealed record HttpEndpointUploadRejection(int StatusCode, string Message);

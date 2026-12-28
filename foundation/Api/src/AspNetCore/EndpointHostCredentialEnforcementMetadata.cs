@@ -4,7 +4,7 @@ namespace Elsa.Api.AspNetCore;
 /// Records the server-side filter that enforces a host credential when the
 /// filter is not represented by ASP.NET Core's authorization metadata.
 /// </summary>
-public sealed record EndpointHostCredentialEnforcementMetadata
+internal sealed record EndpointHostCredentialEnforcementMetadata
 {
     public EndpointHostCredentialEnforcementMetadata(string credential, string owner)
     {

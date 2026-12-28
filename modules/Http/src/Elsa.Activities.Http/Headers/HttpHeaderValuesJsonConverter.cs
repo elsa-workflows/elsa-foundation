@@ -13,7 +13,7 @@ namespace Elsa.Activities.Http.Headers;
 /// <see cref="IReadOnlyDictionary{TKey,TValue}"/> of <see cref="string"/> to <see cref="string"/> arrays. A number or
 /// boolean reads as its JSON text. An array value and null read exactly as they would without this converter.
 /// </remarks>
-public sealed class HttpHeaderValuesJsonConverter : JsonConverterFactory
+internal sealed class HttpHeaderValuesJsonConverter : JsonConverterFactory
 {
     /// <inheritdoc />
     public override bool CanConvert(Type typeToConvert) =>

@@ -17,12 +17,6 @@ Elsa.Api.AspNetCore.EndpointAuthoringMetadata.EndpointAuthoringMetadata(string! 
 Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Equals(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? other) -> bool
 Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Model.get -> string!
 Elsa.Api.AspNetCore.EndpointAuthoringModels
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.<Clone>$() -> Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata!
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Credential.get -> string!
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.EndpointHostCredentialEnforcementMetadata(string! credential, string! owner) -> void
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Equals(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? other) -> bool
-Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Owner.get -> string!
 Elsa.Api.AspNetCore.EndpointOwnerKind
 Elsa.Api.AspNetCore.EndpointOwnerKind.DynamicShell = 2 -> Elsa.Api.AspNetCore.EndpointOwnerKind
 Elsa.Api.AspNetCore.EndpointOwnerKind.Host = 0 -> Elsa.Api.AspNetCore.EndpointOwnerKind
@@ -76,9 +70,6 @@ const Elsa.Api.AspNetCore.SchemaWriteRefusalProblem.StatusCode = 409 -> int
 override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.Equals(object? obj) -> bool
 override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.GetHashCode() -> int
 override Elsa.Api.AspNetCore.EndpointAuthoringMetadata.ToString() -> string!
-override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.Equals(object? obj) -> bool
-override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.GetHashCode() -> int
-override Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.ToString() -> string!
 override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Equals(object? obj) -> bool
 override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.GetHashCode() -> int
 override Elsa.Api.AspNetCore.EndpointOwnershipMetadata.ToString() -> string!
@@ -105,8 +96,6 @@ static Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions.AddElsaEndpo
 static Elsa.Api.AspNetCore.ElsaEndpointsServiceCollectionExtensions.AddElsaJsonResponseHeaders(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Elsa.Api.AspNetCore.EndpointAuthoringMetadata.operator !=(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? left, Elsa.Api.AspNetCore.EndpointAuthoringMetadata? right) -> bool
 static Elsa.Api.AspNetCore.EndpointAuthoringMetadata.operator ==(Elsa.Api.AspNetCore.EndpointAuthoringMetadata? left, Elsa.Api.AspNetCore.EndpointAuthoringMetadata? right) -> bool
-static Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.operator !=(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? left, Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? right) -> bool
-static Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata.operator ==(Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? left, Elsa.Api.AspNetCore.EndpointHostCredentialEnforcementMetadata? right) -> bool
 static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.DynamicShell(string! ownerId, string! shellId, int generation) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
 static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Host(string! ownerId) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!
 static Elsa.Api.AspNetCore.EndpointOwnershipMetadata.Module(string! ownerId) -> Elsa.Api.AspNetCore.EndpointOwnershipMetadata!

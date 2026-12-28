@@ -26,7 +26,7 @@ namespace Elsa.Activities.Http.Receiving;
 /// <see cref="HttpEndpointRouting"/>; this class re-exposes the stimulus type for local readability but the value
 /// originates there.
 /// </remarks>
-public static partial class HttpEndpointStimulus
+internal static partial class HttpEndpointStimulus
 {
     /// <summary>The stimulus type shared by every HTTP endpoint trigger. Delegates to <see cref="HttpEndpointRouting.StimulusType"/>.</summary>
     public const string StimulusType = HttpEndpointRouting.StimulusType;

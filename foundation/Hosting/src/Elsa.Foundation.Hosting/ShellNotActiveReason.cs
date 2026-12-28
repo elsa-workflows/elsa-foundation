@@ -4,7 +4,7 @@ using CShells.Lifecycle;
 namespace Elsa.Foundation.Hosting;
 
 /// <summary>The stable codes of <see cref="ShellNotActiveReason.Code"/>, which tooling and operators match on.</summary>
-public static class ShellNotActiveReasonCodes
+internal static class ShellNotActiveReasonCodes
 {
     /// <summary>The last recorded activation failed with a fault.</summary>
     public const string ActivationFailed = "activation-failed";
@@ -29,7 +29,7 @@ public static class ShellNotActiveReasonCodes
 /// <param name="Code">One of <see cref="ShellNotActiveReasonCodes"/>.</param>
 /// <param name="Attempts">How many activations have failed in a row.</param>
 /// <param name="NextAttemptAt">The deadline selected by the last retry decision.</param>
-public sealed record ShellNotActiveReason(
+internal sealed record ShellNotActiveReason(
     string Code,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Attempts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? NextAttemptAt = null)

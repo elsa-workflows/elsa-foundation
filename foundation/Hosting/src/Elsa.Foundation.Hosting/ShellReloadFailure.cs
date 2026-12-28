@@ -32,7 +32,7 @@ namespace Elsa.Foundation.Hosting;
 /// <param name="Error">What went wrong, in words an operator can act on.</param>
 /// <param name="Refusal">The EF module's refusal behind the failure, when there is one.</param>
 /// <param name="Exception">The failure as CShells reported it.</param>
-public sealed record ShellReloadFailure(string Shell, string Error, ShellActivationRefusal? Refusal, Exception Exception)
+internal sealed record ShellReloadFailure(string Shell, string Error, ShellActivationRefusal? Refusal, Exception Exception)
 {
     /// <summary>
     /// The host's own directory, which is what <c>--host</c> needs: the persistence tool loads the package set the running host

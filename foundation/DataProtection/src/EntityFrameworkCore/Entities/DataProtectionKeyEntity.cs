@@ -4,7 +4,7 @@ namespace Elsa.Foundation.DataProtection.EntityFrameworkCore.Entities;
 /// One element of the shared key ring: a key, or a revocation, as the ASP.NET Core key manager wrote it. Rows are only ever
 /// added; the key manager never rewrites or deletes one.
 /// </summary>
-public sealed class DataProtectionKeyEntity
+internal sealed class DataProtectionKeyEntity
 {
     /// <summary>
     /// Chosen by the store as it adds the row, so no engine has to generate it. The key manager gives the order of the
