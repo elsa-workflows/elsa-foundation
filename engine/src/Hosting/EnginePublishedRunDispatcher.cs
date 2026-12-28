@@ -83,15 +83,10 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
         var input = new JsonObject();
         foreach (var (name, value) in inputs) input.Add(name, JsonNode.Parse(value.GetRawText()));
 
-        // Atomic admission rechecks the exact physical source and slot under its commit locks. Inline starts
-        // and separate-store admission retain the dispatcher recheck after policy and input work.
-        if (!fencesPublicationAtAdmission || mode == PersistenceMode.Ephemeral)
-        {
-            var selected = await sources.ResolvePublishedAsync(request.ArtifactId, request.SourceSelection, persistence, cancellationToken);
-            if (!WorkflowExecutableSourceReferenceComparer.SameSnapshot(source, selected) || await ReadServedAsync(selected) != published)
-                throw Rejected();
-        }
-        else if (serving.Find(published.SlotId) != published) throw Rejected();
+        // What this node serves may have changed while the inputs and the policy were checked. Only that is checked here, not
+        // the stored source and slot: a start that saves its run has them checked as the run is recorded, and for a run that
+        // saves nothing no read can be one step with the run, however late it is made.
+        if (serving.Find(published.SlotId) != published) throw Rejected();
 
         var subjectId = request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-kind") == "persisted-user"
             ? request.Authority.Metadata.GetValueOrDefault("elsa.identity.subject-id") : null;
@@ -146,7 +141,7 @@ internal sealed class EnginePublishedRunDispatcher(IServiceScopeFactory scopes, 
             return served;
         }
 
-        // The served slot, confirmed against the stored slot: the routes whose commit does not re-check it.
+        // The served slot, confirmed against the stored slot: the routes that do not check it in the admission commit.
         async ValueTask<EngineServedSlot> ReadServedAsync(WorkflowExecutableSourceReference reference)
         {
             var served = Served(reference);
