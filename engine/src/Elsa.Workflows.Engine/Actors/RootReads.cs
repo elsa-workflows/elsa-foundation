@@ -15,6 +15,10 @@ internal sealed class RootReads(IRootReadStore store, IWorkflowReadStore workflo
     : IActorReads, IActorTerminalOutputReads, IActorSequencedJournalReads, IActorPlaybackReads,
       IActorParkInboxReads, IActorRecordedValues, IActorCommittedStateReads, IActorCommittedRetirementReads
 {
+    internal ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(BoundScope scope, string? after,
+        int limit, CancellationToken token) =>
+        new(workflows.ReadPendingStartsAsync(scope.Tenant, after, limit, token));
+
     ValueTask<CommittedActorCheckpoint?> IActorCommittedStateReads.ReadCommittedStateAsync(BoundScope scope, ActorRef actor,
         CancellationToken cancellationToken) => ReadInspectedStateAsync(scope, actor, cancellationToken);
 

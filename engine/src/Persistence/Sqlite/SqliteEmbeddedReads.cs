@@ -45,8 +45,12 @@ public static partial class SqliteEmbeddedHosting
     private sealed class SqliteEmbeddedReads(string path, int pageSize)
         : ActorCore.IActorReads, Contract.IActorTerminalOutputReads, ActorCore.IActorSequencedJournalReads, Contract.IActorPlaybackReads,
           ActorCore.IActorParkInboxReads, Contract.IActorRecordedValues, ICommittedRootStateReads,
-          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads
+          ActorCore.IActorCommittedStateReads, ActorCore.IActorCommittedRetirementReads, IPendingRootStartReads
     {
+        public ValueTask<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(ActorCore.BoundScope scope,
+            string? after, int limit, CancellationToken token) =>
+            ReadAsync(reads => reads.ReadPendingStartsAsync(scope, after, limit, token), token, normalizeLockTimeout: true);
+
         ValueTask<bool> ActorCore.IActorCommittedRetirementReads.HasCommittedRetirementAsync(ActorCore.BoundScope scope,
             ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.HasCommittedRetirementAsync(scope, actor, cancellationToken), cancellationToken, normalizeLockTimeout: true);

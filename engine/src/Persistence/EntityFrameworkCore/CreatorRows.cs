@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -24,13 +25,22 @@ internal static class CreatorRows
         return row is null ? null : Decode(WorkflowInbox.ToEngine(row));
     }
 
+    internal static PendingRootStartHeader Header(string reference, string? start)
+    {
+        if (!IsCreator(start)) throw new StoreException(Failure.Definite, "Invalid generated root creator.");
+        var spec = ReadCreator(start!).Spec;
+        return new(reference, spec.Model, spec.Definition);
+    }
+
+    private static StoredRoot ReadCreator(string start) => DurableKeyJson.Read<StoredRoot>(start[CreatorPrefix.Length..]);
+
     internal static Message Decode(MessageEntity row)
     {
         if (row.JobGeneration != 0 || !IsCreator(row.Start) || row.Kind != Kinds.Start || row.Id != "root:" + row.Target)
             throw new StoreException(Failure.Definite, "Invalid generated root creator.");
         if (row.ReplyTo is not null && (row.Due != 0 || ReplyTo.Parse(row.ReplyTo) is not { Node.Length: > 0, Request.Length: > 0, Deadline: > 0 }))
             throw new StoreException(Failure.Definite, "Invalid reply route of a generated root creator.");
-        var stored = DurableKeyJson.Read<StoredRoot>(row.Start![CreatorPrefix.Length..]);
+        var stored = ReadCreator(row.Start!);
         var digest = FoundationRootCreator.OperationDigest(stored.Id);
         var child = row.Sender is not null;
         var validIdentity = child
