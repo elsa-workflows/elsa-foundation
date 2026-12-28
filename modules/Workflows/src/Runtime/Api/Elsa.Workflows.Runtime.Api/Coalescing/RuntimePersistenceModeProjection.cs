@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Api.Coalescing;
 /// <c>"activity-level"</c> under Durable (every activity's inspection evidence is exact) or <c>"boundary-level"</c>
 /// when checkpoints fold (evidence is folded to the segment's durable boundary).
 /// </param>
-public sealed record RuntimePersistenceModeProjection(
+internal sealed record RuntimePersistenceModeProjection(
     string PersistenceMode,
     string InspectionGranularity)
 {

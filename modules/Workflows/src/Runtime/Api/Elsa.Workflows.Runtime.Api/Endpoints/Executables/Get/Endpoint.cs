@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Executables.Get;
 [Get("runtime/workflows/executables/{artifactId}")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("handling runtime request", NotFoundArms = true)]
-public sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutable, WorkflowExecutableDetailsView>
+internal sealed class Endpoint(IWorkflowExecutableInspector inspector) : ApiEndpoint<GetWorkflowExecutable, WorkflowExecutableDetailsView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetExecutable";
 

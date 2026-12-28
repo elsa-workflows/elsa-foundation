@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Executables.Execute;
 [Post("runtime/workflows/executables/{artifactId}/execute")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeExecute)]
 [RuntimeProblems("executing workflow", ExecutableArms = true, ArgumentDetail = "Invalid execute request.")]
-public sealed class Endpoint(IWorkflowExecutionStartService starter) : ApiEndpointWithResult<ExecuteWorkflow, WorkflowExecutionStartDispatchView>
+internal sealed class Endpoint(IWorkflowExecutionStartService starter) : ApiEndpointWithResult<ExecuteWorkflow, WorkflowExecutionStartDispatchView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

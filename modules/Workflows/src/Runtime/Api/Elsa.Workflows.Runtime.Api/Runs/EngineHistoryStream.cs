@@ -5,7 +5,6 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api.Endpoints;
-using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;
 using Elsa.Workflows.Runtime.Api.Services;
@@ -33,7 +32,7 @@ internal static class EngineHistoryStream
         .WithName("WatchCommittedWorkflowHistory");
 
     private static async Task FollowAsync([AsParameters] GetRuntimeHistory request, HttpContext context,
-        IRuntimeHistoryReader history, NormalizedPrincipalValidator validator, TimeProvider time)
+        EngineRuntimeHistoryReader history, NormalizedPrincipalValidator validator, TimeProvider time)
     {
         using var lifetime = new CancellationTokenSource(Lifetime, time);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.Token);
@@ -54,15 +53,9 @@ internal static class EngineHistoryStream
             return;
         }
 
-        if (history is not EngineRuntimeHistoryReader engineHistory)
-        {
-            response.StatusCode = StatusCodes.Status501NotImplemented;
-            return;
-        }
-
         try
         {
-            var first = await ReadAsync(context, engineHistory, request, CurrentStatusAsync, token);
+            var first = await ReadAsync(context, history, request, CurrentStatusAsync, token);
             if (first.Status is { } status)
             {
                 Refuse(status);
@@ -84,7 +77,7 @@ internal static class EngineHistoryStream
 
                 // Each page opens its own bounded committed read and checks the current access binding.
                 // Advance through scanned-but-filtered entries too. Idle probes do not send a new bookmark.
-                var next = await ReadAsync(context, engineHistory, request with { Cursor = cursor }, CurrentStatusAsync, token);
+                var next = await ReadAsync(context, history, request with { Cursor = cursor }, CurrentStatusAsync, token);
                 if (next.Page is not { } current)
                 {
                     await WriteAsync(next);

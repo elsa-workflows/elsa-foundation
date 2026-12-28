@@ -12,7 +12,7 @@ namespace Elsa.Workflows.Runtime.Api.Endpoints.Instances.Get;
 [Get("runtime/workflows/instances/{workflowExecutionId}")]
 [RequirePermission(WorkflowRuntimePermissions.WorkflowRuntimeRead)]
 [RuntimeProblems("reading workflow instance")]
-public sealed class Endpoint(IWorkflowInstanceDetailsService details) : ApiEndpoint<GetWorkflowInstance, WorkflowInstanceDetailsView>
+internal sealed class Endpoint(IWorkflowInstanceDetailsService details) : ApiEndpoint<GetWorkflowInstance, WorkflowInstanceDetailsView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "GetInstance";
 

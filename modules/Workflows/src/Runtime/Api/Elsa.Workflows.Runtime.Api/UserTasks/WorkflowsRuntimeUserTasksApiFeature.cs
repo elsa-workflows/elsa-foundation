@@ -25,7 +25,7 @@ namespace Elsa.Workflows.Runtime.Api;
     DisplayName = "Workflows Runtime User Tasks and Forms API",
     Description = "Views the task inbox, edits reusable task forms, and serves actions on actor-owned tasks when task execution is selected.",
     DependsOn = new object[] { "WorkflowsRuntimeApi", "WorkflowsRuntimeUserTaskArchiveEntityFrameworkCore" })]
-public sealed class WorkflowsRuntimeUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
+public class WorkflowsRuntimeUserTasksApiFeature : IWebShellFeature, IPostConfigureShellServices
 {
     public void ConfigureServices(IServiceCollection services)
     {

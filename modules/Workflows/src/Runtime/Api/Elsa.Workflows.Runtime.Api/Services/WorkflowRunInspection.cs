@@ -1,7 +1,6 @@
 using Elsa.Workflows.Runtime.Inspection.Core;
 using System.Text.Json;
 using Elsa.Tasks.Core;
-using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Api.Handlers;
 using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Requests;

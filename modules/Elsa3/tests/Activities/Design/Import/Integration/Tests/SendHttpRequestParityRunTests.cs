@@ -63,8 +63,8 @@ public sealed class SendHttpRequestParityRunTests
             var call = Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "call");
             Assert.Equal(ActivityExecutionStatus.Completed, call.Status);
             Assert.Single(run.Activities, activity => activity.AuthoredActivityId == "after" && activity.Status == ActivityExecutionStatus.Completed);
-            Assert.Equal(published.ArtifactId, run.Workflow!.PinnedExecutable.ArtifactId);
-            Assert.Equal(published.SourceReferenceId, run.Workflow.PinnedSource?.SourceReferenceId);
+            Assert.Equal(published.ArtifactId, run.Workflow!.ArtifactId);
+            Assert.Equal(published.SourceReferenceId, run.Workflow.SourceReferenceId);
         }
     }
 

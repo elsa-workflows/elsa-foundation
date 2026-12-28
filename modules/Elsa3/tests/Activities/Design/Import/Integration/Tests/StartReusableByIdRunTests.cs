@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Runtime.Core.Constants;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa3.Activities.Design.Import.Integration.Tests.Support;
 using Xunit;
@@ -253,7 +252,7 @@ public sealed class StartReusableByIdRunTests
     private static async Task<KeyValuePair<string, long>[]> WorkflowRowsAsync(Elsa3ImportHost host) =>
         (await host.CountDesignRowsAsync()).Where(table => table.Key.Contains("workflow_definition", StringComparison.Ordinal)).OrderBy(table => table.Key, StringComparer.Ordinal).ToArray();
 
-    private static string? InstanceName(RunState run) => run.Workflow!.SystemMetadata.GetValueOrDefault(RuntimeMetadataKeys.InstanceName);
+    private static string? InstanceName(RunState run) => run.Workflow!.InstanceName;
 
     private static JsonArray Export(params string[] fixtures) => JsonNode.Parse(Elsa3ImportHost.Collection(fixtures))!.AsArray();
 

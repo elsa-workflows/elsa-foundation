@@ -61,7 +61,7 @@ public sealed class ReusableBodyWaitTests
         await AssertApprovedAsync(host, caller, await host.WaitForSettledAsync(waiting));
     }
 
-    private static async Task<ActivityExecutionInspectionSummaryProjection> AssertApprovedAsync(
+    private static async Task<RunActivity> AssertApprovedAsync(
         Elsa3ImportHost host, PublishedWorkflow caller, RunState run)
     {
         Assert.True(run.Workflow?.Status == WorkflowExecutionStatus.Completed, run.Describe());

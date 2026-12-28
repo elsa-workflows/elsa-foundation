@@ -7,7 +7,6 @@ using CShells.Features;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Runtime.Api.Authorization;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Hosting;
@@ -32,7 +31,7 @@ public sealed class RuntimeExecutionSliceDependencyTests
     public void RuntimeApi_DoesNotReferenceWorkflowDesignOrPublishing()
     {
         AssertNoReferences(
-            typeof(WorkflowRuntimePermissions).Assembly,
+            typeof(WorkflowsRuntimeApiFeature).Assembly,
             "Elsa.Workflows.Design.",
             "Elsa.Workflows.Publishing.");
     }
