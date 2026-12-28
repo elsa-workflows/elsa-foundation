@@ -100,10 +100,11 @@ public interface IActorParkInboxReads
 {
     /// <summary>
     /// Whether the selected Park can be recovered in this mode. A Retry needs one failed delivery that can be delivered again. A Resume needs a
-    /// committed state to go on from.
+    /// committed state to go on from. Neither is possible once more has arrived than one recovery can deliver. False for every other mode.
+    /// The actor can still refuse the command, when it can't restore what it waited for.
     /// </summary>
     ValueTask<bool> CanRecoverAsync(BoundScope scope, ActorRef actor, string selection, RecoverMode mode,
-        CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+        CancellationToken cancellationToken = default);
 
     /// <summary>Returns null if the selected mark changed or the Park advanced since the preceding page.</summary>
     ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,

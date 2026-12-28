@@ -43,7 +43,7 @@ ValueTask<Page<DeliveryView>> InboxAsync(BoundScope scope, ActorRef actor, PageT
 ```
 
 [`IActorParkInboxReads`](Reads.cs) *(Core — Elsa.Actors.Core)*. Support operators inspecting a park.
-The recovery check defaults to false. The inbox read returns null if the selection changed.
+The recovery check says which modes an operator can use. The inbox read returns null if the selection changed.
 
 ```csharp
 ValueTask<bool> CanRecoverAsync(BoundScope scope, ActorRef actor, string selection, RecoverMode mode,

@@ -100,7 +100,7 @@ internal static class RootParkRetryChecks
                     "a workflow that has a state offers a Retry and a Resume");
                 for (var index = 0; index <= InMemoryStore.ParkPageLimit; index++)
                     await admission.AdmitDirectAsync(tenant, crowded.Id, "arrival-" + index, "note", null, cancellationToken: token);
-                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.Done) > InMemoryStore.ParkPageLimit);
+                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Done) > InMemoryStore.ParkPageLimit);
                 Check(!await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && !await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
                     "it offers neither once more has arrived than one recovery can deliver");
             }

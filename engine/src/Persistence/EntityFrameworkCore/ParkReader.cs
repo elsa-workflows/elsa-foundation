@@ -38,7 +38,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
 
     /// <summary>
     /// Whether an operator can recover the workflow: by delivering the message on which it failed again, or by going on without it. A workflow
-    /// that failed at its start has no state to go on from.
+    /// that failed at its start has no state to go on from. Either way, one commit has to settle everything that arrived since.
     /// </summary>
     internal static async Task<bool> CanRecoverAsync(EngineDb db, string tenant, string reference, FoundationParkMark mark, RecoverMode mode,
         CancellationToken token)
@@ -48,7 +48,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
             mode switch
             {
                 RecoverMode.Retry => await park.ReadFailedDeliveryAsync(token) is not null,
-                RecoverMode.Resume => await park.HasStateAsync(token),
+                RecoverMode.Resume => await park.CanGoOnAsync(token),
                 _ => false
             };
     }
@@ -178,8 +178,9 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));
     }
 
-    private Task<bool> HasStateAsync(CancellationToken token) =>
-        engine.Set<StoredActor>().AnyAsync(row => row.Id == workflow.Id && row.Partition == workflow.Partition && row.StateWire != null, token);
+    private async Task<bool> CanGoOnAsync(CancellationToken token) =>
+        !workflow.Suspended && workflow.ParkClearing is null &&
+        await engine.Set<StoredActor>().AnyAsync(row => row.Id == workflow.Id && row.Partition == workflow.Partition && row.StateWire != null, token);
 
     private Task<bool> KeepsStartAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
