@@ -1,8 +1,8 @@
-import React, { Activity, useContext, useMemo } from "react";
+import React, { Activity, useMemo } from "react";
 // The provider must come from the shared SDK runtime that modules import, not the host's own copy of
 // `../../sdk`, or module hooks would read a different React context.
 import { StudioWorkspaceTabProvider, type StudioWorkspaceTabHandle, type StudioWorkspaceTabTitle } from "@elsa-workflows/studio-sdk";
-import { StudioButton, StudioResultState, StudioShellBreadcrumbTarget } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioResultState } from "@elsa-workflows/studio-ui";
 import type { WorkspaceTab } from "./model";
 import { workspacePanelDomId, workspaceTabDomId } from "./WorkspaceTabStrip";
 
@@ -49,7 +49,6 @@ export function WorkspaceTabPanels({ baseId, tabs, activeId, hasStrip, renderScr
 }
 
 function WorkspaceTabPanel({ baseId, tab, active, hasStrip, title, renderScreen, setTitle, isActive, holdWork, onCloseTab }: { baseId: string; tab: WorkspaceTab; active: boolean; hasStrip: boolean; title: string; renderScreen(location: string): React.ReactNode; setTitle(id: string, title: StudioWorkspaceTabTitle | null): void; isActive(id: string): boolean; holdWork(id: string): () => void; onCloseTab(id: string): void }) {
-  const breadcrumbTarget = useContext(StudioShellBreadcrumbTarget);
   const handle = useMemo<StudioWorkspaceTabHandle>(() => ({ id: tab.id, active, location: tab.location, isActive: () => isActive(tab.id), holdWork: () => holdWork(tab.id), setTitle: value => setTitle(tab.id, value) }), [active, isActive, holdWork, setTitle, tab.id, tab.location]);
   // Background tabs re-render only for their own state; a new shell render does not reach them.
   const screen = useMemo(() => renderScreen(tab.location), [renderScreen, tab.location]);
@@ -62,11 +61,9 @@ function WorkspaceTabPanel({ baseId, tab, active, hasStrip, title, renderScreen,
     >
       <Activity mode={active ? "visible" : "hidden"}>
         <StudioWorkspaceTabProvider value={handle}>
-          <StudioShellBreadcrumbTarget.Provider value={active ? breadcrumbTarget : null}>
-            <WorkspaceTabBoundary resetKey={tab.location} title={title} onClose={() => onCloseTab(tab.id)}>
-              {screen}
-            </WorkspaceTabBoundary>
-          </StudioShellBreadcrumbTarget.Provider>
+          <WorkspaceTabBoundary resetKey={tab.location} title={title} onClose={() => onCloseTab(tab.id)}>
+            {screen}
+          </WorkspaceTabBoundary>
         </StudioWorkspaceTabProvider>
       </Activity>
     </div>

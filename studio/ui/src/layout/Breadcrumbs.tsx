@@ -1,5 +1,4 @@
-import React, { createContext, useContext } from "react";
-import { createPortal } from "react-dom";
+import React from "react";
 import { rememberOpenedAfterBreadcrumb } from "../templates/useReturnToRow";
 import { withLastSearch } from "../templates/useStudioListSearch";
 import "./Breadcrumbs.css";
@@ -33,17 +32,8 @@ export function StudioBreadcrumbs({ items, current, renderLink, className, ...pr
     </ol>
   </nav>;
 }
-// Undefined is a standalone host. Null is a Studio shell whose outlet is unavailable
-// (first mount or a background workspace tab).
-export const StudioShellBreadcrumbTarget = createContext<HTMLElement | null | undefined>(undefined);
 
-/**
- * Renders route breadcrumbs inline inside `StudioPageHeader` / `StudioEditorPage` by default,
- * or portals into a custom host outlet when `StudioShellBreadcrumbTarget` is explicitly supplied.
- */
+/** The trail of a route, rendered in its page header. Renders nothing for a route without ancestors or a label. */
 export function StudioShellBreadcrumbs(props: StudioBreadcrumbsProps) {
-  const target = useContext(StudioShellBreadcrumbTarget);
-  if (target === null) return null;
-  if (target === undefined) return props.items.length > 0 || props.current != null ? <StudioBreadcrumbs {...props} /> : null;
-  return props.items.length > 0 ? createPortal(<StudioBreadcrumbs {...props} current={undefined} />, target) : null;
+  return props.items.length > 0 || props.current != null ? <StudioBreadcrumbs {...props} /> : null;
 }

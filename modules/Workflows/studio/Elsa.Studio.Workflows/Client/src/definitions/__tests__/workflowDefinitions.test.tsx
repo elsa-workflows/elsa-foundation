@@ -378,6 +378,13 @@ it("shows Save view only when the list differs from Default or the applied saved
   select(field("Sort"), "name");
   expect(viewsTrigger()!.textContent).toContain("Recent invoices (changed)");
   expect(button("Save view")).toBeDefined();
+
+  // Default is the list without any choice, not only without the name of a view.
+  click(viewsTrigger()!);
+  click([...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")].find(item => item.textContent === "Default")!);
+  await vi.waitFor(() => expect(viewsTrigger()!.textContent).toContain("Default"));
+  expect(button("Save view")).toBeUndefined();
+  expect(window.location.search).not.toMatch(/view=|search=|sort=|tagFilters=/);
 });
 
 it("shows Loading tags… while tags load, then No tags yet with Create when the user can manage tags", async () => {

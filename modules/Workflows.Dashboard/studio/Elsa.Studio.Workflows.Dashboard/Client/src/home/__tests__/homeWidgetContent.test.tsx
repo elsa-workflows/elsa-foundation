@@ -85,6 +85,10 @@ describe("Home widget content", () => {
     const host=render(<QuickActionsWidget runtimeAvailable={false} />);
     expect(host.querySelectorAll(".home-action")).toHaveLength(2);expect(host.querySelector(".home-action-shortcut")).toBeNull();
   });
+  it("omits the activities card when the server has no reusable activities", () => {
+    const host = render(<QuickActionsWidget activitiesAvailable={false} />);
+    expect([...host.querySelectorAll(".home-action")].map(card => card.getAttribute("href"))).toEqual(["/workflows/definitions"]);
+  });
   it("qualifies resource hrefs for copy and modified-click navigation",() => {
     window.history.replaceState({},"","/?backend=runtime");
     const host=render(<RecentRunsWidget {...props} snapshot={[{id:"shared-id",name:"Runtime only",status:"Running"}]} />);

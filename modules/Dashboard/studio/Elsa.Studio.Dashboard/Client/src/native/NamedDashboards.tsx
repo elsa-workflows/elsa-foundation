@@ -66,6 +66,11 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
   }, [native, kind, ownership]);
   useEffect(() => { setItems([]); void load(submittedSearch.current); return () => request.current?.abort(); }, [load]);
   const loadRef = useRef(load); loadRef.current = load;
+  useEffect(() => {
+    if (search === submittedSearch.current) return;
+    const timer = window.setTimeout(() => void loadRef.current(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const deleteResource = async (item: DashboardResource) => {
     if (!item.capabilities.canDelete || deletingRef.current) return;
     const scope = JSON.stringify([ownership, submittedSearch.current]);
@@ -127,7 +132,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
         resource={{ singular: kind, plural }}
         items={items}
         getKey={item => item.id}
-        loading={loading && !loadingMore}
+        loading={(loading && !loadingMore) || search !== appliedSearch}
         error={error ?? null}
         notice={deleteError ? <StudioAlert tone="danger">{deleteError}</StudioAlert> : undefined}
         onRefresh={() => load(appliedSearch)}
@@ -150,10 +155,7 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
         search={{
           value: search,
           inputRef: searchInput,
-          onChange: value => {
-            setSearch(value);
-            void load(value);
-          }
+          onChange: setSearch
         }}
         onOpen={item => navigate(resourcePath(kind, item.id))}
         rowActions={{
