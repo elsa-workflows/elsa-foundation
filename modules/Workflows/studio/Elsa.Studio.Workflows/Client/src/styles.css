@@ -150,6 +150,10 @@
   gap: 8px;
 }
 
+/* One row holds the way back and the title, which is the last part of the trail. */
+:is(.wf-detail-header__identity, .wf-editor-identity) > .studio-breadcrumbs { flex: none; margin: 0; }
+:is(.wf-detail-header__identity, .wf-editor-identity) > .studio-breadcrumbs li::after { color: var(--studio-text-muted); content: "›" / ""; }
+
 .wf-detail-header__title {
   min-width: 0;
   overflow: hidden;

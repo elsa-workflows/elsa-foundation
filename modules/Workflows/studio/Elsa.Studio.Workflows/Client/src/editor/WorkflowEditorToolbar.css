@@ -16,25 +16,6 @@
   gap: 8px;
 }
 
-.wf-editor-identity .studio-breadcrumbs {
-  width: 100%;
-  margin-bottom: 0;
-}
-
-.wf-editor-identity .studio-breadcrumbs ol {
-  flex-wrap: nowrap;
-}
-
-.wf-editor-identity .studio-breadcrumbs li:last-child,
-.wf-editor-identity .studio-breadcrumb-current {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.wf-editor-identity .studio-breadcrumb-current {
-  display: flex;
-}
-
 .wf-editor-title {
   display: flex;
   min-width: 0;

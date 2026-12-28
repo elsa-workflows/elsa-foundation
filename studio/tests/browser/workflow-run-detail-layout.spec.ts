@@ -68,6 +68,8 @@ for (const width of [390, 1440, 2400]) {
     expect(titleBox.height).toBeLessThanOrEqual(32);
     const actionsBox = (await header.locator(".wf-detail-header__actions").boundingBox())!;
     const breadcrumbBox = (await header.getByRole("link", { name: "Runs", exact: true }).boundingBox())!;
+    // The title already names the run, so the trail beside it stays one short line.
+    expect((await header.getByRole("navigation", { name: "Breadcrumb", exact: true }).boundingBox())!.height).toBeLessThanOrEqual(24);
     const canvasBox = (await canvas.boundingBox())!;
     const headerBox = (await header.boundingBox())!;
     expect(canvasBox.height).toBeGreaterThan(600);

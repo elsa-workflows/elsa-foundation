@@ -50,9 +50,10 @@ function LongNameFixture() {
   const [showShare, setShowShare] = useState(false);
   const params = new URLSearchParams(window.location.search);
   const name = params.has("shortName") ? "Operations" : `Metric${"A".repeat(164)}`;
-  const dashboard: DashboardResource = { id: "dashboard", kind: "dashboard", revision: "1", name, description: "A legal dashboard name", ownerId: "viewer", tiles: [],
+  const dashboard: DashboardResource = { id: "dashboard", kind: "dashboard", revision: "1", name, description: "A legal dashboard name", ownerId: "viewer",
+    tiles: params.has("includedQuestion") ? [{ id: "tile", questionId: pickerQuestion.id, size: "medium", referenceState: "available" }] : [],
     capabilities: { canRead: true, canEdit: true, canCopy: true, canDelete: true, canShare: true }, createdAt: "", updatedAt: "" };
-  const api = { get: async () => dashboard, audience: async () => ({ items: [] }), candidates: async () => ({ items: [] }), share: async () => dashboard } as unknown as DashboardApi;
+  const api = { get: async (kind: string) => kind === "question" ? { ...pickerQuestion, name: "Started run quality" } : dashboard, audience: async () => ({ items: [] }), candidates: async () => ({ items: [] }), share: async () => dashboard } as unknown as DashboardApi;
   return <main style={{ padding: 24 }}><StudioPage className="named-workspace"><div className="named-editor-content">
     <StudioPageHeader headingLevel={2} title={name} description="Revision 1" actions={<>
       <StudioButton variant="primary">Save layout</StudioButton><StudioButton>Copy saved version</StudioButton>

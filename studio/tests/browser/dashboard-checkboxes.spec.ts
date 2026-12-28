@@ -172,6 +172,18 @@ for (const width of [320, 360, 1280]) {
   });
 }
 
+test("sharing a dashboard keeps space around and inside its included questions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.goto("/dashboard-checkboxes.html?longName&shortName&includedQuestion");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const review = page.getByRole("region", { name: "Included question access review", exact: true });
+  await expect(review.getByRole("button", { name: "Copy Started run quality as an independent question", exact: true })).toBeVisible();
+  const gaps = (parts: Element[]) => parts.slice(1).map((part, index) => part.getBoundingClientRect().top - parts[index].getBoundingClientRect().bottom);
+  for (const parts of [review.locator(":scope > *"), review.getByRole("listitem").locator(".named-dependency-details > *")]) {
+    expect(Math.min(...await parts.evaluateAll(gaps))).toBeGreaterThanOrEqual(8);
+  }
+});
+
 test("normal native dashboard headings retain their desktop action row", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.goto("/dashboard-checkboxes.html?longName&shortName");

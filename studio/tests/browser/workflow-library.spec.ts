@@ -82,6 +82,19 @@ test("tags, a saved view and favorites organize a workflow", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "No saved views yet" })).toBeVisible();
 });
 
+test("a saved view with a long name stays inside a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto("/?mode=workflow-library");
+  const views = page.getByRole("button", { name: /^Views:/ });
+  await views.click();
+  await page.getByRole("menuitem", { name: "Save current view…" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Deleted order workflows of the finance department");
+  await page.getByRole("button", { name: "Save as new view" }).click();
+  await expect(views).toHaveAccessibleName("Views: Deleted order workflows of the finance department");
+  const box = (await views.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+});
+
 test("Saved views identify Definitions as their parent", async ({ page }) => {
   await page.goto("/workflows/views?mode=workflow-library");
 
