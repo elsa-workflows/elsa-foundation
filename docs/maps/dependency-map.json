@@ -6321,19 +6321,14 @@
       "sub_domain": "Planning",
       "role": "feature/implementation",
       "declared_target_framework": null,
-      "packable": true,
-      "package_id": "Elsa.Modularity.Planning",
-      "line": "B",
+      "packable": false,
+      "package_id": null,
+      "line": null,
       "edges": [
         {
           "type": "internal",
           "id": "Elsa.Serialization.Core",
           "path": "foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj"
-        },
-        {
-          "type": "pinned-transitive",
-          "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
-          "version": "10.0.12"
         }
       ]
     },
