@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Hosting;
@@ -125,7 +126,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     Assert.Equal(RuntimePostCommitOutboxStatus.Delivered, accepted.Status);
                     Assert.True(await services.GetRequiredService<RuntimeDbContext>().IsPinnedAsync(material.Identity.ArtifactId, token));
                     var reads = await shell.ReadAsync(token);
-                    var owner = EmbeddedTenant.Bind(Persistence.Value);
+                    var owner = EmbeddedActorTenant.Bind(Persistence.Value);
                     var finished = await WaitForAsync(reads, owner, new(receipt.ActorReference),
                         actor => actor.Header.Status == ActorCore.ActorStatus.Finished, token);
                     var result = await Assert.IsAssignableFrom<Contract.IActorTerminalOutputReads>(reads)

@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Text.Json;
 using Elsa.Actors.Core;
 using Elsa.Actors.Counter;
@@ -20,7 +21,7 @@ public sealed class CounterCancellationTests
         try
         {
             var path = Path.Join(folder.FullName, "engine.db");
-            var tenant = EmbeddedTenant.Bind("default");
+            var tenant = EmbeddedActorTenant.Bind("default");
             var counter = new CounterActor(delayMilliseconds: 60_000);
             var store = new SqliteEmbeddedFoundation(path, "counter-owner", counter.Type);
             await store.PrepareStoreAsync((connection, stop) =>

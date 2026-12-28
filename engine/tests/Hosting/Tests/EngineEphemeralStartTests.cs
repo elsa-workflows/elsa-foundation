@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text;
@@ -186,7 +187,7 @@ public sealed class EngineEphemeralStartTests
         private readonly EngineTestStores _stores;
         private readonly ServiceProvider _services;
         private readonly EngineShellRuntime _shell;
-        private readonly ActorCore.BoundScope _tenant = EmbeddedTenant.Bind(Scope.Value);
+        private readonly ActorCore.BoundScope _tenant = EmbeddedActorTenant.Bind(Scope.Value);
 
         private Host(EngineTestStores stores, PersistenceMode defaultMode)
         {

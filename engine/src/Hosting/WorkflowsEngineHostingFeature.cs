@@ -180,7 +180,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
     {
         if (TenantRequestsPerSecond < 1)
             throw new InvalidOperationException("Set TenantRequestsPerSecond to 1 or more.");
-        var publisherScope = PreparedStandaloneStarts ? EmbeddedTenant.Bind(Tenant) : null;
+        var publisherScope = PreparedStandaloneStarts ? EmbeddedActorTenant.Bind(Tenant) : null;
         var storage = EngineShellStorage.Create(Provider, SqlitePath, ConnectionString, TenantRequestsPerSecond, publisherScope);
         PreparedStandaloneRequestFanOut = storage.ServesStandaloneSources;
         PreparedStandaloneRequestResponses = storage.ServesStandaloneSources;
@@ -250,7 +250,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
             throw new InvalidOperationException("Protected standalone HTTP requires the source-owned standalone handoff.");
         if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(EngineShellStorage)))
             throw new InvalidOperationException("The shell must select one Engine hosting feature.");
-        var tenant = EmbeddedTenant.Bind(Tenant);
+        var tenant = EmbeddedActorTenant.Bind(Tenant);
         var testTenant = EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var persistenceScope = new PersistenceScope(tenant.Tenant);
         var proposedRetention = new ActorRetentionWindows(RetentionWindow(FinishedRetentionSeconds, nameof(FinishedRetentionSeconds)),

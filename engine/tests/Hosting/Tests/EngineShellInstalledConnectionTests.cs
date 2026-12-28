@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Collections.Concurrent;
 using System.Net;
@@ -84,7 +85,7 @@ public sealed class EngineShellInstalledConnectionTests
         try
         {
             var tenant = new PersistenceScope(PersistenceScope.DefaultValue);
-            var scope = EmbeddedTenant.Bind(tenant.Value);
+            var scope = EmbeddedActorTenant.Bind(tenant.Value);
             await using var host = BuildHost(directory);
             await using (var setup = await host.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(tenant))
             {

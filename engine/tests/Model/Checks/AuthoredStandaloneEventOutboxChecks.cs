@@ -1,4 +1,3 @@
-using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
@@ -17,7 +16,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
     private const string Key = "event:standalone-bridge";
     private const string First = """{"order":42}""";
     private static readonly string Second = "[\"raw\",\"x\"]" + '\0';
-    private static readonly ActorCore.BoundScope Scope = EmbeddedTenant.Bind("published");
+    private static readonly ActorCore.BoundScope Scope = EmbeddedActorTenant.Bind("published");
     private static readonly ActorCore.BoundScope Foreign = ContractScopes.Bind("foreign");
     private static readonly ActorCore.BoundScope Isolated = EmbeddedActorTenant.Isolate(Scope, "test-run");
 

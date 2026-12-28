@@ -6,7 +6,7 @@
     <ProjectReference Include="../../../../src/Model/Elsa.Workflows.Engine.Model.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
-    <Using Include="Elsa.Workflows.Engine.Hosting" />
+    <Using Include="Elsa.Actors.Hosting" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />
   </ItemGroup>

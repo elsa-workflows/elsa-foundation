@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Net.Http.Json;
@@ -93,7 +94,7 @@ public sealed partial class EngineStandalonePreparedStartTests
             var path = stores.FoundationPath;
             var foundation = stores.Foundation;
             var runtime = stores.Runtime;
-            var owner = EmbeddedTenant.Bind(Persistence.Value);
+            var owner = EmbeddedActorTenant.Bind(Persistence.Value);
             var expressions = new StandaloneHttpExpressions();
             var proofs = new DelayedFirstBirthAcknowledgement();
             var clock = !server && actorWaits ? new StandaloneHttpClock() : null;

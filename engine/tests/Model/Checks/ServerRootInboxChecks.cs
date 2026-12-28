@@ -24,7 +24,7 @@ internal static class ServerRootInboxChecks
         var store = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var blue = EmbeddedTenant.Bind("inbox-blue");
+        var blue = EmbeddedActorTenant.Bind("inbox-blue");
         var red = ContractScopes.Bind("inbox-red");
         var probe = new Probe();
         var read = await ProductStore.OpenReadsAsync(store, Open, stop, pageSize: 1);

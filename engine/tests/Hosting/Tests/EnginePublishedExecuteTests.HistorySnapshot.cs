@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
@@ -117,7 +118,7 @@ public sealed partial class EnginePublishedExecuteTests
             await app.StartAsync(token);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
             using var http = new HttpClient { BaseAddress = new(address) };
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
             var journal = Assert.IsAssignableFrom<ActorCore.IActorSequencedJournalReads>(reads);
             var playback = Assert.IsAssignableFrom<Contract.IActorPlaybackReads>(reads);

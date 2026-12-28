@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
@@ -284,7 +285,7 @@ public sealed partial class EnginePublishedExecuteTests
             var reference = Assert.IsType<string>(receipt.WorkflowExecutionId);
             // A first turn that committed the finished run says so; the harness then reads nothing.
             if (receipt.ActorStatus == nameof(ActorCore.ActorStatus.Finished)) return;
-            var bound = EmbeddedTenant.Bind(Scope.Value);
+            var bound = EmbeddedActorTenant.Bind(Scope.Value);
             // The harness's own reads are not the workload: a waiting run is first read after its 50 ms timer.
             if (executable == waiting) await Task.Delay(60, token);
             var waited = Stopwatch.StartNew();

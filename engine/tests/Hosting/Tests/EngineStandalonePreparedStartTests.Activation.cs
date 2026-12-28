@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Security.Claims;
@@ -122,7 +123,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 }
                 Assert.Equal(2, recoverableProof.Births.Distinct().Count());
                 var reads = await shell.ReadAsync(token);
-                var owner = EmbeddedTenant.Bind(Persistence.Value);
+                var owner = EmbeddedActorTenant.Bind(Persistence.Value);
                 foreach (var id in recoverableProof.Births)
                     await WaitForAsync(reads, owner, new(id), state => state.Header.Status == Contract.ActorStatus.Finished, token);
             }

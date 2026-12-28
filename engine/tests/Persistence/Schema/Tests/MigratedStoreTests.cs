@@ -1,7 +1,6 @@
 using Elsa.Actors.Hosting;
 using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Actors.Core;
@@ -21,7 +20,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 public sealed class MigratedStoreTests : IDisposable
 {
     private const string ActorType = "workflow";
-    internal static readonly BoundScope Tenant = EmbeddedTenant.Bind("schema");
+    internal static readonly BoundScope Tenant = EmbeddedActorTenant.Bind("schema");
     private static readonly EfMigrateOptions Validate = new() { Policy = EfMigratePolicy.Validate };
     private static readonly EfMigrateOptions AutoMigrate = new() { Policy = EfMigratePolicy.AutoMigrate };
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("elsa-schema-");

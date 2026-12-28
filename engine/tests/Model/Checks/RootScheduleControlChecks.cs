@@ -35,7 +35,7 @@ internal static class RootScheduleControlChecks
         const string definition = "workflow-with-schedule";
         const string key = "schedule:workflow-with-schedule:timer";
         const string raceKey = "schedule:workflow-with-schedule:race";
-        var scope = EmbeddedTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
+        var scope = EmbeddedActorTenant.Bind(ContractScopes.LongestTenant("schedule-fixture"));
         var path = directory is null ? null : Path.Combine(directory, "actors.db");
         var options = new DbContextOptionsBuilder<EngineDb>();
         var sqlite = path is null ? null : new SqliteEmbeddedFoundation(path, node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);

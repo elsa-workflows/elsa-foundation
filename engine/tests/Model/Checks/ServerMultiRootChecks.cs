@@ -23,7 +23,7 @@ internal static class ServerMultiRootChecks
         var foundation = new ServerFoundation(ingress,
             store.OpenRootReads(await ingress.OpenJournalCursorAsync(stop), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
-        var scope = EmbeddedTenant.Bind(Primary);
+        var scope = EmbeddedActorTenant.Bind(Primary);
         string[] tenants = [Primary, Secondary];
         ActorCore.ActorRef[] actors = birth ? [await Start(foundation, scope, "start", stop),
             new(await CallSecondaryAsync(stop, "start"))]

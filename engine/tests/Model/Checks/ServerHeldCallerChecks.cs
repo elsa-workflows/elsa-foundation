@@ -87,7 +87,7 @@ internal static class ServerHeldCallerChecks
         var foundation = await ServerHosting.OpenFoundationAsync(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             ServerHosting.CreateRequests(Open, Node, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType), cancellationToken: stop);
         var clock = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var scope = EmbeddedTenant.Bind("held-callers");
+        var scope = EmbeddedActorTenant.Bind("held-callers");
         var escalated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var service = new ServerHostedService(Open, Node, actor, message => escalated.TrySetResult(message),
             new() { PollInterval = TimeSpan.FromMilliseconds(20) }, requests: foundation.Requests).WithJobs(scope.Tenant, actor);

@@ -44,7 +44,7 @@ internal static class QualifiedParkedWorkerResultChecks
 
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
-            var scope = EmbeddedTenant.Bind(Tenant);
+            var scope = EmbeddedActorTenant.Bind(Tenant);
             var initial = new StartSpec(Kind, scenario);
             var target = server ? new ActorCore.ActorRef((await admission.AdmitAsync(Tenant, "start", initial, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(Tenant, "start", initial, null, null, token)).Actor!.Value;

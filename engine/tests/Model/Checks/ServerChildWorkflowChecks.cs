@@ -53,7 +53,7 @@ internal static class ServerChildWorkflowChecks
         using var http = new HttpClient(partner);
         var actor = new ChildFixtureActor(new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(aliases,
             new NativeOptions { Http = new NativeHttpOptions { Client = http } })]), creatorFaultChild);
-        var scope = EmbeddedTenant.Bind("workflow-children");
+        var scope = EmbeddedActorTenant.Bind("workflow-children");
         var protection = protectBirths ? new ChildBirthProtectionChecks(Open, scope) : null;
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, actor.Type,
             (bound, _, kind) => ReferenceEquals(bound, scope) && kind == ActorCore.Kinds.Recover,

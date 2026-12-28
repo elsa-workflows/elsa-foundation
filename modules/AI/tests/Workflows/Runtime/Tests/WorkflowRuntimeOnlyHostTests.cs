@@ -1,9 +1,9 @@
+using Elsa.Actors.Hosting;
 using System.Text.Json;
 using CShells.DependencyInjection;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Api.Capabilities;
 using Elsa.Events;
 using Elsa.Foundation.Identity.Extensions;
@@ -166,7 +166,7 @@ public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigu
         WorkflowPublicationDefaults.Add(services);
         services.AddFoundationIdentityAbstractions();
         services.AddSingleton<IPersistenceAccessContextAccessor, Access>();
-        services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
+        services.AddSingleton(new EngineRuns(EmbeddedActorTenant.Bind(Tenant), _ => ValueTask.FromResult<IActorReads>(new Reads())));
         runtime.ConfigureServices(services);
 
         services.Replace(ServiceDescriptor.Scoped<IAssistantToolAuthorizer>(_ => new WorkflowRuntimeAssistantTestHost.Authorizer()));

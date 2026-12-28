@@ -27,7 +27,7 @@ internal static class ServerHostLifetimeChecks
             throw new InvalidOperationException("The host lifetime fixture requires an empty database.");
         var store = new EfStore(Open);
         await ProductStore.PrepareAsync(observer, token);
-        var scope = EmbeddedTenant.Bind("host-lifetime");
+        var scope = EmbeddedActorTenant.Bind("host-lifetime");
         var ingress = new ServerRootIngress(new(Open, TimeSpan.FromHours(1)), WaitingActor.Name);
         var reads = await ProductStore.OpenReadsAsync(store, Open, token);
         var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(WaitingActor.Name, "fixture")),

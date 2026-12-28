@@ -1,4 +1,3 @@
-using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Model.Checks;
 using System.Diagnostics;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -76,7 +75,7 @@ internal static partial class WorkbenchChecks
         {
             var actorDatabase = PostgresDatabase("ENGINE_WORKBENCH_ACTOR_POSTGRES");
             var options = new DbContextOptionsBuilder<EngineDb>().UseServer(actorDatabase.ConnectionString).Options;
-            var published = EmbeddedTenant.Bind("default");
+            var published = EmbeddedActorTenant.Bind("default");
             var test = EmbeddedActorTenant.Isolate(published, "workflow-test-run");
             EngineDb Open() => ServerHosting.CreateContext(options, WorkflowActorType.ActorType, publisherScope: published);
             var reads = await Elsa.Workflows.Engine.Model.Checks.ProductStore.OpenReadsAsync(new EfStore(Open), Open, token);

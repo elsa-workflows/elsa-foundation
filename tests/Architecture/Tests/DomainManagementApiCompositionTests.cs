@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using CShells;
 using CShells.AspNetCore.Configuration;
 using CShells.AspNetCore.Extensions;
@@ -30,7 +31,6 @@ using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Services;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
-using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Core.Models;
@@ -486,7 +486,7 @@ public sealed class DomainManagementApiCompositionTests
             new WorkflowsPublishingApiFeature().ConfigureServices(builder.Services);
             var runtimeApi = new WorkflowsRuntimeApiFeature();
             runtimeApi.ConfigureServices(builder.Services);
-            builder.Services.AddSingleton(new EngineRuns(EmbeddedTenant.Bind("default"),
+            builder.Services.AddSingleton(new EngineRuns(EmbeddedActorTenant.Bind("default"),
                 _ => ValueTask.FromResult<IActorReads>(new EmptyActorReads())));
             runtimeApi.PostConfigureServices(builder.Services);
             new StructuredLogsFeature().ConfigureServices(builder.Services);

@@ -28,7 +28,7 @@ internal static class ServerRootOperatorChecks
             await ProductStore.PrepareAsync(Open, ct);
         }
         var journal = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 8);
-        var blue = EmbeddedTenant.Bind("blue");
+        var blue = EmbeddedActorTenant.Bind("blue");
         var basic = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var operatorApi = new ServerFoundation(admission, journal, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
             (scope, kind) => ReferenceEquals(scope, blue) && kind is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);

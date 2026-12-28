@@ -37,7 +37,7 @@ internal static class ServerShippedHistoryChecks
         await ProductStore.PrepareAsync(Open, stop);
 
         // A root of the real store path: started, finished, then retired by a selected Delete.
-        var tenant = EmbeddedTenant.Bind("compose");
+        var tenant = EmbeddedActorTenant.Bind("compose");
         var cursor = await admission.OpenJournalCursorAsync(stop);
         var reads = cold.OpenRootReads(cursor, 12);
         var ingress = ProductStore.OpenIngress(Open, PublicActor.ActorType,

@@ -52,7 +52,7 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class EngineRunListTests
 {
     private const string Tenant = "default";
-    private static readonly BoundScope Scope = EmbeddedTenant.Bind(Tenant);
+    private static readonly BoundScope Scope = EmbeddedActorTenant.Bind(Tenant);
 
     /// <summary>The foundation's reads over fixed views, two to a page, so a list reads every page.</summary>
     private class Reads(params ActorView[] views) : IActorReads, IActorTerminalOutputReads, IActorCommittedStateReads

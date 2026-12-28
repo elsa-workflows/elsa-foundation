@@ -61,9 +61,9 @@ Everything below is **proposed and unverified**.
 - **At ingress, only from the bound scope.** The engine's ingress API (the delivery seam's add, starts, publishes,
   operator commands, HTTP triggers, ingress adapters) takes a `BoundScope` value. It has no tenant string parameter.
   `Elsa.Actors.Core` defines `BoundScope` and `IIngress` without any persistence dependency. Only
-  `Elsa.Actors.Hosting` can construct a scope in production. The engine's `EmbeddedTenant` forwards
-  to the same [actor binding](../../foundation/Actors/src/Hosting/EmbeddedActorTenant.cs). Both entry
-  points share one grammar-checked configured tenant per process, ADR 0097 (g)'s fixed-tenant scope source.
+  `Elsa.Actors.Hosting` can construct a scope in production, and the workflow engine binds through the
+  same [actor binding](../../foundation/Actors/src/Hosting/EmbeddedActorTenant.cs). Both hosts
+  share one grammar-checked configured tenant per process, ADR 0097 (g)'s fixed-tenant scope source.
   Only that binding can derive an isolated scope for host-owned work. The non-packable `Elsa.Actors.Testing`
   project also has access to the internal constructors for conformance tests and simulation.
   The request adapter checks ADR 0097's `PersistenceAccessContext.Scoped(scope)` against the host binding. A

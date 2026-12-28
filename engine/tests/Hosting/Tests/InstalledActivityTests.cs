@@ -900,7 +900,7 @@ public sealed class InstalledActivityTests
     [Fact]
     public void A_shell_gives_its_own_Test_Runs_its_tenants_connections()
     {
-        var tenant = Elsa.Workflows.Engine.Hosting.EmbeddedTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
+        var tenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Bind(Elsa.Persistence.Core.Models.PersistenceScope.DefaultValue);
         var testTenant = Elsa.Actors.Hosting.EmbeddedActorTenant.Isolate(tenant, "workflow-test-run");
         var shell = new Elsa.Workflows.Engine.Hosting.EngineShellRuntime(null!, null!, expressions: null!, null!, null!,
             new(tenant.Tenant), tenant, null!, TimeProvider.System, testTenant, jobs: null!, null!, findJobDispatcher: () => null);

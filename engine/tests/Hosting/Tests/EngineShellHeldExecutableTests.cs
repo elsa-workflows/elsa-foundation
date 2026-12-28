@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Data.Common;
 using System.Text.Json;
@@ -62,7 +63,7 @@ public sealed class EngineShellHeldExecutableTests
     {
         const string definition = "held-pinned";
         const string eventName = "complete-held-pinned";
-        var tenant = EmbeddedTenant.Bind(Persistence.Value);
+        var tenant = EmbeddedActorTenant.Bind(Persistence.Value);
         var material = ExecutableOf("held-pinned-v1", definition, Sequence("sequence",
             Node("start", Types.HttpEndpoint, [Literal("Path", definition), Literal("SupportedMethods", new[] { "POST" }),
                 Literal("CanStartWorkflow", true, "Boolean")]),

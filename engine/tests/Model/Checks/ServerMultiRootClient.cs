@@ -51,7 +51,7 @@ internal static class ServerMultiRootClient
     // Each process has exactly one configured public ingress identity.
     internal static async Task<int> SecondaryAsync(string[] args)
     {
-        var scope = EmbeddedTenant.Bind(Secondary);
+        var scope = EmbeddedActorTenant.Bind(Secondary);
         var open = Database();
         var store = new EfStore(open);
         var ingress = new RootAdmission(open, TimeSpan.FromHours(1));

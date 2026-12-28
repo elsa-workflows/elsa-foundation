@@ -29,7 +29,7 @@ internal static class RootSelfTimedParkChecks
             EngineDb Open() => new EngineDb(options.Options, eventHost);
             var store = new EfStore(Open);
             await using var db = Open();
-            var scope = EmbeddedTenant.Bind("mixed-park");
+            var scope = EmbeddedActorTenant.Bind("mixed-park");
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var sqlite = new RootAdmission(Open, TimeSpan.FromMinutes(1));
             var ingress = new ServerRootIngress(admission, Probe.ActorType, authorizeRecover: (_, _) => true);

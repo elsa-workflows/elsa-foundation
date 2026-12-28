@@ -1,3 +1,4 @@
+using Elsa.Actors.Hosting;
 using Elsa.Workflows.Engine.Serving;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Hosting;
@@ -54,7 +55,7 @@ public sealed partial class EngineStandalonePreparedStartTests
 
     private static async Task RunAsync(string provider, string? path, string? foundation, string runtime, CancellationToken token)
     {
-        var ownerScope = EmbeddedTenant.Bind(Persistence.Value);
+        var ownerScope = EmbeddedActorTenant.Bind(Persistence.Value);
         var clock = new TestClock(DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var historical = Material("v1", Sequence("original",
             Node("wait", Types.Event, [Literal("EventName", FinishEvent), Literal("CanStartWorkflow", false, "Boolean")]),
