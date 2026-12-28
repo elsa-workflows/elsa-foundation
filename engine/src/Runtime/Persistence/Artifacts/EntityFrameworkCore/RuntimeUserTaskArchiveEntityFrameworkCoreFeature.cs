@@ -21,7 +21,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
     Description = "Reads the durable user task journal and stores reusable form drafts and versions.",
     DependsOn = new object[] { "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence" })]
 [UsesEfModule("Workflows.Runtime")]
-public sealed class RuntimeUserTaskArchiveEntityFrameworkCoreFeature : IShellFeature
+public class RuntimeUserTaskArchiveEntityFrameworkCoreFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {

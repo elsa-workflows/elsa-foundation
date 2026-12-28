@@ -289,8 +289,8 @@ public sealed class HttpSemanticReservationTests
                 .FindModuleGate(context.GetType()));
             var store = new EfSchemaFinalizationStore(context);
             var member = new SchemaFinalizationMember("http-semantic-reservations", "fixture");
-            string[] writers = ["StandaloneTriggers", RuntimeTriggerBindingEfModule.SchemaFamily, RuntimeArtifactEfModule.SchemaFamily,
-                RuntimeOperationalStateEfModule.SchemaFamily, RuntimePostCommitOutboxEfModule.SchemaFamily];
+            string[] writers = ["StandaloneTriggers", "RuntimeTriggerBinding", RuntimeArtifactEfModule.SchemaFamily,
+                "RuntimeOperationalState", "RuntimePostCommitOutbox"];
 
             foreach (var chain in gate.Families.Chains.Where(chain => writers.Contains(chain.Family)))
             {

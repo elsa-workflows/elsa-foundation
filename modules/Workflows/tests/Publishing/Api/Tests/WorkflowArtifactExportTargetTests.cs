@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Extensions;
 using System.Text;
 using Elsa.Serialization.Core;
 using Elsa.Serialization.Testing;
@@ -5,7 +6,6 @@ using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -24,7 +24,7 @@ public sealed class WorkflowArtifactExportTargetTests
         new WorkflowsPublishingFeature().ConfigureServices(services);
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
         services.TryAddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer());
-        services.TryAddSingleton<IWorkflowArtifactClosureSerializer, WorkflowArtifactClosureSerializer>();
+        WorkflowPublicationDefaults.Add(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 
@@ -43,7 +43,7 @@ public sealed class WorkflowArtifactExportTargetTests
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IWorkflowArtifactExportTarget, FolderTargetStandIn>());
         services.TryAddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer());
-        services.TryAddSingleton<IWorkflowArtifactClosureSerializer, WorkflowArtifactClosureSerializer>();
+        WorkflowPublicationDefaults.Add(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 
@@ -63,7 +63,7 @@ public sealed class WorkflowArtifactExportTargetTests
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
         new WorkflowsPublishingApiFeature().ConfigureServices(services);
         services.TryAddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer());
-        services.TryAddSingleton<IWorkflowArtifactClosureSerializer, WorkflowArtifactClosureSerializer>();
+        WorkflowPublicationDefaults.Add(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 

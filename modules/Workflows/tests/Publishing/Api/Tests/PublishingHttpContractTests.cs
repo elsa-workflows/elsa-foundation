@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
@@ -15,7 +16,6 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Values;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
@@ -403,9 +403,7 @@ public sealed class PublishingHttpContractTests
             new InMemoryWorkflowExecutableSourceReferenceStore(),
             new InMemoryWorkflowExecutableStore(),
             new InMemoryExecutableActivityTemplateStore(),
-            new RuntimeRequirementChecker(
-                [],
-                new RuntimeDurableValueStorageDriverRegistry([])),
+            RuntimeDefaults.Resolve<IRuntimeRequirementChecker>(_ => { }),
             TimeProvider.System);
         var handler = new RuntimePreflightEndpoint(service);
         var result = await handler.HandleAsync(request, CancellationToken.None);

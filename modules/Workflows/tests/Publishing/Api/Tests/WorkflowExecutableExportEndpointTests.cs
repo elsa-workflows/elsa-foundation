@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Net;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -409,7 +410,8 @@ public sealed class WorkflowExecutableExportEndpointTests
         private static readonly DateTimeOffset CreatedAt = new(2026, 8, 17, 9, 0, 0, TimeSpan.Zero);
 
         public static IWorkflowArtifactClosureSerializer Codec() =>
-            new WorkflowArtifactClosureSerializer(SerializationServices.PayloadSerializer());
+            RuntimeDefaults.Resolve<IWorkflowArtifactClosureSerializer>(services =>
+            services.AddSingleton<IPayloadSerializer>(SerializationServices.PayloadSerializer()));
 
         public static WorkflowArtifactClosure Closure(
             string definitionId = DefinitionId,

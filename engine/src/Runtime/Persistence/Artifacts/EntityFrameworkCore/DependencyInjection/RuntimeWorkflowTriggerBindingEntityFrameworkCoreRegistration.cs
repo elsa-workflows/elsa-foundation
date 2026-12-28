@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core workflow trigger-binding index.</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistration
+internal static class RuntimeWorkflowTriggerBindingEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeWorkflowTriggerBindingEntityFrameworkCore(this IServiceCollection services)
     {

@@ -84,31 +84,29 @@ public sealed class FlowchartJoinTests
     public void IsBackwardEdge_ParallelForkJoinInsideCycle_MarksOnlyLoopClosingEdge()
     {
         var graph = CyclicForkJoinGraph();
-        var analyzer = new FlowchartReachabilityAnalyzer();
 
-        Assert.True(analyzer.IsBackwardEdge(graph, "node-gate", "node-fork"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-fork", "node-a"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-fork", "node-b"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-a", "node-join"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-b", "node-join"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-join", "node-gate"));
-        Assert.False(analyzer.IsBackwardEdge(graph, "node-gate", "node-end"));
+        Assert.True(graph.IsBackwardEdge("node-gate", "node-fork"));
+        Assert.False(graph.IsBackwardEdge("node-fork", "node-a"));
+        Assert.False(graph.IsBackwardEdge("node-fork", "node-b"));
+        Assert.False(graph.IsBackwardEdge("node-a", "node-join"));
+        Assert.False(graph.IsBackwardEdge("node-b", "node-join"));
+        Assert.False(graph.IsBackwardEdge("node-join", "node-gate"));
+        Assert.False(graph.IsBackwardEdge("node-gate", "node-end"));
     }
 
     [Fact]
     public void CanReachForward_ExcludesBackwardEdges_WhereTheCyclicWalkSaysEverythingReachesEverything()
     {
         var graph = CyclicForkJoinGraph();
-        var analyzer = new FlowchartReachabilityAnalyzer();
 
-        Assert.True(analyzer.CanReach(graph, "node-fork", "node-join"));
-        Assert.True(analyzer.CanReachForward(graph, "node-fork", "node-join"));
-        Assert.True(analyzer.CanReach(graph, "node-join", "node-a"));
-        Assert.False(analyzer.CanReachForward(graph, "node-join", "node-a"));
-        Assert.True(analyzer.CanReach(graph, "node-a", "node-b"));
-        Assert.False(analyzer.CanReachForward(graph, "node-a", "node-b"));
-        Assert.False(analyzer.CanReach(graph, "node-end", "node-fork"));
-        Assert.False(analyzer.CanReachForward(graph, "node-end", "node-fork"));
+        Assert.True(graph.CanReach("node-fork", "node-join"));
+        Assert.True(graph.CanReachForward("node-fork", "node-join"));
+        Assert.True(graph.CanReach("node-join", "node-a"));
+        Assert.False(graph.CanReachForward("node-join", "node-a"));
+        Assert.True(graph.CanReach("node-a", "node-b"));
+        Assert.False(graph.CanReachForward("node-a", "node-b"));
+        Assert.False(graph.CanReach("node-end", "node-fork"));
+        Assert.False(graph.CanReachForward("node-end", "node-fork"));
     }
 
     [Fact]

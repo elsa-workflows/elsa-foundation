@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Runtime.Graph;
 /// </summary>
 public static class FlowchartEngines
 {
-    public static IReadOnlyList<IFlowchartPolicy> BuiltInPolicies() =>
+    internal static IReadOnlyList<IFlowchartPolicy> BuiltInPolicies() =>
     [
         new DirectContinuationFlowchartPolicy(),
         new ImplicitActivationJoinFlowchartPolicy(),
@@ -25,13 +25,14 @@ public static class FlowchartEngines
         new DeadPathJoinFlowchartPolicy(),
     ];
 
-    /// <summary>An engine over the built-in policies plus <paramref name="extraPolicies"/>.</summary>
-    public static FlowchartExecutionEngine Create(FlowchartOptions? options = null, params IFlowchartPolicy[] extraPolicies)
+    /// <summary>An engine over the built-in policies.</summary>
+    public static FlowchartExecutionEngine Create(FlowchartOptions? options = null) => Create(options, []);
+
+    internal static FlowchartExecutionEngine Create(FlowchartOptions? options, params IFlowchartPolicy[] extraPolicies)
     {
         var registry = new FlowchartPolicyRegistry([.. BuiltInPolicies(), .. extraPolicies]);
         options ??= new FlowchartOptions();
-        var analyzer = new FlowchartReachabilityAnalyzer { Flaws = options.Flaws };
         var joinCoordinator = new FlowchartJoinCoordinator(registry, options);
-        return new FlowchartExecutionEngine(analyzer, registry, joinCoordinator, new FlowchartPolicyApplier(analyzer, joinCoordinator), new FlowchartStatePersister());
+        return new FlowchartExecutionEngine(registry, joinCoordinator, new FlowchartPolicyApplier(joinCoordinator), new FlowchartStatePersister());
     }
 }

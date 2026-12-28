@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Runtime.Scheduling;
     DisplayName = "Workflows Runtime Prepared Standalone Recurring Triggers",
     Description = "Accepts scoped standalone schedule occurrences through the protected Runtime source.",
     DependsOn = new object[] { "WorkflowsRuntimePreparedStandaloneSourcePump" })]
-public sealed class WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature : IShellFeature
+public class WorkflowsRuntimePreparedStandaloneRecurringTriggersFeature : IShellFeature
 {
     public void ConfigureServices(IServiceCollection services)
     {

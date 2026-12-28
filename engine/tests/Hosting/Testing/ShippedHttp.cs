@@ -7,7 +7,7 @@ using Elsa.Activities.Http;
 using Elsa.Http.Core.Faults;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using Elsa.Workflows.Runtime.Http.Faults;
+using Elsa.Workflows.Runtime.Http;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
@@ -37,7 +37,7 @@ public sealed class ShippedHttp
         services.AddLogging();
         services.AddRouting();
         services.AddSingleton(new ShellSettings { Id = new ShellId("checks") });
-        services.AddSingleton<IHttpEndpointFaultHandler, HttpEndpointFaultHandler>();
+        services.AddSingleton(typeof(IHttpEndpointFaultHandler), Type.GetType(new WorkflowsRuntimeStandaloneHttpFeature().FaultHandlerType, throwOnError: true)!);
         services.AddSingleton<IWorkflowEvents>(_events);
         services.AddSingleton(new RuntimeTriggerCapabilities(storedPublishStarts: true)
             { ServedRequestStarts = true, ServedRequestWaits = capabilities.RequestWaits });

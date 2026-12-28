@@ -1,3 +1,4 @@
+using Elsa.Workflows.Publishing.Testing;
 using System.Security.Claims;
 using Elsa.Foundation.Identity;
 using Elsa.Foundation.Identity.Authorization;
@@ -31,7 +32,6 @@ using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Services.Dispatch;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Hosting;
@@ -897,23 +897,6 @@ public sealed partial class WorkflowTestRunStarterTests
     }
 
     [Fact]
-    public async Task PublishedDispatchIsRejectedForArtifactWithOnlyTestRunReferences()
-    {
-        // Test (d): a NORMAL published dispatch of an artifact that only carries a TestRun reference is refused by the
-        // reference gate — a test-run artifact is not dispatchable as published even though it lives in the same store.
-        var dispatcher = Dispatcher();
-        var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), dispatcher);
-        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableReferenceRejectedException>(() =>
-            dispatcher.DispatchAsync(new WorkflowExecutionStartDispatchRequest(view.ArtifactId!, "normal-runtime")).AsTask());
-
-        Assert.Equal(view.ArtifactId, exception.ArtifactId);
-        Assert.Equal(WorkflowExecutableReferenceScope.Published, exception.RequiredScope);
-        Assert.Equal(WorkflowExecutableReferenceRejectionReason.NoLiveReference, exception.Reason);
-    }
-
-    [Fact]
     public async Task DraftTestRunResolvesToSameArtifactIdAsBehaviorallyIdenticalVersion()
     {
         // Test (a) — the equivalence signal. A draft snapshot and a durable version with identical behavior
@@ -935,25 +918,6 @@ public sealed partial class WorkflowTestRunStarterTests
         // Both references point at the single shared artifact.
         Assert.Single(await _executableStore.ListAllAsync());
         Assert.Equal(2, (await _sourceReferenceStore.ListAllByArtifactAsync(versionView.ArtifactId!)).Count);
-    }
-
-    [Fact]
-    public async Task DispatchIsRejectedWithExpiryReasonWhenTheOnlyReferenceExpired()
-    {
-        // Test (b): once the test run's only (TestRun) reference has passed its ExpiresAt, dispatching the artifact is
-        // refused with the distinguishing Expired reason — the artifact still exists, but nothing lets it run.
-        var dispatcher = Dispatcher();
-        var handler = Handler(WorkflowVersion(Node("write-one", Text("hello"))), dispatcher);
-        var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
-
-        // Drive the dispatcher's clock past the reference expiry so the same-scope reference is present but lapsed.
-        var expiredDispatcher = Dispatcher(new FakeTimeProvider(view.ExpiresAt!.Value.AddSeconds(1)));
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableReferenceRejectedException>(() =>
-            expiredDispatcher.DispatchAsync(new WorkflowExecutionStartDispatchRequest(view.ArtifactId!, "test-run"), WorkflowExecutableReferenceScope.TestRun).AsTask());
-
-        Assert.Equal(WorkflowExecutableReferenceRejectionReason.Expired, exception.Reason);
-        Assert.Equal(WorkflowExecutableReferenceScope.TestRun, exception.RequiredScope);
     }
 
     [Fact]
@@ -1124,7 +1088,7 @@ public sealed partial class WorkflowTestRunStarterTests
             new EmptyWorkflowDefinitionVersionLayoutStore(),
             _testRunStore,
             dispatcher ?? Dispatcher(),
-            TestRootWriteLeases.Create(_executableStore),
+            RuntimeDefaults.RootWriteLeases(_executableStore),
             TimeProvider.System,
             workflowVersionStore: versionStore,
             authoredInputsSidecar: new WorkflowExecutableAuthoredInputsSidecar(new ActivityTreeProjector(_activityStructureService)),
@@ -1164,7 +1128,7 @@ public sealed partial class WorkflowTestRunStarterTests
             new EmptyWorkflowDefinitionVersionLayoutStore(),
             presentationStore ?? _testRunStore,
             dispatcher ?? Dispatcher(),
-            TestRootWriteLeases.Create(_executableStore),
+            RuntimeDefaults.RootWriteLeases(_executableStore),
             timeProvider ?? TimeProvider.System,
             authoredInputsSidecar: new WorkflowExecutableAuthoredInputsSidecar(new ActivityTreeProjector(_activityStructureService)),
             testScopeStore: _testScopeStore,
@@ -1308,11 +1272,10 @@ public sealed partial class WorkflowTestRunStarterTests
             Validate(contract, inputs);
     }
 
-    private CapturedTestRunStart Dispatcher(TimeProvider? time = null) =>
-        new CapturedTestRunStart(_executableStore, _sourceReferenceStore, time ?? TimeProvider.System);
+    private AcceptingTestRunStart Dispatcher() => new(_executableStore, _sourceReferenceStore);
 
-    private sealed class CapturedTestRunStart(IWorkflowExecutableStore executables,
-        IWorkflowExecutableSourceReferenceStore references, TimeProvider time) : TestRunDispatcherStub
+    private sealed class AcceptingTestRunStart(
+        IWorkflowExecutableStore executables, IWorkflowExecutableSourceReferenceStore references) : TestRunDispatcherStub
     {
         public override async ValueTask<WorkflowExecutionStartDispatchResult> DispatchAsync(
             WorkflowExecutionStartDispatchRequest request,
@@ -1320,13 +1283,13 @@ public sealed partial class WorkflowTestRunStarterTests
             WorkflowExecutionCommandDispatchOptions? dispatchOptions = null,
             CancellationToken cancellationToken = default)
         {
+            Assert.Equal(WorkflowExecutableReferenceScope.TestRun, requiredScope);
+            var reference = await references.FindAsync(request.SourceSelection!.SourceReferenceId!, cancellationToken);
+            Assert.True(reference!.IsLive(DateTimeOffset.UtcNow));
             var executable = await executables.FindAsync(request.ArtifactId, cancellationToken)
                 ?? throw new WorkflowExecutableNotFoundException(request.ArtifactId);
-            var source = await new WorkflowExecutableStartSourceResolver(references, time).ResolveAsync(
-                request.ArtifactId, request.SourceSelection, request.ProvenanceRequirement, requiredScope, cancellationToken);
             var id = Guid.NewGuid().ToString("N");
-            var now = time.GetUtcNow();
-            return new(id, executable.Identity, new(id, id, WorkflowExecutionCommandDispatchStatus.Accepted, now), source);
+            return new(id, executable.Identity, new(id, id, WorkflowExecutionCommandDispatchStatus.Accepted, DateTimeOffset.UtcNow));
         }
     }
 

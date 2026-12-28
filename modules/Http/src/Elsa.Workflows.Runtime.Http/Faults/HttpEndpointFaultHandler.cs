@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 namespace Elsa.Workflows.Runtime.Http.Faults;
 
 /// <summary>Answers a timed out or cancelled request with 408 and any other fault with 500.</summary>
-public sealed class HttpEndpointFaultHandler : IHttpEndpointFaultHandler
+internal sealed class HttpEndpointFaultHandler : IHttpEndpointFaultHandler
 {
     /// <inheritdoc />
     public ValueTask HandleAsync(HttpEndpointFaultContext context)

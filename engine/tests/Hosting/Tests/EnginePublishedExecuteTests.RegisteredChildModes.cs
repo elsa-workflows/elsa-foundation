@@ -218,7 +218,7 @@ public sealed partial class EnginePublishedExecuteTests
             var request = new WorkflowExecutionStartDispatchRequest(identity.ArtifactId, "workflow-designer-test-run",
                 workflowExecutionId: null, idempotencyKey: null, metadata: null, variables: null, inputs: null, stimulusInput: null,
                 triggerNodeId: null, runKind: WorkflowRunKind.TestRun, sourceSelection: new(sourceReferenceId: test.ScopeId),
-                provenanceRequirement: WorkflowExecutableProvenanceRequirement.RequireLiveReference, parentWorkflowExecutionId: null,
+                parentWorkflowExecutionId: null,
                 correlationId: null, tenantId: scope.Value, partition: test.Partition,
                 authority: WorkflowExecutionAuthoritySnapshot.CreateRoot("workflow-designer-test-run",
                     new Dictionary<string, string> { ["elsa.identity.subject-id"] = "accepted", ["elsa.identity.subject-kind"] = "persisted-user" }),

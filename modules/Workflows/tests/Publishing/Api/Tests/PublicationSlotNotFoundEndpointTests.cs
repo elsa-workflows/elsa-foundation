@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using Elsa.Workflows.Publishing.Api.Handlers;
@@ -9,7 +10,6 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -190,7 +190,7 @@ public sealed class PublicationSlotNotFoundEndpointTests : IAsyncLifetime
             services.RemoveAll<IPublicationSlotRestorer>();
             services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             services.AddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
-            services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>();
+            services.AddWorkflowPublicationTriggers();
             configureServices?.Invoke(services);
         });
 

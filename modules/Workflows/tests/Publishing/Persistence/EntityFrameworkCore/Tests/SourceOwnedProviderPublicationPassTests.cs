@@ -140,7 +140,7 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
         Assert.Single(await scope.Design.ActivityDefinitionVersionPublications.AsNoTracking().ToListAsync());
         Assert.Equal(
             EfRelationalIdentity.Encode(PersistenceScope.DefaultValue),
-            Assert.Single(await scope.Runtime.ExecutableActivityTemplates.AsNoTracking().ToListAsync()).ScopeKey);
+            Assert.Single(await scope.Runtime.ReadTemplatesAsync()).ScopeKey);
         Assert.Equal(2, diagnostics.List().Count);
     }
 
@@ -176,8 +176,8 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
             Assert.Equal(tenantId, Assert.Single(await reopened.Design.ActivityDefinitionVersionLayouts.AsNoTracking().ToListAsync()).TenantId);
             Assert.Equal(version.Hash, Assert.Single(await reopened.Design.ActivityDefinitionVersions.AsNoTracking().ToListAsync()).Hash);
             var scopeKey = EfRelationalIdentity.Encode(tenantId ?? "default");
-            Assert.Equal(scopeKey, Assert.Single(await reopened.Runtime.ExecutableActivityTemplates.AsNoTracking().ToListAsync()).ScopeKey);
-            Assert.Equal(scopeKey, Assert.Single(await reopened.Runtime.ExecutableActivityTemplateHashClaims.AsNoTracking().ToListAsync()).ScopeKey);
+            Assert.Equal(scopeKey, Assert.Single(await reopened.Runtime.ReadTemplatesAsync()).ScopeKey);
+            Assert.Equal(scopeKey, Assert.Single(await reopened.Runtime.ReadTemplateHashClaimScopesAsync()));
             Assert.Equal(scopeKey, Assert.Single(await reopened.Runtime.WorkflowExecutableSourceReferences.AsNoTracking().ToListAsync()).ScopeKey);
             Assert.Equal(tenantId, (await reopened.SourceReferences.FindAsync(sourceReferenceId))!.TenantId);
             Assert.Equal(templateHash, (await reopened.Templates.FindAsync(templateId))!.TemplateHash);
@@ -283,8 +283,8 @@ public sealed class SourceOwnedProviderPublicationPassTests : IAsyncLifetime
         Assert.Empty(await scope.Design.ActivityDefinitionAuthoringStates.AsNoTracking().ToListAsync());
         Assert.Empty(await scope.Design.ActivityDefinitionVersionPublications.AsNoTracking().ToListAsync());
         Assert.Empty(await scope.Design.ActivityDefinitionVersionLayouts.AsNoTracking().ToListAsync());
-        Assert.Empty(await scope.Runtime.ExecutableActivityTemplates.AsNoTracking().ToListAsync());
-        Assert.Empty(await scope.Runtime.ExecutableActivityTemplateHashClaims.AsNoTracking().ToListAsync());
+        Assert.Empty(await scope.Runtime.ReadTemplatesAsync());
+        Assert.Empty(await scope.Runtime.ReadTemplateHashClaimScopesAsync());
         Assert.Empty(await scope.Runtime.WorkflowExecutableSourceReferences.AsNoTracking().ToListAsync());
     }
 

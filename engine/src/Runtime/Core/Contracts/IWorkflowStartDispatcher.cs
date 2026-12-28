@@ -12,10 +12,7 @@ public interface IWorkflowStartDispatcher
     /// with a <see cref="Elsa.Workflows.Runtime.Core.Exceptions.WorkflowExecutableReferenceRejectedException"/> when the
     /// artifact has no single authoritative live reference of <paramref name="requiredScope"/> (published dispatch
     /// requires a live Published reference; a test-run dispatch requires a live TestRun reference and its ExpiresAt is
-    /// enforced). Public callers set <see cref="WorkflowExecutionStartDispatchRequest.ProvenanceRequirement"/> to
-    /// <see cref="WorkflowExecutableProvenanceRequirement.RequireLiveReference"/> and fail closed. The request's
-    /// explicit legacy-compatibility default exists only for internal seeded/direct artifacts that predate source
-    /// references; those executions pin immutable content identity and null source provenance.
+    /// enforced).
     /// </summary>
     /// <param name="dispatchOptions">
     /// Optional per-request dispatch options forwarded verbatim to the workflow execution agent.

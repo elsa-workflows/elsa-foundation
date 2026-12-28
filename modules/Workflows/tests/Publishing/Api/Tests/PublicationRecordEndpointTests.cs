@@ -1,3 +1,4 @@
+using Elsa.Workflows.Runtime.Core.Extensions;
 using Microsoft.AspNetCore.Routing;
 using Elsa.Api.AspNetCore;
 using Elsa.Foundation.Identity.Authorization;
@@ -10,11 +11,9 @@ using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Net;
 using System.Text.Json;
 using Xunit;
@@ -228,7 +227,7 @@ public sealed class PublicationRecordEndpointTests
 
     private static Task<PublishingMinimalApiScenarioHost> StartAsync() =>
         PublishingMinimalApiScenarioHost.StartAsync(configureServices: services =>
-            services.TryAddScoped<IWorkflowTriggerIndexer, WorkflowTriggerIndexer>());
+            services.AddWorkflowPublicationTriggers());
 
     private static Task<HttpResponseMessage> ReadPublicationAsync(
         PublishingMinimalApiScenarioHost host,

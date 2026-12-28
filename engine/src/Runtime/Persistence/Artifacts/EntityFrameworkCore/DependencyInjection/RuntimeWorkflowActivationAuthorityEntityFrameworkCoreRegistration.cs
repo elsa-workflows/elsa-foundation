@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjec
 
 /// <summary>Registers the opt-in EF Core workflow activation-slot authority.</summary>
 /// <remarks>Serving through it takes the switch <c>AddRuntimeEntityFrameworkCore</c> composes.</remarks>
-public static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegistration
+internal static class RuntimeWorkflowActivationAuthorityEntityFrameworkCoreRegistration
 {
     public static IServiceCollection AddRuntimeWorkflowActivationAuthorityEntityFrameworkCore(this IServiceCollection services)
     {

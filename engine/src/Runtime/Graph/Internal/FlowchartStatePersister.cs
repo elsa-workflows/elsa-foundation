@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal;
 /// Creates the initial <see cref="FlowchartExecutionState"/> and owns the #382 prune-on-save behavior. The host holds
 /// and stores the state, with its enums as ordinals: the wire surface the golden fixtures pin.
 /// </summary>
-public sealed class FlowchartStatePersister
+internal sealed class FlowchartStatePersister
 {
     private const string RootPathId = "path:root";
 

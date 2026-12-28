@@ -35,18 +35,18 @@ public sealed partial class EfActivityPublicationCommandTests
         Assert.Null(await ((IActivityDefinitionVersionPublicationStore)fresh.DesignStores).FindAsync(proposed.DefinitionVersionId));
         Assert.Null(await fresh.Receipts.FindAsync(null, draft.Receipt.IdempotencyKey));
         Assert.Equal(ActivityDefinitionDraftStatus.Active, (await ((IActivityDefinitionDraftStore)fresh.DesignStores).FindAsync("draft-1"))!.Status);
-        Assert.Empty(await fresh.Runtime.ExecutableActivityTemplateHashClaims.AsNoTracking().ToArrayAsync());
+        Assert.Empty(await fresh.Runtime.ReadTemplateHashClaimScopesAsync());
     }
     [Theory]
     [InlineData(false, false)] [InlineData(false, true)] [InlineData(true, false)] [InlineData(true, true)]
     public async Task Production_publication_commands_preserve_caller_Runtime_writes_and_transactions(bool sourceOwned, bool dirty)
     {
         var draft = Commit(); var source = SourceCommit(Published);
-        var template = sourceOwned ? source.ExecutableTemplate : draft.ExecutableTemplate;
+        var proposed = sourceOwned ? source.SourceReference : draft.SourceReference;
         await using (var owner = Open())
         {
-            await owner.Templates.SaveAsync(template);
-            var tracked = await owner.Runtime.ExecutableActivityTemplates.SingleAsync();
+            await owner.SourceReferences.SaveAsync(proposed with { SourceReferenceId = "callers-own" });
+            var tracked = await owner.Runtime.WorkflowExecutableSourceReferences.SingleAsync();
             if (dirty)
             {
                 tracked.Revision++;
@@ -65,9 +65,9 @@ public sealed partial class EfActivityPublicationCommandTests
             }
         }
         await using var fresh = Open();
-        var proposed = sourceOwned ? source.SourceReference : draft.SourceReference;
         Assert.Null(await fresh.SourceReferences.FindAsync(proposed.SourceReferenceId));
-        Assert.Equal(1, (await fresh.Runtime.ExecutableActivityTemplates.SingleAsync()).Revision);
+        Assert.Equal(1, (await fresh.Runtime.WorkflowExecutableSourceReferences.SingleAsync()).Revision);
+        Assert.Empty(await fresh.Runtime.ReadTemplatesAsync());
         Assert.Null(await ((IActivityDefinitionVersionPublicationStore)fresh.DesignStores).FindAsync(proposed.DefinitionVersionId));
         Assert.Null(await fresh.Receipts.FindAsync(null, draft.Receipt.IdempotencyKey));
     }

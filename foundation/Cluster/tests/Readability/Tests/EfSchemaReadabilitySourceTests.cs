@@ -33,7 +33,7 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
 
     private static readonly ReadabilityEntry[] RuntimeFamilies =
     [
-        new(RuntimeActivationSlotEfModule.SchemaFamily, Runtime, [RuntimeActivationSlotEfModule.SchemaVersion]),
+        new("RuntimeActivationSlot", Runtime, ["1.0.0"]),
         new(RuntimeArtifactEfModule.SchemaFamily, Runtime, [RuntimeArtifactEfModule.SchemaVersion]),
         new("RuntimeAuthoredEventCohort", Runtime, ["1.0.0"]),
         new("RuntimeEventPublication", Runtime, ["1.0.0"]),
@@ -41,11 +41,11 @@ public sealed class EfSchemaReadabilitySourceTests : IDisposable
         new("RuntimeExecutableProtection", Runtime, ["1.0.0"]),
         new("RuntimeScheduleControl", Runtime, ["1.0.0"]),
         new("RuntimeScheduleOccurrence", Runtime, ["1.0.0"]),
-        new(RuntimeOperationalStateEfModule.SchemaFamily, Runtime, [RuntimeOperationalStateEfModule.SchemaVersion]),
-        new(RuntimePostCommitOutboxEfModule.SchemaFamily, Runtime, [RuntimePostCommitOutboxEfModule.SchemaVersion]),
+        new("RuntimeOperationalState", Runtime, ["1.0.0"]),
+        new("RuntimePostCommitOutbox", Runtime, ["1.0.0"]),
         new("RuntimeRegisteredWaitAcknowledgment", Runtime, ["1.0.0"]),
-        new(RuntimeTriggerBindingEfModule.SchemaFamily, Runtime, [RuntimeTriggerBindingEfModule.SchemaVersion]),
-        new(RuntimeWorkflowTestScopeEfModule.SchemaFamily, Runtime, [RuntimeWorkflowTestScopeEfModule.SchemaVersion]),
+        new("RuntimeTriggerBinding", Runtime, ["1.0.0"]),
+        new("RuntimeWorkflowTestScope", Runtime, ["1.0.0"]),
         new("StandaloneTriggers", Runtime, ["1.0.0"]),
         new("UserTasks", Runtime, ["1.0.0"])
     ];

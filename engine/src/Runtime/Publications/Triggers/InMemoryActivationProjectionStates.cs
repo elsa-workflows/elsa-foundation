@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Runtime.Services.Triggers;
 /// off by a replacement. It applies the rules the EF stores apply, so the in-memory stores behave the same (#2193). It
 /// holds no lock; each store calls it under its own.
 /// </summary>
-public sealed class InMemoryActivationProjectionStates
+internal sealed class InMemoryActivationProjectionStates
 {
     private readonly HashSet<string> _prepared = new(StringComparer.Ordinal);
     private readonly HashSet<string> _active = new(StringComparer.Ordinal);

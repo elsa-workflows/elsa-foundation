@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Runtime.Graph.Internal;
 /// join coordinator or the scheduler. Mechanical extraction of the former engine helpers; behavior and
 /// ordering are unchanged.
 /// </summary>
-public sealed class FlowchartPolicyApplier(FlowchartReachabilityAnalyzer reachabilityAnalyzer, FlowchartJoinCoordinator joinCoordinator)
+internal sealed class FlowchartPolicyApplier(FlowchartJoinCoordinator joinCoordinator)
 {
     public FlowchartExecutionState ApplyDecision(
         FlowchartRun context,
@@ -115,12 +115,12 @@ public sealed class FlowchartPolicyApplier(FlowchartReachabilityAnalyzer reachab
 
         var iterationKey = ResolveIterationKey(state, executionScopeId);
         var connection = ResolveScheduleConnection(graph, command, currentPath, nodeId, policyKind);
-        var loopsBack = connection is not null && reachabilityAnalyzer.IsBackwardEdge(graph, connection.Source.NodeId, connection.Target.NodeId);
+        var loopsBack = connection is not null && graph.IsBackwardEdge(connection.Source.NodeId, connection.Target.NodeId);
         if (connection is not null && loopsBack)
         {
             var currentScope = state.Scopes.FirstOrDefault(scope => StringComparer.Ordinal.Equals(scope.ExecutionScopeId, currentPath.ExecutionScopeId))
                 ?? throw new InvalidOperationException($"Execution scope '{currentPath.ExecutionScopeId}' not found. ActivityExecutionId='{context.ContainerExecutionId}'.");
-            var loopScope = ResolveTargetScope(reachabilityAnalyzer, state, graph, currentScope, connection);
+            var loopScope = ResolveTargetScope(joinCoordinator.Options.Flaws, state, graph, currentScope, connection);
             if (state.Scopes.All(existing => !StringComparer.Ordinal.Equals(existing.ExecutionScopeId, loopScope.ExecutionScopeId)))
                 state = AddScope(state, loopScope);
             executionScopeId = loopScope.ExecutionScopeId;
@@ -212,7 +212,7 @@ public sealed class FlowchartPolicyApplier(FlowchartReachabilityAnalyzer reachab
 
     private static string? ResolveFirstWinsScopeId(FlowchartExecutionState state, FlowchartPolicyDecision decision, ExecutionPath currentPath, string policyKind)
     {
-        if (!StringComparer.Ordinal.Equals(policyKind, Internal.Policies.FlowchartPolicyKinds.FirstWins))
+        if (!StringComparer.Ordinal.Equals(policyKind, FlowchartPolicyKinds.FirstWins))
             return null;
 
         if (decision.Commands.All(command => command.Kind != FlowchartPolicyCommandKind.ScheduleNode))
