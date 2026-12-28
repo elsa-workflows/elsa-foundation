@@ -2,13 +2,32 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
+using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
-/// <summary>Reads committed workflow projections and manages access to recorded values outside the owner loop.</summary>
+/// <summary>Reads workflow projections and manages access to recorded values outside the owner loop.</summary>
 internal sealed class WorkflowReadStore(Func<EngineDb> create) : IWorkflowReadStore
 {
     private const int RecordedValueExpiryBatch = 200;
+
+    public async Task<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(string tenant, string? after,
+        int limit, CancellationToken token)
+    {
+        await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
+        // A birth and its first message commit together. The first turn settles that message in
+        // the commit that adds the run to the list. Preparations and retained receipts do not count.
+        // Some starts (including children) carry no executable label on the birth.
+        var creators = snapshot.Engine.Set<StoredMessage>().Where(message => !message.Done && message.InboxScope == 0 && message.Kind == Kinds.Start);
+        var page = await (
+            from message in creators
+            join birth in snapshot.Engine.Set<RootBirthEntity>() on message.Target equals birth.Actor
+            where birth.Tenant == tenant && birth.Creator == message.Id && birth.Partition == message.Partition &&
+                  (after == null || string.Compare(birth.Reference, after) > 0)
+            orderby birth.Reference
+            select new { birth.Reference, message.Start }).Take(limit).ToListAsync(token);
+        return page.ConvertAll(row => CreatorRows.Header(row.Reference, row.Start));
+    }
 
     public async Task<ActorTerminalOutput?> ReadRootTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token)
     {

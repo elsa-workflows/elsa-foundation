@@ -89,7 +89,9 @@ module's availability reason for the pinned activity version.
 ### `IUnfinishedWorkflowRunReader` *(Core contract — `Elsa.Workflows.Runtime.Core`; implemented by `Elsa.Workflows.Engine.Hosting`)*
 - **Kind:** Replacement. Lists the runs of a workflow that have not ended, with the executable and version each started from.
 - **Implementation:** `EngineUnfinishedWorkflowRunReader`, scoped. It refuses a tenant whose runs this host does not hold,
-  because an empty answer would say that nothing runs.
+  because an empty answer would say that nothing runs. The built-in SQLite and server stores first check
+  admitted starts whose first turn has not committed. The ordinary run list and instance detail still show only
+  committed runs. A replacement reader must cover accepted starts as well as committed runs.
 - **Depends on it:** Publishing's `WorkflowVersionDeletionGuard`, which keeps a version that an unfinished run started from.
 
 ## Selected providers

@@ -28,6 +28,8 @@ public sealed class EngineRuns
     /// <summary>The tenant the host's foundation binds.</summary>
     public BoundScope Tenant { get; }
 
+    internal ValueTask<IActorReads> OpenReadsAsync(CancellationToken token) => _reads(token);
+
     /// <summary>Reads the committed workflow run with this exact reference. A non-workflow actor still occupies the reference.</summary>
     public async ValueTask<(bool Missing, (ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)? Run)> GetAsync(ActorRef actor,
         CancellationToken cancellationToken = default)
