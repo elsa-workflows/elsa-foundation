@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using Elsa.Actors.Ownership;
 
 namespace Elsa.Workflows.Engine.Durable;
 

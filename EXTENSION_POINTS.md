@@ -53,6 +53,7 @@ not automatic constitution violations.
 | Domain | Catalog |
 |---|---|
 | Actors (durable actor types and turn capabilities) | [`foundation/Actors/src/Core/EXTENSION_POINTS.md`](foundation/Actors/src/Core/EXTENSION_POINTS.md) |
+| Actors (built-in runtime and partition ownership) | [`foundation/Actors/src/Actors/EXTENSION_POINTS.md`](foundation/Actors/src/Actors/EXTENSION_POINTS.md) |
 | Events (substrate — `IEvent`, `IEventHandler<T>`, strategies) | [`foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md`](foundation/Events/src/Elsa.Events/EXTENSION_POINTS.md) |
 | Mediator (command / request pipelines) | [`foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md`](foundation/Mediator/src/Elsa.Mediator/EXTENSION_POINTS.md) |
 | Pipelines (middleware — Core-only, no feature project) | [`foundation/Pipelines/src/Core/EXTENSION_POINTS.md`](foundation/Pipelines/src/Core/EXTENSION_POINTS.md) |

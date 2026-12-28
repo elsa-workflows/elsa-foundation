@@ -1,3 +1,4 @@
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Partitions;
 
 namespace Elsa.Workflows.Engine.Durable;

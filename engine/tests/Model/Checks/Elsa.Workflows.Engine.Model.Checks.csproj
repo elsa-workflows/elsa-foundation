@@ -30,6 +30,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Elsa.Workflows.Engine.Hosting.Testing" />
+    <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />
     <Using Include="Elsa.Workflows.Engine.SampleActors" />

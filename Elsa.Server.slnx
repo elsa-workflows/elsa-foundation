@@ -115,6 +115,7 @@
   </Folder>
   <Folder Name="/foundation/Actors/" />
   <Folder Name="/foundation/Actors/src/">
+    <Project Path="foundation/Actors/src/Actors/Elsa.Actors.csproj" />
     <Project Path="foundation/Actors/src/Core/Elsa.Actors.Core.csproj" />
     <Project Path="foundation/Actors/src/Hosting/Elsa.Actors.Hosting.csproj" />
   </Folder>
