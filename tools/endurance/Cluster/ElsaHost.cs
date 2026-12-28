@@ -16,6 +16,7 @@ internal sealed class ElsaHost : IAsyncDisposable
     private readonly HostConfiguration _configuration;
     private readonly PostgresServer _postgres;
     private readonly string _container;
+    private string _image;
     private Process? _process;
     private int _starts;
 
@@ -23,6 +24,7 @@ internal sealed class ElsaHost : IAsyncDisposable
     {
         Name = name;
         _settings = settings;
+        _image = settings.Image;
         _configuration = configuration;
         _postgres = postgres;
         Database = new DatabaseLink(postgres.Port);
@@ -89,6 +91,14 @@ internal sealed class ElsaHost : IAsyncDisposable
         if (_process.ExitCode == Killed) throw new TimeoutException($"{Name} did not stop within a minute.");
     }
 
+    /// <summary>Replaces the host by one of another image, as a rolling deployment does.</summary>
+    public async Task UpgradeAsync(string image, CancellationToken cancellationToken)
+    {
+        _image = image;
+        await StopAsync();
+        await StartAsync(cancellationToken);
+    }
+
     /// <summary>Freezes the host, as a paused virtual machine does. It doesn't notice that time passes.</summary>
     public Task PauseAsync() => Command.RunAsync("docker", "pause", _container);
 
@@ -122,7 +132,7 @@ internal sealed class ElsaHost : IAsyncDisposable
             "--env", $"ConnectionStrings__Elsa={elsa}",
             "--env", $"Elsa__DataProtection__EntityFrameworkCore__ConnectionString={elsa}",
             "--env", $"CShells__Shells__default__Features__WorkflowsRuntimeHosting__ConnectionString={_postgres.EngineConnection(Database.Port, Name)}",
-            _settings.Image
+            _image
         ];
         _process = Process.Start(new ProcessStartInfo("sh", ["-c", "log=$0; exec \"$@\" > \"$log\" 2>&1", Path.Combine(_settings.Output, $"{Name}-{++_starts}.log"), .. run]))!;
     }
