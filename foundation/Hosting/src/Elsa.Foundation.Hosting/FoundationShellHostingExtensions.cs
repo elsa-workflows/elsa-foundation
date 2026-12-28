@@ -63,6 +63,7 @@ public static class FoundationShellHostingExtensions
         });
 
         RestartRequiredShellSettingsPreparer.Register(services);
+        services.AddHostedService<BlockedThreadPoolGuard>();
         services.AddShellActivationRunner();
         var tracker = new ShellActivationTracker();
         services.AddSingleton(tracker);

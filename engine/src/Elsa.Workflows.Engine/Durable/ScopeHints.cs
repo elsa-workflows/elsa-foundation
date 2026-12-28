@@ -20,7 +20,7 @@ internal sealed class ScopeHints(IWorkerJobStore store, string tenant, int parti
     private int _failedPages;
 
     /// <summary>
-    /// Whether the latest read of hints failed, and after it the pages of two partitions too. That isn't the fault of one partition: the
+    /// Whether the latest read of hints failed, and after it the work on the pages of two partitions too. That isn't the fault of one partition: the
     /// database can't be reached, so the sweep ends instead of trying them all.
     /// </summary>
     internal bool IsDatabaseAway => _failed && Volatile.Read(ref _failedPages) > 1;
