@@ -94,6 +94,9 @@ public sealed class ModuleMigrationTests : IDisposable
         using var first = new MissingComparerContext(options.Options);
         var model = first.GetService<IDesignTimeModel>().Model;
 
+        // The shared EF cache can evict either model between contexts. Give the second context
+        // the first model directly so only explicit revalidation can raise the comparer warning.
+        options.UseModel(model);
         FailOnMissingComparer(options);
         using var second = new MissingComparerContext(options.Options);
         Assert.Same(first.GetService<IModelSource>(), second.GetService<IModelSource>());

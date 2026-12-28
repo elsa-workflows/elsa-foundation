@@ -16,7 +16,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 /// iterations two keys, whatever the sibling does. With the frame in the key (the PR's first shape) this fails at
 /// three Sets: iteration 2 of A and iteration 1 of B shared one key.
 /// </summary>
-public static class AliasChecks
+internal static class AliasChecks
 {
     private static Workflow Definition(int sets)
     {

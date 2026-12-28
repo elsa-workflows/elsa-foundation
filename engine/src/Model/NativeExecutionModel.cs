@@ -6,7 +6,7 @@ using Models = Elsa.Workflows.Engine.Core;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>The Native execution model hosted through the public workflow turn.</summary>
-public sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
+internal sealed class NativeExecutionModel(WorkflowRegistry registry, NativeExecutionOptions? options = null) : Models.IExecutionModel, Models.IModelMetadata, Models.IModelTerminalDeletionGuard, Models.ISimpleModelMigration
 {
     private readonly NativeExecutionOptions _options = options ?? new();
     public const string ModelKey = "native";

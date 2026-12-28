@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>Park's committed lifecycle, exercised through actual workers and the storage contract.</summary>
-public static class ParkChecks
+internal static class ParkChecks
 {
     private sealed class ProbeState
     {

@@ -57,7 +57,7 @@ exactly once. Elsa promises this instead:
 | A host that is asked to stop ends within a minute, unless PostgreSQL hangs meanwhile. Then it is killed, and the other promises still hold. | The test measures it at every deployment. |
 | A newer release can replace a host while the others still run the older one. | With `--upgradeTo`, all promises on this list hold for the mixed cluster too. |
 | A host that disappears does not hold up the others. | The connections of a host without power stay open in PostgreSQL. The orders of the other hosts must still finish in time. |
-| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Three tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. A run with an upgrade judges the tables only, because no host lives through it. |
+| A host does not leak, and tables do not grow once runs are deleted at the same rate as they are added. | Memory, threads, files and connections of a host that lives through the whole run, and the size of every table, in the last quarter against the second quarter. Four tables keep a small row for a week after a run is deleted, so only a run of more than a week could judge them. A run with an upgrade judges the tables only, because no host lives through it. |
 
 "Accepted" means a 2xx answer. A finding of the kind "test failed" is about the test itself: the run proves nothing, but Elsa may be
 fine. The reasons behind these promises are in

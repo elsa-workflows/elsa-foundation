@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model;
 // ---- HTTP ------------------------------------------------------------------------------------------------------------
 
 /// <summary>An HTTP request as a workflow receives it. Its headers and query string follow the <see cref="HttpFields"/> rules.</summary>
-public sealed record HttpRequest(string Method, string Path, JsonNode? Body = null)
+internal sealed record HttpRequest(string Method, string Path, JsonNode? Body = null)
 {
     private readonly IReadOnlyDictionary<string, string> _query = HttpFields.None;
     private readonly IReadOnlyDictionary<string, string> _headers = HttpFields.None;
@@ -53,7 +53,7 @@ public sealed record HttpRequest(string Method, string Path, JsonNode? Body = nu
 /// An uploaded file as a workflow reads it: the spec 1247 file value, with its bytes inline as standard Base64. The JSON
 /// names are the camelCase names a converted Elsa 3 script reads (<c>file.name</c>).
 /// </summary>
-public sealed record HttpFile(
+internal sealed record HttpFile(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("fileName")] string FileName,
     [property: JsonPropertyName("contentType")] string ContentType,
@@ -61,7 +61,7 @@ public sealed record HttpFile(
     [property: JsonPropertyName("content")] string Content);
 
 /// <summary>An HTTP response as a workflow writes it. Its headers follow the <see cref="HttpFields"/> rules.</summary>
-public sealed record HttpResponse(int StatusCode, string ContentType, JsonNode? Body)
+internal sealed record HttpResponse(int StatusCode, string ContentType, JsonNode? Body)
 {
     private readonly IReadOnlyDictionary<string, string> _headers = HttpFields.None;
 
@@ -69,14 +69,14 @@ public sealed record HttpResponse(int StatusCode, string ContentType, JsonNode? 
     public IReadOnlyDictionary<string, string> Headers { get => _headers; init => _headers = HttpFields.ResponseHeaders(value); }
 }
 
-public sealed record HttpWaitState(string Method, string Path);
+internal sealed record HttpWaitState(string Method, string Path);
 
 /// <summary>
 /// As a start trigger it completes with the request. In the middle of a workflow it waits for a request on its route: its
 /// <see cref="Path"/> is a route template, resolved with <see cref="RouteValues"/>, so that only a request for these values
 /// resumes it (<c>orders/{id}/cancel</c> with <c>{ id: 42 }</c> waits on <c>orders/42/cancel</c>).
 /// </summary>
-public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, HttpRequest>
+internal sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, HttpRequest>
 {
     [Input] public string Path { get; set; } = "";
     /// <summary>
@@ -168,7 +168,7 @@ public sealed class HttpEndpoint : StatefulActivity<HttpRequest, HttpWaitState, 
 }
 
 /// <summary>The response is the activity's result and goes out on the live channel. It does not end the workflow.</summary>
-public sealed class WriteHttpResponse : Activity<HttpResponse>
+internal sealed class WriteHttpResponse : Activity<HttpResponse>
 {
     [Input] public int StatusCode { get; set; } = 200;
     /// <summary>The explicit media type, or blank to infer it from the body.</summary>

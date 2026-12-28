@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     // Null represents a checkpoint written before this child began recording terminal metadata.
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

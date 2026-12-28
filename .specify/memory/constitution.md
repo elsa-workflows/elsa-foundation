@@ -1,4 +1,8 @@
 <!--
+SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
+MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
+Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
+
 SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
 PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
 
@@ -9,7 +13,7 @@ Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 7.0.1 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-25 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
+**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-28 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -67,11 +71,11 @@ Elsa 3 compatibility is **one-way, one-time import**: adapter modules named `Els
 
 ### §E2.8 Activity catalog is the single source of truth for picker visibility
 
-Every activity the design-time picker can show is a persisted `ActivityDefinition` row with provenance (`SourceKind`, `SourceId`, `ProvisionedAt`, `ProvisionedBy`). The picker MUST query the catalog store, never live providers or loaded assemblies; every source (CLR module, workflow, JSON file, script) reaches it through the catalog, and there is no `IsBrowsable` toggle. Context-aware filtering (tenant, role, feature flags, licensing) narrows the catalog's output and never creates entries ([detail](../../docs/reference/elsa-worked-examples.md#activity-catalog)).
+Every activity the design-time picker can show is a persisted `ActivityDefinition` row whose versions carry provenance (`SourceKind`, `SourceId`, `CreatedAt`), except the engine's built-in intrinsics. The picker MUST query the catalog store and, apart from the intrinsics, never live providers or loaded assemblies; every source (CLR module, workflow, JSON file, script) reaches it through the catalog, and there is no `IsBrowsable` toggle. Intrinsics are code-owned, supplied by an `IBuiltInAuthoringDescriptorProvider`, always addable, outside the availability policy and not versioned by SemVer; nothing else may use that provider. The host's activity registry may hide or mark a row it cannot run and add runtime facts to it. Context-aware filtering (tenant, role, feature flags, licensing) narrows the catalog's output and never creates entries ([detail](../../docs/reference/elsa-worked-examples.md#activity-catalog)).
 
 **Activity versioning** *(draft pending ratification)*: an author-owned SemVer 2.0.0 string from the declaring assembly, overridable by `[Version("…")]`; never an engine-assigned integer.
 
-**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create; present and the only difference is build metadata → skip (logged); present and the only content difference is input `tier` → the one pre-GA exception, rewriting `Hash` and `InputsSource` in place; present with any other `Hash` difference → throw `ActivityVersionHashMismatchException`; same hash → skip or throw per source configuration. Versions are never deleted and sort by SemVer.
+**Reconciliation — Model X** *(provisional pending architecture review)*: catalogs reconcile from trusted sources at creation time only, with no operational sibling, `LastSeenAt`, `IsStale` or `RemovedAt`. Lookup is by `(DefinitionId, Version)`, ignoring build metadata: absent → create, unless the definition is edited in Studio on this host or its publication is refused; present and the only difference is build metadata → skip (logged); present and the only content difference is input presentation (`tier`, display name, description) → rewrite `Hash` and `InputsSource` in place; present with any other `Hash` difference → throw `ActivityVersionHashMismatchException`; same hash → skip or throw per source configuration. A skipped same-hash candidate or a presentation rewrite also refreshes changed palette hints in place. No other stored content of a version changes. Versions are never deleted and sort by SemVer.
 
 ### §E2.9 `WorkflowDefinitionState` scope policy + architectural triplet
 
@@ -80,11 +84,11 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 `WorkflowDefinitionState` is the canonical authored document of a workflow definition, stored on `WorkflowDefinitionVersion` (immutable) and `WorkflowDefinitionDraft` (mutable).
 
 - **§E2.9.1 In scope:** variables; one authored `RootActivity` of any kind, whose composition belongs to that activity's own contract; workflow-level `Inputs`/`Outputs`; `WorkflowActivityOptions` and `StrategyOptions`. `ActivityNode` MUST NOT expose a generic child collection, connection list, start-child member or executable mirror, and core MUST NOT define framework-wide slot names, metadata keys or edge records for activity-specific concepts.
-- **§E2.9.2 Out of scope:** runtime state (§E2.2, §E2.6); executable and build metadata; publication and deployment state; listing and search projections; security and ownership; designer layout (the `…Layout` siblings); validation errors (`WorkflowDefinitionDraftValidation`). An ambiguous new member is escalated and settled by amending this section.
+- **§E2.9.2 Out of scope:** runtime state (§E2.2, §E2.6); executable and build metadata; publication and deployment state; listing and search projections; security and ownership; designer layout (the `…Layout` siblings); validation errors (derived from the state, never persisted). An ambiguous new member is escalated and settled by amending this section.
 - **§E2.9.3 Triplet:** State (authoring), read models and projections (reading) and `WorkflowExecutable` (executing, compiled from an immutable version) MUST NOT be merged.
 - **§E2.9.4 Enforcement:** the XML doc header on `WorkflowDefinitionState` and review; a scope analyser waits for a future code-analysers epic.
 - **§E2.9.5** Workflow-definition reconciliation follows Model X (§E2.8); no workflow-design entity carries per-pass mutating fields.
-- **§E2.9.7 Draft mutation:** one diff-based `IUpdateDraftCommand` takes the complete desired state with its layout beside it, assigns it last-writer-wins inside the per-draft lock, validates in the lock, persists atomically and publishes one event per detected difference. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Read-only commands use the named read ports. `DraftValidating` (Sequential, in the lock) and `DraftValidated` (Background) are unchanged.
+- **§E2.9.7 Draft mutation:** one `IUpdateDraftCommand` takes the complete desired state with its layout beside it, and inside the per-draft lock assigns it, validates it and persists atomically. The last writer wins unless the request names the revision it read, which must then still be current. It publishes `DraftValidated`; it computes no per-change events. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Adding or submitting a definition and applying an activity upgrade write drafts themselves and publish no draft lifecycle event. Read-only commands use the named read ports. `DraftValidating` (Sequential) is published wherever a draft is validated; `DraftValidated` (Background) follows a create, clone or update. Validation needs the host's inline event publisher and `DraftValidated` its deferred publisher.
 
 ## §E5 Elsa packaging and versioning
 

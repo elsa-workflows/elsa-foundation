@@ -20,7 +20,6 @@ using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
-using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -185,7 +184,7 @@ public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigu
     {
         private static readonly ActorRef Actor = new(RunId);
         private static readonly ActorView View = new(new ActorHeader(
-            Actor, WorkflowActor.ActorType, Tenant, ActorStatus.Faulted, null, null, 2_000,
+            Actor, "workflow", Tenant, ActorStatus.Faulted, null, null, 2_000,
             JsonSerializer.Serialize(new
             {
                 Model = "native", Workflow = "artifact-runtime-only", Definition = "definition-runtime-only",
@@ -202,7 +201,7 @@ public sealed class TestAssistantInspectionFeature : IShellFeature, IPostConfigu
         public ValueTask<Page<ActorView>> ListAsync(BoundScope scope, ActorQuery query, PageToken? from = null, CancellationToken cancellationToken = default)
         {
             Assert.Equal(Tenant, scope.Tenant);
-            Assert.Equal(WorkflowActor.ActorType, query.Type);
+            Assert.Equal("workflow", query.Type);
             Assert.Null(from);
             var matches = query.Labels is null || query.Labels.All(label =>
                 View.Header.Labels.GetValueOrDefault(label.Key) == label.Value);

@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Simulation.Native;
 /// The native workflows of the simulation's mix. Their final variables do not depend on the order in which events,
 /// timers, children and job results arrive, so a run with faults can be compared with a run without.
 /// </summary>
-public static class NativeWorkflows
+internal static class NativeWorkflows
 {
     public static readonly WorkflowRegistry Registry = Build();
 

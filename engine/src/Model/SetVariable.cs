@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Engine.Model;
 // ---- primitives ------------------------------------------------------------------------------------------------------
 
 /// <summary>A variable write is an engine intrinsic: the interpreter applies it, as Elsa 4's Set intrinsic.</summary>
-public sealed class SetVariable : ActivityBase, IIntrinsic
+internal sealed class SetVariable : ActivityBase, IIntrinsic
 {
     [Input] public string Name { get; set; } = "";
     [Input] public JsonNode? Value { get; set; }

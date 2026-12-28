@@ -11,7 +11,7 @@ internal sealed record RegisteredWorkRequest(string Name, JsonNode? Arguments, s
 
 internal sealed record OpeningWaitHandle(string Id, string Prefix);
 
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     // The module's wait identity survives new physical work deliveries on the same activity frame.
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

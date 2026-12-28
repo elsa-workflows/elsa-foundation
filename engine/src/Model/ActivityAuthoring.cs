@@ -11,13 +11,13 @@ internal sealed record ExactWorkflowStart(string Artifact, string ExecutableSele
 
 /// <summary>A bound input. Leaf inputs are materialized once per activation; composites are activated per callback.</summary>
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class InputAttribute : Attribute;
+internal sealed class InputAttribute : Attribute;
 
 // ---- transitions, triggers, effects --------------------------------------------------------------------------------
 
-public enum TransitionKind { Complete, Suspend, Fault, Cancel }
+internal enum TransitionKind { Complete, Suspend, Fault, Cancel }
 
-public sealed record ActivityFault(string Code, string Message)
+internal sealed record ActivityFault(string Code, string Message)
 {
     /// <summary>The classification an authored <c>Fault</c> gives the fault, as the old core records it; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Category { get; init; }
@@ -30,11 +30,11 @@ public sealed record ActivityFault(string Code, string Message)
 }
 
 /// <summary>What a suspended activity waits for. The model turns each into an engine registration.</summary>
-public abstract record Trigger;
+internal abstract record Trigger;
 internal sealed record KeyTrigger(string Key, string? MatchStamp, bool AllowsTestDelivery, bool TracksResumption,
     DateTimeOffset? MatchDeadline = null) : Trigger;
 internal sealed record RegisteredWorkTrigger(string Name, JsonNode? Arguments, TimeSpan? Timeout, string? OpeningWaitPrefix = null) : Trigger;
-public sealed record TimerTrigger(long Milliseconds) : Trigger
+internal sealed record TimerTrigger(long Milliseconds) : Trigger
 {
     internal long? DueAt { get; init; }
 }
@@ -42,13 +42,13 @@ public sealed record TimerTrigger(long Milliseconds) : Trigger
 /// A child start and the message of its end. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.
 /// The child is the parent's own: it is cancelled with the parent, and with the activity that waits for it.
 /// </summary>
-public sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
+internal sealed record ChildTrigger(string Workflow, JsonNode? Input, string Mode) : Trigger
 {
     public string? CorrelationId { get; init; }
     internal string? ReferenceInput { get; init; }
 }
 /// <summary>What an activity does to the world besides its result. The model turns each into an engine call.</summary>
-public abstract record Effect;
+internal abstract record Effect;
 internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool LocalOnly = false) : Effect
 {
     /// <summary>Also starts the workflows that listen on this event, with the correlation id. It resumes none of the event's waits.</summary>
@@ -63,7 +63,7 @@ internal sealed record PublishKeyEffect(string Key, JsonNode? Payload, bool Loca
     }
 }
 /// <summary>A detached start. The child gets <see cref="CorrelationId"/>, or the parent's when it is null.</summary>
-public sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
+internal sealed record DispatchEffect(string Workflow, JsonNode? Input, string Mode) : Effect
 {
     public string? CorrelationId { get; init; }
     internal string? ReferenceInput { get; init; }
@@ -79,10 +79,10 @@ internal sealed record DetachedRegisteredWorkEffect(string Name, JsonNode? Argum
 /// </summary>
 /// <param name="Outcomes">The boundary outcomes it names, by reference key, or by name when computed; at least one.</param>
 /// <param name="Computed">For a computed outcome (spec 1248): the value's JSON text and the Complete's name, for the boundary's fault.</param>
-public sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Computed = null) : Effect;
+internal sealed record ExitEffect(IReadOnlyList<string> Outcomes, ComputedExit? Computed = null) : Effect;
 
 /// <summary>What a Complete computed, as its boundary names it in a fault: the value's JSON text and the Complete's name.</summary>
-public sealed record ComputedExit(string Value, string Complete);
+internal sealed record ComputedExit(string Value, string Complete);
 
 /// <summary>The closed set of what an activation can end in. Not generic: the typed result is serialized by the helper.</summary>
 /// <param name="Outcomes">
@@ -90,7 +90,7 @@ public sealed record ComputedExit(string Value, string Complete);
 /// selection, which follows no connection). <paramref name="Outcome"/> is then the first, or Done when there is none, for a
 /// composite that reads one outcome; one that routes, such as the Flowchart, reads <see cref="Selection"/>.
 /// </param>
-public sealed record Transition(
+internal sealed record Transition(
     TransitionKind Kind, JsonNode? Result = null, string Outcome = "Done", ActivityFault? Fault = null, JsonNode? State = null,
     IReadOnlyList<Trigger>? Triggers = null, IReadOnlyList<Effect>? Effects = null, IReadOnlyList<string>? Outcomes = null)
 {
@@ -112,7 +112,7 @@ public sealed record Transition(
 
 // ---- contexts ------------------------------------------------------------------------------------------------------
 
-public class ActivityContext
+internal class ActivityContext
 {
     internal ActivityContext(ActorRef instance, string frame, string node, int attempt, CancellationToken cancellationToken, string iterationPath, string effectKey)
         => (Instance, FrameId, NodeId, Attempt, CancellationToken, IterationPath, EffectKey) =
@@ -176,7 +176,7 @@ public class ActivityContext
 /// <see cref="EffectKey"/> is the same whenever this activation runs again, so the activity can hand it to a partner to
 /// drop a repeat.
 /// </summary>
-public sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
+internal sealed record NativeHostedCall(string Activity, JsonObject Inputs, string Instance, string Frame, string Node, int Attempt, string EffectKey,
     string IterationPath = "")
 {
     internal object? ActivationRegistration { get; init; }
@@ -240,7 +240,7 @@ internal sealed record NativeBackgroundPlacement(string? TimeoutInput = null, lo
 /// A warning a step raised (#6795), recorded on its execution: a stable code, a message that carries no value, whether it
 /// is only information, and details such as the input, variable or path it names.
 /// </summary>
-public sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
+internal sealed record NativeWarning(string Code, string Message, bool Information = false, IReadOnlyDictionary<string, string>? Details = null);
 
 /// <summary>A required result projection, where an empty path names the whole result.</summary>
 internal sealed record RequiredResultPath(string Path, bool IsNullable);
@@ -413,7 +413,7 @@ internal static class RegisteredLeaf
 /// lost-update mode; a step that faults or is cancelled applies none. Names are the author's.
 /// </summary>
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779): slice 3 owns the final shape of this surface.</remarks>
-public interface INativeStepState
+internal interface INativeStepState
 {
     /// <summary>The fault of a script that writes a variable it may not, or reads one this host refuses.</summary>
     const string RefusedCode = "javascript.variable.refused";
@@ -445,7 +445,7 @@ public interface INativeStepState
 
 /// <summary>What one read of <see cref="INativeStepState.ReadVariable"/> gave: a value, no such variable, or a refusal.</summary>
 /// <remarks>Interim piece of ADR 0101 slice 3 (#6779).</remarks>
-public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, string? Refusal = null)
+internal readonly record struct NativeVariableRead(bool Found, JsonNode? Value, string? Refusal = null)
 {
     public static NativeVariableRead Missing => default;
     public static NativeVariableRead Present(JsonNode? value) => new(true, value);
@@ -453,11 +453,11 @@ public readonly record struct NativeVariableRead(bool Found, JsonNode? Value, st
 }
 
 /// <summary>The step's workflow state refused a read or a write; the activity faults with <see cref="INativeStepState.RefusedCode"/>.</summary>
-public sealed class NativeStepStateRefusedException(string message) : InvalidOperationException(message);
+internal sealed class NativeStepStateRefusedException(string message) : InvalidOperationException(message);
 
 // ---- base types ----------------------------------------------------------------------------------------------------
 
-public abstract class ActivityBase;
+internal abstract class ActivityBase;
 
 /// <summary>A variable write: an engine intrinsic, as in Elsa 4. The interpreter applies it; nothing executes.</summary>
 internal interface IIntrinsic
@@ -468,7 +468,7 @@ internal interface IIntrinsic
 
 // ---- values --------------------------------------------------------------------------------------------------------
 
-public static class Values
+internal static class Values
 {
     public static JsonNode? From<T>(T value) => value switch
     {

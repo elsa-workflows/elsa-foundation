@@ -6,7 +6,7 @@ using Contract = Elsa.Actors.Core;
 namespace Elsa.Workflows.Engine.Model;
 
 /// <summary>Actor-local Test Run controls. The model verifies the committed Test Run scope before handling them.</summary>
-public static class NativeTestRunWaitControl
+internal static class NativeTestRunWaitControl
 {
     public const string Deliver = "native.test-run.deliver";
     public const int ReceiptLimit = 256;
@@ -26,12 +26,12 @@ public static class NativeTestRunWaitControl
     }
 }
 
-public sealed record NativeTestRunWait(string WaitId, string FrameId, string NodeId, string Event);
-public sealed record NativeTestRunEvent(string ScopeId, string WaitId, Guid DeliveryId, string ConfigurationDigest,
+internal sealed record NativeTestRunWait(string WaitId, string FrameId, string NodeId, string Event);
+internal sealed record NativeTestRunEvent(string ScopeId, string WaitId, Guid DeliveryId, string ConfigurationDigest,
     string StimulusDigest, JsonElement? Payload);
-public sealed record NativeTestRunEventReceipt(string WaitId, string ConfigurationDigest, string StimulusDigest);
+internal sealed record NativeTestRunEventReceipt(string WaitId, string ConfigurationDigest, string StimulusDigest);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<Guid, NativeTestRunEventReceipt>? TestRunEvents { get; set; }

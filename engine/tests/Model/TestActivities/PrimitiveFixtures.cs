@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public sealed class WriteLine : Activity
+internal sealed class WriteLine : Activity
 {
     /// <summary>Where <see cref="WriteLine"/> and <see cref="WriteLines"/> write.</summary>
     public static TextWriter? Out { get; set; }
@@ -22,7 +22,7 @@ public sealed class WriteLine : Activity
 /// nothing. A line is a string, or a number or Boolean written as its JSON text, and null is an empty line, as the old
 /// core's list writes it; anything else faults.
 /// </summary>
-public sealed class WriteLines : Activity
+internal sealed class WriteLines : Activity
 {
     [Input] public JsonNode? Lines { get; set; }
 
@@ -42,7 +42,7 @@ public sealed class WriteLines : Activity
 /// Ends the nearest enclosing loop (For, ForEach, While, Do): it completes with the Break outcome, and Sequence, If,
 /// Switch and Flowchart pass that outcome up to the loop, as on the old core. Outside a loop it ends what passes it up.
 /// </summary>
-public sealed class Break : Activity
+internal sealed class Break : Activity
 {
     public const string Outcome = "Break";
 
@@ -53,7 +53,7 @@ public sealed class Break : Activity
 /// The old core's Fault: a deliberate fault with the authored code and message, blank ones taking the defaults, and the
 /// optional category and fault type recorded with it as authored.
 /// </summary>
-public sealed class Fault : Activity
+internal sealed class Fault : Activity
 {
     public const string DefaultCode = "workflow.fault";
     public const string DefaultMessage = "The workflow faulted.";
@@ -74,7 +74,7 @@ public sealed class Fault : Activity
 }
 
 /// <summary>The old core's Inline: its result is its <see cref="Expression"/>'s value, evaluated as any input is.</summary>
-public sealed class Inline : Activity<JsonNode?>
+internal sealed class Inline : Activity<JsonNode?>
 {
     [Input] public JsonNode? Expression { get; set; }
 
@@ -83,14 +83,14 @@ public sealed class Inline : Activity<JsonNode?>
 
 /// <summary>A side effect that is not safe to replay: a call to a partner that is not idempotent. The host performs it.</summary>
 [External]
-public sealed class SendNotification : Activity
+internal sealed class SendNotification : Activity
 {
     [Input] public string? Message { get; set; }
     protected override ValueTask<Transition> ExecuteAsync(TestContext context) => new(Complete());
 }
 
 /// <summary>Slow external work. Background: it runs as the engine's background job, so the instance still takes a cancel or a timer meanwhile.</summary>
-public sealed class CallService : Activity<string>
+internal sealed class CallService : Activity<string>
 {
     [Input] public string Service { get; set; } = "";
     [Input] public long Milliseconds { get; set; }
@@ -102,7 +102,7 @@ public sealed class CallService : Activity<string>
     }
 }
 
-public static partial class TestWf
+internal static partial class TestWf
 {
     public static Node Notify(string id, Binding message) => Node<SendNotification>(id, ("Message", message));
     public static Node Call(string id, Binding service, long milliseconds = 0) =>

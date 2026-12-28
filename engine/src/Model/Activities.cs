@@ -15,7 +15,7 @@ internal interface IExitBoundary
 }
 
 /// <summary>A GraphActivity's frame: its body's scope, and the outputs a Set Output in its body assigned.</summary>
-public sealed record GraphState(string Scope)
+internal sealed record GraphState(string Scope)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonNode?>? Assigned { get; init; }
@@ -28,7 +28,7 @@ public sealed record GraphState(string Scope)
 /// with the one a Complete in its body names, which ends the rest of the body. Its result is its outputs, read in that
 /// scope as it completes. A nested GraphActivity is its own boundary.
 /// </summary>
-public sealed class GraphActivity : CompositeActivity, IExitBoundary
+internal sealed class GraphActivity : CompositeActivity, IExitBoundary
 {
     public const string CompleteOutcomeUnknownFaultCode = "activity.graph.complete.outcome-unknown";
     public const string EntryCompletedWithoutMappingFaultCode = "activity.graph.entry-completed-without-mapping";

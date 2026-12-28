@@ -21,7 +21,7 @@ internal abstract class Model<TState> : IExecutionModel where TState : class, ne
 
 // ---- a counter that records every message it applied: a duplicate, a gap or a wrong order is a violation ------------
 
-public sealed class CounterState
+internal sealed class CounterState
 {
     public List<string> Ids { get; set; } = [];
     public List<string> Tokens { get; set; } = [];
@@ -32,9 +32,9 @@ public sealed class CounterState
     public List<string> Wrong { get; set; } = [];       // turns that saw another definition than the one it was bound to
 }
 
-public sealed record Forward(string Target, string Token);
+internal sealed record Forward(string Target, string Token);
 
-public sealed record Add(string Token, string? ForwardTo = null, bool Hold = false);
+internal sealed record Add(string Token, string? ForwardTo = null, bool Hold = false);
 
 /// <summary>Version 1 keeps tokens; version 2 also keeps their count, and upgrades a version-1 state by counting them.</summary>
 internal sealed class Counter(int version = 2) : Model<CounterState>
@@ -90,7 +90,7 @@ internal sealed class Counter(int version = 2) : Model<CounterState>
 
 // ---- a parent that starts N children and waits for all of them; a child that finishes after a timer to itself ---------
 
-public sealed class ParentState
+internal sealed class ParentState
 {
     public bool Started { get; set; }
     public bool Cancelling { get; set; }
@@ -100,7 +100,7 @@ public sealed class ParentState
 }
 
 /// <summary>A delay below zero: the children wait until they are cancelled. Spread: every other child in another partition.</summary>
-public sealed record ParentInput(int Children, int DelayMs, bool Spread = false);
+internal sealed record ParentInput(int Children, int DelayMs, bool Spread = false);
 
 /// <summary>
 /// Starts its children and waits for them. A cancel goes to every child it started, by its own list, so a child whose
@@ -137,7 +137,7 @@ internal sealed class Parent(bool knownOnly = false) : Model<ParentState>
     }
 }
 
-public sealed class ChildState
+internal sealed class ChildState
 {
     public int DelayMs { get; set; }
     public bool Armed { get; set; }
@@ -171,7 +171,7 @@ internal sealed class Child : Model<ChildState>
 
 // ---- a waiter that subscribes to event keys and finishes when the first arrives ---------------------------------------
 
-public sealed class WaiterState
+internal sealed class WaiterState
 {
     public bool Started { get; set; }
     public List<string> Keys { get; set; } = [];
@@ -207,7 +207,7 @@ internal sealed class Waiter : Model<WaiterState>
 
 // ---- a sequence of N no-op activities: ephemeral, balanced (one commit) or durable (a turn per activity) --------------
 
-public sealed class SequenceState
+internal sealed class SequenceState
 {
     public int Count { get; set; }
     public string Mode { get; set; } = "";
@@ -215,7 +215,7 @@ public sealed class SequenceState
     public List<int> Done { get; set; } = [];
 }
 
-public sealed record SequenceInput(int Count, string Mode);
+internal sealed record SequenceInput(int Count, string Mode);
 
 internal sealed class Sequence : Model<SequenceState>
 {
@@ -250,7 +250,7 @@ internal sealed class Sequence : Model<SequenceState>
 
 // ---- background jobs: start one, cancel it, take its result ----------------------------------------------------------------
 
-public sealed class RunnerState
+internal sealed class RunnerState
 {
     public List<string> Log { get; set; } = [];
 }
@@ -287,7 +287,7 @@ internal sealed class Runner(Func<IJob, CancellationToken, ValueTask<object?>> w
 
 // ---- an instance that goes wrong: its turn throws, its row is refused, its turn or its background job kills the process ----
 
-public sealed class FragileState
+internal sealed class FragileState
 {
     public int Hits { get; set; }
     public string Note { get; set; } = "";
@@ -320,7 +320,7 @@ internal sealed class Fragile(Action die) : Model<FragileState>
 
 // ---- a workflow that handles an HTTP request and writes the response itself -------------------------------------------
 
-public sealed class HttpState
+internal sealed class HttpState
 {
     internal bool NewInstance;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -332,7 +332,7 @@ public sealed class HttpState
     public List<string> Ambient { get; set; } = [];     // which process saw the starter's ambient, in which turn
 }
 
-public sealed record HttpInput(string Mode);
+internal sealed record HttpInput(string Mode);
 
 /// <summary>
 /// respond: answers and finishes in its first turn. early: answers, then goes on for a turn. timer, job: waits for a
@@ -394,9 +394,9 @@ internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<ob
 
 // ---- a tree of instances that never ends by itself: only a terminate ends it ---------------------------------------------
 
-public sealed record TreeInput(int Depth, int Fanout);
+internal sealed record TreeInput(int Depth, int Fanout);
 
-public sealed class TreeState
+internal sealed class TreeState
 {
     public int Depth { get; set; }
     public int Fanout { get; set; }
@@ -434,7 +434,7 @@ internal sealed class Tree(Func<IJob, CancellationToken, ValueTask<object?>> wor
 
 // ---- an instance that an event starts: it takes the event and finishes ----------------------------------------------------
 
-public sealed class OnEventState
+internal sealed class OnEventState
 {
     public EventMatch? Match { get; set; }
     public List<string> Got { get; set; } = [];

@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// <param name="Tries">How often the run found the queue full. Each time it waits longer.</param>
 internal sealed record JobQueueWait(string? Message, long Due, int Tries);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JobQueueWait? JobQueueWait { get; set; }

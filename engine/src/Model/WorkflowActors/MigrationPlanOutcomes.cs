@@ -4,7 +4,7 @@ using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.WorkflowActors;
 
-public enum MigrationPlanOutcome { Migrated = 0, Refused = 1, NotAtSource = 2 }
+internal enum MigrationPlanOutcome { Migrated = 0, Refused = 1, NotAtSource = 2 }
 
 internal sealed record MigrationPlanResult(MigrationPlanOutcome Outcome, string? Finding = null)
 {

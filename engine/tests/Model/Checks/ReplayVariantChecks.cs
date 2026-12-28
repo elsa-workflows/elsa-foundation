@@ -6,7 +6,7 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>The second review round's variants (set two): the alias case against the iteration-path key; a key seen twice within one run is two activations sharing one.</summary>
-public static class ReplayVariantChecks
+internal static class ReplayVariantChecks
 {
     private static int _failed;
 

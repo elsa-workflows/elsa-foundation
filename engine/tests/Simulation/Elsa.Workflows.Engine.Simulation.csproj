@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../foundation/Actors/tests/Counter/Elsa.Actors.Counter.csproj" />

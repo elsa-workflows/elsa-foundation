@@ -152,7 +152,7 @@ public sealed class EngineRuns
 
     /// <summary>
     /// The workflow runs of the host's tenant, one page after another until the last, filtered by definition when one is
-    /// given. Each is the actor's view and what its header says about the run (<see cref="Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun"/>).
+    /// given. Each is the actor's view and what its header says about the run.
     /// </summary>
     public IAsyncEnumerable<(ActorView View, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRunHeader Run)> ListAsync(string? definition,
         CancellationToken cancellationToken = default) => ListAsync(definition, isolated: false, cancellationToken);

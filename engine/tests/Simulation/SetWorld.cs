@@ -101,7 +101,7 @@ internal sealed class GiveUps(IScopeHost inner) : IScopeHost, IScopeCount, INode
 /// fence row for each of the count's virtual partitions (1,024 or 4,096); its layer 1 places, and its traffic addresses,
 /// the first <c>partitions</c> of them, so the fair share is of those. The rest stay free, and nothing asks for them.
 /// </summary>
-public sealed class Placed(IMembership store, int partitions) : IMembership
+internal sealed class Placed(IMembership store, int partitions) : IMembership
 {
     public async ValueTask<ClusterView> HeartbeatAsync(string node, TimeSpan window, CancellationToken cancellationToken = default)
     {

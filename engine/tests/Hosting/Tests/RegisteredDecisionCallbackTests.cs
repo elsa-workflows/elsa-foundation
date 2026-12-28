@@ -19,16 +19,17 @@ namespace Elsa.Workflows.Engine.Hosting.Tests;
 public sealed class RegisteredDecisionCallbackTests
 {
     [Theory]
-    [InlineData("Success", "Done", Native.TransitionKind.Complete)]
-    [InlineData("NullInputs", "Done", Native.TransitionKind.Complete)]
-    [InlineData("NoMatch", "NoMatch", Native.TransitionKind.Complete)]
-    [InlineData("InvalidInput", "Refused", Native.TransitionKind.Complete)]
-    [InlineData("Cancelled", "Cancelled", Native.TransitionKind.Cancel)]
-    [InlineData("Forbidden", null, Native.TransitionKind.Fault)]
-    [InlineData("MalformedInput", null, Native.TransitionKind.Fault)]
-    [InlineData("WrongArtifact", null, Native.TransitionKind.Fault)]
-    public async Task The_installed_callback_reports_the_decision_transition(string status, string? outcome, Native.TransitionKind kind)
+    [InlineData("Success", "Done", nameof(Native.TransitionKind.Complete))]
+    [InlineData("NullInputs", "Done", nameof(Native.TransitionKind.Complete))]
+    [InlineData("NoMatch", "NoMatch", nameof(Native.TransitionKind.Complete))]
+    [InlineData("InvalidInput", "Refused", nameof(Native.TransitionKind.Complete))]
+    [InlineData("Cancelled", "Cancelled", nameof(Native.TransitionKind.Cancel))]
+    [InlineData("Forbidden", null, nameof(Native.TransitionKind.Fault))]
+    [InlineData("MalformedInput", null, nameof(Native.TransitionKind.Fault))]
+    [InlineData("WrongArtifact", null, nameof(Native.TransitionKind.Fault))]
+    public async Task The_installed_callback_reports_the_decision_transition(string status, string? outcome, string kindName)
     {
+        var kind = Enum.Parse<Native.TransitionKind>(kindName);
         const string tenant = "tenant";
         var executable = Compiled.Executable(MappingDecisionBindingsTests.AuthorizedDecision(tenant));
         var store = new InMemoryWorkflowExecutableStore();

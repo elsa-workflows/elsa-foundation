@@ -11,14 +11,14 @@ namespace Elsa.Workflows.Engine.Model;
 /// </summary>
 internal sealed record VariableVersion(long Version, string? Writer);
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     /// <summary>Each written variable's version, by location (<see cref="Burst.WorkflowLocation"/> and the scope prefixes).</summary>
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal Dictionary<string, VariableVersion>? VariableVersions { get; set; }
 }
 
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     /// <summary>
     /// The step's read set (spec 1221 FR-002, FR-003): each variable it read, by location, with the version it saw. It is

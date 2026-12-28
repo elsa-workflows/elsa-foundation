@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Engine.Model;
 /// The body, parsed when its content type says JSON and text otherwise, null when empty; with
 /// <see cref="SendHttpRequest.DesignerResult"/>, always the text, empty for an empty body.
 /// </param>
-public sealed record HttpResponseResult(int StatusCode, JsonObject Headers, JsonNode? Body);
+internal sealed record HttpResponseResult(int StatusCode, JsonObject Headers, JsonNode? Body);
 
 /// <summary>
 /// An outbound HTTP request whose response completes the activity (design card 2, option A). It runs as a background job,
@@ -41,7 +41,7 @@ public sealed record HttpResponseResult(int StatusCode, JsonObject Headers, Json
 /// like any other, so a Connection's credentials never go to a host the partner names.</item>
 /// </list>
 /// </summary>
-public sealed class SendHttpRequest : Activity<HttpResponseResult?>
+internal sealed class SendHttpRequest : Activity<HttpResponseResult?>
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
     public const string DoneOutcome = "Done";

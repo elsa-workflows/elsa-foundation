@@ -8,7 +8,7 @@ using Elsa.Workflows.Engine.Simulation.Native;
 namespace Elsa.Workflows.Engine.Simulation;
 
 /// <summary>What was sent to native instances, and what the native checks have seen so far.</summary>
-public sealed class NativeOracle
+internal sealed class NativeOracle
 {
     public readonly Dictionary<string, (string Workflow, string Mode, bool Posted)> Started = new(StringComparer.Ordinal);
     public readonly List<(string Instance, List<string> Events)> Waiting = [];
@@ -406,7 +406,7 @@ internal sealed partial class World
 }
 
 /// <summary>Set from the command line: native instances in the mix, and the model's deliberate flaws.</summary>
-public static class NativeSwitch
+internal static class NativeSwitch
 {
     public static bool On;
     public static NativeFlaw Flaws;
@@ -421,10 +421,10 @@ public static class NativeSwitch
 }
 
 /// <summary>What a run without faults ends with: its variables, the types it completed, the effect keys it sent (by node/path) and any key it sent twice.</summary>
-public sealed record Reference(string Variables, string Types, HashSet<string> Keys, List<string> DuplicateKeys);
+internal sealed record Reference(string Variables, string Types, HashSet<string> Keys, List<string> DuplicateKeys);
 
 /// <summary>The same workflow and input, run alone on one worker with no faults: what a faulty run must end with.</summary>
-public static class NativeReference
+internal static class NativeReference
 {
     private static readonly ConcurrentDictionary<string, Reference> Cache = new(StringComparer.Ordinal);
 

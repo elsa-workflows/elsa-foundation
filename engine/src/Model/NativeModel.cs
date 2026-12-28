@@ -7,13 +7,13 @@ using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model;
 
-public static class Modes
+internal static class Modes
 {
     public const string Ephemeral = "Ephemeral", Balanced = "Balanced", Durable = "Durable";
 }
 
 /// <summary>Messages the native model understands besides the engine's own kinds (start, child-finished, job-finished, event).</summary>
-public static class NativeKinds
+internal static class NativeKinds
 {
     public const string Continue = "native.continue";   // a Durable boundary: the burst goes on in the next turn
     public const string Timer = "native.timer";         // a Delay is due
@@ -27,7 +27,7 @@ internal sealed record LocalKeyPublished(string Key, JsonNode? Payload);
 
 /// <summary>Deliberate defects of the model, one per check of the simulation.</summary>
 [Flags]
-public enum NativeFlaw
+internal enum NativeFlaw
 {
     None = 0,
     InFlightInMemory = 1 << 0,  // Durable: the executed work item leaves the agenda only in memory
@@ -51,19 +51,19 @@ public enum NativeFlaw
 }
 
 /// <summary>An HTTP start gives its trigger as the turn's ambient value instead (the engine's Ambient: never stored).</summary>
-public sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
+internal sealed record NativeStart(string Mode = Modes.Balanced, JsonObject? Input = null, string? TriggerNode = null, JsonNode? Trigger = null)
 {
     /// <summary>The correlation id the run begins with: the caller's, or for a child the one Dispatch Workflow gave it or its parent's.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CorrelationId { get; init; }
 }
 
-public sealed record TimerFired(string Wait);
+internal sealed record TimerFired(string Wait);
 
-public sealed record ResumeStimulus(string Event, JsonNode? Payload = null);
+internal sealed record ResumeStimulus(string Event, JsonNode? Payload = null);
 
 /// <summary>A background job's ticket. Its iteration path and effect key are computed in the turn that starts it and committed with it (round 5 C).</summary>
-public sealed record BackgroundArgs(string Workflow, string Node, string Frame, JsonObject Inputs, string? IterationPath = null, string? EffectKey = null)
+internal sealed record BackgroundArgs(string Workflow, string Node, string Frame, JsonObject Inputs, string? IterationPath = null, string? EffectKey = null)
 {
     /// <summary>The exact executable remembered when this job was issued, when the run selected one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -78,14 +78,14 @@ public sealed record BackgroundArgs(string Workflow, string Node, string Frame, 
     public long? TimeLimit { get; init; }
 }
 
-public sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null)
+internal sealed record BackgroundResult(TransitionKind Kind, JsonNode? Result, string Outcome, ActivityFault? Fault, IReadOnlyList<string>? Outcomes = null)
 {
     /// <summary>When a host started the activity (Unix ms). Until then its job waited in the queue.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StartedAt { get; init; }
 }
 
-public class NativeExecutionOptions
+internal class NativeExecutionOptions
 {
     public NativeFlaw Flaws { get; init; }
     public int MaxActivitiesPerTurn { get; init; } = 1000;
@@ -181,7 +181,7 @@ public class NativeExecutionOptions
 }
 
 /// <summary>What a publishing host answers for a definition (<see cref="NativeExecutionOptions.ServedWorkflow"/>): the workflow that serves it, or the fault of a step that names it.</summary>
-public sealed record ServedDefinition
+internal sealed record ServedDefinition
 {
     private ServedDefinition(Workflow? workflow, ActivityFault? refusal) => (Workflow, Refusal) = (workflow, refusal);
 
@@ -194,7 +194,7 @@ public sealed record ServedDefinition
 
 // ---- the state: live frames, scheduled work, waits, variables, results ---------------------------------------------
 
-public sealed partial class NativeState
+internal sealed partial class NativeState
 {
     public string Mode { get; set; } = Modes.Balanced;
     public bool Started { get; set; }
@@ -216,7 +216,7 @@ public sealed partial class NativeState
 }
 
 /// <summary>Owned activity state: running/waiting, or a retained fault awaiting intervention.</summary>
-public sealed partial class Frame
+internal sealed partial class Frame
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal JsonObject? RegisteredWaitInputs { get; set; }
@@ -243,7 +243,7 @@ public sealed partial class Frame
 }
 
 /// <summary>Scheduled work: execute a node as a new frame, or resume a frame's wait.</summary>
-public sealed partial class Work
+internal sealed partial class Work
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool SelectiveRetry { get; set; }
@@ -263,7 +263,7 @@ public sealed partial class Work
     [JsonIgnore] internal bool Gone;       // only under NativeFlaw.InFlightInMemory
 }
 
-public sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
+internal sealed record WaitEntry(string Frame, string Kind, string Key, long Creation = 0)
 {
     [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     internal bool AllowsTestDelivery { get; init; }
@@ -1619,7 +1619,7 @@ internal sealed class FrameScope(Burst burst, Frame frame) : IScope, IVisibleSco
 }
 
 /// <summary>What a composite sees: its children, its private state, and the structural requests it may make.</summary>
-public sealed partial class CompositeContext
+internal sealed partial class CompositeContext
 {
     private readonly Burst _burst;
     private readonly Frame _frame;

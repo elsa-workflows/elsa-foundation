@@ -12,7 +12,7 @@ internal sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempt
 }
 
 /// <summary>One thing that happens. Concrete, so that a list of them replays without the random generator.</summary>
-public sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Message? M = null, bool Flag = false)
+internal sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Message? M = null, bool Flag = false)
 {
     public override string ToString() => Kind switch
     {
@@ -48,7 +48,7 @@ public sealed record Act(string Kind, int A = 0, int B = 0, string S = "", Messa
 }
 
 /// <summary>A store call on the wire: the request executes at one moment, its answer arrives at another, or never.</summary>
-public sealed class Call(string kind, string text, Func<object?> run, Action<object?> ok, Action<Exception> fail)
+internal sealed class Call(string kind, string text, Func<object?> run, Action<object?> ok, Action<Exception> fail)
 {
     public string Kind => kind;
     public string Text { get; private set; } = text;
