@@ -123,16 +123,16 @@ internal static class MigrationPlanReadChecks
 
         async Task<ActorCore.ActorRef> StartAsync(string id)
         {
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(type.Type, id)),
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(type.Type, id)),
                 id, ActorCore.Kinds.Start, cancellationToken: stop);
             return admitted.Actor ?? throw new InvalidOperationException("The fixture did not receive an issued reference.");
         }
 
         async Task SendAsync(ActorCore.ActorRef target, string id, string kind, object? payload = null)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Ref(target), id, kind,
+            var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, kind,
                 payload is null ? null : Json.Write(payload), cancellationToken: stop);
-            if (accepted.Outcome != Contract.AdmissionOutcome.Accepted)
+            if (accepted.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"Unexpected admission result for '{id}'.");
         }
 

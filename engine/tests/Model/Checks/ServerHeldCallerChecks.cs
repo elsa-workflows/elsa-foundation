@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -97,7 +96,7 @@ internal static class ServerHeldCallerChecks
         {
             // (a) An HTTP start whose response follows a SendHttpRequest job.
             var match = HttpRouteMatcher.Match(routes, "POST", "/orders");
-            var orders = await RequestAsync(new Contract.Target.Start(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(
+            var orders = await RequestAsync(new ActorCore.Target.Start(Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(
                     match.Route!.Workflow, triggerNode: match.Route.Node,
                     trigger: Values.From(new HttpRequest("POST", "/orders", new JsonObject()) { RouteValues = match.Values })))),
                 "orders-1", ActorCore.Kinds.Start, null, RequestTimeout);
@@ -107,48 +106,48 @@ internal static class ServerHeldCallerChecks
                 "the HTTP-started root commits Finished");
 
             // (b) A direct input whose response follows a job.
-            var approval = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("approval")), "approval-1", ActorCore.Kinds.Start,
+            var approval = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("approval")), "approval-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             await RunningAsync(approval);
-            var approved = await RequestAsync(new Contract.Target.Ref(approval), "approve-1", NativeKinds.Resume,
+            var approved = await RequestAsync(new ActorCore.Target.Ref(approval), "approve-1", NativeKinds.Resume,
                 Gate.Open("approve", "Ada"), RequestTimeout);
             Require(Status(approved) == 200 && await SettledAsync(approval) is { Status: InstanceStatus.Finished },
                 "a held direct input is answered with the response written after the job it led to, and the root finishes");
 
             // (c) A job slower than the caller's deadline: the caller times out (504) while the root runs on and finishes.
-            var slow = await RequestAsync(new Contract.Target.Start(Start("slow")), "slow-1", ActorCore.Kinds.Start, null, 1_000);
+            var slow = await RequestAsync(new ActorCore.Target.Start(Start("slow")), "slow-1", ActorCore.Kinds.Start, null, 1_000);
             Require(slow is { Error: "timeout", Status: ActorCore.ActorStatus.Running },
                 $"a held start whose job outlasts the deadline ends with a timeout while its root runs ({Describe(slow)})");
             Require(await SettledAsync(await RootOfAsync("slow", "slow-1")) is { Status: InstanceStatus.Finished },
                 "the slow root runs on after its caller timed out, and finishes");
 
             // (d) A job that faults its activity: the caller is answered with the Faulted end, and the root commits Faulted.
-            var refused = await RequestAsync(new Contract.Target.Start(Start("refused")), "refused-1", ActorCore.Kinds.Start, null, RequestTimeout);
+            var refused = await RequestAsync(new ActorCore.Target.Start(Start("refused")), "refused-1", ActorCore.Kinds.Start, null, RequestTimeout);
             Require(refused is { Error: null, Channel: null, Status: ActorCore.ActorStatus.Faulted },
                 $"a held start whose job faults is answered with the Faulted end ({Describe(refused)})");
             Require(await SettledAsync(await RootOfAsync("refused", "refused-1")) is { Status: InstanceStatus.Faulted },
                 "the faulted root commits Faulted");
 
             // A Faulted end over a successful job result commits too, with the job settled.
-            var afterJob = await RequestAsync(new Contract.Target.Start(Start("fault-after-job")), "after-job-1", ActorCore.Kinds.Start, null, RequestTimeout);
+            var afterJob = await RequestAsync(new ActorCore.Target.Start(Start("fault-after-job")), "after-job-1", ActorCore.Kinds.Start, null, RequestTimeout);
             var afterJobImage = await SettledAsync(await RootOfAsync("fault-after-job", "after-job-1"));
             Require(afterJob is { Error: null, Status: ActorCore.ActorStatus.Faulted } &&
                     afterJobImage is { Status: InstanceStatus.Faulted, Jobs: null } && await PendingAsync(afterJobImage.Actor.Id) == 0,
                 $"a fault in the turn that applies a successful job result commits Faulted with nothing pending ({Describe(afterJob)})");
 
             // (e) A plain fault at birth commits, and the node goes on with later roots.
-            var faults = await RequestAsync(new Contract.Target.Start(Start("faults")), "faults-1", ActorCore.Kinds.Start, null, RequestTimeout);
+            var faults = await RequestAsync(new ActorCore.Target.Start(Start("faults")), "faults-1", ActorCore.Kinds.Start, null, RequestTimeout);
             var faultedRoot = await RootOfAsync("faults", "faults-1");
             Require(faults is { Status: ActorCore.ActorStatus.Faulted } && await SettledAsync(faultedRoot) is { Status: InstanceStatus.Faulted },
                 $"a workflow that faults in its first turn commits Faulted and its held caller gets that end ({Describe(faults)})");
             var view = await foundation.GetAsync(scope, faultedRoot, stop);
             Require(view is { Header.Status: ActorCore.ActorStatus.Faulted }, "the faulted root reads back Faulted");
-            var later = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("quick")), "quick-1", ActorCore.Kinds.Start,
+            var later = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("quick")), "quick-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             Require(await SettledAsync(later) is { Status: InstanceStatus.Finished }, "the node goes on to finish a later root");
 
             // (f) A fault in the first turn beside the job it issues: no job is registered, and the root commits Faulted.
-            var besideIssue = await RequestAsync(new Contract.Target.Start(Start("fault-beside-issue")), "beside-issue-1", ActorCore.Kinds.Start, null, RequestTimeout);
+            var besideIssue = await RequestAsync(new ActorCore.Target.Start(Start("fault-beside-issue")), "beside-issue-1", ActorCore.Kinds.Start, null, RequestTimeout);
             var issued = await RootOfAsync("fault-beside-issue", "beside-issue-1");
             var issuedImage = await SettledAsync(issued);
             Require(besideIssue is { Status: ActorCore.ActorStatus.Faulted } && issuedImage is { Status: InstanceStatus.Faulted, Jobs: null } &&
@@ -157,11 +156,11 @@ internal static class ServerHeldCallerChecks
 
             // (g) A later turn faults while a timed job runs: the job's rows go in the Faulted commit, and a Delete works.
             partner.Reset();
-            var besideJob = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("fault-beside-job")), "beside-job-1", ActorCore.Kinds.Start,
+            var besideJob = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("fault-beside-job")), "beside-job-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             var runningJob = await RunningAsync(besideJob);
             while (partner.Calls("/stuck") == 0) await Task.Delay(20, stop);
-            await foundation.SendAsync(scope, new Contract.Target.Ref(besideJob), "approve-beside", NativeKinds.Resume,
+            await foundation.SendAsync(scope, new ActorCore.Target.Ref(besideJob), "approve-beside", NativeKinds.Resume,
                 Gate.Open("approve", "Ada"), cancellationToken: stop);
             var faultedBeside = await SettledAsync(besideJob);
             Require(faultedBeside is { Status: InstanceStatus.Faulted, Jobs: null } && await PendingAsync(runningJob.Actor.Id) == 0,
@@ -177,9 +176,9 @@ internal static class ServerHeldCallerChecks
             var operators = ProductStore.OpenIngress(Open, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
                 (bound, _) => ReferenceEquals(bound, scope), (bound, _) => ReferenceEquals(bound, scope));
             var selection = (await foundation.GetAsync(scope, besideJob, stop))!.Selection;
-            Require((await operators.SendAsync(scope, new Contract.Target.Ref(besideJob), "delete-beside", ActorCore.Kinds.Delete,
-                    System.Text.Json.JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "a selected Delete of that faulted root is admitted");
+            Require((await operators.SendAsync(scope, new ActorCore.Target.Ref(besideJob), "delete-beside", ActorCore.Kinds.Delete,
+                    System.Text.Json.JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Accepted, "a selected Delete of that faulted root is admitted");
             for (var attempt = 0; await store.ReadFirstRootAsync(scope.Tenant, besideJob.Id, stop) is not null; attempt++)
             {
                 if (attempt == 250) throw new InvalidOperationException("The faulted root was not retired.");
@@ -188,13 +187,13 @@ internal static class ServerHeldCallerChecks
             Require(true, "the Delete retires it");
 
             // (h) The last iteration at the exact limit runs with both iteration bindings, and the next size faults.
-            var many = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("many")), "many-1", ActorCore.Kinds.Start,
+            var many = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("many")), "many-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             var foreachEnd = await SettledAsync(many);
             Require(foreachEnd is { Status: InstanceStatus.Finished, State: not null } &&
                     Json.Read<NativeState>(foreachEnd.State).Variables["last"]?.GetValue<int>() == 1_998,
                 "a ForEach over 1,000 items finishes in one burst with the correct final item and index");
-            var tooMany = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("too-many")), "too-many-1", ActorCore.Kinds.Start,
+            var tooMany = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("too-many")), "too-many-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             var refusedLoop = await SettledAsync(tooMany);
             using (var header = System.Text.Json.JsonDocument.Parse(refusedLoop?.TypeData ?? "{}"))
@@ -205,7 +204,7 @@ internal static class ServerHeldCallerChecks
             // (i) A Parallel completed by its signal cancels the running timed job and finishes in the same turn: the job is
             // settled in the Finished commit, and its late input settles nothing.
             var stoppedBefore = partner.Stopped;
-            var cancelFinish = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("cancel-finish")), "cancel-finish-1",
+            var cancelFinish = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("cancel-finish")), "cancel-finish-1",
                 ActorCore.Kinds.Start, cancellationToken: stop)).Actor!.Value;
             await SignalAsync(cancelFinish, "approve", "cancel-finish-approve");
             var finishedImage = await SettledAsync(cancelFinish);
@@ -215,7 +214,7 @@ internal static class ServerHeldCallerChecks
 
             // (j) The same cancel, then a later turn finishes before the job would answer.
             stoppedBefore = partner.Stopped;
-            var cancelLater = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("cancel-later")), "cancel-later-1",
+            var cancelLater = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("cancel-later")), "cancel-later-1",
                 ActorCore.Kinds.Start, cancellationToken: stop)).Actor!.Value;
             await SignalAsync(cancelLater, "approve", "cancel-later-approve");
             await SignalAsync(cancelLater, "approve-again", "cancel-later-again");
@@ -225,14 +224,14 @@ internal static class ServerHeldCallerChecks
                 $"a Finished end in a later turn settles the job an earlier turn cancelled, with nothing pending ({laterImage?.Status}, {await PendingAsync(laterImage!.Actor.Id)} pending)");
 
             // (k) A loop that never waits faults at the burst bound, and the node goes on.
-            var spins = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("spins")), "spins-1", ActorCore.Kinds.Start,
+            var spins = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("spins")), "spins-1", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             var spun = await SettledAsync(spins);
             using (var header = System.Text.Json.JsonDocument.Parse(spun?.TypeData ?? "{}"))
                 Require(spun is { Status: InstanceStatus.Faulted } &&
                         header.RootElement.TryGetProperty("SubStatus", out var subStatus) && subStatus.GetString() == "native.burst.limit",
                     $"a loop that never waits faults with native.burst.limit ({spun?.Status}, {spun?.TypeData})");
-            var afterSpin = (await foundation.SendAsync(scope, new Contract.Target.Start(Start("quick")), "quick-2", ActorCore.Kinds.Start,
+            var afterSpin = (await foundation.SendAsync(scope, new ActorCore.Target.Start(Start("quick")), "quick-2", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             Require(await SettledAsync(afterSpin) is { Status: InstanceStatus.Finished }, "the node goes on to finish a later root after the burst fault");
 
@@ -244,7 +243,7 @@ internal static class ServerHeldCallerChecks
         }
         return 0;
 
-        async Task<Contract.Reply> RequestAsync(Contract.Target target, string id, string kind, string? payload, long timeout) =>
+        async Task<ActorCore.Reply> RequestAsync(ActorCore.Target target, string id, string kind, string? payload, long timeout) =>
             await foundation.RequestAsync(scope, target, id, kind, payload, null,
                 new(null, await clock.ReadTimeAsync(stop) + timeout), stop);
 
@@ -255,8 +254,8 @@ internal static class ServerHeldCallerChecks
                 ? Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(start.Workflow, triggerNode: start.Node,
                     trigger: Values.From(new HttpRequest("POST", "/orders", new JsonObject()) { RouteValues = route.Values })))
                 : Start(workflow);
-            return (await foundation.SendAsync(scope, new Contract.Target.Start(spec), id, ActorCore.Kinds.Start, cancellationToken: stop)) is
-                { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } root } ? root : throw new InvalidOperationException($"'{id}' started no root.");
+            return (await foundation.SendAsync(scope, new ActorCore.Target.Start(spec), id, ActorCore.Kinds.Start, cancellationToken: stop)) is
+                { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } root } ? root : throw new InvalidOperationException($"'{id}' started no root.");
         }
 
         async Task<int> PendingAsync(string actorId)
@@ -284,9 +283,9 @@ internal static class ServerHeldCallerChecks
                 if (await store.ReadFirstRootAsync(scope.Tenant, root.Id, stop) is { Status: InstanceStatus.Running, State: { } state } &&
                     Json.Read<NativeState>(state).Frames.Values.Any(f => f.Node == node))
                 {
-                    var sent = await foundation.SendAsync(scope, new Contract.Target.Ref(root), id, NativeKinds.Resume,
+                    var sent = await foundation.SendAsync(scope, new ActorCore.Target.Ref(root), id, NativeKinds.Resume,
                         Gate.Open(node, "Ada"), cancellationToken: stop);
-                    if (sent.Outcome != Contract.AdmissionOutcome.Accepted) throw new InvalidOperationException($"The signal to '{node}' was {sent.Outcome}.");
+                    if (sent.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException($"The signal to '{node}' was {sent.Outcome}.");
                     return;
                 }
                 if (attempt == 250) throw new InvalidOperationException($"'{node}' never waited.");
@@ -316,10 +315,10 @@ internal static class ServerHeldCallerChecks
 
     private static ActorCore.StartSpec Start(string workflow) => Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(workflow));
 
-    private static int? Status(Contract.Reply reply) =>
+    private static int? Status(ActorCore.Reply reply) =>
         reply is { Error: null, Channel: "response", Item: JsonNode item } ? Values.To<HttpResponse>(item)?.StatusCode : null;
 
-    private static string Describe(Contract.Reply reply) => $"channel {reply.Channel}, status {reply.Status}, error {reply.Error}";
+    private static string Describe(ActorCore.Reply reply) => $"channel {reply.Channel}, status {reply.Status}, error {reply.Error}";
 
     // The partner the jobs call: /ok answers at once, /slow after three seconds.
     private sealed class Partner : HttpMessageHandler

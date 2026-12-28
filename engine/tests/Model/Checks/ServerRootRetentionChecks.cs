@@ -54,7 +54,7 @@ internal static class ServerRootRetentionChecks
         protectedRun = await StartAsync(blue, "protected", Wait);
         await DriveAsync(blue, protectedRun.Value, InstanceStatus.Running);
         Check((await runtime.TerminateAsync(blue, "cancel-protected", (await reads.GetAsync(blue, protectedRun.Value, stop))!, cancellationToken: stop))
-            .Outcome == Contract.AdmissionOutcome.Accepted, "the run with an unanswered receipt is cancelled");
+            .Outcome == ActorCore.AdmissionOutcome.Accepted, "the run with an unanswered receipt is cancelled");
         await DriveAsync(blue, protectedRun.Value, InstanceStatus.Cancelled);
 
         Check(await sweeps.SweepAsync() is (0, 0, 1), "a sweep without a policy keeps every run");
@@ -66,8 +66,8 @@ internal static class ServerRootRetentionChecks
         Check(await reads.GetAsync(blue, expired, stop) is null && await reads.GetAsync(blue, protectedRun.Value, stop) is not null &&
             await reads.GetAsync(blue, running, stop) is not null && await reads.GetAsync(red, otherTenant, stop) is not null,
             "the protected run, the running run and the other tenant's run stay readable");
-        Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
-            Contract.AdmissionOutcome.Refused, "a deleted run accepts no message");
+        Check((await ingress.SendAsync(blue, new ActorCore.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
+            ActorCore.AdmissionOutcome.Refused, "a deleted run accepts no message");
         await sweeps.CheckExpiryAsync(cold, expired);
         // The owner still remembers the run it finished last.
         var remembered = await EndAsync(blue, "remembered");
@@ -102,9 +102,9 @@ internal static class ServerRootRetentionChecks
         beforeLock.Run = async () =>
         {
             var view = (await reads.GetAsync(blue, held, stop))!;
-            var admitted = await ingress.SendAsync(blue, new Contract.Target.Ref(held), "delete", ActorCore.Kinds.Delete,
-                Elsa.Workflows.Engine.Durable.Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: stop);
-            Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
+            var admitted = await ingress.SendAsync(blue, new ActorCore.Target.Ref(held), "delete", ActorCore.Kinds.Delete,
+                Elsa.Workflows.Engine.Durable.Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: stop);
+            Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
         };
         Check(await sweeps.SweepAsync() is { Deleted: 0 } && beforeLock.Run is null, "the sweep leaves the run to the command");
         await using (var db = Open())

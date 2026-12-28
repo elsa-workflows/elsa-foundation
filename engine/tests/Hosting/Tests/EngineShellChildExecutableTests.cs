@@ -161,9 +161,9 @@ public sealed class EngineShellChildExecutableTests
                     definition: child.Identity.DefinitionId) { ExecutableSelection = "unrelated material" });
                 var reads = await shell.ReadAsync(token);
                 var ingress = await shell.IngressAsync(token);
-                var release = await ingress.SendAsync(scope, new Contract.Target.Ref(childRef), "continue-protected-child",
+                var release = await ingress.SendAsync(scope, new ActorCore.Target.Ref(childRef), "continue-protected-child",
                     NativeKinds.Resume, JsonSerializer.Serialize(new ResumeStimulus("release-protected-child")), cancellationToken: token);
-                Check(release.Outcome == Contract.AdmissionOutcome.Accepted, "the exact committed child accepted its resume after restart");
+                Check(release.Outcome == ActorCore.AdmissionOutcome.Accepted, "the exact committed child accepted its resume after restart");
                 await WaitAsync(() => reads.GetAsync(scope, childRef, token),
                     item => item?.Header.Status == ActorCore.ActorStatus.Finished, token);
                 Check(registry.Get(child.Identity.ArtifactId).ExecutableSelection == JsonSerializer.Serialize(material.Identity),

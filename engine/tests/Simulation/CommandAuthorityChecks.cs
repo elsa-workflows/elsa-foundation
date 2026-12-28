@@ -60,12 +60,12 @@ internal static class CommandAuthorityChecks
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("command-authority"), "command-authority");
         var worker = new Worker("command-authority", 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "parent")),
+        var parent = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "parent")),
             "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Pump();
 
         var children = Json.Read<Children>(Row(parent).State);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(children.Ended), "finish", "finish");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(children.Ended), "finish", "finish");
         await Pump();
         var ended = Row(children.Ended);
         var history = History(ended.Id);
@@ -73,7 +73,7 @@ internal static class CommandAuthorityChecks
             ChildRegistry.Read(Row(parent).Children).Contains(new(ended.Id, ended.Creation)),
             "FC-C3 has a finished child whose final notice is still held by its parent");
 
-        await ingress.SendAsync(scope, new Contract.Target.Ref(parent), "cancel-children", "cancel-children");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(parent), "cancel-children", "cancel-children");
         await Pump();
         var outputs = Json.Read<string[]>(Row(parent).State);
         check(outputs.Length == 2 && outputs.All(id => !store.Messages.Values.Any(row => row.Message.Id == id)) &&
@@ -157,7 +157,7 @@ internal static class CommandAuthorityChecks
         check(Row(children.Ended).Status == InstanceStatus.Cancelled, "the ordinary terminate keeps its existing authority");
         var settledChild = Row(children.Ended);
 
-        await ingress.SendAsync(scope, new Contract.Target.Ref(parentRef), "cancel-tree", "cancel-tree");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(parentRef), "cancel-tree", "cancel-tree");
         await Pump();
         check(Row(children.Running).Status == InstanceStatus.Cancelled && emitted.Any(message => message is
             { Kind: Kinds.Terminate, CascadeOrigin: true } && message.Target == target && message.Sender == parent.Id &&
@@ -171,7 +171,7 @@ internal static class CommandAuthorityChecks
             Defaults.Lease, false, [new(foreign.Id, null, null, [], [], [message], [], [], null)], [], []));
         InstanceRow Row(ActorCore.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
         async Task<ActorCore.ActorRef> Start(string typeData) => (await ingress.SendAsync(scope,
-            new Contract.Target.Start(new(actor.Type, typeData)), typeData, ActorCore.Kinds.Start)).Actor!.Value;
+            new ActorCore.Target.Start(new(actor.Type, typeData)), typeData, ActorCore.Kinds.Start)).Actor!.Value;
         async Task Pump()
         {
             for (var i = 0; i < 20; i++)

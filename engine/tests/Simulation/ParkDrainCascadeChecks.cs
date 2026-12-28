@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -42,23 +41,23 @@ internal static class ParkDrainCascadeChecks
         });
         var worker = new Worker("park-cascade", 0, wire, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => now - initial });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")),
+        var parent = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")),
             "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Step(parent);
         var child = await Spawn(parent);
         var grandchild = await Spawn(child);
         var reads = new ActorList(store, 10);
-        Contract.Admission? stale = null;
+        ActorCore.Admission? stale = null;
         if (!parentTerminate)
         {
             var running = (await reads.GetAsync(scope, child))!.Selection!;
-            stale = await Send(child, "old-operator", ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(running)),
+            stale = await Send(child, "old-operator", ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(running)),
                 new(DueAt: now + 1));
         }
         await Send(child, "park", "park");
         await Step(child);
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
 
         var discard = expiry ? null : await Send(child, "discard", ActorCore.Kinds.Discard, payload);
         if (parentTerminate)
@@ -72,14 +71,14 @@ internal static class ParkDrainCascadeChecks
         var opened = Row(child);
         var id = opened.Id;
         var source = expiry ? "parent during expiry" : parentTerminate ? "parent during discard" : "selected operator";
-        check((expiry || discard?.Outcome == Contract.AdmissionOutcome.Accepted) && opened.ParkDiscard?.Expired == expiry &&
+        check((expiry || discard?.Outcome == ActorCore.AdmissionOutcome.Accepted) && opened.ParkDiscard?.Expired == expiry &&
             opened.Children is not null && Row(grandchild).Status == InstanceStatus.Running,
             $"{source}: the drain opens before the waiting terminate and keeps its original subtree");
         if (stale is not null)
         {
             now++;
             await Step(child);
-            check(stale.Outcome == Contract.AdmissionOutcome.Accepted && Row(child) == opened &&
+            check(stale.Outcome == ActorCore.AdmissionOutcome.Accepted && Row(child) == opened &&
                 pages.All(turn => turn.Instance != id), "an operator selected before the Park gets no cascade authority at the open drain");
         }
         await Step(child);
@@ -105,8 +104,8 @@ internal static class ParkDrainCascadeChecks
             return result;
         }
 
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef to, string id, string kind, string? body = null,
-            Contract.AddOptions? options = null) => edge.SendAsync(scope, new Contract.Target.Ref(to), id, kind, body, options);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef to, string id, string kind, string? body = null,
+            ActorCore.AddOptions? options = null) => edge.SendAsync(scope, new ActorCore.Target.Ref(to), id, kind, body, options);
 
         InstanceRow Row(ActorCore.ActorRef actor) => store.Instances[store.FoundationTarget(scope.Tenant, actor.Id)!.Id];
 
@@ -159,7 +158,7 @@ internal static class ParkDrainCascadeChecks
             new WorkerOptions { Monotonic = () => now - initial });
         var worker = Owner("park-terminate");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")),
+        var parent = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")),
             "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Step(worker, parent);
         var child = await Spawn(parent);
@@ -177,7 +176,7 @@ internal static class ParkDrainCascadeChecks
 
         var reads = new ActorList(store, 10);
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? child : null));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? child : null));
         if (parentTerminate)
         {
             await Send(parent, "end", "cancel");
@@ -261,8 +260,8 @@ internal static class ParkDrainCascadeChecks
             return result;
         }
 
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? body = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, body);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? body = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, body);
         InMemoryStore.ActorCheckpoint Checkpoint(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
         InstanceRow Row(ActorCore.ActorRef actor) => Checkpoint(actor).Row;
 
@@ -295,7 +294,7 @@ internal static class ParkDrainCascadeChecks
         var worker = new Worker(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => 0, MaxAttempts = 2 });
         await using var activation = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var actor = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "cascade-parent")),
+        var actor = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "cascade-parent")),
             "start", ActorCore.Kinds.Start)).Actor!.Value;
         await Step();
         await Send("spawn", "spawn-many");
@@ -330,13 +329,13 @@ internal static class ParkDrainCascadeChecks
 
         InMemoryStore.ActorCheckpoint Checkpoint() => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
         InstanceRow Row() => Checkpoint().Row;
-        ValueTask<Contract.Admission> Send(string operation, string kind, string? payload = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, payload);
+        ValueTask<ActorCore.Admission> Send(string operation, string kind, string? payload = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, payload);
         async Task Terminate(string operation)
         {
             var current = (await new ActorList(store, 10).GetAsync(scope, actor))!.Selection!;
-            var accepted = await Send(operation, ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(current)));
-            if (accepted.Outcome != Contract.AdmissionOutcome.Accepted)
+            var accepted = await Send(operation, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(current)));
+            if (accepted.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"Terminate is not admitted: {accepted}.");
         }
         async Task Step()
@@ -376,9 +375,9 @@ internal static class ParkDrainCascadeChecks
         if (!drainAlreadyOpen)
         {
             var running = (await new ActorList(store, 10).GetAsync(scope, subject))!.Selection!;
-            var stale = await edge.SendAsync(scope, new Contract.Target.Ref(subject), "stale-terminate", ActorCore.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(running)), new(DueAt: initial + 1));
-            check(stale.Outcome == Contract.AdmissionOutcome.Accepted, "the stale-selection witness queues Terminate before the Park");
+            var stale = await edge.SendAsync(scope, new ActorCore.Target.Ref(subject), "stale-terminate", ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(running)), new(DueAt: initial + 1));
+            check(stale.Outcome == ActorCore.AdmissionOutcome.Accepted, "the stale-selection witness queues Terminate before the Park");
         }
         await Send(subject, "park", "park");
         await Step(subject);
@@ -419,15 +418,15 @@ internal static class ParkDrainCascadeChecks
                 "a stale Terminate during open Recover leaves the unrelated trial driver alone");
 
         InMemoryStore.ActorCheckpoint Checkpoint(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? body = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, body);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? body = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, body);
         async Task<ActorCore.ActorRef> Start(string id) =>
-            (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, id)), id, ActorCore.Kinds.Start)).Actor!.Value;
+            (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, id)), id, ActorCore.Kinds.Start)).Actor!.Value;
         async Task Operate(ActorCore.ActorRef actor, string id, string kind)
         {
             var selection = (await new ActorList(store, 10).GetAsync(scope, actor))!.Selection!;
-            var response = await Send(actor, id, kind, Json.Write(new Contract.OperatorCommand(selection)));
-            if (response.Outcome != Contract.AdmissionOutcome.Accepted) throw new InvalidOperationException($"{kind} refused.");
+            var response = await Send(actor, id, kind, Json.Write(new ActorCore.OperatorCommand(selection)));
+            if (response.Outcome != ActorCore.AdmissionOutcome.Accepted) throw new InvalidOperationException($"{kind} refused.");
         }
         async Task TurnLess()
         {
@@ -470,7 +469,7 @@ internal static class ParkDrainCascadeChecks
             new WorkerOptions { Monotonic = () => now - initial, JobScheduler = scheduler, Transport = new JobOpenReplies(requests) });
         var worker = Owner("recover-first");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
+        var parent = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Step(parent);
         await Send(parent, "spawn", "spawn");
         await Step(parent);
@@ -486,14 +485,14 @@ internal static class ParkDrainCascadeChecks
         await Step(child);
         var reads = new ActorList(store, 10);
         var parked = (await reads.GetAsync(scope, child))!.Selection!;
-        var selection = Json.Write(new Contract.OperatorCommand(parked));
+        var selection = Json.Write(new ActorCore.OperatorCommand(parked));
         if (!selected)
             check(await Send(child, "ambiguous", ActorCore.Kinds.Terminate) is
-                { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "an unselected operator cannot terminate the parked actor before Recover opens");
         await Send(child, "recover", ActorCore.Kinds.Recover, selection);
-        var queuedDelete = selected ? edge.RequestAsync(scope, new Contract.Target.Ref(child), "queued-delete", ActorCore.Kinds.Delete,
-            selection, null, new Contract.RequestOptions(null, now + 1_000)).AsTask() : null;
+        var queuedDelete = selected ? edge.RequestAsync(scope, new ActorCore.Target.Ref(child), "queued-delete", ActorCore.Kinds.Delete,
+            selection, null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask() : null;
         await Step(child);
         if (queuedDelete is not null)
         {
@@ -514,7 +513,7 @@ internal static class ParkDrainCascadeChecks
         if (!prepared) return;
 
         var termination = thenDelete
-            ? Json.Write(new Contract.OperatorCommand(null, ThenDelete: true, ExpectedTarget: child))
+            ? Json.Write(new ActorCore.OperatorCommand(null, ThenDelete: true, ExpectedTarget: child))
             : selected ? selection : null;
         var admission = await Send(child, "terminate", ActorCore.Kinds.Terminate, termination);
         for (var pass = 0; pass < 4 && Row(child).ParkDiscard is null; pass++) await Step(child);
@@ -527,7 +526,7 @@ internal static class ParkDrainCascadeChecks
                 row.Message.InboxKey == opened.ParkDiscard!.Control) &&
             openedView is { Header.EndedAt: null, Park.OpenResolution: "terminating" } && writes.Any(turn =>
                 turn.Instance == id && turn.Journal == InMemoryStore.InterruptedRecoverJournal(recovering.ParkRecovery));
-        check(admission.Outcome == Contract.AdmissionOutcome.Accepted && open,
+        check(admission.Outcome == ActorCore.AdmissionOutcome.Accepted && open,
             $"{source}: Terminate recalls the last Recover control, journals the interruption and opens a new generation without an end mark");
         if (!open) return;
         if (selected) await NoTerminalMark("fresh-terminate-delete", opened);
@@ -566,7 +565,7 @@ internal static class ParkDrainCascadeChecks
             store.Messages.Values.All(row => row.Message.Target.Id != id || row.KeptBy is null && row.Done),
             $"{source}: takeover clears the suffix, the parent sees one Cancelled end, and no restored or late input reaches the model");
         if (!selected && !thenDelete)
-            check(await Send(child, "terminate", ActorCore.Kinds.Terminate) is { Outcome: Contract.AdmissionOutcome.Duplicate },
+            check(await Send(child, "terminate", ActorCore.Kinds.Terminate) is { Outcome: ActorCore.AdmissionOutcome.Duplicate },
                 "the accepted unselected Terminate remains a duplicate after the drain ends");
 
         if (selected)
@@ -577,13 +576,13 @@ internal static class ParkDrainCascadeChecks
                 check(false, "DT-5 Complete must seal the new Cancelled mark");
                 return;
             }
-            var delete = await Send(child, "qualified-after-complete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(cancelled)));
+            var delete = await Send(child, "qualified-after-complete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(cancelled)));
             for (var pass = 0; pass < 8 && !store.Instances[id].Retired; pass++)
             {
                 await active.WokenAsync(null);
                 await active.RunAsync();
             }
-            check(delete.Outcome == Contract.AdmissionOutcome.Accepted && store.Instances[id].Retired,
+            check(delete.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[id].Retired,
                 "DT-5 the new Cancelled mark qualifies Delete after the former Running drain completes");
         }
 
@@ -591,14 +590,14 @@ internal static class ParkDrainCascadeChecks
         {
             var messages = store.Messages.Count;
             var rejected = await Send(child, operation, ActorCore.Kinds.Delete, selection);
-            check(rejected is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
+            check(rejected is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection } &&
                   store.Messages.Count == messages && Row(child) == before,
                 $"DT-5 {operation} cannot use the retained Park identity as a terminal mark");
         }
 
         InstanceRow Row(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row;
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? payload = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, payload);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? payload = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, payload);
 
         async Task Step(ActorCore.ActorRef actor)
         {
@@ -624,7 +623,7 @@ internal static class ParkDrainCascadeChecks
         var worker = new Worker("terminate-after-recover", 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, JobScheduler = scheduler, Transport = new JobOpenReplies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
+        var parent = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Step(parent);
         var child = await Spawn(parent);
         var descendant = await Spawn(child);
@@ -638,7 +637,7 @@ internal static class ParkDrainCascadeChecks
         var request = requests.OpenBound("deferred-terminate", due + 1_000, scope.Tenant, null);
         var queued = store.AdmitFoundationOperator(scope.Tenant, child.Id, null, "deferred-terminate", Kinds.Terminate,
             null, due, null, read.Selection, request.ReplyAddress("terminate-after-recover"));
-        await Send(child, "recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(read.Selection)));
+        await Send(child, "recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(read.Selection)));
         for (var pass = 0; pass < 12 && Checkpoint(child).Park is not null; pass++)
         {
             now += 11;
@@ -673,14 +672,14 @@ internal static class ParkDrainCascadeChecks
         await Step(child);
         await Step(descendant);
         await Step(parent);
-        check(ordinary.Outcome == Contract.AdmissionOutcome.Accepted && Checkpoint(child).Row.Status == InstanceStatus.Cancelled &&
+        check(ordinary.Outcome == ActorCore.AdmissionOutcome.Accepted && Checkpoint(child).Row.Status == InstanceStatus.Cancelled &&
             Checkpoint(descendant).Row.Status == InstanceStatus.Cancelled && Checkpoint(parent).Row.Children is null &&
             !store.Messages.ContainsKey(job) && !store.Subscriptions.Contains(wait!),
             "P-8 an unselected Terminate still cancels the recovered run and its subtree");
 
         InMemoryStore.ActorCheckpoint Checkpoint(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string id, string kind, string? body = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, body);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string id, string kind, string? body = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, body);
         async Task<ActorCore.ActorRef> Spawn(ActorCore.ActorRef actor)
         {
             await Send(actor, "spawn-" + actor.Id, "spawn");
@@ -719,8 +718,8 @@ internal static class ParkDrainCascadeChecks
             if (!landed) pendingAtPage = store.Messages.GetValueOrDefault(key) is { Done: false };
             else settledByPage = !store.Messages.ContainsKey(key);
         });
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         var address = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         var first = Owner("first", 2_048);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
@@ -730,14 +729,14 @@ internal static class ParkDrainCascadeChecks
         await Send("park", "park");
         await Step(first);
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        await Send("resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.RetryAll)));
+        await Send("resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.RetryAll)));
         for (var pass = 0; pass < 4 && store.Instances[address].ParkRecovery is null; pass++) await Step(first);
         var running = store.Instances[address] is { Status: InstanceStatus.Running, ParkRecovery: not null } &&
             JobRegistry.Read(store.Instances[address].Jobs).Count == count;
         check(running && probe.JobTokens.Count == 0, "WJ-1 the live Recover registers 1,001 jobs before Terminate");
         if (!running) return;
 
-        await Send("terminate", ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)));
+        await Send("terminate", ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)));
         for (var pass = 0; pass < 4 && store.Instances[address].ParkDiscard is null; pass++) await Step(first);
         var jobs = store.Messages.Where(pair => pair.Value.Message.Kind == Kinds.Job && !pair.Value.Done).ToArray();
         var paged = store.Instances[address] is { ParkDiscard.Kind: ParkClearKind.Terminate, Cascade.Cursor: CascadeProtocol.PageLimit } &&
@@ -762,7 +761,7 @@ internal static class ParkDrainCascadeChecks
         Worker Owner(string node, int pollLimit) => new(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, JobScheduler = scheduler, PollLimit = pollLimit,
                 OnObservedDelivery = delivery => observed |= suffix is { } key && delivery.Message.InboxKey == key });
-        ValueTask<Contract.Admission> Send(string operation, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string operation, string kind, string? payload = null) =>
             edge.SendAsync(scope, target, operation, kind, payload);
         async Task Step(Worker worker)
         {
@@ -809,8 +808,8 @@ internal static class ParkDrainCascadeChecks
             throw new StoreException(Failure.Definite, "The fixture refuses Open before any write.");
         });
 
-        var born = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(born.Actor!.Value);
+        var born = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(born.Actor!.Value);
         var address = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         var parent = target;
         var parentAddress = address;
@@ -821,7 +820,7 @@ internal static class ParkDrainCascadeChecks
         {
             await Send("spawn", "spawn");
             await Step(first);
-            target = new Contract.Target.Ref(new(Row().State));
+            target = new ActorCore.Target.Ref(new(Row().State));
             address = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
             await Step(first);
         }
@@ -851,7 +850,7 @@ internal static class ParkDrainCascadeChecks
             await Send($"pending-{index}", "unexpected", index == 0 ? new string('x', 5 * 1024 * 1024) : null);
         await Step(owner);
         var park = (await reads.GetAsync(scope, target.Actor))!.Selection!;
-        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(park, Contract.RecoverMode.RetryAll)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(park, ActorCore.RecoverMode.RetryAll)));
         scheduler.RunAll();
         await Step(owner);
         await Step(owner);
@@ -881,7 +880,7 @@ internal static class ParkDrainCascadeChecks
                 owner.RunTurn(parentAddress);
                 await owner.FlushAsync();
             }
-            var parentEnded = command.Outcome == Contract.AdmissionOutcome.Accepted &&
+            var parentEnded = command.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 store.Instances[parentAddress].Status == InstanceStatus.Cancelled;
             check(parentEnded, "WJ-1 the real parent completes a cancellation with a child cascade");
             if (!parentEnded) return;
@@ -902,15 +901,15 @@ internal static class ParkDrainCascadeChecks
             return;
         }
 
-        var terminate = Json.Write(new Contract.OperatorCommand(park));
+        var terminate = Json.Write(new ActorCore.OperatorCommand(park));
         var reply = cut == OpenCut.Refused
             ? edge.RequestAsync(scope, target, "terminate", ActorCore.Kinds.Terminate, terminate, null,
-                new Contract.RequestOptions(null, now + 1_000)).AsTask()
+                new ActorCore.RequestOptions(null, now + 1_000)).AsTask()
             : null;
         var admission = reply is null ? await Send("terminate", ActorCore.Kinds.Terminate, terminate) : null;
         for (var pass = 0; pass < 4 && Row().ParkDiscard is null && refused == 0; pass++) await Step(owner);
         var after = Row();
-        var landed = admission?.Outcome == Contract.AdmissionOutcome.Accepted &&
+        var landed = admission?.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             after is { Status: InstanceStatus.Running, ParkDiscard.Kind: ParkClearKind.Terminate, ParkRecovery: null };
         switch (cut)
         {
@@ -944,7 +943,7 @@ internal static class ParkDrainCascadeChecks
             new WorkerOptions { Monotonic = () => now - initial, JobScheduler = scheduler, MaxAttempts = 1, Transport = new JobOpenReplies(requests) });
         async Task<IScopeActivation> Activate(Worker worker) => (await new DurableHost([worker]).ActivateAsync(0))!;
         InstanceRow Row() => store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!.Row;
-        ValueTask<Contract.Admission> Send(string operation, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string operation, string kind, string? payload = null) =>
             edge.SendAsync(scope, target, operation, kind, payload);
 
         async Task Step(Worker worker)

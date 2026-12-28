@@ -38,8 +38,8 @@ internal static class TenantPassChecks
             await using var successor = cold ? await Activate("successor") : null;
             var owner = successor ?? writer;
             foreach (var actor in sources)
-                await ingress.SendAsync(hot, new Contract.Target.Ref(actor), "enter", "work", "3");
-            await ingress.SendAsync(quiet, new Contract.Target.Ref(waiting), "enter", "work", "1");
+                await ingress.SendAsync(hot, new ActorCore.Target.Ref(actor), "enter", "work", "3");
+            await ingress.SendAsync(quiet, new ActorCore.Target.Ref(waiting), "enter", "work", "1");
 
             var passBound = true;
             for (var pass = 0; pass < 24; pass++)
@@ -69,7 +69,7 @@ internal static class TenantPassChecks
 
             async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string key)
             {
-                var receipt = await ingress.SendAsync(scope, new Contract.Target.Key(key, new(probe.Type, "test")),
+                var receipt = await ingress.SendAsync(scope, new ActorCore.Target.Key(key, new(probe.Type, "test")),
                     "birth", ActorCore.Kinds.Start);
                 return receipt.Actor ?? throw new InvalidOperationException($"The scheduler fixture could not start {key}.");
             }

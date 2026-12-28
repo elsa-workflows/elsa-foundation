@@ -49,11 +49,11 @@ internal static class ServerTenantStartLoadChecks
 
         var heavy = ContractScopes.Bind("load-heavy");
         var quiet = ContractScopes.Bind("load-quiet");
-        var heavyTarget = new Contract.Target.Start(new(actor.Type, "heavy"));
-        var quietTarget = new Contract.Target.Start(new(actor.Type, TypeData: FirstTurnActor.Quiet));
+        var heavyTarget = new ActorCore.Target.Start(new(actor.Type, "heavy"));
+        var quietTarget = new ActorCore.Target.Start(new(actor.Type, TypeData: FirstTurnActor.Quiet));
         var quietClock = new Dictionary<string, long>(StringComparer.Ordinal);
-        var quietRefusals = new Dictionary<Contract.RefusalReason, int>();
-        var heavyRefusals = new int[Enum.GetValues<Contract.RefusalReason>().Length];
+        var quietRefusals = new Dictionary<ActorCore.RefusalReason, int>();
+        var heavyRefusals = new int[Enum.GetValues<ActorCore.RefusalReason>().Length];
         int offeredHeavy = 0, acceptedHeavy = 0, offeredQuiet = 0;
 
         Console.WriteLine($"starting {(limited ? "limited" : "control")} at {marker.Format}, {partitionCount} owned partitions, " +
@@ -64,7 +64,7 @@ internal static class ServerTenantStartLoadChecks
             async (index, ct) =>
             {
                 var admission = await StartAsync(heavy, heavyTarget, index, ct);
-                if (admission.Outcome == Contract.AdmissionOutcome.Accepted)
+                if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted)
                     Interlocked.Increment(ref acceptedHeavy);
                 else
                     Interlocked.Increment(ref heavyRefusals[(int)RequireRefusal(admission)]);
@@ -79,7 +79,7 @@ internal static class ServerTenantStartLoadChecks
             {
                 var requestedAt = Stopwatch.GetTimestamp();
                 var admission = await StartAsync(quiet, quietTarget, offeredQuiet++, token);
-                if (admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference })
+                if (admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference })
                     quietClock.Add(reference.Id, requestedAt);
                 else
                 {
@@ -124,7 +124,7 @@ internal static class ServerTenantStartLoadChecks
             latency.Add(Stopwatch.GetElapsedTime(requestedAt, firstTurn).TotalMilliseconds);
         }
         latency.Sort();
-        var heavyReasons = Enum.GetValues<Contract.RefusalReason>().Where(reason => heavyRefusals[(int)reason] != 0)
+        var heavyReasons = Enum.GetValues<ActorCore.RefusalReason>().Where(reason => heavyRefusals[(int)reason] != 0)
             .ToDictionary(reason => reason.ToString(), reason => heavyRefusals[(int)reason]);
         Require(limited || heavyReasons.Count + quietRefusals.Count == 0, "The unthrottled control must admit its entire offered load.");
         Require(owner.Errors == 0, "The shipped owner must complete without loop errors.");
@@ -139,7 +139,7 @@ internal static class ServerTenantStartLoadChecks
         }));
         return 0;
 
-        ValueTask<Contract.Admission> StartAsync(Contract.BoundScope scope, Contract.Target.Start target, int index, CancellationToken ct) =>
+        ValueTask<ActorCore.Admission> StartAsync(Contract.BoundScope scope, ActorCore.Target.Start target, int index, CancellationToken ct) =>
             ingress.SendAsync(scope, target, "start-" + index.ToString(CultureInfo.InvariantCulture), ActorCore.Kinds.Start, cancellationToken: ct);
 
         Task<int> CountFinishedAsync(Contract.BoundScope scope) => observer.Database.SqlQuery<int>($"""
@@ -148,10 +148,10 @@ internal static class ServerTenantStartLoadChecks
             """).SingleAsync(token);
     }
 
-    private static Contract.RefusalReason RequireRefusal(Contract.Admission admission) => admission switch
+    private static ActorCore.RefusalReason RequireRefusal(ActorCore.Admission admission) => admission switch
     {
-        { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.RateLimited or
-            Contract.RefusalReason.InboxFull or Contract.RefusalReason.NodeBusy } => admission.Reason.Value,
+        { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.RateLimited or
+            ActorCore.RefusalReason.InboxFull or ActorCore.RefusalReason.NodeBusy } => admission.Reason.Value,
         _ => throw new InvalidOperationException($"Unexpected start admission: {admission}.")
     };
 

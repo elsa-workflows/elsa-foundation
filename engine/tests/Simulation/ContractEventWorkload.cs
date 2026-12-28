@@ -230,22 +230,22 @@ internal static class ContractEventWorkload
 
         private async Task PublishEvent(string key, string id, string payload, int? keep = null, bool duplicate = false)
         {
-            var options = keep is { } millis ? new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(millis)) : null;
-            var admitted = await _driver.Ingress.SendAsync(_scope, new Contract.Target.Event(key), id, ActorCore.Kinds.Event, payload, options);
-            Require(admitted.Outcome == (duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted),
+            var options = keep is { } millis ? new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(millis)) : null;
+            var admitted = await _driver.Ingress.SendAsync(_scope, new ActorCore.Target.Event(key), id, ActorCore.Kinds.Event, payload, options);
+            Require(admitted.Outcome == (duplicate ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted),
                 $"event {key}/{id} was not {(duplicate ? "deduplicated" : "admitted")}");
         }
 
         private async Task PublishActor(ActorCore.ActorRef topic, string operation, Publish publication)
         {
-            var receipt = await _driver.Ingress.SendAsync(_scope, new Contract.Target.Ref(topic), operation, "publish", Json.Write(publication));
-            Require(receipt.Outcome == Contract.AdmissionOutcome.Accepted, $"correlation input {operation} was refused");
+            var receipt = await _driver.Ingress.SendAsync(_scope, new ActorCore.Target.Ref(topic), operation, "publish", Json.Write(publication));
+            Require(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted, $"correlation input {operation} was refused");
         }
 
         private async Task<ActorCore.ActorRef> Begin(string callerKey, Models.WorkflowStart spec)
         {
             var opened = await new PublicRuntime(_driver.Ingress, _driver.Reads).StartAsync(_scope, "start", spec, callerKey);
-            Require(opened is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start {callerKey} was refused");
+            Require(opened is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"start {callerKey} was refused");
             return opened.Actor!.Value;
         }
 

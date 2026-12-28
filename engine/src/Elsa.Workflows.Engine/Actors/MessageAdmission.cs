@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 
 namespace Elsa.Workflows.Engine.Actors;
@@ -34,7 +33,7 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
     /// Admits the message. Null when its caller stopped waiting first; nothing is written then. <paramref name="reserved"/> is an
     /// attempt that the caller of this method already began.
     /// </summary>
-    internal async Task<Contract.Admission?> AdmitAsync(DirectMessage message, CancellationToken token,
+    internal async Task<ActorCore.Admission?> AdmitAsync(DirectMessage message, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null)
     {
         if (!FoundationRootCreator.IsGeneratedReference(message.Reference) || !FoundationMetadataLimits.IsOutsideMessageId(message.Id) ||
@@ -45,18 +44,18 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         // A busy attempt can only find an earlier message, so it does not wait for the right to write.
         var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, message, windowMs, attempt, ct),
             readOnly: attempt?.IsBusy == true, token);
-        if (admission?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
+        if (admission?.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
     }
 
-    private static async Task<Contract.Admission?> AdmitAsync(IMessageTransaction transaction, DirectMessage message, long windowMs,
+    private static async Task<ActorCore.Admission?> AdmitAsync(IMessageTransaction transaction, DirectMessage message, long windowMs,
         RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         attempt?.RolledBack(); // The store may run this again.
         var (tenant, reference) = (message.Tenant, message.Reference);
         var digest = FoundationRootCreator.OperationDigest(message.Id);
         if (await transaction.FindRootAsync(tenant, reference, exclusive: false, token) is not { } root)
-            return Refuse(Contract.RefusalReason.TargetMismatch);
+            return Refuse(ActorCore.RefusalReason.TargetMismatch);
         if (attempt?.IsBusy == true)
         {
             if (await HasReceiptAsync()) return Duplicate();
@@ -67,7 +66,7 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         var held = message.Reply is not null;
         var (exists, receives) = await FindReceiverAsync(transaction, root, tenant, reference, held, token);
         // An ended or retired workflow still answers a repeat of a message that it got.
-        if (!receives) return await HasReceiptAsync() ? Duplicate() : Refuse(exists ? null : Contract.RefusalReason.TargetMismatch);
+        if (!receives) return await HasReceiptAsync() ? Duplicate() : Refuse(exists ? null : ActorCore.RefusalReason.TargetMismatch);
         if (message.Reply is { } reply && await transaction.ReadClockAsync(token) >= reply.Deadline) return null;
 
         var (header, body, kind) = EncodeDirect(message.Id, root.Creation, message.Kind, message.Payload, message.Due, held);
@@ -83,11 +82,11 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
         if (await transaction.TryAddReceiptAsync(reference, digest, windowMs, token) is not { } until) return Duplicate();
         await transaction.EnqueueAsync(new($"{reference}/{digest}/{Guid.NewGuid():N}", partition, root.Id, kind, header, body, message.Due ?? 0,
             until, message.Reply?.Address), token);
-        return new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(reference));
+        return new(ActorCore.AdmissionOutcome.Accepted, new ActorCore.ActorRef(reference));
 
         Task<bool> HasReceiptAsync() => transaction.HasReceiptAsync(reference, digest, token);
 
-        Contract.Admission Duplicate() => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
+        ActorCore.Admission Duplicate() => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     /// <summary>
@@ -108,5 +107,5 @@ internal sealed class MessageAdmission(IMessageStore store, TimeSpan deduplicati
             !held && target is { Status: InstanceStatus.Faulted, Park: not null });
     }
 
-    private static Contract.Admission Refuse(Contract.RefusalReason? reason = null) => new(Contract.AdmissionOutcome.Refused, Reason: reason);
+    private static ActorCore.Admission Refuse(ActorCore.RefusalReason? reason = null) => new(ActorCore.AdmissionOutcome.Refused, Reason: reason);
 }

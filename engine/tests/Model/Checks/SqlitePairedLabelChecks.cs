@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Model.TestWf;
 using static Elsa.Workflows.Engine.Model.Wf;
@@ -92,9 +91,9 @@ internal static class SqlitePairedLabelChecks
                     foreach (var sentinel in Sentinels) labels.Add(sentinel, "untouched");
                 if (scenario.PriorName) labels.Add(NativeLabels.InstanceName, "original name");
                 var start = WorkflowActorType.Start(NativeExecutionModel.Start(scenario.Id, Modes.Balanced)) with { Labels = labels };
-                var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(start), scenario.Id, ActorCore.Kinds.Start,
+                var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(start), scenario.Id, ActorCore.Kinds.Start,
                     cancellationToken: token);
-                Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted && admitted.Actor is not null, $"{scenario.Id}: start admitted");
+                Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && admitted.Actor is not null, $"{scenario.Id}: start admitted");
                 var reference = admitted.Actor!.Value;
                 var waitKey = $"{Tenant}_event:{scenario.EventKey}";
                 while (!await db.Subscriptions.AnyAsync(item => item.Key == waitKey, token)) await WaitAsync();
@@ -111,9 +110,9 @@ internal static class SqlitePairedLabelChecks
             {
                 var reference = new ActorCore.ActorRef(references[scenario.Id]);
                 CheckWaiting(scenario, (await reads.GetAsync(scope, reference, token))!.Header);
-                var admitted = await ingress.SendAsync(scope, new Contract.Target.Event($"event:{scenario.EventKey}"), scenario.EventKey,
+                var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Event($"event:{scenario.EventKey}"), scenario.EventKey,
                     ActorCore.Kinds.Event, cancellationToken: token);
-                Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, $"{scenario.Id}: resume event admitted");
+                Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"{scenario.Id}: resume event admitted");
                 ActorCore.ActorHeader? header;
                 while ((header = (await reads.GetAsync(scope, reference, token))?.Header) is null or { Status: ActorCore.ActorStatus.Running })
                     await WaitAsync();

@@ -9,7 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Models = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -120,7 +119,7 @@ internal static class ServerClusterChecks
             await Until(async () => await Image(target) is { Revision: 1 });
             var beforeApproval = await Placement(target);
             Check(beforeApproval.Node == Peer, "peer owns the target immediately before approval admission");
-            await Send(target, "approve-1", DirectApprovalWorkflow.First, "Ada", Contract.AdmissionOutcome.Accepted);
+            await Send(target, "approve-1", DirectApprovalWorkflow.First, "Ada", ActorCore.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Revision: 2 });
             Check(await Placement(target) == beforeApproval, "the same peer epoch spans approval admission and the second checkpoint");
             var prefix = await api.TailAsync(scope, target.Ref, cancellationToken: stop);
@@ -137,9 +136,9 @@ internal static class ServerClusterChecks
             await Until(async () => await Count(Primary) == partitions);
             var afterDeparture = await Placement(target);
             Check(afterDeparture.Node == Primary && afterDeparture.Epoch > beforeApproval.Epoch, "remaining node assumed the exact root's partition at a later epoch");
-            await Send(target, "approve-1", DirectApprovalWorkflow.Second, "changed", Contract.AdmissionOutcome.Duplicate);
+            await Send(target, "approve-1", DirectApprovalWorkflow.Second, "changed", ActorCore.AdmissionOutcome.Duplicate);
             Check((await api.TailAsync(scope, target.Ref, prefix.Next, stop)).Items.Count == 0, "replay added no public journal entry");
-            await Send(target, "approve-2", DirectApprovalWorkflow.Second, "Grace", Contract.AdmissionOutcome.Accepted);
+            await Send(target, "approve-2", DirectApprovalWorkflow.Second, "Grace", ActorCore.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
             var image = (await Image(target))!;
             var results = DirectApprovalWorkflow.Approvals(Json.Read<NativeState>(image.State!));
@@ -223,19 +222,19 @@ internal static class ServerClusterChecks
             await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Frames.Values.Any(f => f.Node == "risk") && s.Frames.Values.Any(f => f.Node == "finance"));
             var state = PurchaseFlowchart.State((await Image(target))!);
-            async Task Signal(string op, string gate, string value, Contract.AdmissionOutcome outcome)
+            async Task Signal(string op, string gate, string value, ActorCore.AdmissionOutcome outcome)
             {
                 await ServerMultiRootClient.Send(api, scope, target.Ref, op, Gate.Open(gate, value), outcome, stop);
             }
-            await Signal("risk-approval", "risk", "Risk accepted", Contract.AdmissionOutcome.Accepted);
+            await Signal("risk-approval", "risk", "Risk accepted", ActorCore.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { } i && PurchaseFlowchart.State(i) is { Agenda.Count: 0 } s &&
                 s.Results.ContainsKey("risk") && s.Frames.Values.All(f => f.Node != "risk"));
             var waiting = (await Image(target))!;
-            await Signal("risk-approval", "finance", "changed body", Contract.AdmissionOutcome.Duplicate);
+            await Signal("risk-approval", "finance", "changed body", ActorCore.AdmissionOutcome.Duplicate);
             var afterReplay = await Image(target);
             Check(waiting.Revision == 6 && afterReplay?.Revision == waiting.Revision && afterReplay.State == waiting.State,
                 "the changed risk replay preserves the exact waiting checkpoint before finance approval");
-            await Signal("finance-approval", "finance", "Finance accepted", Contract.AdmissionOutcome.Accepted);
+            await Signal("finance-approval", "finance", "Finance accepted", ActorCore.AdmissionOutcome.Accepted);
             await Until(async () => await Image(target) is { Status: InstanceStatus.Finished });
             var finished = (await Image(target))!;
             state = PurchaseFlowchart.State(finished);
@@ -246,7 +245,7 @@ internal static class ServerClusterChecks
                 state.Results["finance"]?.GetValue<string>() == "Finance accepted" &&
                 state.Variables["ready"]?.GetValue<bool>() == true && suffix.Items.Count(PurchaseFlowchart.IsJoin) == 1 &&
                 applied.GetValueOrDefault(InboxKey.Issued(persisted!)) == 1, "the successor applied the original stored continuation and joined once");
-            await Signal("finance-approval", "finance", "changed again", Contract.AdmissionOutcome.Duplicate);
+            await Signal("finance-approval", "finance", "changed again", ActorCore.AdmissionOutcome.Duplicate);
             Check((await Image(target))!.Revision == finished.Revision && (await api.TailAsync(scope, target.Ref, birth.Next, stop)).Items.SequenceEqual(suffix.Items) &&
                 await Placement(target) == after, "stable public result and successor epoch");
             await ServerMultiRootClient.CallSecondaryAsync(stop, "missing", target.Ref.Id);
@@ -263,12 +262,12 @@ internal static class ServerClusterChecks
         {
             spec ??= NativeExecutionModel.Start(DirectApprovalWorkflow.Definition);
             var reply = await workflow.StartAsync(scope, "cluster-start-" + roots.Count, spec, cancellationToken: stop);
-            Check(reply.Outcome == Contract.AdmissionOutcome.Accepted, "fresh public start");
+            Check(reply.Outcome == ActorCore.AdmissionOutcome.Accepted, "fresh public start");
             var reference = reply.Actor!.Value;
             var address = (await admission.ResolveAsync(scope.Tenant, reference.Id, stop))!;
             roots.Add(new(reference, new(address.Id)));
         }
-        async Task Send(Root root, string id, string approval, string value, Contract.AdmissionOutcome expected)
+        async Task Send(Root root, string id, string approval, string value, ActorCore.AdmissionOutcome expected)
         {
             var input = Gate.Open(approval, value);
             await ServerMultiRootClient.Send(api, scope, root.Ref, id, input, expected, stop);

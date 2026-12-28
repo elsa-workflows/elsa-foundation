@@ -24,14 +24,14 @@ internal sealed partial class RootAdmission
         catch (RootEventAdmission.HeldPublicEventExpired) { return HeldRootAdmission.Expired; }
     }
 
-    internal async Task<Contract.Admission> PublishPublicEventAsync(string tenant, string key, string id, string? payload,
-        Contract.AddOptions? options, CancellationToken token)
+    internal async Task<ActorCore.Admission> PublishPublicEventAsync(string tenant, string key, string id, string? payload,
+        ActorCore.AddOptions? options, CancellationToken token)
     {
         if (RootPublicEventPublications.Validate(key, id, payload, options) is { } refusal) return refusal;
         using var attempt = pressure?.Begin(tenant, RootAdmissionKind.Input);
         var admission = await PublishAsync([tenant + "_" + key], attempt, (store, now, ct) => RootEventAdmission.PublishOutsideAsync(store.Db, tenant,
             key, id, payload, now, options?.KeepFor ?? TimeSpan.Zero, deduplicationWindow, attempt, ct), token);
-        if (admission.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
+        if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
     }
 
@@ -108,7 +108,7 @@ internal sealed partial class RootAdmission
     internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
         Store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
 
-    internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
+    internal Task<ActorCore.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
         ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(ProtectedStarts, deduplicationWindow, pressure)
         .AdmitEventAsync(tenant, target, start, token => ReadEventStartAsync(tenant, target, token), protect, caller);
 

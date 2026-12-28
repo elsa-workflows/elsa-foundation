@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -196,7 +195,7 @@ internal static class WorkerDiscoveryBoundaries
             var ingress = new RootAdmission(Open, TimeSpan.FromMinutes(10), pressure);
             var spec = new StartSpec(Kind, data, Labels: StartLabels.Encode(new Dictionary<string, string> { ["executable"] = Kind }));
             var started = await ingress.StartProtectedAsync(new(Tenant, data, spec), Protect, token, token);
-            if (started is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } ||
+            if (started is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } ||
                 await ingress.ResolveAsync(Tenant, started.Actor.Value.Id, token) is not { } birth || new InstanceRef(birth.Id).Partition != target)
                 throw new InvalidOperationException($"Protected fixture placement failed for scope {target}.");
         }

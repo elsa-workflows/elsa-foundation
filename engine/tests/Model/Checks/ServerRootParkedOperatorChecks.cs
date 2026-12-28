@@ -627,7 +627,7 @@ internal static class ServerRootParkedOperatorChecks
                 reason => throw new InvalidOperationException(reason),
                 new LoopOptions { BalanceEvery = TimeSpan.FromMilliseconds(50), PollInterval = TimeSpan.FromMilliseconds(30) },
                 cancellationToken: token, requests: requests);
-            var root = (await api.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, Probe.WithheldBody)), "hosted-withhold-start",
+            var root = (await api.SendAsync(tenant, new ActorCore.Target.Start(new(Probe.Type, Probe.WithheldBody)), "hosted-withhold-start",
                 ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
             while (await api.GetAsync(tenant, root, token) is null) await Task.Delay(25, token);
             Check(await set.SendAsync(root, "hosted-withheld-ordinary", "ordinary") &&
@@ -942,7 +942,7 @@ internal static class ServerRootParkedOperatorChecks
                 if (result.Landed && clearingSelection is { } selected &&
                     batch.Turns.Any(turn => turn.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true))
                     refusedDuringClearing = await SendOperatorAsync(clearing, "during-clearing", ActorCore.Kinds.Recover, selected, token)
-                        is { Outcome: Contract.AdmissionOutcome.Refused };
+                        is { Outcome: ActorCore.AdmissionOutcome.Refused };
                 return result;
             };
             var owner = await set.OwnAsync();
@@ -970,10 +970,10 @@ internal static class ServerRootParkedOperatorChecks
             Check(!set.Probe.Saw(recovering, "arrival-1") && !set.Probe.Saw(recovering, "arrival-2"),
                 "the owner keeps arrivals without invoking the parked actor");
             var noOperators = await ServerHosting.OpenFoundationAsync(OpenJoint, Probe.Type, cancellationToken: stop);
-            Check(await noOperators.SendAsync(tenant, new Contract.Target.Ref(recovering), "recover", ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(selection, ExpectedTarget: recovering)), cancellationToken: stop)
-                is { Outcome: Contract.AdmissionOutcome.Refused }, "the ordinary hosted ingress refuses Recover without host authorization");
-            Check(await SendOperatorAsync(recovering, "recover", ActorCore.Kinds.Recover, selection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await noOperators.SendAsync(tenant, new ActorCore.Target.Ref(recovering), "recover", ActorCore.Kinds.Recover,
+                    Json.Write(new ActorCore.OperatorCommand(selection, ExpectedTarget: recovering)), cancellationToken: stop)
+                is { Outcome: ActorCore.AdmissionOutcome.Refused }, "the ordinary hosted ingress refuses Recover without host authorization");
+            Check(await SendOperatorAsync(recovering, "recover", ActorCore.Kinds.Recover, selection, stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "public ingress admits an immediate Recover with the original Park selection");
             await set.PassUntilAsync(() => set.AnsweredAny("old-park-terminate"));
             await set.SettledInputsAsync(recovering);
@@ -986,7 +986,7 @@ internal static class ServerRootParkedOperatorChecks
                     [ActorCore.Kinds.Start, "fail", "held-before-park", "arrival-1", "arrival-2", "after-recover"] &&
                 ReferenceEquals(set.Owner, owner) && !set.StoodDown,
                 "after Recover, the held call, the old control, both arrivals and the later input go in the order they arrived");
-            Check(await SendOperatorAsync(recovering, "stale-recover", ActorCore.Kinds.Recover, selection, stop) is { Outcome: Contract.AdmissionOutcome.Refused },
+            Check(await SendOperatorAsync(recovering, "stale-recover", ActorCore.Kinds.Recover, selection, stop) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                 "public ingress refuses a spent Park selection");
 
             var withheld = await set.StartAsync("withheld-input", Probe.WithheldBody);
@@ -998,8 +998,8 @@ internal static class ServerRootParkedOperatorChecks
             var due = HostClock.Now + 120_000;
             Check(await set.SendAsync(withheld, "earlier-withheld", "withheld-ordinary", due) &&
                 await set.OperateAsync(withheld, "stale-withheld-terminate", Kinds.Terminate, withheldSelection, reply: true, dueAt: due) &&
-                await SendOperatorAsync(withheld, "recover-withheld", ActorCore.Kinds.Recover, withheldSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                await SendOperatorAsync(withheld, "stale-withheld-recover", ActorCore.Kinds.Recover, withheldSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                await SendOperatorAsync(withheld, "recover-withheld", ActorCore.Kinds.Recover, withheldSelection, stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await SendOperatorAsync(withheld, "stale-withheld-recover", ActorCore.Kinds.Recover, withheldSelection, stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the Park admits a future ordinary input, a delayed Terminate and two consecutive Recover commands");
             await set.DriveAsync(withheld, image => image is { Revision: 6, Status: InstanceStatus.Running, Suspended: false });
             set.Answered("stale-withheld-terminate", "StaleSelection");
@@ -1037,14 +1037,14 @@ internal static class ServerRootParkedOperatorChecks
                 (caller, target, kind) => ReferenceEquals(caller, tenant) && target == recovering && kind == ActorCore.Kinds.Suspend,
                 cancellationToken: stop);
             const string sharedId = "same-exact-operator-id";
-            var firstRef = new Contract.Target.Ref(suspending);
-            var secondRef = new Contract.Target.Ref(recovering);
+            var firstRef = new ActorCore.Target.Ref(suspending);
+            var secondRef = new ActorCore.Target.Ref(recovering);
             Check(await firstGrant.SendAsync(tenant, firstRef, sharedId, ActorCore.Kinds.Suspend, cancellationToken: stop)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
                 await firstGrant.SendAsync(tenant, firstRef, sharedId, ActorCore.Kinds.Suspend, cancellationToken: stop)
-                    is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var prior } && prior == suspending &&
+                    is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var prior } && prior == suspending &&
                 await secondGrant.SendAsync(tenant, secondRef, sharedId, ActorCore.Kinds.Suspend, cancellationToken: stop)
-                    is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null },
+                    is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null },
                 "the public operator grant returns the same actor's receipt and refuses a receipt for a different actor");
             const string raceId = "competing-exact-operator-id";
             var receiptBarrier = new OperatorReceiptInsertBarrier();
@@ -1060,10 +1060,10 @@ internal static class ServerRootParkedOperatorChecks
                 raceFirst.SendAsync(tenant, firstRef, raceId, ActorCore.Kinds.Suspend, cancellationToken: stop).AsTask(),
                 raceSecond.SendAsync(tenant, secondRef, raceId, ActorCore.Kinds.Suspend, cancellationToken: stop).AsTask());
             Check(receiptBarrier.Inserts == 2 &&
-                competing.Count(result => result.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
-                competing[0].Actor == (competing[0].Outcome == Contract.AdmissionOutcome.Accepted ? suspending : null) &&
-                competing[1].Actor == (competing[1].Outcome == Contract.AdmissionOutcome.Accepted ? recovering : null) &&
-                competing.Any(result => result is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }),
+                competing.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
+                competing[0].Actor == (competing[0].Outcome == ActorCore.AdmissionOutcome.Accepted ? suspending : null) &&
+                competing[1].Actor == (competing[1].Outcome == ActorCore.AdmissionOutcome.Accepted ? recovering : null) &&
+                competing.Any(result => result is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null }),
                 "competing grants for separate actors leave one accepted operation and one refusal");
 
             var finishing = await set.StartAsync("faulted-after-recover");
@@ -1073,9 +1073,9 @@ internal static class ServerRootParkedOperatorChecks
             await set.DriveAsync(finishing, image => image is { Revision: 3, Status: InstanceStatus.Faulted, TerminalRevision: null });
             var endSelection = await set.ParkSelectionAsync(finishing, 2);
             Check(await SendOperatorAsync(finishing, "recover-before-terminal", ActorCore.Kinds.Recover, endSelection, stop)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
                 await SendOperatorAsync(finishing, "recover-after-terminal", ActorCore.Kinds.Recover, endSelection, stop)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the terminal-race Park admits two distinct Recover commands before the owner runs");
             await set.SettledInputsAsync(finishing);
             var terminal = await set.ImageAsync(finishing);
@@ -1092,7 +1092,7 @@ internal static class ServerRootParkedOperatorChecks
             var clearingPark = await set.DriveAsync(clearing, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             clearingSelection = await set.ParkSelectionAsync(clearing, clearingPark.Revision);
             Check(await set.OperateAsync(clearing, "start-clearing", Kinds.Terminate, clearingSelection, reply: true) &&
-                await SendOperatorAsync(clearing, "behind-clearing", ActorCore.Kinds.Recover, clearingSelection, stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                await SendOperatorAsync(clearing, "behind-clearing", ActorCore.Kinds.Recover, clearingSelection, stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the joint profile queues Recover behind a Terminate selected on the same Park");
             await set.DriveAsync(clearing, image => image is { Status: InstanceStatus.Cancelled });
             Check(Outcomes(await set.Cold.ReadJournalOfAsync(0, clearingPark.Actor.Id, 0, stop)) is
@@ -1106,13 +1106,13 @@ internal static class ServerRootParkedOperatorChecks
             Check(await set.SendAsync(deleting, "delete-fault", "fail"), "the joint profile admits a fault before Delete");
             var deletePark = await set.DriveAsync(deleting, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
             Check(await SendOperatorAsync(deleting, "delete-joint", ActorCore.Kinds.Delete,
-                await set.ParkSelectionAsync(deleting, deletePark.Revision), stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                await set.ParkSelectionAsync(deleting, deletePark.Revision), stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "public ingress admits Delete in the profile that also admits Recover");
             await set.RetiredAsync(deleting);
 
-            ValueTask<Contract.Admission> SendOperatorAsync(ActorCore.ActorRef actor, string operation, string kind, string parkSelection,
-                CancellationToken token) => ingress.SendAsync(tenant, new Contract.Target.Ref(actor), operation, kind,
-                    Json.Write(new Contract.OperatorCommand(parkSelection, ExpectedTarget: actor)), cancellationToken: token);
+            ValueTask<ActorCore.Admission> SendOperatorAsync(ActorCore.ActorRef actor, string operation, string kind, string parkSelection,
+                CancellationToken token) => ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), operation, kind,
+                    Json.Write(new ActorCore.OperatorCommand(parkSelection, ExpectedTarget: actor)), cancellationToken: token);
         }
 
         async Task WithheldArrivalAsync()
@@ -2277,7 +2277,7 @@ internal static class ServerRootParkedOperatorChecks
             var store = new EfStore(OpenJobs);
             var jobsAdmission = new RootAdmission(OpenJobs, TimeSpan.FromHours(1));
             var jobsIngress = new ServerRootIngress(jobsAdmission, Probe.Type);
-            var root = (await jobsIngress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, "{}")), "jobs-root", ActorCore.Kinds.Start,
+            var root = (await jobsIngress.SendAsync(tenant, new ActorCore.Target.Start(new(Probe.Type, "{}")), "jobs-root", ActorCore.Kinds.Start,
                 cancellationToken: stop)).Actor!.Value;
             await using var seed = OpenJobs();
             var actor = await seed.Database.SqlQuery<string>($"""
@@ -2291,8 +2291,8 @@ internal static class ServerRootParkedOperatorChecks
                     "Revision" = 1, "WriteRevision" = 1 WHERE "Id" = {actor}
                 """, stop) == 1, "the jobs fixture seeds the running root");
             foreach (var id in new[] { "kept", "pending" })
-                Check(await jobsIngress.SendAsync(tenant, new Contract.Target.Ref(root), id, "ordinary", "{}", cancellationToken: stop) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, $"the jobs set admits the {id} direct input");
+                Check(await jobsIngress.SendAsync(tenant, new ActorCore.Target.Ref(root), id, "ordinary", "{}", cancellationToken: stop) is
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted }, $"the jobs set admits the {id} direct input");
             var first = await seed.Messages.Where(row => row.InboxScope == -4 && row.Id.StartsWith(root.Id + "/")).MinAsync(row => row.Seq, stop);
             Check(await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Faulted}, "Fault" = {DurableKeyJson.Write(Fault)}, "Revision" = 2,
@@ -2420,7 +2420,7 @@ internal static class ServerRootParkedOperatorChecks
 
         internal async Task<ActorCore.ActorRef> StartAsync(string id, string typeData = "{}")
         {
-            var root = (await _ingress.SendAsync(tenant, new Contract.Target.Start(new(Probe.Type, typeData)), id, ActorCore.Kinds.Start, cancellationToken: stop)).Actor!.Value;
+            var root = (await _ingress.SendAsync(tenant, new ActorCore.Target.Start(new(Probe.Type, typeData)), id, ActorCore.Kinds.Start, cancellationToken: stop)).Actor!.Value;
             _names[root.Id] = id;
             _running[root] = await DriveAsync(root, image => image is { Revision: 1, Status: InstanceStatus.Running });
             Selections[root] = (await _reads.GetAsync(tenant, root, stop))!.Selection!;
@@ -2437,13 +2437,13 @@ internal static class ServerRootParkedOperatorChecks
             await Cold.ReadFirstRootAsync(tenant.Tenant, root.Id, stop) ?? throw new InvalidOperationException($"The root {root.Id} has no checkpoint.");
 
         internal async Task<bool> SendAsync(ActorCore.ActorRef root, string id, string kind, long? dueAt = null, string payload = "{}") =>
-            await _ingress.SendAsync(tenant, new Contract.Target.Ref(root), id, kind, payload, dueAt is null ? null : new(DueAt: dueAt), stop) is
-                { Outcome: Contract.AdmissionOutcome.Accepted };
+            await _ingress.SendAsync(tenant, new ActorCore.Target.Ref(root), id, kind, payload, dueAt is null ? null : new(DueAt: dueAt), stop) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted };
 
         internal async Task<bool> TerminateAsync(ActorCore.ActorRef root, string id, string? selection = null) =>
-            await _ingress.SendAsync(tenant, new Contract.Target.Ref(root), id, ActorCore.Kinds.Terminate,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(selection ?? Selections[root])), cancellationToken: stop) is
-                { Outcome: Contract.AdmissionOutcome.Accepted };
+            await _ingress.SendAsync(tenant, new ActorCore.Target.Ref(root), id, ActorCore.Kinds.Terminate,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection ?? Selections[root])), cancellationToken: stop) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted };
 
         // #5756: a held direct input, admitted as an edge admits it, whose caller is this fixture's held caller. When admitted,
         // the request its answer names (from its reply address); else null.

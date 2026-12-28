@@ -190,9 +190,9 @@ public sealed partial class EnginePublishedExecuteTests
                     Assert.Equal(state, (await committed.ReadCommittedStateAsync(reopenedTenant, child, token))?.State);
                     var actor = await reads.GetAsync(reopenedTenant, child, token);
                     Assert.Equal(identity, EngineExecutableSelection.Read(actor!.Header.Type, actor.Header.TypeData)?.Executable);
-                    var delivery = await ingress.SendAsync(reopenedTenant, new Actor.Target.Ref(child), "release-once", NativeKinds.Resume,
+                    var delivery = await ingress.SendAsync(reopenedTenant, new ActorCore.Target.Ref(child), "release-once", NativeKinds.Resume,
                         JsonSerializer.Serialize(new ResumeStimulus(release)), cancellationToken: token);
-                    Assert.Equal(Actor.AdmissionOutcome.Accepted, delivery.Outcome);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, delivery.Outcome);
                     foreach (var reference in new[] { child, parent })
                         await PollAsync(() => reads.GetAsync(reopenedTenant, reference, token),
                             view => view?.Header.Status == ActorCore.ActorStatus.Finished, token);

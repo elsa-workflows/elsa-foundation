@@ -23,11 +23,11 @@ internal static partial class EngineAuthoredEventChecks
                 Path.Combine(directory.FullName, "store.db"), token,
                 authorizeOperator: (called, _, kind) => called == scope && kind == ActorCore.Kinds.Recover);
             await using var owner = host;
-            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "recover-fixture", null)),
+            var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "recover-fixture", null)),
                 "start", ActorCore.Kinds.Start, null, cancellationToken: token);
             var actor = started.Actor ?? throw new InvalidOperationException($"Fixture start was refused: {started}");
-            var exact = new Contract.Target.Ref(actor);
-            var topic = new Contract.Target.Event(KeepingRecoverActor.Topic);
+            var exact = new ActorCore.Target.Ref(actor);
+            var topic = new ActorCore.Target.Event(KeepingRecoverActor.Topic);
             var qualified = scope.Tenant + "_" + KeepingRecoverActor.Topic;
 
             await UntilAsync(async () =>
@@ -36,7 +36,7 @@ internal static partial class EngineAuthoredEventChecks
                 return await db.Subscriptions.CountAsync(wait => wait.Key == qualified, token) == 2;
             });
             Check((await ingress.SendAsync(scope, exact, "fault", "fault", null, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "the actor receives a deliberate failing turn");
+                ActorCore.AdmissionOutcome.Accepted, "the actor receives a deliberate failing turn");
             Contract.ActorView? parked = null;
             await UntilAsync(async () =>
             {
@@ -50,25 +50,25 @@ internal static partial class EngineAuthoredEventChecks
             for (var index = 0; index <= InMemoryStore.ParkPageLimit; index++)
             {
                 var expired = await ingress.SendAsync(scope, topic, "expired-" + index, "ignored", null, cancellationToken: token);
-                if (expired.Outcome != Contract.AdmissionOutcome.Accepted)
+                if (expired.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Zero-window event {index} was refused: {expired}");
             }
 
             const int retainedCount = 2 * InMemoryStore.ParkPageLimit + 1;
-            var retain = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
+            var retain = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
             for (var index = 0; index < retainedCount; index++)
             {
                 var admission = await ingress.SendAsync(scope, topic, KeepingRecoverActor.RetainedPrefix + index, "ignored",
                     KeepingRecoverActor.RetainedPayload(index), retain, token);
-                if (admission.Outcome != Contract.AdmissionOutcome.Accepted)
+                if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Retained event {index} was refused: {admission}");
             }
 
             // A reopened wait may still receive an event whose matching is outstanding, so every publication settles first.
             await MatchedAsync(open, token);
-            var command = JsonSerializer.Serialize(new Contract.OperatorCommand(parked!.Selection, ExpectedTarget: actor));
+            var command = JsonSerializer.Serialize(new ActorCore.OperatorCommand(parked!.Selection, ExpectedTarget: actor));
             Check((await ingress.SendAsync(scope, exact, "recover", ActorCore.Kinds.Recover, command, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "Recover accepts the exact Park selection");
+                ActorCore.AdmissionOutcome.Accepted, "Recover accepts the exact Park selection");
             await UntilAsync(async () =>
             {
                 var view = await reads.GetAsync(scope, actor, token);
@@ -79,7 +79,7 @@ internal static partial class EngineAuthoredEventChecks
                 return view is { Header.Status: ActorCore.ActorStatus.Running, Park: null };
             });
             Check((await ingress.SendAsync(scope, topic, "after-open", "ignored", null, cancellationToken: token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "the live event joins both restored waits after Recover");
+                ActorCore.AdmissionOutcome.Accepted, "the live event joins both restored waits after Recover");
 
             await UntilAsync(async () =>
             {

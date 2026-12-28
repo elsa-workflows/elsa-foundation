@@ -113,12 +113,12 @@ public sealed class ShippedHttp
             var (tenant, ingress) = _target ?? throw new InvalidOperationException("Map the endpoint before sending requests.");
             if (options.StartWithoutReply) throw new NotSupportedException("These checks send only requests that hold for a reply.");
             var input = payload?.GetRawText();
-            Contract.Target target = new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
+            ActorCore.Target target = new ActorCore.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
             var kind = ActorCore.Kinds.Event;
             if (options.ServedStart is { } served)
             {
                 if (http.Serving.ResolveRequestStart(served, key) is not var (slot, node)) return new(EventReplyStatus.NoReceiver);
-                target = new Contract.Target.Start(Start(slot, node, input is null ? null : JsonNode.Parse(input)));
+                target = new ActorCore.Target.Start(Start(slot, node, input is null ? null : JsonNode.Parse(input)));
                 (kind, input) = (ActorCore.Kinds.Start, null);
             }
 

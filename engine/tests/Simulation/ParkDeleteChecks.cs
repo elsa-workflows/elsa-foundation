@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -42,7 +41,7 @@ internal static class ParkDeleteChecks
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         var worker = Owner("park-delete-first");
         await using var first = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var parent = (await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
+        var parent = (await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "root")), "parent", ActorCore.Kinds.Start)).Actor!.Value;
         await Step(worker, parent);
         var child = await Spawn(parent);
         var descendant = await Spawn(child);
@@ -61,14 +60,14 @@ internal static class ParkDeleteChecks
 
         probe.Protect = protectedAtOpen;
         var beforeOpen = Row(child);
-        var payload = Json.Write(new Contract.OperatorCommand(selected));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selected));
         var request = await Send(child, "delete", ActorCore.Kinds.Delete, payload);
-        var repeated = protectedAtOpen ? null : edge.RequestAsync(scope, new Contract.Target.Ref(child),
-            "different-operation", ActorCore.Kinds.Delete, payload, null, new Contract.RequestOptions(null, now + 1_000)).AsTask();
+        var repeated = protectedAtOpen ? null : edge.RequestAsync(scope, new ActorCore.Target.Ref(child),
+            "different-operation", ActorCore.Kinds.Delete, payload, null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask();
         await Step(worker, child);
         if (protectedAtOpen)
         {
-            check(request.Outcome == Contract.AdmissionOutcome.Accepted && Row(child) == beforeOpen &&
+            check(request.Outcome == ActorCore.AdmissionOutcome.Accepted && Row(child) == beforeOpen &&
                 Kept() == count && store.Messages.ContainsKey(expiry),
                 "a protected parked instance refuses Delete at Open and keeps its Park, expiry and retained inputs");
             return;
@@ -120,9 +119,9 @@ internal static class ParkDeleteChecks
         if (matched && protectedAtEnd)
         {
             var laterSelection = (await reads.GetAsync(scope, child))!.Selection!;
-            var again = await Send(child, "later-delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(laterSelection)));
+            var again = await Send(child, "later-delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(laterSelection)));
             await Step(successor, child);
-            check(again.Outcome == Contract.AdmissionOutcome.Accepted && laterSelection != selected &&
+            check(again.Outcome == ActorCore.AdmissionOutcome.Accepted && laterSelection != selected &&
                   Row(child) == after && Notices() == 1 && Kept() == 0,
                 "the new Faulted selection can name the row and protection still refuses a later Delete");
         }
@@ -142,8 +141,8 @@ internal static class ParkDeleteChecks
 
         InMemoryStore.ActorCheckpoint Checkpoint(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
         InstanceRow Row(ActorCore.ActorRef actor) => Checkpoint(actor).Row;
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? payload = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, payload);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string operation, string kind, string? payload = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, payload);
 
         async Task Step(Worker owner, ActorCore.ActorRef actor)
         {
@@ -187,7 +186,7 @@ internal static class ParkDeleteChecks
         });
         var first = Owner("attach-first");
         await using var initialOwner = await Activate(first);
-        var born = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start);
+        var born = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start);
         var parent = born.Actor!.Value;
         await Step(first, parent);
         await Send(parent, "spawn", "spawn");
@@ -202,7 +201,7 @@ internal static class ParkDeleteChecks
             await Send(child, $"kept-{index:D4}", "pending");
         await Step(first, child);
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
         Request? request = null;
         Request? competing = null;
         if (beforeFirstPage) admit = AdmitCompetingDeletes;
@@ -216,7 +215,7 @@ internal static class ParkDeleteChecks
                 await Step(first, parent);
                 break;
             case ParkClearKind.Terminate:
-                var command = new Contract.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? child : null);
+                var command = new ActorCore.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? child : null);
                 await Send(child, "original-terminate", ActorCore.Kinds.Terminate, Json.Write(command));
                 break;
             case ParkClearKind.Expiry:
@@ -318,8 +317,8 @@ internal static class ParkDeleteChecks
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         async Task<IScopeActivation> Activate(Worker worker) => (await new DurableHost([worker]).ActivateAsync(0))!;
         InstanceRow Row(ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!.Row;
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string op, string messageKind, string? body = null) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), op, messageKind, body);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string op, string messageKind, string? body = null) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), op, messageKind, body);
         Request Ask(string op)
         {
             var open = requests.OpenBound(op, now + 1_000, scope.Tenant, null);

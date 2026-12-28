@@ -61,7 +61,7 @@ internal static class NativeChildOutcomeChecks
         foreach (var scenario in Scenarios())
         {
             var admission = await runtime.StartAsync(scope, scenario.Parent, NativeExecutionModel.Start(scenario.Parent), cancellationToken: token);
-            if (admission is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } parent })
+            if (admission is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } parent })
                 throw new InvalidOperationException($"Native child {scenario.Name} parent was not admitted: {admission}.");
 
             var child = new ActorCore.ActorRef(await EventuallyAsync(ReadChildReferenceAsync, value => value is not null, token));
@@ -70,7 +70,7 @@ internal static class NativeChildOutcomeChecks
                 var selected = await EventuallyAsync(() => ReadAsync(child),
                     view => view is { Header.Status: ActorCore.ActorStatus.Running, Selection: not null }, token);
                 var cancelled = await runtime.TerminateAsync(scope, scenario.Definition, selected, cancellationToken: token);
-                if (cancelled.Outcome != Contract.AdmissionOutcome.Accepted)
+                if (cancelled.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Native child cancellation was refused: {cancelled}.");
             }
 

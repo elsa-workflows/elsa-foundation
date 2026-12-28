@@ -16,7 +16,7 @@ internal static partial class EngineAuthoredEventChecks
     private sealed record EventStartPort(
         Func<Contract.BoundScope, string, long, IReadOnlyList<EventStartRegistration>, CancellationToken, Task<EventRegistrationResult>> Apply,
         Func<Contract.BoundScope, string?, CancellationToken, Task<IReadOnlyList<EventStartTarget>>> List,
-        Func<Contract.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<Contract.Admission>> Start,
+        Func<Contract.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<ActorCore.Admission>> Start,
         Func<Contract.BoundScope, string, long, CancellationToken, Task<bool>> Drained,
         Func<Contract.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
         Func<Contract.BoundScope, CancellationToken, Task<int>> Prune,
@@ -118,16 +118,16 @@ internal static partial class EngineAuthoredEventChecks
                 var keys = await db.Partitions.Select(partition => partition.Id).ToArrayAsync(token);
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1));
                 var full = await pressureRelay.AdmitAsync(selectedNew.Id, Compose, UnexpectedProtect, token);
-                Check(full is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null } &&
+                Check(full is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InboxFull, RetryAfter: not null } &&
                     (await pressureRelay.ListAsync(null, token)).Contains(selectedNew),
                     "the Event relay observes owner pressure and retains the exact pending target");
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0));
             }
-            Check((await events.Start(other, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == Contract.RefusalReason.TargetMismatch,
+            Check((await events.Start(other, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
                 "another tenant cannot read or admit a captured target by its opaque ID");
 
             Check((await events.Start(scope, selectedOld.Id, target => target.Registration.Template with
-                    { TypeData = next.Template.TypeData }, UnexpectedProtect, token)).Reason == Contract.RefusalReason.TargetMismatch,
+                    { TypeData = next.Template.TypeData }, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
                 "the provider rejects a different executable header before asking for protection");
 
             PendingRootStart? abandoned = null;
@@ -137,7 +137,7 @@ internal static partial class EngineAuthoredEventChecks
                 return ValueTask.FromResult(false);
             }
             var refused = await events.Start(scope, selectedOld.Id, Compose, RefuseProtection, token);
-            Check(refused.Reason == Contract.RefusalReason.TargetMismatch && abandoned is not null &&
+            Check(refused.Reason == ActorCore.RefusalReason.TargetMismatch && abandoned is not null &&
                   await events.Proof(scope, abandoned.Actor, abandoned.Issuance, token) == RootStartProof.PreparationDisarmed &&
                   (await events.List(scope, null, token)).Any(item => item == selectedOld),
                 "a process can refuse one prepared pin and prove fenced absence while the exact accepted target survives");
@@ -155,9 +155,9 @@ internal static partial class EngineAuthoredEventChecks
             }
             var concurrent = await Task.WhenAll(events.Start(scope, selectedOld.Id, Compose, ProtectBoth, token),
                 events.Start(scope, selectedOld.Id, Compose, ProtectBoth, token));
-            var accepted = concurrent.Single(item => item.Outcome == Contract.AdmissionOutcome.Accepted);
+            var accepted = concurrent.Single(item => item.Outcome == ActorCore.AdmissionOutcome.Accepted);
             var actor = accepted.Actor!.Value;
-            Check(concurrent.Single(item => item.Outcome == Contract.AdmissionOutcome.Duplicate).Actor == actor &&
+            Check(concurrent.Single(item => item.Outcome == ActorCore.AdmissionOutcome.Duplicate).Actor == actor &&
                 await events.Proof(scope, prepared.Values.Single(item => item.Actor != actor).Actor,
                     prepared.Values.Single(item => item.Actor != actor).Issuance, token) == RootStartProof.PreparationDisarmed,
                 "racing protected attempts settle one birth and disarm the unused preparation");
@@ -168,7 +168,7 @@ internal static partial class EngineAuthoredEventChecks
             var newer = pressureRelay is null
                 ? await events.Start(scope, selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token)
                 : await pressureRelay.AdmitAsync(selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
-            Check(newer is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the replacement's independent target is admitted");
+            Check(newer is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the replacement's independent target is admitted");
             if (pressureRelay is not null)
             {
                 await using var db = open();
@@ -176,7 +176,7 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT "Partition" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {newer.Actor!.Value.Id}
                     """).SingleAsync(token);
                 Check(woken.SequenceEqual([partition]), "an accepted Event start tells its partition's owner once");
-                Check((await pressureRelay.AdmitAsync(selectedNew.Id, Unexpected, UnexpectedProtect, token)).Outcome == Contract.AdmissionOutcome.Duplicate &&
+                Check((await pressureRelay.AdmitAsync(selectedNew.Id, Unexpected, UnexpectedProtect, token)).Outcome == ActorCore.AdmissionOutcome.Duplicate &&
                     woken.Count == 1, "a repeated Event start wakes no owner");
             }
             await OutputAsync(newer.Actor!.Value, "new payload");
@@ -185,12 +185,12 @@ internal static partial class EngineAuthoredEventChecks
             var emptyPayload = (await events.List(scope, null, token)).Single();
             Check(emptyPayload.Payload is null && emptyPayload.Registration == next, "an authored empty payload remains distinct from an absent target");
             var nullable = await events.Start(scope, emptyPayload.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
-            Check(nullable is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the no-payload event starts its selected Native entry");
+            Check(nullable is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the no-payload event starts its selected Native entry");
             await OutputAsync(nullable.Actor!.Value, null);
 
-            var command = JsonSerializer.Serialize(new Contract.OperatorCommand(ended.Selection!, ExpectedTarget: actor));
-            Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "delete-selected", ActorCore.Kinds.Delete,
-                command, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the exact Flowchart root is selected for retirement");
+            var command = JsonSerializer.Serialize(new ActorCore.OperatorCommand(ended.Selection!, ExpectedTarget: actor));
+            Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "delete-selected", ActorCore.Kinds.Delete,
+                command, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the exact Flowchart root is selected for retirement");
             await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is null);
             await using (var db = open())
             {
@@ -206,7 +206,7 @@ internal static partial class EngineAuthoredEventChecks
             var priorPin = prepared[actor];
             Check(await events.Proof(scope, actor, priorPin.Issuance, token) == RootStartProof.BirthRetired &&
                 (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)) is
-                    { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == actor,
+                    { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == actor,
                 "retirement and ordinary receipt expiry preserve the exact target receipt without re-composing or pinning a new birth");
             {
                 Check(await events.Prune(scope, token) == 0, "the late settlement opens a fresh physical replay window");
@@ -217,7 +217,7 @@ internal static partial class EngineAuthoredEventChecks
                     """, token);
                 Check(await events.Prune(other, token) == 0 && await events.Prune(scope, token) == 1 &&
                       await events.Prune(scope, token) == 0 &&
-                      (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == Contract.RefusalReason.TargetMismatch &&
+                      (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch &&
                       await events.Proof(scope, actor, priorPin.Issuance, token) == RootStartProof.BirthRetired,
                     "expired receipt pruning is scoped, preserves the retired birth, and cannot reissue the missing target");
             }
@@ -231,7 +231,7 @@ internal static partial class EngineAuthoredEventChecks
 
             async Task PublishAsync(string workflow)
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(Spec(workflow)), Guid.NewGuid().ToString("N"),
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(Spec(workflow)), Guid.NewGuid().ToString("N"),
                     ActorCore.Kinds.Start, cancellationToken: token);
                 var reference = result.Actor ?? throw new InvalidOperationException($"Publisher refused: {result}");
                 await UntilAsync(async () => (await reads.GetAsync(scope, reference, token))?.Header.Status == ActorCore.ActorStatus.Finished);

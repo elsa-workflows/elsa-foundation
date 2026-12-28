@@ -20,7 +20,7 @@ internal static class RecordedContributionChecks
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         Contract.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker);
-        var started = await ingress.SendAsync(scope, new Contract.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
         await Pass();
         var reference = started.Actor!.Value;
         var row = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
@@ -30,20 +30,20 @@ internal static class RecordedContributionChecks
         CheckValues(row, scope, reference);
 
         var other = ContractScopes.Bind("second");
-        var second = await ingress.SendAsync(other, new Contract.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
+        var second = await ingress.SendAsync(other, new ActorCore.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
         await Pass();
         var peer = store.ReadFoundationActor(other.Tenant, second.Actor!.Value.Id).Actor!.Row;
         CheckValues(peer, other, second.Actor.Value);
         check(peer.Id != row.Id && store.ReadFoundationActor(other.Tenant, reference.Id).Actor is null,
             "the same caller key in another tenant cannot address the first actor");
 
-        await ingress.SendAsync(other, new Contract.Target.Ref(second.Actor.Value), "skip", "skip");
+        await ingress.SendAsync(other, new ActorCore.Target.Ref(second.Actor.Value), "skip", "skip");
         await Pass();
         check(store.Instances[peer.Id].State == "skipped" && store.RecordedValuesFor(new(peer.Id, peer.Creation)).Length == 2,
             "a declaring actor can commit its next turn without contributing");
         peer = store.Instances[peer.Id];
 
-        var transient = new Contract.Target.Start(new(actor.Type, "output-only", Ephemeral: true));
+        var transient = new ActorCore.Target.Start(new(actor.Type, "output-only", Ephemeral: true));
         var pending = ingress.RequestAsync(scope, transient, "transient", ActorCore.Kinds.Start, null, null,
             new("caller", now + 1_000, Inline: true)).AsTask();
         var provisional = await ingress.SendAsync(scope, transient, "transient", ActorCore.Kinds.Start);
@@ -52,11 +52,11 @@ internal static class RecordedContributionChecks
             provisional.Actor is { } ephemeral && store.ReadFoundationActor(scope.Tenant, ephemeral.Id).Actor is null,
             "a terminal projection alone preserves write-free inline completion");
 
-        var target = new Contract.Target.Start(new(actor.Type, "inline", Ephemeral: true));
+        var target = new ActorCore.Target.Start(new(actor.Type, "inline", Ephemeral: true));
         var answer = ingress.RequestAsync(scope, target, "inline", ActorCore.Kinds.Start, null, null,
             new("caller", now + 1_000, Inline: true)).AsTask();
         var duplicate = await ingress.SendAsync(scope, target, "inline", ActorCore.Kinds.Start);
-        check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && store.ReadFoundationActor(scope.Tenant, duplicate.Actor!.Value.Id).Actor is null,
+        check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && store.ReadFoundationActor(scope.Tenant, duplicate.Actor!.Value.Id).Actor is null,
             "a provisional start has no published checkpoint");
         await Pass();
         var reply = await answer.WaitAsync(TimeSpan.FromSeconds(2));
@@ -71,7 +71,7 @@ internal static class RecordedContributionChecks
             savedOutput.Context == new ActorCore.ActorContributionContext(scope.Tenant, promoted.Id, inline.Revision, now, 1),
             "an output between two values keeps its own ordinal, copied body and promoted checkpoint identity");
         var selection = (await new ActorList(store, 5).GetAsync(scope, promoted))!.Selection!;
-        await ingress.SendAsync(scope, new Contract.Target.Ref(promoted), "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(promoted), "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Pass();
         check(store.Instances[inline!.Id].Retired && store.RecordedValuesFor(new(inline.Id, inline.Creation)).IsEmpty &&
             store.RecordedOutputFor(new(inline.Id, inline.Creation)) is null &&

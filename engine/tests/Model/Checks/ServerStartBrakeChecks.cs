@@ -36,7 +36,7 @@ internal static class ServerStartBrakeChecks
         await ProductStore.PrepareAsync(Open, token, Partitions);
 
         var tenant = ContractScopes.Bind("start-brake");
-        var start = new Contract.Target.Start(new(actor.Type, TypeData: "serve"));
+        var start = new ActorCore.Target.Start(new(actor.Type, TypeData: "serve"));
         var offered = 0;
         var clock = new RootAdmissionPressureChecks.RateClock();    // the hosts' clock, which stands still: the brake also judges by time
         var near = await OpenAsync("near");
@@ -90,13 +90,13 @@ internal static class ServerStartBrakeChecks
         var closed = await OpenAsync("closed", Allow, Reach);
         closed.Brake.Elsewhere(Enumerable.Range(0, Partitions).ToHashSet(), Partitions);
         var due = await ServerHosting.BindPreparedRootStartQualification(Reach, closed.Requests, tenant).StartAsync("closed-due", start.Spec, Allow, token);
-        Check(due.Outcome == Contract.AdmissionOutcome.Accepted, "a start that a timer, a schedule or an event of a standalone trigger is due for is taken while no partition is open");
+        Check(due.Outcome == ActorCore.AdmissionOutcome.Accepted, "a start that a timer, a schedule or an event of a standalone trigger is due for is taken while no partition is open");
         reachable = false;
         var held = await closed.Ingress.RequestAsync(tenant, start, "closed-held", ActorCore.Kinds.Start, null, null,
             new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
         Check(Braked(await closed.Ingress.SendAsync(tenant, start, "closed-one-way", ActorCore.Kinds.Start, cancellationToken: token)) &&
             Braked(await closed.Requests.BindProtectedRootStarts(tenant).StartAsync("closed-published", start.Spec, token)) &&
-            held is { RefusalReason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == TimeSpan.FromSeconds(1),
+            held is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == TimeSpan.FromSeconds(1),
             "a start from outside is refused there without a call to the database: one-way, of a published workflow, and with a caller who waits for the answer");
         farStarts = await StartsAsync(farOwned);
         nearStarts = await StartsAsync(nearOwned);
@@ -139,7 +139,7 @@ internal static class ServerStartBrakeChecks
             for (var index = 0; index < starts; index++)
             {
                 var admission = await host.Ingress.SendAsync(tenant, start, "start-" + offered++, ActorCore.Kinds.Start, cancellationToken: token);
-                if (admission.Outcome == Contract.AdmissionOutcome.Accepted) accepted++;
+                if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) accepted++;
                 else if (Braked(admission)) braked++;
                 else throw new InvalidOperationException($"Expected a start to be accepted or refused by the brake, got {admission}.");
             }
@@ -159,8 +159,8 @@ internal static class ServerStartBrakeChecks
         }
     }
 
-    private static bool Braked(Contract.Admission admission) =>
-        admission is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == TimeSpan.FromSeconds(1);
+    private static bool Braked(ActorCore.Admission admission) =>
+        admission is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == TimeSpan.FromSeconds(1);
 
     private static ValueTask<bool> Allow(PendingRootStart start, CancellationToken token) => ValueTask.FromResult(true);
 

@@ -53,7 +53,7 @@ internal static class ServerDelayPreview
         {
             var receipt = await new WorkflowRuntime(api, api).StartAsync(scope, "one-delay", NativeExecutionModel.Start(Definition, mode),
                 cancellationToken: stop);
-            Check(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the public start must be accepted");
+            Check(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the public start must be accepted");
             var reference = receipt.Actor!.Value;
             await DriveUntil(async () => await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop) is { } current &&
                 Json.Read<NativeState>(current.State!).Waits.Values.Any(w => w.Kind == "timer"));
@@ -133,9 +133,9 @@ internal static class ServerDelayPreview
         var observedBeforeDue = false;
         if (ready.Now < restart.Due)
         {
-            var app = await api.SendAsync(scope, new Contract.Target.Ref(actor), "ordinary-notice", NativeKinds.Timer, Json.Write(new TimerFired(saved.Key)),
+            var app = await api.SendAsync(scope, new ActorCore.Target.Ref(actor), "ordinary-notice", NativeKinds.Timer, Json.Write(new TimerFired(saved.Key)),
                 cancellationToken: stop);
-            Check(app.Outcome == Contract.AdmissionOutcome.Accepted && app.Actor == actor, "an ordinary application message can use the same kind");
+            Check(app.Outcome == ActorCore.AdmissionOutcome.Accepted && app.Actor == actor, "an ordinary application message can use the same kind");
             await DriveUntil(() => Task.FromResult(ordinary.Count == 1 || applications.Count != 0));
             var early = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             if (HostClock.Now < restart.Due)
@@ -169,16 +169,16 @@ internal static class ServerDelayPreview
 
         async Task<Message> SendNoticeAsync(ActorCore.ActorRef target, long due)
         {
-            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), "surviving-notice", NativeKinds.Timer,
+            var accepted = await api.SendAsync(scope, new ActorCore.Target.Ref(target), "surviving-notice", NativeKinds.Timer,
                 Json.Write(new TimerFired("notice")), new(DueAt: due), stop);
-            Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary notice must be accepted");
+            Check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary notice must be accepted");
             return (await admission.ReadPendingDirectAsync(scope.Tenant, target.Id, stop)).Single();
         }
 
         async Task ApproveAsync(ActorCore.ActorRef target, string node)
         {
-            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
-            Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the public approval must be accepted");
+            var accepted = await api.SendAsync(scope, new ActorCore.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
+            Check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the public approval must be accepted");
         }
 
         async Task Pass()

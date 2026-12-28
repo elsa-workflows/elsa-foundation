@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -16,9 +15,9 @@ internal static partial class ParkHandoffCreditChecks
         var store = new InMemoryStore(1, () => now);
         var ingress = new InMemoryIngress(store, new Requests("cross-park"), "cross-park",
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Suspend);
-        var actor = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")),
+        var actor = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")),
             "start", ActorCore.Kinds.Start)).Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         var id = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         var issued = new Dictionary<long, HashSet<InboxKey>>();
         var firstGeneration = 0L;
@@ -106,13 +105,13 @@ internal static partial class ParkHandoffCreditChecks
         InMemoryStore.MessageRow Delivery(string key) => store.Messages.Values.Single(row => row.Message.Id == key);
         Worker Worker(string node, int limit) => new(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - start, PollLimit = limit });
-        ValueTask<Contract.Admission> Send(string key, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string key, string kind, string? payload = null) =>
             ingress.SendAsync(scope, target, key, kind, payload);
         async Task Resolve(string key, string kind)
         {
             var selection = (await new ActorList(store, 8).GetAsync(scope, actor))!.Selection;
-            var result = await Send(key, kind, Json.Write(new Contract.OperatorCommand(selection)));
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            var result = await Send(key, kind, Json.Write(new ActorCore.OperatorCommand(selection)));
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The cross-Park fixture could not admit {key}.");
         }
         async Task Step(Worker worker)

@@ -298,10 +298,10 @@ public sealed partial class EngineStandalonePreparedStartTests
                         var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                             (scope, target, kind) => scope.Tenant == owner.Tenant && !scope.IsHostIsolated &&
                                 target == handoff.Waiting && kind == ActorCore.Kinds.Terminate, token);
-                        var stopped = await operators.SendAsync(owner, new Contract.Target.Ref(handoff.Waiting), "resolve-incompatible-wait",
-                            ActorCore.Kinds.Terminate, JsonSerializer.Serialize(new Contract.OperatorCommand(
+                        var stopped = await operators.SendAsync(owner, new ActorCore.Target.Ref(handoff.Waiting), "resolve-incompatible-wait",
+                            ActorCore.Kinds.Terminate, JsonSerializer.Serialize(new ActorCore.OperatorCommand(
                                 Assert.IsType<string>(historical.Selection), ExpectedTarget: handoff.Waiting)), cancellationToken: token);
-                        Assert.Equal(Contract.AdmissionOutcome.Accepted, stopped.Outcome);
+                        Assert.Equal(ActorCore.AdmissionOutcome.Accepted, stopped.Outcome);
                         _ = await WaitForAsync(reads, owner, handoff.Waiting, state => state.Header.Status == ActorCore.ActorStatus.Cancelled, token);
                         var retry = await ingress.ControlAsync(Control(handoff.Retry, RuntimeIngressControlKind.RetryRecipients), token);
                         Assert.Equal(RuntimeIngressControlOutcome.RetryScheduled, Assert.Single(retry.Receipt.Recipients).Outcome);
@@ -528,7 +528,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                     activityRegistry: services.GetRequiredService<Elsa.Activities.IActivityRegistry>());
                 var start = WorkflowActor.Start(NativeExecutionModel.Start(workflow, "Balanced"));
                 var admitted = await shell.StartPublishedAsync(operation, start, token);
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
                 var expected = Assert.IsType<ActorCore.ActorRef>(admitted.Actor);
                 await WaitForAsync(await shell.ReadAsync(token), owner, expected, state => state.Header.Status == ActorCore.ActorStatus.Running, token);
                 return expected;
@@ -598,9 +598,9 @@ public sealed partial class EngineStandalonePreparedStartTests
 
             async Task ResumeAsync(Contract.IIngress ingress, ActorCore.ActorRef reference, string name, string? attempt = null)
             {
-                var admitted = await ingress.SendAsync(owner, new Contract.Target.Ref(reference), attempt is null ? name : name + "-" + attempt, NativeKinds.Resume,
+                var admitted = await ingress.SendAsync(owner, new ActorCore.Target.Ref(reference), attempt is null ? name : name + "-" + attempt, NativeKinds.Resume,
                     JsonSerializer.Serialize(new ResumeStimulus(name)), cancellationToken: token);
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
             async Task RecoverAsync(WebApplication host, Contract.ActorView park, string operation)
@@ -608,10 +608,10 @@ public sealed partial class EngineStandalonePreparedStartTests
                 var target = park.Header.Ref;
                 var operators = await host.Services.GetRequiredService<EngineShellStorage>().OpenOperatorsAsync(
                     (scope, actor, kind) => scope.Tenant == owner.Tenant && actor == target && kind == ActorCore.Kinds.Recover, token);
-                var admitted = await operators.SendAsync(owner, new Contract.Target.Ref(target), operation, ActorCore.Kinds.Recover,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(Assert.IsType<string>(park.Selection), ExpectedTarget: target)),
+                var admitted = await operators.SendAsync(owner, new ActorCore.Target.Ref(target), operation, ActorCore.Kinds.Recover,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(Assert.IsType<string>(park.Selection), ExpectedTarget: target)),
                     cancellationToken: token);
-                Assert.Equal(Contract.AdmissionOutcome.Accepted, admitted.Outcome);
+                Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admitted.Outcome);
             }
 
             async Task ExpectAnswerAsync(HttpResponseMessage result, ActorCore.ActorRef reference)

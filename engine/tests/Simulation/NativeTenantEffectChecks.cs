@@ -36,8 +36,8 @@ internal static class NativeTenantEffectChecks
 
         var blueReceipt = await Start(blue, "blue-invoice", 10);
         var greenReceipt = await Start(green, "green-invoice", 25);
-        if (blueReceipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } a } ||
-            greenReceipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } b } || a == b)
+        if (blueReceipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } a } ||
+            greenReceipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } b } || a == b)
         {
             check(false, "T5 the colliding public starts must admit two distinct exact actor lives");
             return;
@@ -108,16 +108,16 @@ internal static class NativeTenantEffectChecks
         var blueConflict = await Start(blue, "replacement", 10);
         var greenConflict = await Start(green, "replacement", 25);
         await Drive(successor);
-        check(blueReplay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replayA } && replayA == a &&
-            greenReplay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replayB } && replayB == b &&
-            blueConflict is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict } &&
-            greenConflict is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict } &&
+        check(blueReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replayA } && replayA == a &&
+            greenReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replayB } && replayB == b &&
+            blueConflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict } &&
+            greenConflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict } &&
             Checkpoint(blue, a) == finalA && Checkpoint(green, b) == finalB && sends.Count == 6 &&
             await JournalMatches(blue, a, bluePrefix, blueSuffix) && await JournalMatches(green, b, greenPrefix, greenSuffix),
             "exact retries returned each original receipt and changed inputs conflicted without new effects or journal entries");
 
         PublicRuntime OpenIngress(string node) => new(new InMemoryIngress(store, new Requests(node), node), reads);
-        ValueTask<Contract.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
+        ValueTask<ActorCore.Admission> Start(Contract.BoundScope scope, string payload, int delay) =>
             runtime.StartAsync(scope, Operation,
                 NativeExecutionModel.Start(Definition, Modes.Balanced, new JsonObject { ["payload"] = payload, ["delay"] = delay }),
                 callerKey: CallerKey);

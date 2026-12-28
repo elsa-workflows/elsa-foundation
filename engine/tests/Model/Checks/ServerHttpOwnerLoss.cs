@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -190,7 +189,7 @@ internal static class ServerHttpOwnerLoss
             var due = DatabaseNow() + wait;
             var payload = Gate.Open("approve", "Ada");
             return ServerHttpPreview.ServeAsync(context, wait,
-                token => api.RequestAsync(scope, new Contract.Target.Ref(actor), "approve", NativeKinds.Resume,
+                token => api.RequestAsync(scope, new ActorCore.Target.Ref(actor), "approve", NativeKinds.Resume,
                     payload, null, new(null, due), token).AsTask(), stop);
         }
 
@@ -199,9 +198,9 @@ internal static class ServerHttpOwnerLoss
             var start = http is null
                 ? await new WorkflowRuntime(api, api).StartAsync(scope, operation,
                     NativeExecutionModel.Start(ServerHeldDirectChecks.Definition), cancellationToken: stop)
-                : await api.SendAsync(scope, new Contract.Target.Start(http.Start("POST", "approval/start")), operation, ActorCore.Kinds.Start,
+                : await api.SendAsync(scope, new ActorCore.Target.Start(http.Start("POST", "approval/start")), operation, ActorCore.Kinds.Start,
                     cancellationToken: stop);
-            return start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference }
+            return start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference }
                 ? reference : throw new InvalidOperationException("The workflow start must be accepted.");
         }
 

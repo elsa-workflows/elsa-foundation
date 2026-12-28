@@ -71,8 +71,8 @@ internal static class ShippedScheduleOwnerModeChecks
         {
             if (server)
                 await MustRefuseAsync(() => StartOwnerAsync("schedule-mode-contender", !managed), "different schedule owner mode");
-            var ordinary = await ingress.SendAsync(bound, new Contract.Target.Start(start), "ordinary", ActorCore.Kinds.Start, cancellationToken: token);
-            Check(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
+            var ordinary = await ingress.SendAsync(bound, new ActorCore.Target.Start(start), "ordinary", ActorCore.Kinds.Start, cancellationToken: token);
+            Check(ordinary is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "either mode admits an ordinary workflow");
             await WaitAsync(ordinary.Actor!.Value, ActorCore.ActorStatus.Finished);
             if (managed)
             {
@@ -81,7 +81,7 @@ internal static class ShippedScheduleOwnerModeChecks
                 await WaitAsync(admitted.Actor!.Value, ActorCore.ActorStatus.Running);
                 Check(await SetAsync() == admitted with { Outcome = Contract.ScheduleControlOutcome.Duplicate }, "the managed control replays its exact receipt");
                 var occurrence = await occurrences.AdmitAsync(candidate with { Schedule = admitted.Actor.Value }, start, token);
-                Check(occurrence is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the bound managed owner admits the scheduled occurrence");
+                Check(occurrence is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the bound managed owner admits the scheduled occurrence");
                 await WaitAsync(occurrence.Actor!.Value, ActorCore.ActorStatus.Finished);
             }
             else

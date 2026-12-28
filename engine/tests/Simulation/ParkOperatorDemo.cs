@@ -21,10 +21,10 @@ internal static class ParkOperatorDemo
             (requested, kind) => requested.Tenant == scope.Tenant && kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard);
         Contract.IActorReads reads = new ActorList(store, 1);
 
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "approval")), "create", ActorCore.Kinds.Start);
-        Require(started.Outcome == Contract.AdmissionOutcome.Accepted, "Start is accepted through public ingress.");
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "approval")), "create", ActorCore.Kinds.Start);
+        Require(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "Start is accepted through public ingress.");
         var reference = started.Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await DriveAsync();
 
         await ingress.SendAsync(scope, target, "earlier", "update", options: new(KeepFor: TimeSpan.FromMinutes(1)));
@@ -55,9 +55,9 @@ internal static class ParkOperatorDemo
         Console.WriteLine($"The operator selected {first.Items[0].Id} from the inbox and left {second.Items[0].Id} to resume normally.");
 
         actor.ServiceReady = true;
-        var retry = new Contract.OperatorCommand(parked.Selection!, Contract.RecoverMode.Retry, [first.Items[0].Handle]);
+        var retry = new ActorCore.OperatorCommand(parked.Selection!, ActorCore.RecoverMode.Retry, [first.Items[0].Handle]);
         var admitted = await ingress.SendAsync(scope, target, "retry-approval", ActorCore.Kinds.Recover, Json.Write(retry));
-        Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "Public ingress admits the retry command.");
+        Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "Public ingress admits the retry command.");
         var recovering = await ReadOpenResolutionAsync();
         var keptDuringRecovery = await reads.InboxAsync(scope, reference);
         Require(recovering is { Header.Status: ActorCore.ActorStatus.Running, Park.OpenResolution: "recovering" } &&
@@ -93,8 +93,8 @@ internal static class ParkOperatorDemo
         Require(parkedAgain is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null, Selection: not null },
             "The actor parks again when its service is unavailable.");
         var discard = await ingress.SendAsync(scope, target, "discard-approval", ActorCore.Kinds.Discard,
-            Json.Write(new Contract.OperatorCommand(parkedAgain!.Selection!)));
-        Require(discard.Outcome == Contract.AdmissionOutcome.Accepted, "Public ingress admits the discard command.");
+            Json.Write(new ActorCore.OperatorCommand(parkedAgain!.Selection!)));
+        Require(discard.Outcome == ActorCore.AdmissionOutcome.Accepted, "Public ingress admits the discard command.");
         var discarding = await ReadOpenResolutionAsync();
         Require(discarding is { Header.Status: ActorCore.ActorStatus.Faulted, Park.OpenResolution: "discarding" } &&
             (await reads.InboxAsync(scope, reference)).Items is [{ Id: "new-approval", State: Contract.DeliveryState.Consumed }],

@@ -86,7 +86,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
             ? Contract.ScheduleControlOutcome.Duplicate : Contract.ScheduleControlOutcome.Conflict;
     }
 
-    private async Task<Contract.Admission> AdmitOccurrenceAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow,
+    private async Task<ActorCore.Admission> AdmitOccurrenceAsync(string tenant, RootScheduleOccurrence occurrence, StartSpec workflow,
         CancellationToken cancellationToken)
     {
         occurrence.Validate();
@@ -96,33 +96,33 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
         var admission = attempt?.IsBusy == true
             ? await store.ReadAsync(AdmitAsync, cancellationToken)
             : await store.WriteAsync(AdmitAsync, cancellationToken);
-        if (admission.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
+        if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
 
-        async Task<Contract.Admission> AdmitAsync(IRootScheduleTransaction transaction, CancellationToken token)
+        async Task<ActorCore.Admission> AdmitAsync(IRootScheduleTransaction transaction, CancellationToken token)
         {
             attempt?.RolledBack(); // The store may run this again.
             await transaction.RequireOwnerAsync(_actorType, token);
             if ((await FindRootAsync(transaction, tenant, occurrence.Schedule, token))?.Reference != occurrence.ScheduleReference)
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
+                return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch);
 
             var creation = RootCreation.ForOccurrence(tenant, occurrence, workflow, await transaction.ReadIssuerAsync(token));
             var reference = new ActorCore.ActorRef(creation.Reference);
             if (await FindBirthAsync(transaction, tenant, creation, false, token) is not null)
-                return new(Contract.AdmissionOutcome.Duplicate, reference);
+                return new(ActorCore.AdmissionOutcome.Duplicate, reference);
 
             try { attempt?.Require(creation.Creator.Target.Partition); }
             catch (RootAdmissionRefused)
             {
                 // Another caller may have committed the same occurrence since the read above.
                 if (await FindBirthAsync(transaction, tenant, creation, false, token) is null) throw;
-                return new(Contract.AdmissionOutcome.Duplicate, reference);
+                return new(ActorCore.AdmissionOutcome.Duplicate, reference);
             }
             if (await transaction.TryCreateWorkflowAsync(tenant, creation, token))
-                return new(Contract.AdmissionOutcome.Accepted, reference);
+                return new(ActorCore.AdmissionOutcome.Accepted, reference);
             if (await FindBirthAsync(transaction, tenant, creation, false, token) is null)
                 throw new StoreFormatException("A concurrent scheduled start has no committed birth.");
-            return new(Contract.AdmissionOutcome.Duplicate, reference);
+            return new(ActorCore.AdmissionOutcome.Duplicate, reference);
         }
     }
 
@@ -192,7 +192,7 @@ internal sealed class RootSchedules(IRootScheduleStore store, string scheduleAct
     private sealed class OccurrenceAdmissions(RootSchedules schedules, Contract.BoundScope scope, string workflowType)
         : Contract.IScheduleOccurrenceAdmissions
     {
-        public async ValueTask<Contract.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
+        public async ValueTask<ActorCore.Admission> AdmitAsync(Contract.AcceptedScheduleOccurrence occurrence, ActorCore.StartSpec workflow,
             CancellationToken cancellationToken = default)
         {
             try

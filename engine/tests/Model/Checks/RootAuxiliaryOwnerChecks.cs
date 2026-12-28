@@ -58,12 +58,12 @@ internal static class RootAuxiliaryOwnerChecks
             : null;
         Contract.IIngress ingress = foundation is null ? await sqlite!.OpenIngressAsync(token) : foundation;
         Contract.IActorReads reads = foundation is null ? sqlite!.CreateReads() : foundation;
-        var primaryStart = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "primary")), "ordinary-start",
+        var primaryStart = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(primary.Type, "primary")), "ordinary-start",
             ActorCore.Kinds.Start, cancellationToken: token);
-        Require(primaryStart is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "public ingress accepts its primary type");
+        Require(primaryStart is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "public ingress accepts its primary type");
         try
         {
-            await ingress.SendAsync(scope, new Contract.Target.Start(new(auxiliary.Type, "external")), "invalid-start",
+            await ingress.SendAsync(scope, new ActorCore.Target.Start(new(auxiliary.Type, "external")), "invalid-start",
                 ActorCore.Kinds.Start, cancellationToken: token);
             throw new InvalidOperationException("Public ingress should refuse an auxiliary start.");
         }
@@ -72,9 +72,9 @@ internal static class RootAuxiliaryOwnerChecks
         await ProductStore.BindScheduleOwnerAsync(Open, auxiliary.Type, token);
         var privateStart = await SetAsync(auxiliary.Type, "expected", "auxiliary");
         Require(privateStart is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the auxiliary actor");
-        var external = await ingress.SendAsync(scope, new Contract.Target.Ref(privateStart.Actor!.Value), "invalid-input", TimedActor.TimerKind,
+        var external = await ingress.SendAsync(scope, new ActorCore.Target.Ref(privateStart.Actor!.Value), "invalid-input", TimedActor.TimerKind,
             "external", cancellationToken: token);
-        Require(external.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary envelope reaches the owner rejection boundary");
+        Require(external.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary envelope reaches the owner rejection boundary");
         var expiring = await SetAsync(auxiliary.Type, "deadline", TimedActor.Expires);
         Require(expiring is { Outcome: Contract.ScheduleControlOutcome.Applied, Actor: not null }, "a schedule control creates the deadline witness");
         try

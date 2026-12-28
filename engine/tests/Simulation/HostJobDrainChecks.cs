@@ -2608,9 +2608,9 @@ internal static class HostJobDrainChecks
         {
             var first = key == "drain";
             var ingress = new InMemoryIngress(Store, new Requests(first ? "job-drain" : "job-drain-" + key), node);
-            var receipt = await ingress.SendAsync(Scope, new Contract.Target.Start(new(type, key, History: ActorCore.History.Full)),
+            var receipt = await ingress.SendAsync(Scope, new ActorCore.Target.Start(new(type, key, History: ActorCore.History.Full)),
                 first ? "start" : "start-" + key, ActorCore.Kinds.Start);
-            if (receipt is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+            if (receipt is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                 throw new InvalidOperationException("The test actor must start normally.");
             return actor;
         }

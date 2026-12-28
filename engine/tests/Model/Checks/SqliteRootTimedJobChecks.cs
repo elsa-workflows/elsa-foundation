@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using NativeActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -73,8 +72,8 @@ internal static partial class SqliteHostLifetimeChecks
 
             var interrupted = await StartAsync("interrupted");
             await actor.InterruptedEntered.Task.WaitAsync(token);
-            var stop = await ingress.SendAsync(scope, new Contract.Target.Ref(interrupted), "finish", "finish", cancellationToken: token);
-            Require(stop.Outcome == Contract.AdmissionOutcome.Accepted, "an ordinary turn can finish with a job in flight");
+            var stop = await ingress.SendAsync(scope, new ActorCore.Target.Ref(interrupted), "finish", "finish", cancellationToken: token);
+            Require(stop.Outcome == ActorCore.AdmissionOutcome.Accepted, "an ordinary turn can finish with a job in flight");
             var finished = await WaitForAsync(interrupted, 2);
             await actor.InterruptedCancelled.Task.WaitAsync(token);
             Require(finished is { Status: InstanceStatus.Finished, TerminalRevision: 2, Jobs: null, NextJobGeneration: 1 },
@@ -89,9 +88,9 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task<ActorCore.ActorRef> StartAsync(string definition)
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, definition)),
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(TimedJobKind, definition)),
                     definition, ActorCore.Kinds.Start, cancellationToken: token);
-                Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed job root is admitted");
+                Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the timed job root is admitted");
                 return result.Actor!.Value;
             }
 
@@ -139,9 +138,9 @@ internal static partial class SqliteHostLifetimeChecks
         async Task<EfStore.RootImage> RunAsync(string definition)
         {
             var start = NativeActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(definition));
-            var committed = await ingress.SendAsync(scope, new Contract.Target.Start(start), definition,
+            var committed = await ingress.SendAsync(scope, new ActorCore.Target.Start(start), definition,
                 ActorCore.Kinds.Start, cancellationToken: token);
-            Require(committed is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
+            Require(committed is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the timed Native test workflow is admitted");
             while (true)
             {
                 if (service.LastError is { } error) throw new InvalidOperationException("The timed Native test owner failed.", error);

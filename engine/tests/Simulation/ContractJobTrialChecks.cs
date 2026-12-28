@@ -54,7 +54,7 @@ internal static partial class ContractActorWorkload
         await schedule.Start(cold);
         var trial = schedule.Attempts[1];
         var denied = await schedule.Terminate("wrong-selection", "unissued");
-        Require(denied is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+        Require(denied is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
             "a forged selection could request withdrawal");
         await schedule.Pass();
         Require(!trial.Token.IsCancellationRequested && before == 0, "a refused control interrupted an isolated job");
@@ -189,7 +189,7 @@ internal static partial class ContractActorWorkload
         var trial = schedule.Attempts[1];
         var view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
         var accepted = await schedule.Terminate(schedule.Job, "end-timed-actor", view!.Selection!, dueAt: schedule.Driver.Now);
-        Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the earlier same-target terminate was refused");
+        Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the earlier same-target terminate was refused");
         schedule.Driver.Advance(34);
         await schedule.Pass(16);
         Require(cleared == 0 && trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted &&
@@ -209,14 +209,14 @@ internal static partial class ContractActorWorkload
         await using var schedule = new WithdrawalSchedule(partitions, flaws, hold: false, (_, _) => { });
         await schedule.Start();
         var trial = schedule.Attempts[1];
-        var accepted = await schedule.Driver.Ingress.SendAsync(schedule.Scope, new Contract.Target.Ref(schedule.Job), "finish", "finish");
-        Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the job actor's normal finish was refused");
+        var accepted = await schedule.Driver.Ingress.SendAsync(schedule.Scope, new ActorCore.Target.Ref(schedule.Job), "finish", "finish");
+        Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the job actor's normal finish was refused");
         await schedule.Pass();
         var view = await schedule.Driver.Reads.GetAsync(schedule.Scope, schedule.Job);
         Require(view?.Header.Status == ActorCore.ActorStatus.Finished && !trial.Token.IsCancellationRequested,
             "the finished actor must still have an outstanding job attempt");
         var terminated = await schedule.Terminate(schedule.Job, "settle-finished-actor", view!.Selection!);
-        Require(terminated.Outcome == Contract.AdmissionOutcome.Accepted, "the finished actor's exact operator terminate was refused");
+        Require(terminated.Outcome == ActorCore.AdmissionOutcome.Accepted, "the finished actor's exact operator terminate was refused");
         await schedule.Pass();
         Require(trial.Token.IsCancellationRequested && !trial.Result.Task.IsCompleted,
             "the operator could not withdraw the active job of a finished actor");
@@ -263,7 +263,7 @@ internal static partial class ContractActorWorkload
         await schedule.SendOrdinary(child);
         var selected = await driver.Reads.GetAsync(scope, root);
         var admission = await schedule.Terminate(root, "terminate-root", selected!.Selection!);
-        Require(admission.Outcome == Contract.AdmissionOutcome.Accepted, "the family terminate was refused");
+        Require(admission.Outcome == ActorCore.AdmissionOutcome.Accepted, "the family terminate was refused");
         await schedule.Pass();
         if (pendingBirth) Require(await driver.Reads.GetAsync(scope, child) is null &&
             await driver.StartElsewhere([(scope, child)]) == 1, "the committed creator was expected on the still-unowned scope");
@@ -377,9 +377,9 @@ internal static partial class ContractActorWorkload
             // A future input loads the target's checkpoint on the new owner before the recovered job enters.
             if (!cold)
             {
-                var accepted = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(ControlTarget), "observe", "observe",
-                    options: new Contract.AddOptions(DueAt: Driver.Now + 1_000));
-                Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the control target's future input was refused");
+                var accepted = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(ControlTarget), "observe", "observe",
+                    options: new ActorCore.AddOptions(DueAt: Driver.Now + 1_000));
+                Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the control target's future input was refused");
             }
             await Driver.TakeOver();
             await Pass();
@@ -397,8 +397,8 @@ internal static partial class ContractActorWorkload
 
         internal async Task<ActorCore.ActorRef> Begin(string name, string? key = null)
         {
-            var accept = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Key(key ?? name, new(_type.Type, name)), name, ActorCore.Kinds.Start);
-            Require(accept is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "job-trial creator was refused");
+            var accept = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Key(key ?? name, new(_type.Type, name)), name, ActorCore.Kinds.Start);
+            Require(accept is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "job-trial creator was refused");
             return accept.Actor!.Value;
         }
 
@@ -406,20 +406,20 @@ internal static partial class ContractActorWorkload
         {
             var target = await Target();
             var admission = await Terminate("terminate", target.Selection!);
-            Require(admission.Outcome == Contract.AdmissionOutcome.Accepted, "the valid terminate was refused");
+            Require(admission.Outcome == ActorCore.AdmissionOutcome.Accepted, "the valid terminate was refused");
         }
 
-        internal ValueTask<Contract.Admission> Terminate(string id, string selection) =>
+        internal ValueTask<ActorCore.Admission> Terminate(string id, string selection) =>
             Terminate(ControlTarget, id, selection);
 
-        internal ValueTask<Contract.Admission> Terminate(ActorCore.ActorRef actor, string id, string selection, long? dueAt = null) =>
-            Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(actor), id, ActorCore.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(selection)), new Contract.AddOptions(DueAt: dueAt));
+        internal ValueTask<ActorCore.Admission> Terminate(ActorCore.ActorRef actor, string id, string selection, long? dueAt = null) =>
+            Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), id, ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(selection)), new ActorCore.AddOptions(DueAt: dueAt));
 
         internal async Task SendOrdinary(ActorCore.ActorRef actor)
         {
-            var admitted = await Driver.Ingress.SendAsync(Scope, new Contract.Target.Ref(actor), "ordinary", "ordinary");
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary predecessor was refused");
+            var admitted = await Driver.Ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), "ordinary", "ordinary");
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary predecessor was refused");
         }
     }
 

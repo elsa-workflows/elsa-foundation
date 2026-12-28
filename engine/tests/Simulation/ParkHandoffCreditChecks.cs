@@ -1,7 +1,6 @@
 using System.Diagnostics.Metrics;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -64,8 +63,8 @@ internal static partial class ParkHandoffCreditChecks
         });
         var first = MakeWorker("controls-first");
         await using var owner = await Activate(first);
-        var startResult = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "birth", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(startResult.Actor!.Value);
+        var startResult = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "birth", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(startResult.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
         await Send("fault", "fault");
@@ -77,7 +76,7 @@ internal static partial class ParkHandoffCreditChecks
         for (var pass = 0; pass < 8 && store.Messages.Values.Count(row => row.KeptBy is not null) != arrivals.Length + 1; pass++)
             await Step(first);
         var selection = (await new ActorList(store, 8).GetAsync(scope, target.Actor))!.Selection;
-        await Send("resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await Send("resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         for (var pass = 0; pass < 12 && (pages == 0 || issued.All(entry => entry.Control.Due is null)); pass++)
             await Step(first);
         var atTake = pages == 1 && issued.Any(entry => entry.Control.Due is not null) &&
@@ -138,7 +137,7 @@ internal static partial class ParkHandoffCreditChecks
         Worker MakeWorker(string node) => new(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - start, PollLimit = 1_024 });
         static async Task<IScopeActivation> Activate(Worker worker) => (await new DurableHost([worker]).ActivateAsync(0))!;
-        ValueTask<Contract.Admission> Send(string id, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string id, string kind, string? payload = null) =>
             ingress.SendAsync(scope, target, id, kind, payload);
         async Task Step(Worker worker)
         {
@@ -165,8 +164,8 @@ internal static partial class ParkHandoffCreditChecks
         var coldReads = new List<string>();
         var first = Worker("cohort-first", 32);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
         await Send("fault", "fault");
@@ -174,7 +173,7 @@ internal static partial class ParkHandoffCreditChecks
         foreach (var input in inputs) await Send(input, "input");
         await Step(first);
         var park = (await new ActorList(store, 8).GetAsync(scope, target.Actor))!.Selection;
-        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(park)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(park)));
         await Step(first);
         var opened = Row().ParkRecovery is not null && inputs.All(input => Delivery(input) is { Done: true, KeptBy: ParkKeepReason.Arrived });
         check(opened, $"{label}: Resume opens with its cohort inputs still kept");
@@ -193,7 +192,7 @@ internal static partial class ParkHandoffCreditChecks
             await Step(first);
         }
         var mark = Row().ParkCohort;
-        var completed = first.Owns && release.Outcome == Contract.AdmissionOutcome.Accepted && Row().ParkRecovery is null &&
+        var completed = first.Owns && release.Outcome == ActorCore.AdmissionOutcome.Accepted && Row().ParkRecovery is null &&
             mark is not null && cohort.All(row => !row.Done && row.Held && row.ReleasedBy == mark && row.Seen == epoch) &&
             late is { Done: false, ReleasedBy: null } && late.Seen == epoch &&
             probe.HandedHere.SetEquals(inputs) && Json.Read<List<string>>(Row().State).Count == 0;
@@ -260,7 +259,7 @@ internal static partial class ParkHandoffCreditChecks
         InstanceRow Row() => store.Instances[id];
         bool Suspended() => store.FoundationTurnHeader(Row()).Header.TypeData == "suspended";
         InMemoryStore.MessageRow Delivery(string messageId) => store.Messages.Values.Single(row => row.Message.Id == messageId);
-        ValueTask<Contract.Admission> Send(string messageId, string kind, string? payload = null) => ingress.SendAsync(scope, target, messageId, kind, payload);
+        ValueTask<ActorCore.Admission> Send(string messageId, string kind, string? payload = null) => ingress.SendAsync(scope, target, messageId, kind, payload);
         Worker Worker(string node, int pollLimit, Action<Stored>? observe = null) => new(node, 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, PollLimit = pollLimit, Horizon = TimeSpan.FromSeconds(2), OnObservedDelivery = observe });
         async Task Step(Worker worker)
@@ -290,11 +289,11 @@ internal static partial class ParkHandoffCreditChecks
         var neighbourSent = 0;
         var neighbourTurns = 0;
         string? neighbour = null;
-        Contract.Target.Ref? neighbourTarget = null;
+        ActorCore.Target.Ref? neighbourTarget = null;
         var worker = MakeWorker("first");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step();
         await Send("fault", "fault");
@@ -310,14 +309,14 @@ internal static partial class ParkHandoffCreditChecks
         }
         for (var pass = 0; pass < 5 && Kept() != arrivalCount + 1; pass++) await Step();
         var parked = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked, Contract.RecoverMode.Resume)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(parked, ActorCore.RecoverMode.Resume)));
         for (var pass = 0; pass < 5 && Row().ParkRecovery is null; pass++) await Step();
         var opened = Row().ParkRecovery is { Restored: 0, Gate: null } && Kept() == arrivalCount + 1;
         check(opened, $"HC-1 a real {(large ? "byte" : "row")} drain opens with its backlog kept");
         if (!opened) return;
 
-        var other = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "neighbour-start", ActorCore.Kinds.Start);
-        neighbourTarget = new Contract.Target.Ref(other.Actor!.Value);
+        var other = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "neighbour-start", ActorCore.Kinds.Start);
+        neighbourTarget = new ActorCore.Target.Ref(other.Actor!.Value);
         neighbour = store.FoundationTarget(scope.Tenant, other.Actor.Value.Id)!.Id;
         await Step();
         var first = Row().ParkRecovery!;
@@ -438,7 +437,7 @@ internal static partial class ParkHandoffCreditChecks
         InMemoryStore.MessageRow[] Outstanding() => store.Messages.Values.Where(row => row.ReleasedBy == release && !row.Done).ToArray();
         int Kept() => store.Messages.Values.Count(row => row.Message.Target.Id == actor && row.KeptBy is not null);
         InstanceRow Row() => store.Instances[actor];
-        ValueTask<Contract.Admission> Send(string operation, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string operation, string kind, string? payload = null) =>
             edge.SendAsync(scope, target, operation, kind, payload);
         async Task Poll()
         {
@@ -463,7 +462,7 @@ internal static partial class ParkHandoffCreditChecks
             if (before is not null && neighbourSent == before)
             {
                 var accepted = await edge.SendAsync(scope, neighbourTarget!, $"tick-{neighbourSent}", "tick");
-                neighbourSharesTurns &= accepted.Outcome == Contract.AdmissionOutcome.Accepted;
+                neighbourSharesTurns &= accepted.Outcome == ActorCore.AdmissionOutcome.Accepted;
                 neighbourSent++;
             }
             await Poll();
@@ -507,8 +506,8 @@ internal static partial class ParkHandoffCreditChecks
         });
         var worker = Owner();
         await using var first = await Activate(worker);
-        var born = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(born.Actor!.Value);
+        var born = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(born.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(worker);
         await Send("fault", "fault");
@@ -519,7 +518,7 @@ internal static partial class ParkHandoffCreditChecks
         for (var pass = 0; pass < 5 && store.Messages.Values.Count(row => row.KeptBy is not null) != arrivals.Length + 1; pass++)
             await Step(worker);
         var selection = (await new ActorList(store, 5).GetAsync(scope, target.Actor))!.Selection!;
-        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(worker);
         await Step(worker);
         check(Row().ParkRecovery?.Restored == limit - 1 && Applied(Row()) == 0, "HC-2 the interruption fixture restores the first page before model entry");
@@ -574,7 +573,7 @@ internal static partial class ParkHandoffCreditChecks
         static int Applied(InstanceRow row) => Json.Read<List<string>>(row.State).Count;
         InstanceRow Row() => store.Instances[actor];
         bool Suspended() => store.FoundationTurnHeader(Row()).Header.TypeData == "suspended";
-        ValueTask<Contract.Admission> Send(string id, string kind, string? payload = null) =>
+        ValueTask<ActorCore.Admission> Send(string id, string kind, string? payload = null) =>
             ingress.SendAsync(scope, target, id, kind, payload);
         Worker Owner() => new("drain-credit-cut-owner", 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, PollLimit = 1_024 });
@@ -612,8 +611,8 @@ internal static partial class ParkHandoffCreditChecks
         var edge = new InMemoryIngress(store, new Requests("drain-credit-runner"), "drain-credit-runner", (_, kind) => kind == ActorCore.Kinds.Recover);
         var first = Owner("drain-credit-before-park");
         await using var initialOwner = await Activate(first);
-        var born = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(born.Actor!.Value);
+        var born = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(born.Actor!.Value);
         var actor = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Step(first);
         await Send("arm", "arm");
@@ -637,7 +636,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step(worker);
         var selection = (await new ActorList(store, 5).GetAsync(scope, target.Actor))!.Selection!;
         var handle = store.SealFoundationKeptHandle(scope.Tenant, target.Actor.Id, key)!;
-        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Retry, [handle])));
+        await Send("recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Retry, [handle])));
         for (var pass = 0; pass < 8 && Row().ParkRecovery?.Restored != limit; pass++) await Step(worker);
         var firstPage = Row().ParkRecovery;
         var waiting = firstPage?.Restored == limit && store.Messages[key] is { Done: false, KeptBy: null };
@@ -670,7 +669,7 @@ internal static partial class ParkHandoffCreditChecks
             $"HC-2 the drain completes before the released runner enters once and settles its ticket (drained={drained}, entries={probe.JobEntries}, results={probe.JobResults}, settled={settled})");
 
         InstanceRow Row() => store.Instances[actor];
-        ValueTask<Contract.Admission> Send(string id, string kind, string? payload = null) => edge.SendAsync(scope, target, id, kind, payload);
+        ValueTask<ActorCore.Admission> Send(string id, string kind, string? payload = null) => edge.SendAsync(scope, target, id, kind, payload);
         Worker Owner(string node) => new(node, 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, JobScheduler = scheduler, PollLimit = 1_024 });
         static async Task<IScopeActivation> Activate(Worker owner) => (await new DurableHost([owner]).ActivateAsync(0))!;

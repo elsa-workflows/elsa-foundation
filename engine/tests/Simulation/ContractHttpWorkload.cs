@@ -68,7 +68,7 @@ internal static class ContractHttpWorkload
             var early = mode == Http.Early && (_seed & 1) != 0;
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var before = _transport.Delivered.Count;
-            var pending = _ingress.RequestAsync(_scope, new Contract.Target.Start(Spec(mode)), mode, ActorCore.Kinds.Start,
+            var pending = _ingress.RequestAsync(_scope, new ActorCore.Target.Start(Spec(mode)), mode, ActorCore.Kinds.Start,
                 null, null, new("start ambient", _now + 5_000, ReleaseBeforeCommit: early), timeout.Token).AsTask();
             // The host locates the admitted creator; the schedule and result checks use the public surfaces.
             var partition = _store.Messages.Values.Single(item => item.Message.Id == mode).Message.Target.Partition;
@@ -87,8 +87,8 @@ internal static class ContractHttpWorkload
 
         private async Task ResumeRequest()
         {
-            var admission = await _ingress.SendAsync(_scope, new Contract.Target.Start(Spec(Http.Wait)), "waiting-start", ActorCore.Kinds.Start);
-            Require(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the waiting workflow did not start");
+            var admission = await _ingress.SendAsync(_scope, new ActorCore.Target.Start(Spec(Http.Wait)), "waiting-start", ActorCore.Kinds.Start);
+            Require(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the waiting workflow did not start");
             var actor = admission.Actor!.Value;
             var partition = new InstanceRef(_store.FoundationTarget(_scope.Tenant, actor.Id)!.Id).Partition;
             await using var first = await Activate("remote-owner", partition);
@@ -97,7 +97,7 @@ internal static class ContractHttpWorkload
 
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var before = _transport.Delivered.Count;
-            var pending = _ingress.RequestAsync(_scope, new Contract.Target.Ref(actor), "resume-request", "resume", null, null,
+            var pending = _ingress.RequestAsync(_scope, new ActorCore.Target.Ref(actor), "resume-request", "resume", null, null,
                 new("origin ambient", _now + 5_000), timeout.Token).AsTask();
             await first.PollAsync();
             await first.FlushAsync();
@@ -113,9 +113,9 @@ internal static class ContractHttpWorkload
             await CheckReply(pending, before, Http.Wait, early: false, ambient: null);
         }
 
-        private async Task CheckReply(Task<Contract.Reply> pending, int before, string mode, bool early, string? ambient)
+        private async Task CheckReply(Task<ActorCore.Reply> pending, int before, string mode, bool early, string? ambient)
         {
-            Contract.Reply? reply = null;
+            ActorCore.Reply? reply = null;
             try { reply = await pending; } catch (OperationCanceledException) { }
             var answer = reply?.Item as Answer;
             Require(reply is { Channel: "response", Error: null } && answer is not null &&

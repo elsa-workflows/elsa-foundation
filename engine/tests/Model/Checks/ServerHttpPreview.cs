@@ -56,7 +56,7 @@ internal static class ServerHttpPreview
             new(foreignStart.Type, foreignStart.TypeData, foreignStart.Input, History: (History)foreignStart.History),
             cancellationToken: stop);
         var foreignActor = new ActorCore.ActorRef(foreign.Reference);
-        var actor = start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } admitted }
+        var actor = start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } admitted }
             ? admitted : throw new InvalidOperationException("The Native order must be admitted.");
         var first = await ServerHeldDirectChecks.TakeAsync(store, "first-http-owner", registry, transport, stop);
         var firstEpoch = first.Fences.Single().Epoch;
@@ -89,7 +89,7 @@ internal static class ServerHttpPreview
                 (await admission.ReadPendingDirectAsync("other", foreignActor.Id, stop)).Count == 0,
                 "A request for another tenant's live reference must leave both workflow inboxes empty.");
 
-            var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
+            var expired = await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(actor), Operation, NativeKinds.Resume,
                 null, null, new(null, await admission.ReadTimeAsync(stop) - 1), stop);
             Require(expired is { Error: "timeout", Status: ActorCore.ActorStatus.Running } && (await PendingAsync()).Count == 0,
                 "An already-expired public request must report the running actor without admitting input.");
@@ -168,7 +168,7 @@ internal static class ServerHttpPreview
             transport.Count == originalCarriers && (await preview.TailAsync(tenant, actor, before, stop)).Items.SequenceEqual(suffix.Items),
             "A duplicate operation must leave the journal unchanged and cannot attach to an earlier reply.");
 
-        var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
+        var replayStatus = await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(actor), Operation, NativeKinds.Resume,
             "changed", null, new(null, await admission.ReadTimeAsync(stop) + 250), stop);
         Require(replayStatus is { Error: "timeout", Status: ActorCore.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
@@ -250,7 +250,7 @@ internal static class ServerHttpPreview
             var routeDeadline = databaseTime + (long)Stopwatch.GetElapsedTime(clockObservedAt, enteredAt).TotalMilliseconds + wait;
             return await ServeAsync(context, wait, ReadAndDispatchAsync, stop, () => disconnected.TrySetResult());
 
-            async Task<Contract.Reply> ReadAndDispatchAsync(CancellationToken token)
+            async Task<ActorCore.Reply> ReadAndDispatchAsync(CancellationToken token)
             {
                 if (clockDelay && reference == actor && !observedDeadline.Task.IsCompleted)
                 {
@@ -270,7 +270,7 @@ internal static class ServerHttpPreview
 
                 token.ThrowIfCancellationRequested();
                 var payload = Gate.Open("approve", approver);
-                return await ingress.RequestAsync(tenant, new Contract.Target.Ref(reference), Operation, NativeKinds.Resume,
+                return await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(reference), Operation, NativeKinds.Resume,
                     payload, null, new(null, routeDeadline), token);
             }
         }
@@ -297,13 +297,13 @@ internal static class ServerHttpPreview
     }
 
     internal static async Task<IResult> ServeAsync(HttpContext context, int wait,
-        Func<CancellationToken, Task<Contract.Reply>> dispatch, CancellationToken stop, Action? onDisconnect = null)
+        Func<CancellationToken, Task<ActorCore.Reply>> dispatch, CancellationToken stop, Action? onDisconnect = null)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stop);
         budget.CancelAfter(wait);
         var token = budget.Token;
         var handling = dispatch(token);
-        Contract.Reply reply;
+        ActorCore.Reply reply;
         try { reply = await handling.WaitAsync(token); }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {

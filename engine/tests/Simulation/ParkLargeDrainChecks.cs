@@ -1,7 +1,6 @@
 using System.Globalization;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -68,14 +67,14 @@ internal static class ParkLargeDrainChecks
         probe.Recipient = recipient;
         foreach (var sender in senders) probe.NextBySender.Add(sender, 0);
         await Step();
-        var target = new Contract.Target.Ref(recipient);
+        var target = new ActorCore.Target.Ref(recipient);
         await ingress.SendAsync(scope, target, "park", "fault");
         for (var pass = 0; pass < 6; pass++) await Step();
 
         for (var batch = 0; batch < arrivalsPerSender / Burst; batch++)
         {
             foreach (var sender in senders)
-                await ingress.SendAsync(scope, new Contract.Target.Ref(sender),
+                await ingress.SendAsync(scope, new ActorCore.Target.Ref(sender),
                     $"burst-{sender.Id}-{batch}", "emit");
             for (var pass = 0; pass < 3; pass++) await Step();
         }
@@ -86,7 +85,7 @@ internal static class ParkLargeDrainChecks
         if (!staged) return;
 
         var operation = await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked.Selection)));
+            Json.Write(new ActorCore.OperatorCommand(parked.Selection)));
         var address = store.FoundationTarget(scope.Tenant, recipient.Id)!.Id;
         if (lateDirect)
         {
@@ -96,15 +95,15 @@ internal static class ParkLargeDrainChecks
             if (!firstPageLanded) return;
             probe.RecoveryOpen = () => store.Instances[address].ParkRecovery is not null;
             requestedLateSend = true;
-            var late = await ingress.SendAsync(scope, new Contract.Target.Ref(senders[0]), "late-send", "emit-one");
-            check(late.Outcome == Contract.AdmissionOutcome.Accepted, "M3-4 the original sender accepts another send turn");
+            var late = await ingress.SendAsync(scope, new ActorCore.Target.Ref(senders[0]), "late-send", "emit-one");
+            check(late.Outcome == ActorCore.AdmissionOutcome.Accepted, "M3-4 the original sender accepts another send turn");
         }
         var passes = 0;
         while (passes++ < 4 * expected / MaxPageRows + 32 && maxRows <= MaxPageRows && maxBytes <= MaxPageBytes && worker.Owns &&
             (probe.Delivered < expected || store.Instances[address].ParkRecovery is not null))
             await Step();
 
-        check(operation.Outcome == Contract.AdmissionOutcome.Accepted && maxRows is > 0 and <= MaxPageRows &&
+        check(operation.Outcome == ActorCore.AdmissionOutcome.Accepted && maxRows is > 0 and <= MaxPageRows &&
             maxBytes <= MaxPageBytes && totalRows == keptExpected + 1,
             $"{caseId} every page fits both bounds ({pages} pages; largest {maxRows} rows and {maxBytes} charged bytes)");
         check(store.Instances[address] is { Status: InstanceStatus.Running, ParkRecovery: null } &&
@@ -121,7 +120,7 @@ internal static class ParkLargeDrainChecks
 
         async Task<ActorCore.ActorRef> Birth(string name)
         {
-            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
+            var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
             return started.Actor ?? throw new InvalidOperationException($"The fixture could not admit {name}.");
         }
 

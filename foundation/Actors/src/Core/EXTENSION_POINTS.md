@@ -32,6 +32,18 @@ Both SQLite and server providers use this entry point.
   The [workflow adapter](../../../../engine/src/Serving/EXTENSION_POINTS.md#recorded-values) documents the current bindings.
 - [`ScheduleActor`](../../../../engine/src/Model/WorkflowActors/ScheduleActor.cs) implements `IActorType` alone.
 
+### Retained first response
+
+[`IRetainedRootResponseTurn`](RetainedRootResponse.cs) is a separate capability of the supplied turn.
+A qualified, persisted root calls `void RetainFirstResponse(string key, string? payload)` to stage the
+first response under a host-owned key. A null payload records completion without a response.
+
+**Known implementation** (cross-domain, `Elsa.Workflows.Engine`)
+
+- [`ActorAdapter.ActorTurn`](../../../../engine/src/Elsa.Workflows.Engine/Durable/ActorTurn.cs)
+  stages the response in the turn commit. [`WorkflowActor`](../../../../engine/src/Model/WorkflowActors/WorkflowActor.cs)
+  requests this capability when the host supplies a retained response key.
+
 ### Provider mappings
 
 These are synchronous provider extensions *(Core — Elsa.Actors.Core)*. There is no fan-in event.

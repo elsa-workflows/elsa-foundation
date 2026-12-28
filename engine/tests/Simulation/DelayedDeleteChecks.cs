@@ -50,7 +50,7 @@ internal static class DelayedDeleteChecks
             check(ended, $"{label} Terminate interrupts recovery, recalls the control and ends its creation");
             if (!ended) return;
         }
-        await fixture.Send(a, "delete-origin", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(await fixture.Selection(a))));
+        await fixture.Send(a, "delete-origin", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(await fixture.Selection(a))));
         for (var pass = 0; pass < 12 && !store.Instances[id].Retired; pass++) await Step(first, id);
         var retired = store.Instances[id] is { Retired: true } marker && marker.Creation == original.Row.Creation &&
             !store.Messages.ContainsKey(oldKey);
@@ -105,7 +105,7 @@ internal static class DelayedDeleteChecks
         async Task<InboxKey?> OpenAndWait(Worker worker, ActorCore.ActorRef actor, string operation)
         {
             fixture.WithholdPages = true;
-            await fixture.Send(actor, operation, ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(await fixture.Selection(actor))));
+            await fixture.Send(actor, operation, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(await fixture.Selection(actor))));
             await Step(worker, id);
             await Step(worker, id);
             return fixture.Row(actor).ParkRecovery?.Control;
@@ -125,7 +125,7 @@ internal static class DelayedDeleteChecks
         var selection = await fixture.Selection(a);
         var (queued, request) = fixture.OperatorDeleteAt(a, selection, fixture.Now + 200);
         if (!await RejectMarkerLoss(endedA, "retirement")) return;
-        await fixture.Send(a, "manual-delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+        await fixture.Send(a, "manual-delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(worker, endedA.Id);
         if (!fixture.Store.Instances[endedA.Id].Retired)
         {
@@ -190,7 +190,7 @@ internal static class DelayedDeleteChecks
         var originalSelection = await fixture.Selection(original);
         var due = fixture.Now + 200;
         var (admitted, delayed) = fixture.OperatorDeleteAt(original, originalSelection, due);
-        await fixture.Send(original, "retire-first", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(originalSelection)));
+        await fixture.Send(original, "retire-first", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(originalSelection)));
         await Step(worker, first.Id);
         fixture.Now += 101;
         await store.SweepAsync();
@@ -209,7 +209,7 @@ internal static class DelayedDeleteChecks
         await Step(worker, running.Id);
         await Step(worker, running.Id);
         var selection = await fixture.Selection(current);
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
         await fixture.Send(current, "terminate-second", ActorCore.Kinds.Terminate, payload);
         if (afterAttachment) await fixture.Send(current, "delete-second", ActorCore.Kinds.Delete, payload);
         for (var pass = 0; pass < 4 && !ReachedBoundary(); pass++) await Step(worker, running.Id);
@@ -220,7 +220,7 @@ internal static class DelayedDeleteChecks
         var before = fixture.Row(current);
         var journal = store.Journal.Values.ToArray();
         var foreign = await fixture.SendFromAnotherTenant(current, "other-tenant-delete", payload);
-        check(foreign is { Outcome: Contract.AdmissionOutcome.Refused } && fixture.Row(current) == before,
+        check(foreign is { Outcome: ActorCore.AdmissionOutcome.Refused } && fixture.Row(current) == before,
             "DT-1 the foreign tenant receives a refusal without changing the current resolution");
         fixture.Now = due;
         await Step(worker, running.Id);
@@ -255,7 +255,7 @@ internal static class DelayedDeleteChecks
                 message.Message.Id == "retained" && message.KeptBy == ParkKeepReason.Consumed),
             "RD8c a re-park keeps the exact mark of the unresolved Park");
 
-        await fixture.Send(actor, "operator-delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+        await fixture.Send(actor, "operator-delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)));
         for (var pass = 0; pass < 8 && !fixture.Store.Instances[id].Retired; pass++) await Step(worker, id);
         check(fixture.Store.Instances[id].Retired, "RD8c the same selection lets an operator delete the parked run");
     }
@@ -276,7 +276,7 @@ internal static class DelayedDeleteChecks
         var due = fixture.Now + 11_000;
         var (queued, request) = fixture.OperatorDeleteAt(actor, selection, due);
         var resumed = await fixture.Send(actor, "recover", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume)));
+            Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume)));
         for (var pass = 0; pass < 10 && fixture.Checkpoint(actor).Park is not null; pass++)
         {
             fixture.Now += 11;
@@ -287,7 +287,7 @@ internal static class DelayedDeleteChecks
         var ended = fixture.Checkpoint(actor);
         var nextSelection = await fixture.Selection(actor);
         var established = queued.Outcome == InMemoryStore.OperatorAdmission.Accepted &&
-            resumed.Outcome == Contract.AdmissionOutcome.Accepted && parked.Park is not null &&
+            resumed.Outcome == ActorCore.AdmissionOutcome.Accepted && parked.Park is not null &&
             ended is { Park: null, Row.Status: InstanceStatus.Finished, Terminal: { } newer } &&
             newer.Revision > parked.Terminal?.Revision && newer.At == fixture.Now &&
             ended.Row.Id == parked.Row.Id && ended.Row.Creation == parked.Row.Creation &&
@@ -305,7 +305,7 @@ internal static class DelayedDeleteChecks
               fixture.Store.Messages.Values.Single(row => row.Message.Id == "rd4-deferred").Done,
             $"RD4 the successor refuses the old transition's Delete and preserves the later terminal mark (reply {request.Answer})");
 
-        await fixture.Send(actor, "delete-end", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(nextSelection)));
+        await fixture.Send(actor, "delete-end", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(nextSelection)));
         await Step(successor, id);
         check(fixture.Store.Instances[id].Retired &&
               fixture.Store.Journal.Values.Where(row => row.Instance == id).ToArray() is [{ Revision: -1 }],
@@ -335,16 +335,16 @@ internal static class DelayedDeleteChecks
             "RD4b expiry clears Park and writes the new Faulted mark");
         if (expired.Park is not null) return;
 
-        foreach (var mode in Enum.GetValues<Contract.RecoverMode>())
+        foreach (var mode in Enum.GetValues<ActorCore.RecoverMode>())
         {
-            var handles = mode == Contract.RecoverMode.Retry ? new[] { retryHandle } : null;
+            var handles = mode == ActorCore.RecoverMode.Retry ? new[] { retryHandle } : null;
             var rejected = await fixture.Send(actor, "recover-" + mode, ActorCore.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(oldSelection, mode, handles)));
-            check(rejected is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                Json.Write(new ActorCore.OperatorCommand(oldSelection, mode, handles)));
+            check(rejected is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 $"RD4b expiry invalidates the old Park selection for {mode}");
         }
 
-        await fixture.Send(actor, "delete-expired", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(await fixture.Selection(actor))));
+        await fixture.Send(actor, "delete-expired", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(await fixture.Selection(actor))));
         await Step(worker, id);
         check(fixture.Store.Instances[id].Retired, "RD4b the new mark lets an operator delete the expired run");
     }
@@ -394,7 +394,7 @@ internal static class DelayedDeleteChecks
         internal async Task<ActorCore.ActorRef> Start(Worker worker, string operation, string? callerKey = null)
         {
             var spec = new ActorCore.StartSpec(Type, "definition");
-            Contract.Target target = callerKey is null ? new Contract.Target.Start(spec) : new Contract.Target.Key(callerKey, spec);
+            ActorCore.Target target = callerKey is null ? new ActorCore.Target.Start(spec) : new ActorCore.Target.Key(callerKey, spec);
             var admitted = await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Start);
             var actor = admitted.Actor!.Value;
             await Step(worker, Store.FoundationTarget(scope.Tenant, actor.Id)!.Id);
@@ -407,11 +407,11 @@ internal static class DelayedDeleteChecks
         internal InstanceRow Row(ActorCore.ActorRef actor) => Checkpoint(actor).Row;
         internal string KeptHandle(ActorCore.ActorRef actor, InboxKey key) => Store.SealFoundationKeptHandle(scope.Tenant, actor.Id, key)!;
 
-        internal ValueTask<Contract.Admission> Send(ActorCore.ActorRef actor, string id, string kind, string? payload = null) =>
-            ingress.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, payload);
+        internal ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef actor, string id, string kind, string? payload = null) =>
+            ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, payload);
 
-        internal ValueTask<Contract.Admission> SendFromAnotherTenant(ActorCore.ActorRef actor, string id, string payload) =>
-            ingress.SendAsync(ContractScopes.Bind("other-tenant"), new Contract.Target.Ref(actor), id, ActorCore.Kinds.Delete, payload);
+        internal ValueTask<ActorCore.Admission> SendFromAnotherTenant(ActorCore.ActorRef actor, string id, string payload) =>
+            ingress.SendAsync(ContractScopes.Bind("other-tenant"), new ActorCore.Target.Ref(actor), id, ActorCore.Kinds.Delete, payload);
 
         internal ((InMemoryStore.OperatorAdmission Outcome, string? Reference) Admission, Request Request)
             OperatorDeleteAt(ActorCore.ActorRef actor, string selection, long due)

@@ -139,7 +139,7 @@ internal static class SqlitePlanProjectionChecks
 
         async Task<ActorCore.ActorRef> StartAsync(string id)
         {
-            var birth = await ingress.SendAsync(Scope, new Contract.Target.Start(new(publisher.Type, id)), id,
+            var birth = await ingress.SendAsync(Scope, new ActorCore.Target.Start(new(publisher.Type, id)), id,
                 ActorCore.Kinds.Start, cancellationToken: stop);
             return birth.Actor ?? throw new InvalidOperationException("No actor reference was issued.");
         }
@@ -150,8 +150,8 @@ internal static class SqlitePlanProjectionChecks
 
         async Task SendAsync(ActorCore.ActorRef actor, string operation, string kind, string input)
         {
-            var sent = await ingress.SendAsync(Scope, new Contract.Target.Ref(actor), operation, kind, input, cancellationToken: stop);
-            Check(sent.Outcome == Contract.AdmissionOutcome.Accepted, "The fixture must admit the journal input.");
+            var sent = await ingress.SendAsync(Scope, new ActorCore.Target.Ref(actor), operation, kind, input, cancellationToken: stop);
+            Check(sent.Outcome == ActorCore.AdmissionOutcome.Accepted, "The fixture must admit the journal input.");
             for (var pass = 0; pass < 6; pass++)
             {
                 await owner.WokenAsync(null, stop);

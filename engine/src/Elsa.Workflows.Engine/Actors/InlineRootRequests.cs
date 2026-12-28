@@ -205,7 +205,7 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         var unanswered = new TaskCompletionSource<InlineStartOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var issued = false;
         var enteredIssue = false;
-        Contract.Reply reply;
+        ActorCore.Reply reply;
         try
         {
             var response = replies.HoldInlineStartAsync(held, operationId, deadline, IssueAsync, observer.Token).AsTask();
@@ -243,13 +243,13 @@ public sealed class InlineRootRequests(Contract.BoundScope scope, string actorTy
         // A terminal no-actor response needs its exact durable outcome. An error can still report the live observer's deadline.
         return new(observation, observation.Disposition == InlineStartDisposition.Unknown && reply.Error is null ? null : reply);
 
-        Task<Contract.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken budget)
+        Task<ActorCore.Reply?> IssueAsync(HeldRootRequest caller, CancellationToken budget)
         {
             enteredIssue = true;
             offer = Offer(held, operationId, start, material, settle, budget, caller);
             issued = true;
             if (offer is { Accepted: { } accepted, Receipt: { } receipt }) _ = WatchUnansweredAsync(accepted.Result, receipt);
-            return Task.FromResult<Contract.Reply?>(offer.Accepted is null ? new(null, null, Error: "not admitted") : null);
+            return Task.FromResult<ActorCore.Reply?>(offer.Accepted is null ? new(null, null, Error: "not admitted") : null);
         }
 
         async Task WatchUnansweredAsync(Task<InlineRootResult> result, Task<InlineStartOutcome> receipt)

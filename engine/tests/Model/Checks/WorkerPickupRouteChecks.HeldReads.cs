@@ -4,7 +4,6 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -91,7 +90,7 @@ internal static partial class WorkerPickupRouteChecks
             async Task<ActorCore.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
-                Check(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the job uses protected root admission");
+                Check(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the job uses protected root admission");
                 return result.Actor!.Value;
             }
 

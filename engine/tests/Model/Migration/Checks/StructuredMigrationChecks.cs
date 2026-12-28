@@ -427,7 +427,7 @@ internal static class StructuredMigrationChecks
 
         internal async Task PublishAsync(string key = "ready")
         {
-            await ingress.SendAsync(scope, new Contract.Target.Event("event:" + key), key, "published", "yes");
+            await ingress.SendAsync(scope, new ActorCore.Target.Event("event:" + key), key, "published", "yes");
             await PumpAsync();
         }
 

@@ -105,14 +105,14 @@ internal static partial class SqliteHostLifetimeChecks
                     "the shipped host commits the creator and releases the same fence cleanly");
 
                 await replacement.StartAsync(token);
-                Require(await SendAsync("advance") is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Require(await SendAsync("advance") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the replacement accepts a direct continuation of the committed root");
                 await WaitForRootAsync(store, scope.Tenant, slow, 2, token);
                 Require(await ReadRootAsync(slow) is { Status: InstanceStatus.Running, State: AdvancedState, TerminalRevision: null },
                     "a direct turn persists its Running checkpoint and leaves its terminal mark empty");
 
-                Require(await SendAsync("late", new(DueAt: long.MaxValue)) is { Outcome: Contract.AdmissionOutcome.Accepted }
-                    && await SendAsync("complete") is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Require(await SendAsync("late", new(DueAt: long.MaxValue)) is { Outcome: ActorCore.AdmissionOutcome.Accepted }
+                    && await SendAsync("complete") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "a future input and a ready completion are admitted before the terminal checkpoint");
                 await WaitForRootAsync(store, scope.Tenant, slow, 3, token);
                 var (nextOwner, nextEpoch) = await FenceAsync(path, token);
@@ -121,7 +121,7 @@ internal static partial class SqliteHostLifetimeChecks
                     finished is { Status: InstanceStatus.Finished, TerminalRevision: 3 },
                     "the replacement resumes the saved checkpoint and commits its terminal mark under a newer fence");
 
-                Require(await SendAsync("complete") is { Outcome: Contract.AdmissionOutcome.Duplicate }, "the terminal root replays its direct receipt");
+                Require(await SendAsync("complete") is { Outcome: ActorCore.AdmissionOutcome.Duplicate }, "the terminal root replays its direct receipt");
                 await using (var db = OpenDb(path))
                 {
                     var actorId = finished!.Actor.Id;
@@ -161,8 +161,8 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             Task<EfStore.RootImage?> ReadRootAsync(ActorCore.ActorRef actorRef) => store.ReadFirstRootAsync(scope.Tenant, actorRef.Id, token);
-            ValueTask<Contract.Admission> SendAsync(string kind, Contract.AddOptions? options = null) =>
-                ingress.SendAsync(scope, new Contract.Target.Ref(slow), kind, kind, options: options, cancellationToken: token);
+            ValueTask<ActorCore.Admission> SendAsync(string kind, ActorCore.AddOptions? options = null) =>
+                ingress.SendAsync(scope, new ActorCore.Target.Ref(slow), kind, kind, options: options, cancellationToken: token);
         }
         finally { directory.Delete(recursive: true); }
     }
@@ -334,9 +334,9 @@ internal static partial class SqliteHostLifetimeChecks
 
         var scope = EmbeddedTenant.Bind(LifetimeKind);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(path, LifetimeKind, cancellationToken: token);
-        var admission = await ingress.SendAsync(scope, new Contract.Target.Start(new(LifetimeKind, "slow")), "slow", ActorCore.Kinds.Start,
+        var admission = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, "slow")), "slow", ActorCore.Kinds.Start,
             cancellationToken: token);
-        Require(admission.Outcome == (recovering ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted) && admission.Actor is not null,
+        Require(admission.Outcome == (recovering ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted) && admission.Actor is not null,
             "the deadline fixture resolves the admitted Foundation creator");
         var root = admission.Actor!.Value;
         var before = await FenceAsync(path, token);
@@ -503,9 +503,9 @@ internal static partial class SqliteHostLifetimeChecks
     private static async Task<ActorCore.ActorRef> AdmitStartAsync(Contract.IIngress ingress, Contract.BoundScope scope, string id,
         CancellationToken token)
     {
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(LifetimeKind, id)), id, ActorCore.Kinds.Start,
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(LifetimeKind, id)), id, ActorCore.Kinds.Start,
             cancellationToken: token);
-        Require(start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the shipped store admits the durable creator");
+        Require(start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the shipped store admits the durable creator");
         return start.Actor!.Value;
     }
 

@@ -47,8 +47,8 @@ internal static partial class SqliteHostLifetimeChecks
             foreach (var root in new[] { first, escaped, parked })
                 await WaitForRootAsync(reader, tenant.Tenant, root, 1, token);
             await WaitForRootAsync(reader, other.Tenant, hidden, 1, token);
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(parked), "poison", "fail", cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(parked), "poison", "fail", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the actor read fixture admits the Park-causing input");
             await WaitForRootAsync(reader, tenant.Tenant, parked, 2, token);
             var parkedImage = (await reader.ReadFirstRootAsync(tenant.Tenant, parked.Id, token))!;
             var loaded = (await reader.LoadAsync([parkedImage.Actor.Id, pending, parkedImage.Actor.Id], token)).OrderBy(row => row.Revision).ToArray();
@@ -112,8 +112,8 @@ internal static partial class SqliteHostLifetimeChecks
                 await reads.TailAsync(other, first, cancellationToken: token) is { Items.Count: 0, AsOf: > 0 },
                 "journal paging resumes exactly within one revision and keeps other tenants' journals empty");
 
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "finish", "finish", cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits its next journal checkpoint");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "finish", "finish", cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits its next journal checkpoint");
             await WaitForRootAsync(reader, tenant.Tenant, first, 2, token);
             var terminal = (await reader.ReadFirstRootAsync(tenant.Tenant, first.Id, token))!;
             Require(terminal is { Status: InstanceStatus.Finished, TerminalAt: > 0 } &&
@@ -124,9 +124,9 @@ internal static partial class SqliteHostLifetimeChecks
                 "the time filter includes the exact terminal time");
             await RetentionPolicyChecks.CheckAsync(foundation, tenant, other, () => OpenDb(file), terminal.TerminalAt!.Value, token);
             var finished = (await reads.GetAsync(tenant, first, token))!;
-            Require(await ingress.SendAsync(tenant, new Contract.Target.Ref(first), "delete", ActorCore.Kinds.Delete,
-                Json.Write(new Contract.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted }, "the SQLite actor reader supplies the exact terminal selection for retirement");
+            Require(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(first), "delete", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(finished.Selection!, ExpectedTarget: first)), cancellationToken: token) is
+                { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the SQLite actor reader supplies the exact terminal selection for retirement");
             while (await reads.GetAsync(tenant, first, token) is not null) await Task.Delay(25, token);
             Require((await ListAsync(tenant, unrestricted)).All(row => row.Header.Ref != first) &&
                 await reads.TailAsync(tenant, first, last, token) is { Items.Count: 0, AsOf: > 0 } &&
@@ -137,7 +137,7 @@ internal static partial class SqliteHostLifetimeChecks
             return 0;
 
             async Task<ActorCore.ActorRef> AdmitAsync(Contract.BoundScope scope, string id, string definition) => (await ingress.SendAsync(scope,
-                new Contract.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
+                new ActorCore.Target.Start(new(ActorReadsKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
             async Task<List<Contract.ActorView>> ListAsync(Contract.BoundScope scope, Contract.ActorQuery query)
             {

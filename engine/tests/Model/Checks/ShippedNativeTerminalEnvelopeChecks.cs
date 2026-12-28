@@ -58,7 +58,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             Check(selected is { Selection: not null, Header.Status: ActorCore.ActorStatus.Running, Header.EndedAt: null } &&
                 Version(saved) == previous.StateVersion, "the preceding owner leaves a selectable running root");
             Check(await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
+                { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
                 "the shipped ingress admits selected Terminate for the exact creation");
 
             await using var successor = await OwnAsync("successor", new PublicActor([next]));
@@ -81,7 +81,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 end.Revision == ended.Revision && journal.Count(entry => entry.Revision == ended.Revision) == 1 &&
                 await database.Messages.AsNoTracking().CountAsync(row => row.Target == ended.Actor.Id && row.Kind == Kinds.Terminate && row.Done, token) == 1 &&
                 await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
-                    { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replayedActor } && replayedActor == exact,
+                    { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } replayedActor } && replayedActor == exact,
                 $"the physical terminal content fits ({content} bytes), with one end entry and the settled operator receipt");
             return 0;
 
@@ -119,8 +119,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             }
 
             async Task SendAsync<T>(ActorCore.ActorRef reference, string id, string kind, T message) =>
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
+                    ActorCore.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
 
             async Task<Worker> OwnAsync(string name, PublicActor actor)
             {

@@ -50,7 +50,7 @@ internal static class NativeVersionTerminateChecks
         var nextActor = new Workflow(withoutMetadata ? [new StateOnlyNative(reader)] : [reader]);
         var opened = await new WorkflowRuntime(ingress, reads).StartAsync(bound, "start", NativeExecutionModel.Start("root"));
         var reference = opened.Actor ?? throw new InvalidOperationException("The workflow start was refused.");
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         var root = store.FoundationTarget(bound.Tenant, reference.Id)!.Id;
         var terminal = new List<TurnCommit>();
         var wire = new CountingStore(store, () => { }, (batch, landed) =>
@@ -110,7 +110,7 @@ internal static class NativeVersionTerminateChecks
         var successorActor = fallback ? new Workflow([]) : nextActor;
         var priorRevision = saved.Revision;
         var retainedHeader = savedHeader;
-        Task<Contract.Reply>? terminationReply = null;
+        Task<ActorCore.Reply>? terminationReply = null;
         if (fallback)
             await Send("ordinary", "before-terminate", "pending");
         if (kind == Kind.NativeUpgrade)
@@ -131,7 +131,7 @@ internal static class NativeVersionTerminateChecks
         if (withoutMetadata)
         {
             var selected = (await reads.GetAsync(bound, reference))!.Selection;
-            await Send("suspend", ActorCore.Kinds.Suspend, new Contract.OperatorCommand(selected));
+            await Send("suspend", ActorCore.Kinds.Suspend, new ActorCore.OperatorCommand(selected));
             await DriveUntil(successor, () => Row(root)!.Revision > saved.Revision);
             var suspended = Row(root)!;
             retainedHeader = (await reads.GetAsync(bound, reference))!.Header;
@@ -180,16 +180,16 @@ internal static class NativeVersionTerminateChecks
         {
             var selected = (await reads.GetAsync(bound, reference))!.Selection;
             if (withoutMetadata)
-                await Send("terminate", ActorCore.Kinds.Terminate, new Contract.OperatorCommand(selected));
+                await Send("terminate", ActorCore.Kinds.Terminate, new ActorCore.OperatorCommand(selected));
             else
                 terminationReply = ingress.RequestAsync(bound, target, "terminate", ActorCore.Kinds.Terminate,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(selected, ThenDelete: true, ExpectedTarget: reference)),
-                    null, new Contract.RequestOptions(null, now + 1_000)).AsTask();
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected, ThenDelete: true, ExpectedTarget: reference)),
+                    null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask();
         }
         async Task Send(string id, string kind, object payload)
         {
             var result = await ingress.SendAsync(bound, target, id, kind, JsonSerializer.Serialize(payload));
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The fixture delivery '{id}' was refused: {result.Reason}.");
         }
         async Task<IScopeActivation> Own(string node, Workflow actor) =>

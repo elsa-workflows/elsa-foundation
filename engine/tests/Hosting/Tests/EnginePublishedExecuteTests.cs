@@ -289,7 +289,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     services.GetRequiredService<EngineServing>(), Scope, runtimeShell.StartPublishedAsync,
                     (_, _, _, _) => ValueTask.FromResult(new InlineStartOutcome(InlineStartDisposition.Unavailable)
                     {
-                        RefusalReason = Contract.RefusalReason.RateLimited, RetryAfter = TimeSpan.FromMilliseconds(1250)
+                        RefusalReason = ActorCore.RefusalReason.RateLimited, RetryAfter = TimeSpan.FromMilliseconds(1250)
                     }));
                 return new WorkflowExecutionStartService(dispatch, services.GetRequiredService<IWorkflowExecutableStore>(), context,
                     services.GetRequiredService<NormalizedPrincipalValidator>());
@@ -538,9 +538,9 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 {
                     expressions.IsAvailable = false;
                     var start = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(Elsa.Workflows.Engine.Model.NativeExecutionModel.Start(workflow) with { History = history });
-                    var admission = await ingress.SendAsync(bound, new Contract.Target.Start(start), Guid.NewGuid().ToString("N"),
+                    var admission = await ingress.SendAsync(bound, new ActorCore.Target.Start(start), Guid.NewGuid().ToString("N"),
                         ActorCore.Kinds.Start, cancellationToken: token);
-                    Assert.Equal(Contract.AdmissionOutcome.Accepted, admission.Outcome);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, admission.Outcome);
                     var actor = Assert.IsType<ActorCore.ActorRef>(admission.Actor);
                     var projected = new ProjectedRun(reads, bound, actor, recoverable.Identity.DefinitionId, history);
                     await projected.ReadAsync(ActorCore.ActorStatus.Running, parked: false, token);
@@ -885,10 +885,10 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                         { DataSource = pathToFoundation, Pooling = false }.ToString());
                     await connection.OpenAsync(token);
                     await using var competingWriter = connection.BeginTransaction(deferred: false);
-                    var refused = await ingress.SendAsync(bound, new Contract.Target.Ref(actor), "fixture-writer-held", ActorCore.Kinds.Recover,
-                        JsonSerializer.Serialize(new Contract.OperatorCommand(selected, ExpectedTarget: actor)), cancellationToken: token);
-                    Assert.Equal(Contract.AdmissionOutcome.Refused, refused.Outcome);
-                    Assert.Equal(Contract.RefusalReason.NodeBusy, refused.Reason);
+                    var refused = await ingress.SendAsync(bound, new ActorCore.Target.Ref(actor), "fixture-writer-held", ActorCore.Kinds.Recover,
+                        JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected, ExpectedTarget: actor)), cancellationToken: token);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Refused, refused.Outcome);
+                    Assert.Equal(ActorCore.RefusalReason.NodeBusy, refused.Reason);
                     Assert.Equal(TimeSpan.FromSeconds(1), refused.RetryAfter);
                 }
 
@@ -1067,18 +1067,18 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             // #6752: a Terminate whose outcome is unknown answers 503; a Terminate the foundation refused answers 409.
             async Task VerifyUnconfirmedCancellationAsync(string running)
             {
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "timeout")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "timeout")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, EngineRunCancellation.UnsettledDetail, requests: 1);
                 // A deletion terminates the run first.
                 using (var deletion = await DeleteAsync(running, manage: true))
                     Assert.Equal(HttpStatusCode.ServiceUnavailable, deletion.StatusCode);
 
                 // Every Terminate meets a selection another operation moved on, so the attempts run out while the run still runs.
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "stale selection")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "stale selection")));
                 await ExpectAsync(HttpStatusCode.ServiceUnavailable, EngineRunCancellation.ChangedDetail, requests: 3);
 
                 // The foundation refuses a request it cannot hold a reply for, before admitting it: a definite refusal.
-                terminates.Answer(_ => ValueTask.FromResult(new Contract.Reply(null, null, Error: "operator reply capacity")));
+                terminates.Answer(_ => ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "operator reply capacity")));
                 await ExpectAsync(HttpStatusCode.Conflict, "could not be cancelled yet", requests: 1);
 
                 // The 5 s budget runs on the real clock. Like the rest of the Cancel verification, it runs only in the standard rows.
@@ -2067,23 +2067,23 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
     /// <summary>Answers Terminate requests with a scripted reply while one is set; every other request reaches the foundation.</summary>
     private sealed class ScriptedTerminates
     {
-        private Func<CancellationToken, ValueTask<Contract.Reply>>? _reply;
+        private Func<CancellationToken, ValueTask<ActorCore.Reply>>? _reply;
         private int _requests;
 
         public int Requests => Volatile.Read(ref _requests);
 
-        public void Answer(Func<CancellationToken, ValueTask<Contract.Reply>>? reply) => Volatile.Write(ref _reply, reply);
+        public void Answer(Func<CancellationToken, ValueTask<ActorCore.Reply>>? reply) => Volatile.Write(ref _reply, reply);
 
         public Contract.IIngress Wrap(Contract.IIngress inner) => new Ingress(this, inner);
 
         private sealed class Ingress(ScriptedTerminates script, Contract.IIngress inner) : Contract.IIngress
         {
-            public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-                string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+            public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+                string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
                 inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
 
-            public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-                string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+            public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+                string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
             {
                 if (kind != ActorCore.Kinds.Terminate || Volatile.Read(ref script._reply) is not { } reply)
                     return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);

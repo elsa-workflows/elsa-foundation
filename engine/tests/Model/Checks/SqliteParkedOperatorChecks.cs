@@ -50,8 +50,8 @@ internal static partial class SqliteHostLifetimeChecks
                 foreach (var root in new[] { delete, pair, protectedActor, large, largeDelete, compoundRetire, compoundKeep, exhausted, withJob })
                 {
                     await WaitAsync(first, root, 1);
-                    Require(await ingress.SendAsync(scope, new Contract.Target.Ref(root), "poison", "fail", cancellationToken: token) is
-                        { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked-operator fixture admits a fault input");
+                    Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(root), "poison", "fail", cancellationToken: token) is
+                        { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the parked-operator fixture admits a fault input");
                     await WaitAsync(first, root, 2);
                 }
                 await first.StopAsync(token);
@@ -70,8 +70,8 @@ internal static partial class SqliteHostLifetimeChecks
             await SeedKeptPageAsync(exhaustedActor, InMemoryStore.ParkPageLimit, 8);
             var park = await ReadAsync(plain);
             var otherPark = await ReadAsync(delete);
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(plain), "wrong", ActorCore.Kinds.Terminate, Command(plain, otherPark.Selection!),
-                cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+            Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(plain), "wrong", ActorCore.Kinds.Terminate, Command(plain, otherPark.Selection!),
+                cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "the SQLite admission refuses a Park selection from a different root");
             var terminateReply = CallAsync(plain, "terminate-creator", ActorCore.Kinds.Terminate, park.Selection!);
             var deleteReply = CallAsync(delete, "delete", ActorCore.Kinds.Delete, otherPark.Selection!);
@@ -184,8 +184,8 @@ internal static partial class SqliteHostLifetimeChecks
                     AS "Value"
                 """).SingleAsync(token), "both larger Parks clear every kept row and persist their exact end or deletion journal");
             var remaining = (await ReadAsync(exhausted)).Selection!;
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "exhausted-delete", ActorCore.Kinds.Delete,
-                Command(exhausted, remaining), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(exhausted), "exhausted-delete", ActorCore.Kinds.Delete,
+                Command(exhausted, remaining), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "a separate paged Delete opens while its protection can still be read");
             var firstRefusalRevision = 4;
             for (var refusal = 0; refusal < FoundationRootParkFacts.MaxProtectionRefusals - 1; refusal++)
@@ -205,8 +205,8 @@ internal static partial class SqliteHostLifetimeChecks
                             AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", InMemoryStore.ParkPageLimit)}) AS "Value"
                     """).SingleAsync(token), "the retry ceiling stops the clearing, keeps its last page and publishes the exact stopped outcome");
             Volatile.Write(ref protectionRestored, true);
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(exhausted), "delete-after-ceiling", ActorCore.Kinds.Delete,
-                Command(exhausted, remaining), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(exhausted), "delete-after-ceiling", ActorCore.Kinds.Delete,
+                Command(exhausted, remaining), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "a new operation can address the same Park after protection becomes readable");
             while (await reads.GetAsync(scope, exhausted, token) is not null) await Task.Delay(25, token);
 
@@ -218,15 +218,15 @@ internal static partial class SqliteHostLifetimeChecks
                 reason => throw new InvalidOperationException(reason), Loops, requests: requests);
 
             async Task<ActorCore.ActorRef> AdmitAsync(string id, string definition) => (await ingress.SendAsync(scope,
-                new Contract.Target.Start(new(ParkKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
+                new ActorCore.Target.Start(new(ParkKind, definition)), id, ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
 
             async Task<Contract.ActorView> ReadAsync(ActorCore.ActorRef root) => (await reads.GetAsync(scope, root, token))!;
 
             static string Command(ActorCore.ActorRef root, string selection, bool thenDelete = false) =>
-                Json.Write(new Contract.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: root));
+                Json.Write(new ActorCore.OperatorCommand(selection, ThenDelete: thenDelete, ExpectedTarget: root));
 
-            async Task<Contract.Reply> CallAsync(ActorCore.ActorRef root, string id, string kind, string selection, bool thenDelete = false) =>
-                await ingress.RequestAsync(scope, new Contract.Target.Ref(root), id, kind, Command(root, selection, thenDelete),
+            async Task<ActorCore.Reply> CallAsync(ActorCore.ActorRef root, string id, string kind, string selection, bool thenDelete = false) =>
+                await ingress.RequestAsync(scope, new ActorCore.Target.Ref(root), id, kind, Command(root, selection, thenDelete),
                     null, new(null, await requests.ReadClockAsync(token) + 20_000), token);
 
             async Task<EfStore.RootImage> WaitAsync(SqliteEmbeddedHostedService service, ActorCore.ActorRef root, long revision)

@@ -114,7 +114,7 @@ internal static class RootScheduleLineageChecks
                 var throttled = await ServerHosting.OpenScheduleOccurrencesAsync(open, bound, pinned.Model,
                     ScheduleActor.ActorType, cancellationToken: token);
                 var denied = await throttled.AdmitAsync(Wire(occurrence), new(pinned.Model, pinned.Definition, pinned.Input), token);
-                Require(denied is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InboxFull, RetryAfter: not null },
+                Require(denied is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InboxFull, RetryAfter: not null },
                     "a relay without shared requests still honors the persisted partition backlog");
             }
             finally
@@ -135,13 +135,13 @@ internal static class RootScheduleLineageChecks
         catch (ArgumentException) { Console.WriteLine("ok the host occurrence relay enforces the configured primary workflow type"); }
         var before = await db.Messages.CountAsync(token);
         var otherTenant = await AdmitAsync(occurrence with { ScheduleReference = foreignReference }, pinned);
-        Require(otherTenant is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch },
+        Require(otherTenant is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch },
             "an occurrence cannot use a different tenant's schedule binding");
         var contenders = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => AdmitAsync(occurrence, pinned), token)));
-        var first = contenders.Single(item => item.Outcome == Contract.AdmissionOutcome.Accepted);
-        Require(first.Actor is not null && contenders.Count(item => item.Outcome == Contract.AdmissionOutcome.Duplicate && item.Actor == first.Actor) == 3 &&
+        var first = contenders.Single(item => item.Outcome == ActorCore.AdmissionOutcome.Accepted);
+        Require(first.Actor is not null && contenders.Count(item => item.Outcome == ActorCore.AdmissionOutcome.Duplicate && item.Actor == first.Actor) == 3 &&
             await db.Messages.CountAsync(token) == before + 1, "a repeated relay acceptance writes one workflow birth and queues one creator");
-        Require((await AdmitAsync(occurrence, pinned)) is { Outcome: Contract.AdmissionOutcome.Duplicate } replay && replay.Actor == first.Actor &&
+        Require((await AdmitAsync(occurrence, pinned)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } replay && replay.Actor == first.Actor &&
             !await db.Database.SqlQueryRaw<bool>("""SELECT EXISTS (SELECT 1 FROM "elsa_engine_start_receipt") AS "Value" """).SingleAsync(token),
             "replay uses the durable birth even with no generic operation receipt");
 
@@ -149,7 +149,7 @@ internal static class RootScheduleLineageChecks
         await MustRefuseAsync(occurrence with { Due = 2000 }, pinned);
         Require(await db.Messages.CountAsync(token) == before + 1, "changed pinned workflow or due time adds no creator to the existing occurrence");
         var next = await AdmitAsync(occurrence with { ArmGeneration = 2 }, pinned);
-        Require(next.Outcome == Contract.AdmissionOutcome.Accepted && next.Actor != first.Actor &&
+        Require(next.Outcome == ActorCore.AdmissionOutcome.Accepted && next.Actor != first.Actor &&
             await db.Messages.CountAsync(token) == before + 2, "the next arm generation has a distinct occurrence even with the same timer identity");
         Require(!await RetiredAsync(occurrence, first.Actor!.Value.Id),
             "a committed birth awaiting its first checkpoint is not retired");
@@ -180,7 +180,7 @@ internal static class RootScheduleLineageChecks
         Require(!await RetiredAsync(unbound, nextActor.Id), "the hosted retirement proof requires the exact bound schedule key");
         var messageCount = await db.Messages.CountAsync(token);
         var retiredReplay = await AdmitAsync(nextOccurrence, pinned);
-        Require(retiredReplay is { Outcome: Contract.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
+        Require(retiredReplay is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && retiredReplay.Actor == nextActor &&
             await db.Messages.CountAsync(token) == messageCount, "the retired birth replays without recreating its inbox");
         await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_actor" SET "KeepUntil" = 1 WHERE "Retired" """, token);
         await new EfStore(open).SweepAsync(token);
@@ -204,13 +204,13 @@ internal static class RootScheduleLineageChecks
             var partition = await db.Database.SqlQuery<int>($"""
                 SELECT "Partition" AS "Value" FROM "elsa_engine_root" WHERE "Reference" = {accepted.Actor!.Value.Id}
                 """).SingleAsync(token);
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && woken.SequenceEqual([partition]),
                 "an accepted occurrence tells its partition's owner once");
-            Require((await hinted.AdmitAsync(due, workflow, token)).Outcome == Contract.AdmissionOutcome.Duplicate && woken.Count == 1,
+            Require((await hinted.AdmitAsync(due, workflow, token)).Outcome == ActorCore.AdmissionOutcome.Duplicate && woken.Count == 1,
                 "a repeated occurrence wakes no owner");
         }
 
-        Task<Contract.Admission> AdmitAsync(RootScheduleOccurrence item, StartSpec spec) =>
+        Task<ActorCore.Admission> AdmitAsync(RootScheduleOccurrence item, StartSpec spec) =>
             relay.AdmitAsync(Wire(item),
                 new(spec.Model, spec.Definition, spec.Input, spec.Ephemeral, (ActorCore.History)spec.History), token).AsTask();
 
@@ -282,8 +282,8 @@ internal static class RootScheduleLineageChecks
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "elsa_engine_schedule_lineage" ALTER COLUMN "Retired" SET DEFAULT true
                 """, token);
-        Require((await ingress.SendAsync(scope, new Contract.Target.Ref(child), "dispatch-nested", LifecycleActor.DispatchNested,
-            cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a detached child accepts a new turn after root retirement");
+        Require((await ingress.SendAsync(scope, new ActorCore.Target.Ref(child), "dispatch-nested", LifecycleActor.DispatchNested,
+            cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "a detached child accepts a new turn after root retirement");
         var completedChild = await WaitForAsync(child, ActorCore.ActorStatus.Finished);
         var grandchild = actor.Descendants[child];
         Require(await IsActiveMemberAsync(grandchild), "a nested detached child inherits the original retired root's cohort");
@@ -295,8 +295,8 @@ internal static class RootScheduleLineageChecks
         Require(!await isRetired() && await IsActiveMemberAsync(grandchild),
             "retiring the detached child leaves its nested descendant holding the occurrence");
         await WaitForAsync(grandchild, ActorCore.ActorStatus.Running);
-        Require((await ingress.SendAsync(scope, new Contract.Target.Ref(grandchild), "complete-nested", LifecycleActor.Complete,
-            cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the nested descendant accepts completion");
+        Require((await ingress.SendAsync(scope, new ActorCore.Target.Ref(grandchild), "complete-nested", LifecycleActor.Complete,
+            cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the nested descendant accepts completion");
         var completedGrandchild = await WaitForAsync(grandchild, ActorCore.ActorStatus.Finished);
         Require(!await isRetired(), "a finished descendant still belongs to the active cohort before its tombstone");
         await RetireAsync(grandchild, completedGrandchild);
@@ -313,10 +313,10 @@ internal static class RootScheduleLineageChecks
 
         async Task RetireAsync(ActorCore.ActorRef target, Contract.ActorView view)
         {
-            var command = Json.Write(new Contract.OperatorCommand(view.Selection!, ExpectedTarget: target));
-            var retired = await ingress.SendAsync(scope, new Contract.Target.Ref(target), "retire-occurrence/" + target.Id,
+            var command = Json.Write(new ActorCore.OperatorCommand(view.Selection!, ExpectedTarget: target));
+            var retired = await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "retire-occurrence/" + target.Id,
                 ActorCore.Kinds.Delete, command, cancellationToken: token);
-            Require(retired.Outcome == Contract.AdmissionOutcome.Accepted, $"the owner admits selected scheduled workflow retirement ({retired.Outcome})");
+            Require(retired.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the owner admits selected scheduled workflow retirement ({retired.Outcome})");
             do { await DriveAsync(); } while (await reads.GetAsync(scope, target, token) is not null);
         }
 

@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -41,11 +40,11 @@ internal static class SqliteLocalJobWakeChecks
                 bool Idle() => Volatile.Read(ref due[0]) is var next && next != long.MaxValue && next > clock.ElapsedMilliseconds;
                 await UntilAsync(() => runtime.Runtime.Owns(0) && Idle());
 
-                Contract.Admission accepted = null!;
+                ActorCore.Admission accepted = null!;
                 await HoldSchedulerAsync(async () =>
                 {
                     accepted = await starts.StartAsync("protected", new(Kind, "job"), token);
-                    Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
+                    Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } &&
                         Volatile.Read(ref due[0]) == 0 && !actor.JobEntered.Task.IsCompleted,
                         "protected admission commits and schedules its owner before any turn can enter");
                 });
@@ -66,16 +65,16 @@ internal static class SqliteLocalJobWakeChecks
 
                 // Drop only the hint. Send the same protected start through the real edge, then force a scheduler pass.
                 await UntilAsync(Idle);
-                Contract.Admission unsignaled = null!;
+                ActorCore.Admission unsignaled = null!;
                 await HoldSchedulerAsync(async () =>
                 {
                     Check(await starts.StartAsync("protected", new(Kind, "job"), token) is
-                        { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == accepted.Actor &&
+                        { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == accepted.Actor &&
                         Volatile.Read(ref due[0]) > 0, "an exact duplicate returns its receipt without scheduling another pass");
                     requests.DetachStartWake(runtime);
                     try { unsignaled = await starts.StartAsync("poll", new(Kind, "poll"), token); }
                     finally { requests.AttachStartWake(runtime); }
-                    Check(unsignaled is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null } &&
+                    Check(unsignaled is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null } &&
                         Volatile.Read(ref due[0]) > 0, "the fallback control commits a creator without a hint");
                     typeof(RuntimeNode).GetMethod("WakeQualifiedWorkerResult", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .Invoke(runtime, [0]);

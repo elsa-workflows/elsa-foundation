@@ -23,11 +23,11 @@ internal static partial class EngineAuthoredEventChecks
                 deduplicationWindow: TimeSpan.FromSeconds(5),
                 authorizeOperator: (called, _, kind) => called == scope && kind == ActorCore.Kinds.Recover);
             await using var first = owner;
-            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "public-park-fixture", null)),
+            var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "public-park-fixture", null)),
                 "start", ActorCore.Kinds.Start, null, cancellationToken: token);
             var actor = started.Actor ?? throw new InvalidOperationException($"Fixture start was refused: {started}");
-            var target = new Contract.Target.Ref(actor);
-            var topic = new Contract.Target.Event(FailedPublicEventActor.Topic);
+            var target = new ActorCore.Target.Ref(actor);
+            var topic = new ActorCore.Target.Event(FailedPublicEventActor.Topic);
             var qualified = scope.Tenant + "_" + FailedPublicEventActor.Topic;
 
             await UntilAsync(async () =>
@@ -35,9 +35,9 @@ internal static partial class EngineAuthoredEventChecks
                 await using var db = open();
                 return await db.Subscriptions.AnyAsync(wait => wait.Key == qualified, token);
             });
-            var rollingWindow = new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(5));
+            var rollingWindow = new ActorCore.AddOptions(KeepFor: TimeSpan.FromSeconds(5));
             Check((await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored",
-                FailedPublicEventActor.OriginalPayload, rollingWindow, token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                FailedPublicEventActor.OriginalPayload, rollingWindow, token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the public event is admitted before its callback fails");
             Contract.ActorView? parked = null;
             await UntilAsync(async () =>
@@ -53,10 +53,10 @@ internal static partial class EngineAuthoredEventChecks
                 var selection = parked!.Selection!;
                 Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, actor, selection, token),
                     "the selected Park still offers the exact public event after owner replacement");
-                var resume = JsonSerializer.Serialize(new Contract.OperatorCommand(selection,
-                    retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume, ExpectedTarget: actor));
+                var resume = JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection,
+                    retry ? ActorCore.RecoverMode.Retry : ActorCore.RecoverMode.Resume, ExpectedTarget: actor));
                 Check((await ingress.SendAsync(scope, target, "operator", ActorCore.Kinds.Recover, resume, cancellationToken: token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "the owner admits the chosen recovery mode");
+                    ActorCore.AdmissionOutcome.Accepted, "the owner admits the chosen recovery mode");
                 await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is
                     { Header.Status: ActorCore.ActorStatus.Running, Park: null } view &&
                     (!retry || view.Header.TypeData == "original"));
@@ -71,11 +71,11 @@ internal static partial class EngineAuthoredEventChecks
             // Pause past the actual public dedup window before starting the replacement owner.
             await Task.Delay(TimeSpan.FromSeconds(5.1), token);
             await using var reopened = await restart(token);
-            var request = new Contract.RequestOptions(null, await ReplyClockAsync(open, token) + 10_000);
+            var request = new ActorCore.RequestOptions(null, await ReplyClockAsync(open, token) + 10_000);
             var held = await ingress.RequestAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored",
                 "later held body", null, request, token);
             Check(held is { Error: "no waiter" }, $"the skipped wait refuses the expired ID on the held Event route ({held.Error})");
-            var single = new Contract.Target.Event(FailedPublicEventActor.Topic) { SingleWait = true };
+            var single = new ActorCore.Target.Event(FailedPublicEventActor.Topic) { SingleWait = true };
             var heldSingle = await ingress.RequestAsync(scope, single, FailedPublicEventActor.FailedId, "ignored",
                 "later held body", null, request, token);
             Check(heldSingle is { Error: "no waiter" }, "single-wait admission also refuses the skipped event");
@@ -83,10 +83,10 @@ internal static partial class EngineAuthoredEventChecks
             Check(related is { Channel: "control", Error: null }, "a distinct held request reaches the restored wait");
             var reissued = await ingress.SendAsync(scope, topic, FailedPublicEventActor.FailedId, "ignored", "later body",
                 rollingWindow, token);
-            Check(reissued.Outcome == Contract.AdmissionOutcome.Accepted,
+            Check(reissued.Outcome == ActorCore.AdmissionOutcome.Accepted,
                 $"the identical business event is admitted again after ordinary expiry ({reissued.Outcome})");
             Check((await ingress.SendAsync(scope, topic, "next", "ignored", null, rollingWindow, token)).Outcome ==
-                Contract.AdmissionOutcome.Accepted, "a different event can still reach the restored wait");
+                ActorCore.AdmissionOutcome.Accepted, "a different event can still reach the restored wait");
             await UntilAsync(async () =>
             {
                 var current = await reads.GetAsync(scope, actor, token);

@@ -103,9 +103,9 @@ internal static class ContractNativeWorkload
             for (var i = 0; i < signals.Length; i++)
             {
                 var signal = signals[i];
-                var target = new Contract.Target.Event($"event:{signal}");
+                var target = new ActorCore.Target.Event($"event:{signal}");
                 var result = await driver.Ingress.SendAsync(scope, target, $"signal-{round}-{i}", ActorCore.Kinds.Event);
-                Require(result.Outcome == Contract.AdmissionOutcome.Accepted, $"outside publication of {signal} was refused");
+                Require(result.Outcome == ActorCore.AdmissionOutcome.Accepted, $"outside publication of {signal} was refused");
             }
 
             trace.Add($"round {round} at {driver.Now} signals [{string.Join(", ", signals)}]");
@@ -135,7 +135,7 @@ internal static class ContractNativeWorkload
             var input = new JsonObject { ["key"] = key, ["target"] = publishTo };
             var plan = NativeExecutionModel.Start(workflow, mode, input);
             var receipt = await runtime.StartAsync(scope, "start", plan, callerKey: key);
-            Require(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"{workflow} start was refused");
+            Require(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"{workflow} start was refused");
             var result = new Started(workflow, key, NativeWorkflows.Mix.Single(item => item.Workflow == workflow).Events, receipt.Actor!.Value);
             started.Add(result);
             trace.Add($"start {workflow} in {mode} at {driver.Now}");

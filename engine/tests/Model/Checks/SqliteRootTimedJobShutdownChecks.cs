@@ -86,9 +86,9 @@ internal static partial class SqliteHostLifetimeChecks
 
         async Task<ActorCore.ActorRef> AdmitAsync(string definition)
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(TimedJobKind, definition)),
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(TimedJobKind, definition)),
                 definition, ActorCore.Kinds.Start, cancellationToken: token);
-            Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the SQLite owner admits a durable actor");
+            Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the SQLite owner admits a durable actor");
             return result.Actor!.Value;
         }
 

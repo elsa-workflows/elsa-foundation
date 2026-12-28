@@ -59,8 +59,8 @@ internal static class ServerHeldOperatorChecks
         var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()),
             run => run.Ref == keep)]);
         long oldEpoch;
-        Task<Contract.Reply> removal;
-        Task<Contract.Reply> kept;
+        Task<ActorCore.Reply> removal;
+        Task<ActorCore.Reply> kept;
         await using (var owner = await Own("original"))
         {
             var ready = (await Drive(owner, remove, InstanceStatus.Running))!;
@@ -97,7 +97,7 @@ internal static class ServerHeldOperatorChecks
         }
 
         var prepared = 0;
-        Task<Contract.Reply> rolledBack;
+        Task<ActorCore.Reply> rolledBack;
         var retirement = new RetirementRead();
         var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("successor", (turn, _, _) =>
@@ -330,7 +330,7 @@ internal static class ServerHeldOperatorChecks
             };
             var lastA = Call(limitedSelection, "last-a", Clock() + 4_000, edge: limitEdge).AsTask();
             await slotUnderLock.Task.WaitAsync(stop);
-            Task<Contract.Reply> lastB;
+            Task<ActorCore.Reply> lastB;
             try
             {
                 await using var db = Open();
@@ -361,9 +361,9 @@ internal static class ServerHeldOperatorChecks
                     "the final held slot leaves exactly one competing occurrence and its receipt under the birth lock");
             }
             var duplicate = await Call(limitedSelection, "reserved-0", Clock() + 10_000);
-            var oneWay = await ingress.SendAsync(tenant, new Contract.Target.Ref(limited), "one-way", ActorCore.Kinds.Terminate,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(limitedSelection.Selection)), cancellationToken: stop);
-            Check(duplicate.Error == "repeat" && oneWay.Outcome == Contract.AdmissionOutcome.Accepted,
+            var oneWay = await ingress.SendAsync(tenant, new ActorCore.Target.Ref(limited), "one-way", ActorCore.Kinds.Terminate,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(limitedSelection.Selection)), cancellationToken: stop);
+            Check(duplicate.Error == "repeat" && oneWay.Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "held capacity preserves the original receipt and leaves one-way operator admission available");
         }
         return 0;
@@ -388,7 +388,7 @@ internal static class ServerHeldOperatorChecks
                 throw new InvalidOperationException("The transport did not deliver the expected committed operator replies.");
         }
 
-        async Task ForceRollback(Worker owner, ActorCore.ActorRef actor, Message input, Task<Contract.Reply> result)
+        async Task ForceRollback(Worker owner, ActorCore.ActorRef actor, Message input, Task<ActorCore.Reply> result)
         {
             var epoch = owner.Epoch;
             try
@@ -407,10 +407,10 @@ internal static class ServerHeldOperatorChecks
             }
         }
 
-        ValueTask<Contract.Reply> Call(Contract.ActorView selected, string operation, long due,
+        ValueTask<ActorCore.Reply> Call(Contract.ActorView selected, string operation, long due,
             bool early = false, string kind = ActorCore.Kinds.Terminate, bool thenDelete = true, Contract.IIngress? edge = null) =>
-            (edge ?? ingress).RequestAsync(tenant, new Contract.Target.Ref(selected.Header.Ref), operation, kind,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(selected.Selection,
+            (edge ?? ingress).RequestAsync(tenant, new ActorCore.Target.Ref(selected.Header.Ref), operation, kind,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection,
                     ThenDelete: thenDelete && kind == ActorCore.Kinds.Terminate, ExpectedTarget: selected.Header.Ref)),
                 null, new(null, due, early), stop);
 

@@ -50,11 +50,11 @@ internal static class SqliteStartBrakeChecks
 
         var ingress = await foundation.OpenIngressAsync(token);
         var spec = new ActorCore.StartSpec(actor.Type, TypeData: "serve");
-        var start = new Contract.Target.Start(spec);
+        var start = new ActorCore.Target.Start(spec);
         var taken = 0;
         for (var index = 0; index < 70; index++)
         {
-            if (await ingress.SendAsync(Tenant, start, "waiting-" + index, ActorCore.Kinds.Start, cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }) taken++;
+            if (await ingress.SendAsync(Tenant, start, "waiting-" + index, ActorCore.Kinds.Start, cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted }) taken++;
             // The owner ends a pass in which it began nothing. Without that word a machine that takes five seconds over these starts
             // makes the host behind, because its owner is silent.
             pressure.Brake.Worked(Node, TimeSpan.Zero, 0);
@@ -67,9 +67,9 @@ internal static class SqliteStartBrakeChecks
             new(null, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds()), token);
         Check(Braked(await ingress.SendAsync(Tenant, start, "one-way", ActorCore.Kinds.Start, cancellationToken: token)) &&
             Braked(await foundation.BindProtectedRootStarts(Tenant).StartAsync("published", spec, token)) &&
-            held is { RefusalReason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == Second,
+            held is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { } retry, Actor: null } && retry == Second,
             "it refuses a start from outside as NodeBusy: one-way, of a published workflow, and with a caller who waits for the answer");
-        Check(await foundation.BindPreparedRootStartQualification(Tenant).StartAsync("due", spec, Allow, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+        Check(await foundation.BindPreparedRootStartQualification(Tenant).StartAsync("due", spec, Allow, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
             "it takes a start that a timer, a schedule or an event of a standalone trigger is due for");
         await store.NodeHeartbeatAsync(Node, Lease, Lease, token);
         Check(await LagAsync(Open, token) == 70_000, "its heartbeat stores how long a start would wait, the triggered one counted");
@@ -91,7 +91,7 @@ internal static class SqliteStartBrakeChecks
         var loops = new LoopOptions { HeartbeatEvery = TimeSpan.FromMilliseconds(150), PollInterval = TimeSpan.FromMilliseconds(30) };
         await using var owner = await SqliteEmbeddedHosting.StartFoundationAsync(path, Node, actor, cause => throw new InvalidOperationException(cause), loops,
             cancellationToken: token, requests: requests);
-        var start = new Contract.Target.Start(new(actor.Type, TypeData: "serve"));
+        var start = new ActorCore.Target.Start(new(actor.Type, TypeData: "serve"));
         var offered = 0;
 
         // Two seconds of work with starts waiting, from which the owner measures its pace.
@@ -111,7 +111,7 @@ internal static class SqliteStartBrakeChecks
             taken++;
         }
         Check(taken < 500, $"a SQLite host that is given more starts than its owner begins refuses new ones (after {taken})");
-        Check(await requests.BindProtectedRootStarts(Tenant, Allow, triggered: true).StartAsync("due", start.Spec, token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+        Check(await requests.BindProtectedRootStarts(Tenant, Allow, triggered: true).StartAsync("due", start.Spec, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
             "and still takes a start that a timer, a schedule or an event is due for");
         // The brake stays on while the owner works off most of what waits, which takes seconds, and a heartbeat comes every 150 ms.
         await UntilAsync(async () => await LagAsync(Open, token) > 0, "a wait in the node row");
@@ -126,7 +126,7 @@ internal static class SqliteStartBrakeChecks
         async Task<bool> OfferAsync()
         {
             var admission = await ingress.SendAsync(Tenant, start, "start-" + offered++, ActorCore.Kinds.Start, cancellationToken: token);
-            if (admission.Outcome == Contract.AdmissionOutcome.Accepted) return true;
+            if (admission.Outcome == ActorCore.AdmissionOutcome.Accepted) return true;
             return Braked(admission) ? false : throw new InvalidOperationException($"Expected a start to be accepted or refused by the brake, got {admission}.");
         }
 
@@ -151,8 +151,8 @@ internal static class SqliteStartBrakeChecks
         }
     }
 
-    private static bool Braked(Contract.Admission admission) =>
-        admission is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == Second;
+    private static bool Braked(ActorCore.Admission admission) =>
+        admission is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { } retry } && retry == Second;
 
     private static EngineDb OpenDatabase(string path, RootPublicEventHost? eventHost = null) => new EngineDb(new DbContextOptionsBuilder<EngineDb>()
         .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, DefaultTimeout = 8 }.ToString()).Options, publicEventHost: eventHost);

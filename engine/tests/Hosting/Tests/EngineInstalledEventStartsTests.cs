@@ -1263,9 +1263,9 @@ public sealed class EngineInstalledEventStartsTests
 
                     var other = EmbeddedTenant.Isolate(Tenant, "public-event-starts");
                     var ingress = await shell.IngressAsync(token);
-                    var foreign = await ingress.SendAsync(other, new Contract.Target.Event(key), "foreign", ActorCore.Kinds.Event,
+                    var foreign = await ingress.SendAsync(other, new ActorCore.Target.Event(key), "foreign", ActorCore.Kinds.Event,
                         JsonSerializer.Serialize("foreign"), new(KeepFor: TimeSpan.Zero), token);
-                    Assert.Equal(Contract.AdmissionOutcome.Accepted, foreign.Outcome);
+                    Assert.Equal(ActorCore.AdmissionOutcome.Accepted, foreign.Outcome);
                     Assert.Equal(0, await ReadCountAsync("foreign", matched: false));
 
                     var replaced = await PublishAsync(services, newSubscriber, slots[Definition].Revision, Tenant.Tenant);
@@ -1699,11 +1699,11 @@ public sealed class EngineInstalledEventStartsTests
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken token) =>
             ((IOrderedEventStartAdmissions)inner).ReadPendingPageAsync(after, through, limit, token);
 
-        public async Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
+        public async Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
             CancellationToken token)
         {
             if (gate.Hold)
-                return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy);
+                return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy);
             if (gate.BlockedTarget == target)
             {
                 try { await Task.Delay(Timeout.InfiniteTimeSpan, token); }

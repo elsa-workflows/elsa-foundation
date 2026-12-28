@@ -18,17 +18,17 @@ internal static class FoundationMigrationDispatchChecks
             (_, kind) => kind is ActorCore.Kinds.Migrate or ActorCore.Kinds.Delete);
         var reads = new ActorList(store, 10);
         var source = new ActorCore.StartSpec(probe.Type, "source");
-        var targetKey = new Contract.Target.Key(key, source);
-        var shortReuse = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(2));
+        var targetKey = new ActorCore.Target.Key(key, source);
+        var shortReuse = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(2));
         var original = (await edge.SendAsync(scope, targetKey, "first", ActorCore.Kinds.Start, options: shortReuse)).Actor!.Value;
-        var peer = (await edge.SendAsync(scope, new Contract.Target.Key("peer", source), "peer", ActorCore.Kinds.Start)).Actor!.Value;
-        var plan = (await edge.SendAsync(scope, new Contract.Target.Start(source with { TypeData = "plan" }), "plan", ActorCore.Kinds.Start)).Actor!.Value;
+        var peer = (await edge.SendAsync(scope, new ActorCore.Target.Key("peer", source), "peer", ActorCore.Kinds.Start)).Actor!.Value;
+        var plan = (await edge.SendAsync(scope, new ActorCore.Target.Start(source with { TypeData = "plan" }), "plan", ActorCore.Kinds.Start)).Actor!.Value;
         await using var first = await Owner("migration-first");
         await Pump(first);
 
         var page = await reads.ListAsync(scope, new Contract.ActorQuery(Status: ActorCore.ActorStatus.Running));
         var batch = page.Items.Where(view => view.Header.TypeData == "source").Select(view => view.Header.Ref).ToArray();
-        await edge.SendAsync(scope, new Contract.Target.Ref(plan), "selection", "record-selection", Json.Write(batch));
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(plan), "selection", "record-selection", Json.Write(batch));
         await Pump(first);
         var selectedLives = ReadPlan().Selected;
         var recorded = selectedLives.Count == 2 && selectedLives.Contains(original) && selectedLives.Contains(peer);
@@ -36,22 +36,22 @@ internal static class FoundationMigrationDispatchChecks
         if (!recorded) return;
 
         var latePayload = Json.Write(new Migration(plan, "source", "late-target"));
-        var late = await edge.SendAsync(scope, new Contract.Target.Ref(original), "delayed", ActorCore.Kinds.Migrate, latePayload,
-            new Contract.AddOptions(DueAt: initial + 20));
+        var late = await edge.SendAsync(scope, new ActorCore.Target.Ref(original), "delayed", ActorCore.Kinds.Migrate, latePayload,
+            new ActorCore.AddOptions(DueAt: initial + 20));
         var physical = store.FoundationTarget(scope.Tenant, original.Id)!;
         var delayed = store.Messages.Values.SingleOrDefault(row => row.Message.Id == "delayed");
-        var admitted = late is { Outcome: Contract.AdmissionOutcome.Accepted } && late.Actor == original &&
+        var admitted = late is { Outcome: ActorCore.AdmissionOutcome.Accepted } && late.Actor == original &&
             delayed is { Done: false, Message.TargetCreation: 1 } && delayed.Message.Target.Id == physical.Id;
         check(admitted, "MP2 the delayed admission is pinned to creation one before the key is retired");
         if (!admitted) return;
         var delayedKey = delayed!.Message.InboxKey;
         var delayedSeq = delayed.Seq;
 
-        await edge.SendAsync(scope, new Contract.Target.Ref(original), "finish", "finish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(original), "finish", "finish");
         await Pump(first);
         var selection = (await reads.GetAsync(scope, original))!.Selection!;
-        await edge.SendAsync(scope, new Contract.Target.Ref(original), "delete", ActorCore.Kinds.Delete,
-            Json.Write(new Contract.OperatorCommand(selection)));
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(original), "delete", ActorCore.Kinds.Delete,
+            Json.Write(new ActorCore.OperatorCommand(selection)));
         await Pump(first);
         now += 3;
         var replacement = (await edge.SendAsync(scope, targetKey, "second", ActorCore.Kinds.Start)).Actor!.Value;
@@ -63,14 +63,14 @@ internal static class FoundationMigrationDispatchChecks
 
         await using var successor = await Owner("migration-second");
         var payload = Json.Write(new Migration(plan, "source", "target"));
-        var admissions = new Dictionary<ActorCore.ActorRef, Contract.Admission>();
+        var admissions = new Dictionary<ActorCore.ActorRef, ActorCore.Admission>();
         foreach (var selected in ReadPlan().Selected)
         {
-            var request = new Contract.Target.Ref(selected);
+            var request = new ActorCore.Target.Ref(selected);
             admissions.Add(selected, await edge.SendAsync(scope, request, "batch/" + selected.Id, ActorCore.Kinds.Migrate, payload));
         }
-        check(admissions[original] is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            admissions[peer] is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } exact } && exact == peer,
+        check(admissions[original] is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            admissions[peer] is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } exact } && exact == peer,
             "MP1 MP2 the outside dispatcher uses each recorded ref and refuses the already retired life");
         check(store.Messages.TryGetValue(delayedKey, out var beforeDue) &&
             beforeDue is { Done: false, Message.TargetCreation: 1 } && beforeDue.Message.Due == initial + 20 &&

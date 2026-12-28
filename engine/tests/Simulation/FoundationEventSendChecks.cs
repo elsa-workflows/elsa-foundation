@@ -16,26 +16,26 @@ internal static class FoundationEventSendChecks
         var worker = new Worker("event-owner", 0, store, new ActorAdapter(store, new Probe()), new WorkerOptions { Monotonic = () => now - initial });
         await using var activation = (await new DurableHost([worker]).ActivateAsync(0))!;
         var start = new ActorCore.StartSpec("event-send", "one-way");
-        var quiet = new Contract.Target.Event("quiet");
-        var keep = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
+        var quiet = new ActorCore.Target.Event("quiet");
+        var keep = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
 
         var refused = await ingress.SendAsync(scope, quiet, "~issued", "forged", keep);
-        check(refused is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId } &&
+        check(refused is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InvalidEventId } &&
             store.FoundationEvents.Count == 0, "outside event admission reserves the turn-issued id domain");
         var ephemeral = await ingress.SendAsync(scope, quiet, "quiet", "unkept", null);
         await Pump(activation);
         now++;
         await ingress.SetStartAsync(scope, quiet.CorrelationKey, "future", start);
         await Pump(activation);
-        check(ephemeral.Outcome == Contract.AdmissionOutcome.Accepted && store.Messages.Values.All(row => row.Done),
+        check(ephemeral.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Messages.Values.All(row => row.Done),
             "a one-way send without waiters is admitted and stays unavailable to future waits unless kept");
 
-        var retained = new Contract.Target.Event("retained");
+        var retained = new ActorCore.Target.Event("retained");
         var kept = await ingress.SendAsync(scope, retained, "kept", "caught-up", keep);
         var duplicate = await ingress.SendAsync(scope, retained, "kept", "changed", keep);
         await ingress.SetStartAsync(scope, retained.CorrelationKey, "late-start", start);
         await Pump(activation);
-        check(kept.Outcome == Contract.AdmissionOutcome.Accepted && duplicate.Outcome == Contract.AdmissionOutcome.Duplicate &&
+        check(kept.Outcome == ActorCore.AdmissionOutcome.Accepted && duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             store.ReadFoundationActors(scope.Tenant).Actors.Count(item => item.Header.TypeData == "one-way") == 1,
             "a kept event without waiters catches up one later start, with its original payload");
 
@@ -47,7 +47,7 @@ internal static class FoundationEventSendChecks
                 Json.Read<List<string>>(item.Row.State).SequenceEqual(["caught-up"])),
             "the late start processes the retained payload through the real actor adapter");
 
-        var topic = new Contract.Target.Event("live");
+        var topic = new ActorCore.Target.Event("live");
         var first = await ingress.SendAsync(scope, topic, "reusable", "first", keep);
         await Pump(activation);
         now += 20;
@@ -60,9 +60,9 @@ internal static class FoundationEventSendChecks
         await store.SweepAsync();
         var second = await ingress.SendAsync(scope, topic, "reusable", "second", keep);
         await Pump(activation);
-        check(first.Outcome == Contract.AdmissionOutcome.Accepted && second.Outcome == Contract.AdmissionOutcome.Accepted &&
-            onBoundary.Outcome == Contract.AdmissionOutcome.Duplicate && beforeSweep.Outcome == Contract.AdmissionOutcome.Duplicate &&
-            afterKeep is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
+        check(first.Outcome == ActorCore.AdmissionOutcome.Accepted && second.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+            onBoundary.Outcome == ActorCore.AdmissionOutcome.Duplicate && beforeSweep.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
+            afterKeep is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication.Status: ActorCore.PublicationStatus.Matched } &&
             afterKeep.Publication.Incarnation == first.Publication?.Incarnation && second.Publication!.Incarnation != first.Publication?.Incarnation &&
             Json.Read<List<string>>(store.ReadFoundationActor(scope.Tenant, liveRef).Actor!.Row.State).SequenceEqual(["first", "second"]),
             "an expired publication stays the receipt until sweep and its old match cannot suppress the new delivery");
@@ -82,30 +82,30 @@ internal static class FoundationEventSendChecks
         var subjects = new Dictionary<string, ActorCore.ActorRef>();
         foreach (var (action, _) in scenarios)
         {
-            await edge.SendAsync(scope, new Contract.Target.Event(action), "earlier", "ignored", "earlier",
+            await edge.SendAsync(scope, new ActorCore.Target.Event(action), "earlier", "ignored", "earlier",
                 new(KeepFor: TimeSpan.FromMinutes(1)));
             await Pump(owner);
             var spec = new ActorCore.StartSpec(actor.Type, action, "twice");
-            subjects.Add(action, (await edge.SendAsync(scope, new Contract.Target.Start(spec), action, ActorCore.Kinds.Start)).Actor!.Value);
+            subjects.Add(action, (await edge.SendAsync(scope, new ActorCore.Target.Start(spec), action, ActorCore.Kinds.Start)).Actor!.Value);
         }
         await Pump(owner);
         check(store.Subscriptions.Count == 3 && subjects.Values.All(subject => Results(subject).Count == 0),
             "same-wait registration is idempotent and ordinary waits skip events kept before registration");
 
         foreach (var (action, _) in scenarios)
-            await edge.SendAsync(scope, new Contract.Target.Event(action), "before", "ignored", "before");
+            await edge.SendAsync(scope, new ActorCore.Target.Event(action), "before", "ignored", "before");
         await Pump(owner);
         check(subjects.Values.All(subject => Results(subject).SequenceEqual(["before"])),
             "an event committed after registration reaches each live wait once");
 
         foreach (var (action, _) in scenarios)
-            await edge.SendAsync(scope, new Contract.Target.Ref(subjects[action]), action, "wait-" + action);
+            await edge.SendAsync(scope, new ActorCore.Target.Ref(subjects[action]), action, "wait-" + action);
         await Pump(owner);
         foreach (var (action, status) in scenarios)
         {
             var subject = subjects[action];
             var row = Row(subject);
-            await edge.SendAsync(scope, new Contract.Target.Event(action), "after", "ignored", "after");
+            await edge.SendAsync(scope, new ActorCore.Target.Event(action), "after", "ignored", "after");
             await Pump(owner);
             check(row.Status == status && Results(subject).SequenceEqual(["before"]) &&
                 store.Subscriptions.All(wait => wait.Instance != row.Id) &&
@@ -113,7 +113,7 @@ internal static class FoundationEventSendChecks
                 $"wait-{action} removes the subscription at commit and later publication cannot queue a delivery");
         }
 
-        var topic = new Contract.Target.Event("start");
+        var topic = new ActorCore.Target.Event("start");
         var start = new ActorCore.StartSpec(actor.Type, "started-by-event");
         await edge.SetStartAsync(scope, topic.CorrelationKey, "only", start);
         await edge.SendAsync(scope, topic, "on", "ignored", "on");
@@ -172,7 +172,7 @@ internal static class FoundationEventSendChecks
             var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
             var start = new ActorCore.StartSpec(actor.Type, "registered");
             const string key = "late";
-            await edge.SendAsync(scope, new Contract.Target.Event(key), "owed", "ignored", "owed",
+            await edge.SendAsync(scope, new ActorCore.Target.Event(key), "owed", "ignored", "owed",
                 new(KeepFor: TimeSpan.FromMilliseconds(100)));
             await Pump(first);
             now += 10;
@@ -202,11 +202,11 @@ internal static class FoundationEventSendChecks
                     store.Messages.Values.All(row => row.Message.ParkCatchUp is null),
                     "after takeover the start consumes one canonical creator and applies its expired event once");
                 var eventDelivery = store.Messages.Values.SingleOrDefault(row => row is { Done: true, Message.Kind: Kinds.Event });
-                var duplicate = await edge.SendAsync(scope, new Contract.Target.Event(key), "owed", "ignored", "replacement",
+                var duplicate = await edge.SendAsync(scope, new ActorCore.Target.Event(key), "owed", "ignored", "replacement",
                     new(KeepFor: TimeSpan.FromMilliseconds(100)));
                 await Pump(next);
                 check(eventDelivery is { Message: { Payload: null, StoredEnvelope: null, Start: null } } &&
-                    duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
+                    duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication.Status: ActorCore.PublicationStatus.Matched } &&
                     Actors().Count == 1 && Json.Read<List<string>>(Actors().Single().Row.State).SequenceEqual(["owed"]),
                     "the consumed event start keeps its duplicate receipt and actor after dropping the delivery payload");
                 return;
@@ -324,8 +324,8 @@ internal static class FoundationEventSendChecks
         Worker Owner(string node) => new(node, 0, store, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
         var worker = Owner("keeping-wait");
         await using var first = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, key)), "actor", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, key)), "actor", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(first);
 
         await Publish(key, "owed", 100);
@@ -388,7 +388,7 @@ internal static class FoundationEventSendChecks
             "the first keeping registration's meet ticket counts toward the cap and aborts the over-limit batch whole");
 
         async Task Publish(string topic, string id, long keep) =>
-            _ = await edge.SendAsync(scope, new Contract.Target.Event(topic), id, "ignored", id,
+            _ = await edge.SendAsync(scope, new ActorCore.Target.Event(topic), id, "ignored", id,
                 new(KeepFor: TimeSpan.FromMilliseconds(keep)));
 
         InstanceRow Checkpoint() => store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!.Row;
@@ -414,7 +414,7 @@ internal static class FoundationEventSendChecks
         var edge = new InMemoryIngress(store, new Requests("keeping-batch"), "keeping-batch");
         var worker = new Worker("keeping-batch", 0, store, new ActorAdapter(store, probe), new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "batch")), "actor", ActorCore.Kinds.Start);
+        var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "batch")), "actor", ActorCore.Kinds.Start);
         await Pump(owner);
         var previous = store.ReadFoundationActor(scope.Tenant, started.Actor!.Value.Id).Actor!.Row;
         var fence = worker.Fences.Single();
@@ -525,8 +525,8 @@ internal static class FoundationEventSendChecks
         var a = await events.SendAsync(scope, new("live"), first, new string('A', 3 * 1_024 * 1_024), null);
         now++;
         var b = await events.SendAsync(scope, new("live"), second, "B", null);
-        check(a is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
-            b is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
+        check(a is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending } &&
+            b is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending } &&
             !store.Messages.Values.Any(row => row.Message.Kind == Kinds.Event),
             "accepted receipts precede match commits for both independent publications");
 
@@ -538,7 +538,7 @@ internal static class FoundationEventSendChecks
         check(PayloadOrder(left).SequenceEqual(['A', 'B']) && PayloadOrder(right).SequenceEqual(['B', 'A']),
             "each wait observes publication match commit order across overlapping pages and independent publishers");
 
-        await ingress.SendAsync(scope, new Contract.Target.Ref(left), "relay", "send-direct-pair", right.Id);
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(left), "relay", "send-direct-pair", right.Id);
         await Pump(firstOwner);
         await Pump(secondOwner);
         check(PayloadOrder(right).Where(payload => payload is 'X' or 'Y').SequenceEqual(['X', 'Y']),
@@ -568,7 +568,7 @@ internal static class FoundationEventSendChecks
         var scope = ContractScopes.Bind("publication-race");
         var edge = new EventIngress(store, new Requests("race"), "race");
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Task<Contract.Admission> Publish(string key, string id) => Task.Run(async () =>
+        Task<ActorCore.Admission> Publish(string key, string id) => Task.Run(async () =>
         {
             await ready.Task;
             return await edge.SendAsync(scope, new(key), id, key, null);
@@ -578,8 +578,8 @@ internal static class FoundationEventSendChecks
         ready.SetResult();
         var receipts = await Task.WhenAll(first, second);
         var original = store.FoundationEvents.Values.Single();
-        check(receipts.Count(result => result.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
-            receipts.Count(result => result.Outcome == Contract.AdmissionOutcome.Duplicate) == 1 &&
+        check(receipts.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
+            receipts.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 1 &&
             receipts[0].Publication == receipts[1].Publication && receipts[0].Publication?.EventId == original.Id &&
             original.Payload == receipts[0].Publication?.CorrelationKey && store.Messages.Count == 1,
             "concurrent folded first submissions leave one ticket and answer with the winner's spelling and incarnation");
@@ -604,8 +604,8 @@ internal static class FoundationEventSendChecks
         var evt = store.FoundationEvents.Values.Single();
         var ticket = store.Messages.Values.Single();
         var key = ticket.Message.InboxKey;
-        check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
-              duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication: { CorrelationKey: "signal", EventId: "Event" } } &&
+        check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending } &&
+              duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication: { CorrelationKey: "signal", EventId: "Event" } } &&
               accepted.Publication == duplicate.Publication && evt.FoundationAcceptedAt == now && evt.KeepUntil == now &&
               ticket.Message.Payload is null && evt.FoundationPublishTicket == key &&
               key.Id == FoundationEventIdentity.PublishId(evt, evt.FoundationIncarnation!.Value),
@@ -681,7 +681,7 @@ internal static class FoundationEventSendChecks
         }
         var done = await edge.SendAsync(scope, new("SIGNAL"), "event", null, null);
         check(Deliveries() == count && store.Messages.Values.Count(row => row.Message.InboxScope == InboxKey.EventCreatorScope) == count &&
-              store.Messages[key].Done && done.Publication is { Status: Contract.PublicationStatus.Matched } &&
+              store.Messages[key].Done && done.Publication is { Status: ActorCore.PublicationStatus.Matched } &&
               done.Publication.Incarnation == accepted.Publication!.Incarnation,
             "the completed broadcast stores one creator and delivery per wait and retains its matched receipt");
 
@@ -723,7 +723,7 @@ internal static class FoundationEventSendChecks
         await store.SweepAsync();
         var repeat = await edge.SendAsync(scope, new("live"), "stalled", "ignored", null);
         check(oldAttemptRefused, "a late request cannot use a newer reservation on the same sequence after its own failure was charged");
-        check(repeat is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.DeadLettered } &&
+        check(repeat is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication.Status: ActorCore.PublicationStatus.DeadLettered } &&
               repeat.Publication.Incarnation == published.Publication!.Incarnation && store.Messages[failedKey] is { Done: true, Attempts: 2 } &&
               store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == 1,
             "an exhausted publication keeps a dead-letter receipt and does not block an unrelated page");

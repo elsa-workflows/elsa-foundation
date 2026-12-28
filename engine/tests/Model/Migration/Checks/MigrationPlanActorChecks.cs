@@ -69,7 +69,7 @@ internal static class MigrationPlanActorChecks
         var cursor = firstPage.Next ?? throw new InvalidOperationException("The source selection should have another page.");
         var firstControl = new MigrationPlanControl(1, [first], After: cursor);
         var checkpoint = NewReader(plan);
-        var target = new Contract.Target.Ref(plan);
+        var target = new ActorCore.Target.Ref(plan);
         await ingress.SendAsync(scope, target, "first-page", MigrationPlanControl.Select, Json.Write(firstControl));
         var copied = authority.Protect(scope.Tenant, first, MigrationPlanControl.Select, "wrong-plan", firstControl);
         await ingress.SendAsync(scope, target, "wrong-plan", MigrationPlanControl.Select, copied);
@@ -133,7 +133,7 @@ internal static class MigrationPlanActorChecks
             (await reads.InboxAsync(scope, plan)).Items.All(item => item.Kind != MigrationPlanControl.Deadline),
             "completion retains bounded plan state and recalls the still-future deadline");
 
-        await ingress.SendAsync(scope, new Contract.Target.Event("event:approval"), "approve", "publish", "yes");
+        await ingress.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approve", "publish", "yes");
         await Pump(successor);
         check(FinishedUnderTarget(first) && FinishedUnderTarget(second), "both migrated Native waits resume under the target definition");
 
@@ -143,12 +143,12 @@ internal static class MigrationPlanActorChecks
         var unansweredReader = NewReader(unanswered);
         await unansweredReader.SendAsync(MigrationPlanControl.Select, "departure-batch", new(1, [departing], AllSelected: true));
         await Pump(successor);
-        var departingTarget = new Contract.Target.Ref(departing);
+        var departingTarget = new ActorCore.Target.Ref(departing);
         await ingress.SendAsync(scope, departingTarget, "end-departing", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var deletion = (await reads.GetAsync(scope, departing))!.Selection!;
         await ingress.SendAsync(scope, departingTarget, "delete-departing", ActorCore.Kinds.Delete,
-            Json.Write(new Contract.OperatorCommand(deletion)));
+            Json.Write(new ActorCore.OperatorCommand(deletion)));
         await Pump(successor);
         var missing = await new MigrationPlanDispatch(ingress, unansweredReader).DispatchAsync(scope, unanswered);
         await Pump(successor);
@@ -181,7 +181,7 @@ internal static class MigrationPlanActorChecks
         check(forcedOutcomes.Read() is { Closed: true } closedEarly && closedEarly.NoAnswer.SequenceEqual([late]) &&
             (await reads.InboxAsync(scope, forced)).Items.All(item => item.Kind != MigrationPlanControl.Deadline),
             "an operator close recalls the future deadline and reports its selected life as unanswered");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(late), "force-close-late", ActorCore.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(late), "force-close-late", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", forced)));
         await Pump(successor);
         await Refresh(forcedOutcomes);
@@ -200,7 +200,7 @@ internal static class MigrationPlanActorChecks
         var openPlan = (await reads.GetAsync(scope, cancelled))!;
         var openState = foundation.ReadCheckpoint(scope.Tenant, cancelled.Id)!.State;
         var growth = actorType.TerminalGrowth(openPlan.Header, openState);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(cancelled), "terminate-plan", ActorCore.Kinds.Terminate);
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(cancelled), "terminate-plan", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var cancelledState = foundation.ReadCheckpoint(scope.Tenant, cancelled.Id)!.State;
         check(Encoding.UTF8.GetByteCount(cancelledState) - Encoding.UTF8.GetByteCount(openState) == 2 && growth >= 2,
@@ -230,7 +230,7 @@ internal static class MigrationPlanActorChecks
         await Pump(successor);
         check(await expiryReader.ReadPendingAsync(scope, expiring, default) is { Number: 1 },
             "the pending selection can be released before the deadline");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(waiting), "delayed-migration", ActorCore.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(waiting), "delayed-migration", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", expiring)), new(DueAt: expiry + 100));
         var lateOutcomes = new MigrationPlanOutcomes(reads, scope, expiring);
         now = expiry;
@@ -254,7 +254,7 @@ internal static class MigrationPlanActorChecks
         async Task<ActorCore.ActorRef> StartPlan(string id, long expires) =>
             (await runtime.StartAsync(scope, id, plans.Start(new("source", "target", expires)))).Actor!.Value;
         async Task<ActorCore.ActorRef> StartRawPlan(string id, ActorCore.StartSpec spec) =>
-            (await ingress.SendAsync(scope, new Contract.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
+            (await ingress.SendAsync(scope, new ActorCore.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
         async Task<ActorCore.ActorRef> StartWorkflow(string id) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start("source"))).Actor!.Value;
         async Task<IScopeActivation> Open(string node) => (await new DurableHost(
@@ -297,7 +297,7 @@ internal static class MigrationPlanActorChecks
         check(parkedTimer is { Park: not null, Header.Status: ActorCore.ActorStatus.Faulted } &&
             foundation.HasConsumedDelivery(timer, MigrationPlanControl.Deadline),
             "a failed deadline is retained by the actual Park path");
-        await Resolve(timerPlan, "retry", ActorCore.Kinds.Recover, Contract.RecoverMode.RetryAll);
+        await Resolve(timerPlan, "retry", ActorCore.Kinds.Recover, ActorCore.RecoverMode.RetryAll);
         await Pump(owner);
         var timerHistory = new MigrationPlanOutcomes(reads, scope, timerPlan);
         await Refresh(timerHistory);
@@ -313,13 +313,13 @@ internal static class MigrationPlanActorChecks
         await Pump(owner);
         check(await dispatch.ReadPendingAsync(scope, plan, default) is { Number: 1 },
             "dispatch has a cached committed batch before the plan parks");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(plan), "park", "fixture-park");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), "park", "fixture-park");
         await Pump(owner);
         for (var i = 0; i < 2; i++)
-            await ingress.SendAsync(scope, new Contract.Target.Ref(plan), $"kept-{i}", "arrival",
+            await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), $"kept-{i}", "arrival",
                 new string('x', InMemoryActorFixture.RecoveryCreditLimit + 1));
         await Pump(owner);
-        await Resolve(plan, "resume-open", ActorCore.Kinds.Recover, Contract.RecoverMode.Resume);
+        await Resolve(plan, "resume-open", ActorCore.Kinds.Recover, ActorCore.RecoverMode.Resume);
         await Step(plan);
         check(await reads.GetAsync(scope, plan) is { Park: not null, Header.Status: ActorCore.ActorStatus.Running } &&
             await dispatch.ReadPendingAsync(scope, plan, default) is null,
@@ -336,7 +336,7 @@ internal static class MigrationPlanActorChecks
         check((await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Cancelled &&
             outcomes.Read() is { Closed: true } closed && closed.NoAnswer.SequenceEqual([selected]),
             "the completed parked termination closes the projection and lists the unanswered life");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(selected), "late-migrate", ActorCore.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(selected), "late-migrate", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", plan)));
         await Pump(owner);
         await Refresh(outcomes);
@@ -352,7 +352,7 @@ internal static class MigrationPlanActorChecks
             var reader = new JournalMigrationDispatchState(ingress, reads, authority, scope, subject);
             await reader.SendAsync(MigrationPlanControl.Select, "final-page", new(1, [selected], AllSelected: true));
             await Pump(owner);
-            await ingress.SendAsync(scope, new Contract.Target.Ref(subject), action, "fixture-park");
+            await ingress.SendAsync(scope, new ActorCore.Target.Ref(subject), action, "fixture-park");
             await Pump(owner);
             var projection = new MigrationPlanOutcomes(reads, scope, subject);
             await Refresh(projection);
@@ -370,13 +370,13 @@ internal static class MigrationPlanActorChecks
         async Task<ActorCore.ActorRef> StartPlan(string operation, long deadline) =>
             (await runtime.StartAsync(scope, operation, plans.Start(new("source", "target", deadline)))).Actor!.Value;
 
-        async Task Resolve(ActorCore.ActorRef planRef, string operation, string kind, Contract.RecoverMode mode = Contract.RecoverMode.Resume)
+        async Task Resolve(ActorCore.ActorRef planRef, string operation, string kind, ActorCore.RecoverMode mode = ActorCore.RecoverMode.Resume)
         {
             var selection = (await reads.GetAsync(scope, planRef))?.Selection ??
                 throw new InvalidOperationException("The parked plan has no selection.");
-            var reply = await ingress.SendAsync(scope, new Contract.Target.Ref(planRef), operation, kind,
-                Json.Write(new Contract.OperatorCommand(selection, mode)));
-            if (reply.Outcome != Contract.AdmissionOutcome.Accepted)
+            var reply = await ingress.SendAsync(scope, new ActorCore.Target.Ref(planRef), operation, kind,
+                Json.Write(new ActorCore.OperatorCommand(selection, mode)));
+            if (reply.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The plan operator request {operation} was refused.");
         }
 

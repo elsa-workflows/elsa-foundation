@@ -28,7 +28,7 @@ internal static class InlineTrialChecks
         var first = NewOwner("first");
         await using var firstScope = (await new DurableHost([first]).ActivateAsync(0))!;
         using var caller = new CancellationTokenSource();
-        var initial = Edge(first).RequestAsync(scope, new Contract.Target.Start(new(actor.Type, "timed", Ephemeral: true)),
+        var initial = Edge(first).RequestAsync(scope, new ActorCore.Target.Start(new(actor.Type, "timed", Ephemeral: true)),
             "start-scheduled", ActorCore.Kinds.Start, null, null, new(null, now + 1_000, Inline: true), caller.Token).AsTask();
         await Pass(firstScope);
         check(actor.Work is { } && actor.Attempts.Count == 1 && store.Instances.Count == 0 && store.Messages.Count == 0,
@@ -50,12 +50,12 @@ internal static class InlineTrialChecks
             "the successor physically enters the recovered timed job trial");
         actor.Attempts[0].Result.SetResult("old");
         var edge = Edge(next);
-        var quick = edge.RequestAsync(scope, new Contract.Target.Start(new(actor.Type, "quick", Ephemeral: true)), "quick",
+        var quick = edge.RequestAsync(scope, new ActorCore.Target.Start(new(actor.Type, "quick", Ephemeral: true)), "quick",
             ActorCore.Kinds.Start, null, null, new(null, now + 1_000, Inline: true)).AsTask();
         var selection = (await reads.GetAsync(scope, work))!.Selection!;
-        var accepted = await edge.SendAsync(scope, new Contract.Target.Ref(work), "terminate", ActorCore.Kinds.Terminate,
-            Json.Write(new Contract.OperatorCommand(selection)), new Contract.AddOptions(DueAt: now));
-        check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the actor's authorized termination is queued first");
+        var accepted = await edge.SendAsync(scope, new ActorCore.Target.Ref(work), "terminate", ActorCore.Kinds.Terminate,
+            Json.Write(new ActorCore.OperatorCommand(selection)), new ActorCore.AddOptions(DueAt: now));
+        check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the actor's authorized termination is queued first");
         now = start + 80;
         await Pass(nextScope);
         check(actor.Attempts[1].Token.IsCancellationRequested && !actor.Attempts[1].Result.Task.IsCompleted &&

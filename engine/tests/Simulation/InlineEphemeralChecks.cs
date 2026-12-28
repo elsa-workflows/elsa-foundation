@@ -60,7 +60,7 @@ internal static class InlineEphemeralChecks
             var recipe = shape is "lost-before" or "lost-after" ? "child" :
                 shape == "handover" ? "promote" :
                 shape == "refused-both" ? "refused-later" : shape;
-            var target = new Contract.Target.Start(new ActorCore.StartSpec(shape == "fallback" ? "unregistered" : actor.Type, recipe, null, Ephemeral: true));
+            var target = new ActorCore.Target.Start(new ActorCore.StartSpec(shape == "fallback" ? "unregistered" : actor.Type, recipe, null, Ephemeral: true));
             var deadline = _now + (shape == "promote" ? 60 : shape == "promote-long" ? 10_000 : 400);
             if (shape == "stale") deadline += (long)options.Lease.TotalMilliseconds;
             var reply = ingress.RequestAsync(_scope, target, shape, ActorCore.Kinds.Start, null, null,
@@ -68,7 +68,7 @@ internal static class InlineEphemeralChecks
             var duplicate = await ingress.SendAsync(_scope, target, shape, ActorCore.Kinds.Start);
             if (shape == "fallback")
             {
-                check(store.Messages.Count == 1 && duplicate is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: not null },
+                check(store.Messages.Count == 1 && duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: not null },
                     "an unregistered type falls back to the durable creator at the same receipt");
                 await Pass(owner);
                 check((await reply.WaitAsync(TimeSpan.FromSeconds(2))).Status == ActorCore.ActorStatus.Faulted &&
@@ -76,7 +76,7 @@ internal static class InlineEphemeralChecks
                     "the mixed router fallback parks a life visible through its issued public reference");
                 return;
             }
-            check(store.Messages.Count == 0 && duplicate.Outcome == Contract.AdmissionOutcome.Duplicate,
+            check(store.Messages.Count == 0 && duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate,
                 $"inline {shape} shared its provisional receipt and omitted the creator write");
             await Pass(owner);
             check(actor.Reference is not null && duplicate.Actor == actor.Reference, $"inline {shape} ran the same provisional life on the local owner");
@@ -85,8 +85,8 @@ internal static class InlineEphemeralChecks
             {
                 check(await reads.GetAsync(_scope, reference) is null && store.Messages.Count == 0 && store.Journal.Count == 0,
                     $"inline {shape} waits without a durable birth");
-                check((await ingress.SendAsync(_scope, new Contract.Target.Ref(reference), "uncommitted", "resume")).Outcome ==
-                    Contract.AdmissionOutcome.Refused, $"inline {shape} is not externally addressable before promotion");
+                check((await ingress.SendAsync(_scope, new ActorCore.Target.Ref(reference), "uncommitted", "resume")).Outcome ==
+                    ActorCore.AdmissionOutcome.Refused, $"inline {shape} is not externally addressable before promotion");
                 if (shape == "handover") await owner.DisposeAsync();
                 else
                 {
@@ -147,10 +147,10 @@ internal static class InlineEphemeralChecks
                 check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running, Header.Ref: var bound } &&
                     bound == reference && store.Subscriptions.Count == 1,
                     $"the first durable outcome binds the life and its subscription together ({shape})");
-                await ingress.SendAsync(ContractScopes.Bind("other"), new Contract.Target.Event("signal"), "foreign", "ignored", "foreign");
+                await ingress.SendAsync(ContractScopes.Bind("other"), new ActorCore.Target.Event("signal"), "foreign", "ignored", "foreign");
                 await Pass(owner);
                 check(!reply.IsCompleted, $"a foreign publication cannot resolve the provisional life ({shape})");
-                await ingress.SendAsync(_scope, new Contract.Target.Event("signal"), "same-scope", "ignored", "same-scope");
+                await ingress.SendAsync(_scope, new ActorCore.Target.Event("signal"), "same-scope", "ignored", "same-scope");
                 await Pass(owner);
             }
 
@@ -193,7 +193,7 @@ internal static class InlineEphemeralChecks
             {
                 check(await reads.GetAsync(_scope, reference) is { Header.Status: ActorCore.ActorStatus.Running } &&
                     (await reads.InboxAsync(_scope, reference)).Items.Count == 1, "an inline held Start remains available after the actor is stored");
-                await ingress.SendAsync(_scope, new Contract.Target.Ref(reference), "stimulus", "resume");
+                await ingress.SendAsync(_scope, new ActorCore.Target.Ref(reference), "stimulus", "resume");
                 await Pass(owner);
             }
 

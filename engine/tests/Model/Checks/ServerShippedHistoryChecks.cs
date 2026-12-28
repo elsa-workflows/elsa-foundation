@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -64,8 +63,8 @@ internal static class ServerShippedHistoryChecks
             """).SingleAsync(stop), "a run that finishes writes its terminal clock, journal and list row in one transaction");
 
         var selection = (await reads.GetAsync(tenant, target, stop))!.Selection;
-        Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(target), "delete-retired", ActorCore.Kinds.Delete,
-            JsonSerializer.Serialize(new Contract.OperatorCommand(selection)), cancellationToken: stop)).Outcome == Contract.AdmissionOutcome.Accepted,
+        Check((await ingress.SendAsync(tenant, new ActorCore.Target.Ref(target), "delete-retired", ActorCore.Kinds.Delete,
+            JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)), cancellationToken: stop)).Outcome == ActorCore.AdmissionOutcome.Accepted,
             "a selected Delete of the finished root is admitted");
         var command = (await admission.ReadDueRootOperatorAsync(tenant.Tenant, target.Id, stop))!;
         await using (var owner = await Own("second"))

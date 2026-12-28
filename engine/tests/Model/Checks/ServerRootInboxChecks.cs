@@ -36,7 +36,7 @@ internal static class ServerRootInboxChecks
         var foreign = await Birth(red, "foreign");
         var beforeBirth = await read.InboxAsync(blue, sibling, cancellationToken: stop);
         var future = beforeBirth.AsOf + 120_000;
-        Check(await Send(blue, sibling, "sibling-input", "work", null, future) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
+        Check(await Send(blue, sibling, "sibling-input", "work", null, future) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
             (await read.InboxAsync(blue, sibling, cancellationToken: stop)).Items.Count == 0,
             "an admitted direct input stays invisible until its creator commits a checkpoint");
 
@@ -49,9 +49,9 @@ internal static class ServerRootInboxChecks
                 await read.GetAsync(blue, sibling, stop) is not null && await read.GetAsync(red, foreign, stop) is not null);
             firstEpoch = owner.Epoch;
             var databaseTime = (await read.InboxAsync(blue, actor, cancellationToken: stop)).AsOf;
-            Check(await Send(blue, actor, "first", kind, "body", 0) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                await Send(blue, actor, "later", "timer", new string('p', 500_000) + "\0🌐", future) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                await Send(red, foreign, "foreign-input", "work", null, future) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await Send(blue, actor, "first", kind, "body", 0) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await Send(blue, actor, "later", "timer", new string('p', 500_000) + "\0🌐", future) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await Send(red, foreign, "foreign-input", "work", null, future) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the subject and foreign root admit their queued inputs");
             first = await read.InboxAsync(blue, actor, cancellationToken: stop);
             Check(first is { Items: [{ Id: "first", Kind: kind, Due: 0, Sender: null, State: Contract.DeliveryState.Pending, Attempts: 0 }],
@@ -88,11 +88,11 @@ internal static class ServerRootInboxChecks
                 "a committed input is absent from inspection while its deduplication row remains");
 
             var selected = (await reopened.GetAsync(blue, actor, stop))!;
-            var operation = new Contract.OperatorCommand(selected.Selection, ThenDelete: true, ExpectedTarget: actor);
-            var applied = await ingress.SendAsync(blue, new Contract.Target.Ref(actor), "retire", ActorCore.Kinds.Terminate,
+            var operation = new ActorCore.OperatorCommand(selected.Selection, ThenDelete: true, ExpectedTarget: actor);
+            var applied = await ingress.SendAsync(blue, new ActorCore.Target.Ref(actor), "retire", ActorCore.Kinds.Terminate,
                 JsonSerializer.Serialize(operation), cancellationToken: stop);
             var current = await reopened.InboxAsync(blue, actor, cancellationToken: stop);
-            Check(applied is { Outcome: Contract.AdmissionOutcome.Accepted } && current.Next is not null &&
+            Check(applied is { Outcome: ActorCore.AdmissionOutcome.Accepted } && current.Next is not null &&
                 (await reopened.InboxAsync(blue, actor, current.Next, stop)).Items is [{ Id: "retire", Kind: ActorCore.Kinds.Terminate }],
                 "the inbox exposes the admitted operator id and kind without exposing its internal bound selection");
             var deadline = current.AsOf + 15_000;
@@ -189,13 +189,13 @@ internal static class ServerRootInboxChecks
 
         async Task<ActorCore.ActorRef> Birth(Contract.BoundScope scope, string id)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "{}")), id,
+            var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "{}")), id,
                 ActorCore.Kinds.Start, cancellationToken: stop);
             return accepted.Actor ?? throw new InvalidOperationException("The fixture birth was refused.");
         }
 
-        ValueTask<Contract.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
-            ingress.SendAsync(scope, new Contract.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
+        ValueTask<ActorCore.Admission> Send(Contract.BoundScope scope, ActorCore.ActorRef target, string id, string messageKind, string? payload, long due) =>
+            ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, messageKind, payload, new(DueAt: due), stop);
 
         async Task<Worker> Own(string node)
         {

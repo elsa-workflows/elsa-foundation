@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.Checks;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -36,7 +35,7 @@ internal static class DirectApprovalPreviewChecks
         var firstApproval = await Send("approval-1", DirectApprovalWorkflow.First, "Ada");
         await Pump(first);
         var afterFirst = await reads.GetAsync(scope, reference);
-        check(firstApproval.Outcome == Contract.AdmissionOutcome.Accepted && firstApproval.Actor == reference &&
+        check(firstApproval.Outcome == ActorCore.AdmissionOutcome.Accepted && firstApproval.Actor == reference &&
             afterFirst?.Header.Status == ActorCore.ActorStatus.Running &&
             writes.Count == 2 && writes[1] is { Expected: 1, Row.Revision: 2 } && writes[1].Done.Count == 1 &&
             DirectApprovalWorkflow.Approvals(State()).SequenceEqual(["Ada"]),
@@ -48,7 +47,7 @@ internal static class DirectApprovalPreviewChecks
         ingress = new InMemoryIngress(store, new Requests("direct-preview-successor"), "direct-preview-successor");
         var duplicate = await Send("approval-1", DirectApprovalWorkflow.First, "replacement");
         await Pump(next);
-        check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == reference && writes.Count == 2 &&
+        check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && duplicate.Actor == reference && writes.Count == 2 &&
             (await reads.TailAsync(scope, reference)).Items.SequenceEqual(before) &&
             DirectApprovalWorkflow.Approvals(State()).SequenceEqual(["Ada"]),
             "a cold owner ignores replay of the original operation and preserves its first value and journal");
@@ -57,7 +56,7 @@ internal static class DirectApprovalPreviewChecks
         await Pump(next);
         var ended = await reads.GetAsync(scope, reference);
         var result = DirectApprovalWorkflow.Approvals(State());
-        check(secondApproval.Outcome == Contract.AdmissionOutcome.Accepted && secondApproval.Actor == reference &&
+        check(secondApproval.Outcome == ActorCore.AdmissionOutcome.Accepted && secondApproval.Actor == reference &&
             ended?.Header is { Status: ActorCore.ActorStatus.Finished, EndedAt: now } &&
             result.SequenceEqual(["Ada", "Grace"]) && writes.Count == 3 && writes[2] is { Expected: 2, Row.Revision: 3, Unsubscribe: true } &&
             writes[2].Done.Count == 1, "second approval finishes once, marks its retained input done and records its terminal timestamp");
@@ -71,7 +70,7 @@ internal static class DirectApprovalPreviewChecks
 
         NativeState State() => Json.Read<NativeState>(store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row.State);
 
-        ValueTask<Contract.Admission> Send(string operation, string approval, string value) => ingress.SendAsync(scope, new Contract.Target.Ref(reference),
+        ValueTask<ActorCore.Admission> Send(string operation, string approval, string value) => ingress.SendAsync(scope, new ActorCore.Target.Ref(reference),
             operation, NativeKinds.Resume, Gate.Open(approval, value));
 
         async Task<IScopeActivation> Activate(string node)

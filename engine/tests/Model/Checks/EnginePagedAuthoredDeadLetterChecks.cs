@@ -47,17 +47,17 @@ internal static partial class EngineAuthoredEventChecks
                     "the exhausted initial publication holds its exact payload while the author is parked");
             }
 
-            var command = JsonSerializer.Serialize(new Contract.OperatorCommand(parked!.Selection, ExpectedTarget: running));
-            var discarded = await ingress.SendAsync(scope, new Contract.Target.Ref(running), "discard-initial-publication",
+            var command = JsonSerializer.Serialize(new ActorCore.OperatorCommand(parked!.Selection, ExpectedTarget: running));
+            var discarded = await ingress.SendAsync(scope, new ActorCore.Target.Ref(running), "discard-initial-publication",
                 ActorCore.Kinds.Delete, command, cancellationToken: token);
-            Check(discarded.Outcome == Contract.AdmissionOutcome.Accepted, "Delete accepts the exact Park selection");
+            Check(discarded.Outcome == ActorCore.AdmissionOutcome.Accepted, "Delete accepts the exact Park selection");
             await UntilAsync(successor, async () => await reads.GetAsync(scope, running, token) is null);
             await RequireDeadLetterAsync(parkedTicket, successor);
             return 0;
 
             async Task<ActorCore.ActorRef> StartAsync(string id, ActorCore.ActorStatus expected)
             {
-                var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, id)),
+                var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, id)),
                     id, ActorCore.Kinds.Start, cancellationToken: token);
                 if (accepted.Actor is not { } actor) throw new InvalidOperationException($"Test author was refused ({accepted.Reason}).");
                 await UntilAsync(firstOwner, async () => (await reads.GetAsync(scope, actor, token))?.Header.Status == expected);

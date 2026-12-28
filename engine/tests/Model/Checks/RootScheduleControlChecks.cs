@@ -99,26 +99,26 @@ internal static class RootScheduleControlChecks
                 .WithJobs(scope.Tenant, primary, schedule);
         await using var lifetime = (IAsyncDisposable)owner;
         await owner.StartAsync(token);
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(primary.Type, "{}")),
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(primary.Type, "{}")),
             "schedule-store-held-start", ActorCore.Kinds.Start, cancellationToken: token);
-        Require(started is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the store admits the primary actor");
+        Require(started is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the store admits the primary actor");
         await UntilAsync(async () =>
         {
             await using var db = Open();
             return await db.Subscriptions.AnyAsync(subscription => subscription.Wait == HeldEventActor.WaitName, token);
         });
         var now = server ? await requests!.ReadClockAsync(token) : await sqlite!.ReadClockAsync(token);
-        var reply = await ingress.RequestAsync(scope, new Contract.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
+        var reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(HeldEventActor.EventKey) { SingleWait = true },
             "schedule-store-held-event", ActorCore.Kinds.Event, null, null,
-            new Contract.RequestOptions(null, now + 5000), token);
+            new ActorCore.RequestOptions(null, now + 5000), token);
         Require(reply is { Channel: Request.Response, Error: null } && reply.Item?.ToString() == "accepted" && reply.Actor == started.Actor,
             $"the store replies to a public held event (channel {reply.Channel}, error {reply.Error}, status {reply.Status}, item {reply.Item})");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "first")));
         Require(await Apply(5, Control.Set, Header(5, "second")) == new Contract.ScheduleControlResult(Outcome.Applied, reference),
             "authenticated Set enqueues to the exact existing auxiliary root");
-        var raw = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "outside-schedule-set",
+        var raw = await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "outside-schedule-set",
             ScheduleActor.SetKind, Header(100, "untrusted"), cancellationToken: token);
-        Require(raw.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary ingress can only enqueue an untrusted envelope");
+        Require(raw.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary ingress can only enqueue an untrusted envelope");
         await UntilAsync(() => Task.FromResult(acceptor.Offers.Any(offer => offer.Schedule == reference && offer.Authority == "second")));
 
         Require(await Apply(7, Control.Stop) == new Contract.ScheduleControlResult(Outcome.Applied, reference) &&

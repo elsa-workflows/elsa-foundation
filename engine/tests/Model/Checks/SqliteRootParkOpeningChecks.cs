@@ -2,7 +2,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -58,13 +57,13 @@ internal static partial class SqliteHostLifetimeChecks
                     "a healthy creator commits the prior state and an ordinary timed job");
                 await firstActor.JobEntered.Task.WaitAsync(token);
                 var due = await requests.ReadClockAsync(token) + 15_000;
-                var target = new Contract.Target.Ref(continuation);
+                var target = new ActorCore.Target.Ref(continuation);
                 var pendingFault = ingress.RequestAsync(scope, target, "fault", "fail", "\"original\"", null, new(null, due), token).AsTask();
                 await firstActor.FaultEntered.Task.WaitAsync(token);
                 continuationInput = await initialDb.Messages.AsNoTracking().SingleAsync(row => row.Target == running.Actor.Id &&
                     row.InboxScope == InboxKey.FoundationOccurrenceScope && row.ReplyTo != null && !row.Done, token);
                 var selection = RootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
-                var command = Json.Write(new Contract.OperatorCommand(selection, ExpectedTarget: continuation));
+                var command = Json.Write(new ActorCore.OperatorCommand(selection, ExpectedTarget: continuation));
                 var pendingOperator = ingress.RequestAsync(scope, target, "terminate", ActorCore.Kinds.Terminate, command,
                     null, new(null, due), token).AsTask();
                 while (!await initialDb.Messages.AnyAsync(row => row.Target == running.Actor.Id && !row.Done &&
@@ -81,9 +80,9 @@ internal static partial class SqliteHostLifetimeChecks
                     beforeTurn.NextJobGeneration == running.NextJobGeneration,
                     "a throwing continuation replies after the Park keeps its prior state and job generation");
                 var operatorRoot = await ImageAsync(faultingOperator, 1, owner);
-                var terminate = Json.Write(new Contract.OperatorCommand(
+                var terminate = Json.Write(new ActorCore.OperatorCommand(
                     RootSelection.SealRunning(cursor, scope.Tenant, faultingOperator.Id), ExpectedTarget: faultingOperator));
-                Require(await ingress.RequestAsync(scope, new Contract.Target.Ref(faultingOperator), "faulting-terminate", ActorCore.Kinds.Terminate,
+                Require(await ingress.RequestAsync(scope, new ActorCore.Target.Ref(faultingOperator), "faulting-terminate", ActorCore.Kinds.Terminate,
                     terminate, null, new(null, await requests.ReadClockAsync(token) + 15_000), token) is { Error: "parked", Status: null },
                     "the throwing held Terminate receives its own committed refusal after the Park opens");
                 var terminated = await ImageAsync(faultingOperator, 3, owner);
@@ -138,9 +137,9 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task<ActorCore.ActorRef> StartAsync(string definition)
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(ParkKind, definition)),
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ParkKind, definition)),
                     definition, ActorCore.Kinds.Start, cancellationToken: token);
-                Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the Park fixture admits a root");
+                Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the Park fixture admits a root");
                 return result.Actor!.Value;
             }
 

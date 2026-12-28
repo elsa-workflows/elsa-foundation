@@ -27,7 +27,7 @@ internal static partial class SqliteHostLifetimeChecks
             var other = ContractScopes.Bind("other-tenant");
             var replies = SqliteEmbeddedHosting.CreateRequests(path, "held", HeldReplyKind);
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithRequestsAsync(path, HeldReplyKind, replies, token);
-            var start = new Contract.Target.Start(new(HeldReplyKind, "held"));
+            var start = new ActorCore.Target.Start(new(HeldReplyKind, "held"));
             var actor = new HeldReplyActor();
             var reader = new EfStore(() => OpenDb(path));
             await using var db = OpenDb(path);
@@ -48,7 +48,7 @@ internal static partial class SqliteHostLifetimeChecks
                 "the live owner refuses a different reply registry with the same configuration");
             var pendingStart = RequestAsync(scope, start, "start", ActorCore.Kinds.Start, 20_000);
             var root = await actor.StartEntered.Task.WaitAsync(token);
-            var exact = new Contract.Target.Ref(root);
+            var exact = new ActorCore.Target.Ref(root);
             var creator = await db.Messages.AsNoTracking().SingleAsync(row => row.InboxScope == 0, token);
             Require(!pendingStart.IsCompleted && creator is { ReplyTo: not null, Done: false } &&
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is null,
@@ -93,7 +93,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(service.LastError is null, "the SQLite reply owner stops cleanly");
             Require(HostLockReleased(path), "a stopped owner waits for its abandoned reply write and closes the file");
             var earlier = await ingress.SendAsync(scope, exact, "earlier", "earlier", cancellationToken: token);
-            Require(earlier.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary input is admitted before its held successor");
+            Require(earlier.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary input is admitted before its held successor");
             var pendingEnd = RequestAsync(scope, exact, "complete", "complete", 20_000);
             List<MessageEntity> pendingRows;
             do
@@ -176,7 +176,7 @@ internal static partial class SqliteHostLifetimeChecks
                 SqliteNode.Over(path, node, executor, reason => throw new InvalidOperationException(reason),
                     Loops, requests: edge);
 
-            async Task<Contract.Reply> RequestAsync(Contract.BoundScope tenant, Contract.Target target, string id, string kind, long remaining,
+            async Task<ActorCore.Reply> RequestAsync(Contract.BoundScope tenant, ActorCore.Target target, string id, string kind, long remaining,
                 CancellationToken? caller = null)
             {
                 var deadline = await replies.ReadClockAsync(token) + remaining;

@@ -51,7 +51,7 @@ internal static class ContractNativeChecks
         var sent = new List<NativeOutbound>();
         var model = new PrototypeEffectModel(new NativeExecutionModel(registry, new NativeOptions()), sent.Add);
         var reference = (await runtime.StartAsync(scope, "start-native", NativeExecutionModel.Start("main", mode))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         var owner = await Activate("native-first");
         await Pump(owner);
 
@@ -87,7 +87,7 @@ internal static class ContractNativeChecks
             after.Waits.Values.Any(item => item is { Kind: "event", Key: "event:approval" }),
             "the same Native engine runs the timed resume, background activity and exact child completion through the contract");
 
-        await ingress.SendAsync(scope, new Contract.Target.Event("event:approval"), "approved", "published", "yes");
+        await ingress.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approved", "published", "yes");
         await Pump(successor);
         var key = Models.EffectKey.For(reference.Id, "send", Models.EffectKey.RootPath, mode == Modes.Durable ? 1 : 0);
         check(await reads.GetAsync(scope, reference) is { Header.Status: ActorCore.ActorStatus.Finished } &&
@@ -155,7 +155,7 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timers", Modes.Balanced))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
         var timers = store.Messages.Values.Where(row => row.Message.Kind == NativeKinds.Timer).OrderBy(row => row.Seq).ToArray();
         if (timers.Length != 2)
@@ -180,7 +180,7 @@ internal static class ContractNativeChecks
         await Pump(owner);
         // The large released row spends the first page's credit. The other arrival cuts its page before the second timer.
         retained.Seq = store.Messages.Values.Single(row => row.Message.Id == "page-boundary").Seq + 1;
-        await Recover("suppress", Contract.RecoverMode.Resume);
+        await Recover("suppress", ActorCore.RecoverMode.Resume);
         await Pump(owner);
         var suppressed = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
         var split = suppressed.Park == parked.Park && suppressed.Row is { Status: InstanceStatus.Faulted, ParkRecovery: null } &&
@@ -193,7 +193,7 @@ internal static class ContractNativeChecks
         await store.SweepAsync();
         await ingress.SendAsync(scope, target, "retry-all-trip", "act");
         await Pump(owner);
-        await Recover("retry-all", Contract.RecoverMode.RetryAll);
+        await Recover("retry-all", ActorCore.RecoverMode.RetryAll);
         await Step();
         var current = timers.Select(timer => store.Messages.GetValueOrDefault(timer.Message.InboxKey)).ToArray();
         var rebuilt = store.Instances[parked.Row.Id].ParkRecovery is { Cursor: null } &&
@@ -215,7 +215,7 @@ internal static class ContractNativeChecks
             return;
         }
 
-        await Recover("retry-all-again", Contract.RecoverMode.RetryAll);
+        await Recover("retry-all-again", ActorCore.RecoverMode.RetryAll);
         await Step();
         check(store.Instances[parked.Row.Id].ParkRecovery is { Cursor: null } &&
             current.All(timer => ReferenceEquals(timer, store.Messages[timer!.Message.InboxKey])),
@@ -234,8 +234,8 @@ internal static class ContractNativeChecks
             offeredTrips.SequenceEqual(["suppress-trip", "retry-all-trip"]),
             "both Native frames resume exactly once and each interrupted Consumed input is replayed by RetryAll");
 
-        async Task Recover(string operation, Contract.RecoverMode mode) =>
-            await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection, mode)));
+        async Task Recover(string operation, ActorCore.RecoverMode mode) =>
+            await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection, mode)));
 
         async Task Step()
         {
@@ -268,7 +268,7 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timer", Modes.Balanced))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
         var timer = store.Messages.Values.Single(row => row.Message.Kind == NativeKinds.Timer);
         var timerKey = timer.Message.InboxKey;
@@ -297,7 +297,7 @@ internal static class ContractNativeChecks
             "the first Open rebuilds the same timer from a done marker or an absent row without a prior disposition");
 
         var admitted = await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked!.Selection!)));
+            Json.Write(new ActorCore.OperatorCommand(parked!.Selection!)));
         for (var step = 0; step < 4; step++)
         {
             now += 11;
@@ -305,7 +305,7 @@ internal static class ContractNativeChecks
         }
         var checkpoint = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
         var state = Json.Read<NativeState>(checkpoint.Row.State);
-        check(admitted.Outcome == Contract.AdmissionOutcome.Accepted && checkpoint is { Park: null, Row.Status: InstanceStatus.Finished } &&
+        check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && checkpoint is { Park: null, Row.Status: InstanceStatus.Finished } &&
             state.Waits.Count == 0 && timerOffers == 1 && state.Variables.GetValueOrDefault("result")?.GetValue<string>() == "continued" &&
             store.Messages.GetValueOrDefault(timerKey) is { Done: true, KeptBy: null } &&
             store.Messages.Values.Count(row => row.Message.Kind == NativeKinds.Timer) == 1,
@@ -395,7 +395,7 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("timer", Modes.Balanced))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
         var timer = store.Messages.Values.Single(row => row.Message.Kind == NativeKinds.Timer);
         var envelope = timer.Message;
@@ -420,7 +420,7 @@ internal static class ContractNativeChecks
             timer.Seq = store.Messages.Values.Single(row => row.Message.Id == "page-boundary").Seq + 1;
             seq = timer.Seq;
         }
-        await ingress.SendAsync(scope, target, "suppress", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await ingress.SendAsync(scope, target, "suppress", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Pump(owner);
         var interrupted = store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!;
         var suppressed = secondFault && interrupted.Park == parked.Park && interrupted.Row is
@@ -448,12 +448,12 @@ internal static class ContractNativeChecks
         }
         var retainedHandle = store.SealFoundationKeptHandle(scope.Tenant, reference.Id, key);
         var handles = explicitSelection ? new[] { sweep ? retainedHandle! : keptHandle } : null;
-        var mode = explicitSelection ? Contract.RecoverMode.Retry : Contract.RecoverMode.RetryAll;
+        var mode = explicitSelection ? ActorCore.RecoverMode.Retry : ActorCore.RecoverMode.RetryAll;
         if (preserveAfterSweep)
         {
             siblingTimer = envelope;
             await ingress.SendAsync(scope, target, "resume-swept", ActorCore.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume)));
+                Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume)));
             await worker.PollAsync();
             await worker.LoadAsync();
             await worker.FlushAsync();
@@ -472,9 +472,9 @@ internal static class ContractNativeChecks
             return;
         }
         var admitted = await ingress.SendAsync(scope, target, "retry", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(selection, mode, handles)));
+            Json.Write(new ActorCore.OperatorCommand(selection, mode, handles)));
         await Step(worker);
-        var opened = admitted.Outcome == Contract.AdmissionOutcome.Accepted && store.Instances[interrupted.Row.Id].ParkRecovery is not null &&
+        var opened = admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[interrupted.Row.Id].ParkRecovery is not null &&
             store.Messages.GetValueOrDefault(key) is { Done: false, ReleasedBy: null, KeptBy: null, Seen: 0, Trial: 0, Attempts: 0 } rebuilt &&
             rebuilt.Seq > seq && rebuilt.Message == envelope;
         check(opened, $"{mode} rebuilds the exact {(sweep ? "swept" : "present")} timer envelope with a fresh sequence in the fenced Open");
@@ -516,7 +516,7 @@ internal static class ContractNativeChecks
             {
                 failRestoredTimer = true;
                 await ingress.SendAsync(scope, target, "fail-restored-timer", ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(selection)));
+                    Json.Write(new ActorCore.OperatorCommand(selection)));
                 await Step(worker);
                 await WaitForRepark();
                 if (store.Instances[interrupted.Row.Id].Status != InstanceStatus.Faulted ||
@@ -544,7 +544,7 @@ internal static class ContractNativeChecks
                 var trigger = store.Messages.Values.Single(row => row.Message.Id == "stale-trip");
                 trigger.Seq = rebuiltTimer.Seq - 1;
                 await ingress.SendAsync(scope, target, "release-before-interruption", ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(selection)));
+                    Json.Write(new ActorCore.OperatorCommand(selection)));
                 await Step(worker);
                 await Step(worker);
                 var released = store.Instances[interrupted.Row.Id];
@@ -567,14 +567,14 @@ internal static class ContractNativeChecks
 
             var expectedAlreadyRearmed = selectInputs && variant != RearmedWhenSelected.Consumed ? 1 : 0;
             var operation = selectInputs
-                ? new Contract.OperatorCommand(selection, Contract.RecoverMode.Retry,
+                ? new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Retry,
                     [keptHandle, store.SealFoundationKeptHandle(scope.Tenant, reference.Id, retryArrival.Message.InboxKey)!])
-                : new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume);
+                : new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume);
             var repeat = await ingress.SendAsync(scope, target, "retry-again", ActorCore.Kinds.Recover, Json.Write(operation));
             if (staleTimer || variant == RearmedWhenSelected.Pending)
                 store.Messages.Values.Single(row => row.Message.Id == "retry-again").Seq = rebuiltTimer.Seq - 1;
             await Step(worker);
-            var repeated = repeat.Outcome == Contract.AdmissionOutcome.Accepted &&
+            var repeated = repeat.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 store.Instances[interrupted.Row.Id].ParkRecovery is { Cursor: null } drain &&
                 drain.AlreadyRearmed == expectedAlreadyRearmed &&
                 ReferenceEquals(rebuiltTimer, store.Messages[key]) &&
@@ -705,15 +705,15 @@ internal static class ContractNativeChecks
         var runtime = new PublicRuntime(ingress, reads);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var reference = (await runtime.StartAsync(scope, "start", NativeExecutionModel.Start("waiting", Modes.Balanced))).Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
-        var eventTarget = new Contract.Target.Event("event:approval");
+        var target = new ActorCore.Target.Ref(reference);
+        var eventTarget = new ActorCore.Target.Event("event:approval");
         await Pump(owner);
         var initialWait = store.Subscriptions.Single();
         await ingress.SendAsync(scope, target, "fault", NativeKinds.Resume, "{");
         await Pump(owner);
         var parked = await reads.GetAsync(scope, reference);
         await ingress.SendAsync(scope, eventTarget, "while-parked", "event", "before",
-            new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(1)));
+            new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(1)));
         await Pump(owner);
         var removed = parked is { Header.Status: ActorCore.ActorStatus.Faulted, Selection: not null } &&
             store.Subscriptions.Count == 0 && store.FoundationEvents.Count == 1 &&
@@ -722,7 +722,7 @@ internal static class ContractNativeChecks
         if (!removed) return;
 
         var admitted = await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked!.Selection!)));
+            Json.Write(new ActorCore.OperatorCommand(parked!.Selection!)));
         for (var pass = 0; pass < 3; pass++)
         {
             now += 11;
@@ -748,7 +748,7 @@ internal static class ContractNativeChecks
         check(folded.PlanFoundationSubscriptions(resumed.Row, scope.Tenant,
                 [new("topic", "wait", false), new("Topic", "WAIT", false)], bytes: 0) is null,
             "the restore plan refuses waits that collide under the store's ordinary subscription comparison");
-        var restored = admitted.Outcome == Contract.AdmissionOutcome.Accepted && resumed is { Park: null, Row.Status: InstanceStatus.Running } &&
+        var restored = admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && resumed is { Park: null, Row.Status: InstanceStatus.Running } &&
             store.Subscriptions.SetEquals([initialWait]) &&
             store.Subscriptions.Single() is { Tenant: var tenant, Creation: var creation } && tenant == scope.Tenant && creation == resumed.Row.Creation &&
             store.Messages.Values.All(item => item.Message.Kind is not (Kinds.Event or Kinds.Meet));

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -25,8 +24,8 @@ internal static class ParkJobGenerationChecks
         var edge = new InMemoryIngress(store, new Requests("job-generation"), "job-generation", (_, kind) => kind == ActorCore.Kinds.Recover);
         var first = NewWorker("before-Park");
         await using var original = (await new DurableHost([first]).ActivateAsync(0))!;
-        var created = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(created.Actor!.Value);
+        var created = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(created.Actor!.Value);
         var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Pump(original);
         var creation = Row().Creation;
@@ -88,7 +87,7 @@ internal static class ParkJobGenerationChecks
         async Task Open(string operation, long? earlierThan = null)
         {
             var selected = store.SealFoundationSelection(scope.Tenant, store.FoundationTurnHeader(Row()));
-            await edge.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected)));
+            await edge.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selected)));
             // Model an operator whose independent allocation precedes the still-pending ticket.
             if (earlierThan is { } sequence) store.Messages.Values.Single(r => r.Message.Id == operation).Seq = sequence - 1;
             latestPlan = null;

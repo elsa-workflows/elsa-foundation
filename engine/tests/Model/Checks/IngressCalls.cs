@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -18,8 +17,8 @@ internal static class IngressCalls
         long? due = null, TimeSpan? keepFor = null, CancellationToken cancellationToken = default) =>
         Read(await admission.StartAsync(new(tenant, operation, spec) { Due = due, KeepFor = keepFor }, cancellationToken))!;
 
-    private static Receipt? Read(Contract.Admission? admission) => admission is null ? null
-        : new(admission.Actor!.Value.Id, admission.Outcome == Contract.AdmissionOutcome.Duplicate);
+    private static Receipt? Read(ActorCore.Admission? admission) => admission is null ? null
+        : new(admission.Actor!.Value.Id, admission.Outcome == ActorCore.AdmissionOutcome.Duplicate);
 
     /// <returns>True for a new message, false for a duplicate and null for a refusal.</returns>
     internal static async Task<bool?> AdmitDirectAsync(this RootAdmission admission, string tenant, string reference, string id,
@@ -42,20 +41,20 @@ internal static class IngressCalls
             ? ReadDirect(await admission.SendAsync(message with { Due = dueAt }, cancellationToken))
             : DirectResult.Refused;
 
-    private static DirectResult ReadDirect(Contract.Admission? admission) => admission switch
+    private static DirectResult ReadDirect(ActorCore.Admission? admission) => admission switch
     {
         null => DirectResult.Expired,
-        { Outcome: Contract.AdmissionOutcome.Accepted } => DirectResult.Accepted,
-        { Outcome: Contract.AdmissionOutcome.Duplicate } => DirectResult.Duplicate,
-        { Reason: Contract.RefusalReason.TargetMismatch } => DirectResult.MissingTarget,
+        { Outcome: ActorCore.AdmissionOutcome.Accepted } => DirectResult.Accepted,
+        { Outcome: ActorCore.AdmissionOutcome.Duplicate } => DirectResult.Duplicate,
+        { Reason: ActorCore.RefusalReason.TargetMismatch } => DirectResult.MissingTarget,
         _ => DirectResult.Refused
     };
 
-    internal static async Task<Contract.Admission> StartAsync(this RootAdmission admission, string tenant, string operation, StartSpec spec,
+    internal static async Task<ActorCore.Admission> StartAsync(this RootAdmission admission, string tenant, string operation, StartSpec spec,
         long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.StartAsync(new(tenant, operation, spec) { Due = due, KeepFor = keepFor }, token))!;
 
-    internal static async Task<Contract.Admission> SendAsync(this RootAdmission admission, string tenant, ActorCore.ActorRef reference,
+    internal static async Task<ActorCore.Admission> SendAsync(this RootAdmission admission, string tenant, ActorCore.ActorRef reference,
         string id, string kind, string? payload, long? due, TimeSpan? keepFor, CancellationToken token) =>
         (await admission.SendAsync(new(tenant, reference.Id, id, kind, payload) { Due = due, KeepFor = keepFor }, token))!;
 

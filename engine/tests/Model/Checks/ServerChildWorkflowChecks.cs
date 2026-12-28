@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -62,9 +61,9 @@ internal static class ServerChildWorkflowChecks
         await using var db = Open();
         await service.StartAsync(token);
         await CheckCreatorParkAsync();
-        var result = await foundation.SendAsync(scope, new Contract.Target.Start(
+        var result = await foundation.SendAsync(scope, new ActorCore.Target.Start(
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("parent"))), "parent-1", ActorCore.Kinds.Start, cancellationToken: token);
-        Check(result.Outcome == Contract.AdmissionOutcome.Accepted && result.Actor is not null, "the authored parent was admitted");
+        Check(result.Outcome == ActorCore.AdmissionOutcome.Accepted && result.Actor is not null, "the authored parent was admitted");
         var reference = result.Actor!.Value;
         var waiting = await WaitForAsync(reference, image => image.Children is not null, service);
         string? childRef;
@@ -124,8 +123,8 @@ internal static class ServerChildWorkflowChecks
             await NativeLeafCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, leafCancel, token);
             if (settlementCancel is not null)
                 await NativeChildSettlementCancelChecks.VerifyAsync(Open, scope, nextFoundation, nextFoundation, settlementCancel, token);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "arm-child-fault", ChildFixtureActor.ArmFault,
-                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the successor admitted the child's timer trigger");
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(childReference), "arm-child-fault", ChildFixtureActor.ArmFault,
+                cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the successor admitted the child's timer trigger");
             var parkedChild = await WaitForAsync(childReference, image => image.ParkAt is not null, successor);
             var awaitingAfterPark = await WaitForAsync(reference, image => image.Revision > 1, successor);
             Check(parkedChild.Revision == 3 && awaitingAfterPark is { Status: InstanceStatus.Running, Revision: 2, Children: not null },
@@ -139,13 +138,13 @@ internal static class ServerChildWorkflowChecks
             Check(await displaced.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
                 "the replacement epoch can still commit its next exact parent revision");
             var parked = (await nextFoundation.GetAsync(scope, childReference, token))!;
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "recover-child", ActorCore.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(childReference), "recover-child", ActorCore.Kinds.Recover,
+                Json.Write(new ActorCore.OperatorCommand(parked.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "selected Recover is admitted for the exact child Park");
             await WaitForAsync(childReference, image => image.Status == InstanceStatus.Running && image.Revision == 4, successor);
-            var release = await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "release-1",
+            var release = await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(childReference), "release-1",
                 NativeKinds.Resume, Gate.Open("gate"), cancellationToken: token);
-            Check(release.Outcome == Contract.AdmissionOutcome.Accepted, "the successor accepted a signal to the exact child reference");
+            Check(release.Outcome == ActorCore.AdmissionOutcome.Accepted, "the successor accepted a signal to the exact child reference");
             var parent = await WaitForAsync(reference, image => image.Status != InstanceStatus.Running, successor);
             Check(parent.Status == InstanceStatus.Finished && parent.Revision == 3, "the parent's child continuation committed once");
             var state = Json.Read<NativeState>(parent.State!);
@@ -159,8 +158,8 @@ internal static class ServerChildWorkflowChecks
                 await birth.ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved,
                 "the committed parent checkpoint disarms the absent issue in the same epoch; child finish alone does not release");
             var endedChild = (await nextFoundation.GetAsync(scope, childReference, token))!;
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(childReference), "delete-child", ActorCore.Kinds.Delete,
-                Json.Write(new Contract.OperatorCommand(endedChild.Selection)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(childReference), "delete-child", ActorCore.Kinds.Delete,
+                Json.Write(new ActorCore.OperatorCommand(endedChild.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the exact terminal selection admits attached child retirement");
             while (await nextFoundation.GetAsync(scope, childReference, token) is not null) await Task.Delay(15, token);
             Check(await nextFoundation.GetAsync(scope, reference, token) is { Header.Status: ActorCore.ActorStatus.Finished },
@@ -170,7 +169,7 @@ internal static class ServerChildWorkflowChecks
                 await ChildBirthProofChecks.InvalidSignature(birth).ConfirmAsync(Open, scope, token) == FoundationChildBirthProof.Unresolved &&
                 await birth.ConfirmAsync(Open, ContractScopes.Bind("other-tenant"), token) == FoundationChildBirthProof.Unresolved,
                 "only the exact committed and retired birth authorizes release");
-            var cancellation = await nextFoundation.SendAsync(scope, new Contract.Target.Start(
+            var cancellation = await nextFoundation.SendAsync(scope, new ActorCore.Target.Start(
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("cancel-parent"))), "cancel-parent-1", ActorCore.Kinds.Start,
                 cancellationToken: token);
             var cancelParent = cancellation.Actor!.Value;
@@ -179,8 +178,8 @@ internal static class ServerChildWorkflowChecks
             while ((cancelChild = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_actor" WHERE "Parent" = {inRace.Actor.Id}
                 """).SingleOrDefaultAsync(token)) is null) await Task.Delay(15, token);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(cancelParent), "cancel-dispatch", NativeKinds.Resume,
-                Gate.Open("win"), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(cancelParent), "cancel-dispatch", NativeKinds.Resume,
+                Gate.Open("win"), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the other branch wins the parent's authored race");
             var cancelledChild = await WaitForAsync(new(cancelChild), image => image.Status == InstanceStatus.Cancelled, successor);
             var afterCancel = await WaitForAsync(cancelParent, image => image.Children is null, successor);
@@ -193,7 +192,7 @@ internal static class ServerChildWorkflowChecks
             await CheckParkedAttachedTerminationAsync("authored", fromParent: true);
             await CheckParkedAttachedTerminationAsync("selected", fromParent: false);
 
-            var cascadeAdmitted = await nextFoundation.SendAsync(scope, new Contract.Target.Start(
+            var cascadeAdmitted = await nextFoundation.SendAsync(scope, new ActorCore.Target.Start(
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("cascade-parent"))), "cascade-parent-1", ActorCore.Kinds.Start,
                 cancellationToken: token);
             var cascadeReference = cascadeAdmitted.Actor!.Value;
@@ -207,36 +206,36 @@ internal static class ServerChildWorkflowChecks
                 if (children.Count != 2) await Task.Delay(15, token);
             } while (children.Count != 2);
             var parkedCascadeChild = new ActorCore.ActorRef(children[0]);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(parkedCascadeChild), "park-for-cascade", ChildFixtureActor.Fault,
-                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the cascade fixture admits a fault on an attached child");
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(parkedCascadeChild), "park-for-cascade", ChildFixtureActor.Fault,
+                cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the cascade fixture admits a fault on an attached child");
             await WaitForAsync(parkedCascadeChild, image => image.ParkAt is not null, successor);
             var selected = (await nextFoundation.GetAsync(scope, cascadeReference, token))!.Selection;
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(cascadeReference), "terminate-parent", ActorCore.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(selected)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(cascadeReference), "terminate-parent", ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(selected)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the operator terminates the exact parent while both children are waiting");
             var terminated = await WaitForAsync(cascadeReference, image => image.Status == InstanceStatus.Cancelled, successor);
             foreach (var childToCancel in children)
                 await WaitForAsync(new(childToCancel), image => image is { Status: InstanceStatus.Cancelled, ParkAt: null }, successor);
             Check(terminated.Children is null, "the committed parent Terminate cascades to both exact children, including the parked child");
-            var bulkAdmitted = await nextFoundation.SendAsync(scope, new Contract.Target.Start(
+            var bulkAdmitted = await nextFoundation.SendAsync(scope, new ActorCore.Target.Start(
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("bulk-parent"))), "bulk-parent-1", ActorCore.Kinds.Start,
                 cancellationToken: token);
             var bulkParent = bulkAdmitted.Actor!.Value;
             await WaitForAsync(bulkParent, image => image.Status == InstanceStatus.Running, successor);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "spawn-and-terminate", ChildFixtureActor.SpawnAndTerminate,
-                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "a parent starts a child and ends it in the same turn");
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(bulkParent), "spawn-and-terminate", ChildFixtureActor.SpawnAndTerminate,
+                cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "a parent starts a child and ends it in the same turn");
             await WaitForAsync(bulkParent, image => image is { Revision: > 2, Children: null }, successor);
             await CheckOnlyChildEndedAsync(db, bulkParent, token);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "bulk-spawn", ChildFixtureActor.Spawn,
-                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the bounded cascade fixture starts one registry larger than a page");
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(bulkParent), "bulk-spawn", ChildFixtureActor.Spawn,
+                cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the bounded cascade fixture starts one registry larger than a page");
             var registry = await WaitForAsync(bulkParent, image => ChildRegistry.Read(image.Children).Count > CascadeProtocol.PageLimit, successor);
             var last = ChildRegistry.Read(registry.Children)[^1].Id;
             var lastReference = await db.Database.SqlQuery<string>($"""
                 SELECT "Reference" AS "Value" FROM "elsa_engine_root" WHERE "Actor" = {last}
                 """).SingleAsync(token);
             var bulkSelection = (await nextFoundation.GetAsync(scope, bulkParent, token))!.Selection;
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(bulkParent), "bulk-terminate", ActorCore.Kinds.Terminate,
-                Json.Write(new Contract.OperatorCommand(bulkSelection)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(bulkParent), "bulk-terminate", ActorCore.Kinds.Terminate,
+                Json.Write(new ActorCore.OperatorCommand(bulkSelection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the operator admits the large parent's Terminate");
             await WaitForAsync(new(lastReference), image => image.Status == InstanceStatus.Cancelled, successor);
             Check(!await db.Database.SqlQuery<bool>($"""
@@ -244,7 +243,7 @@ internal static class ServerChildWorkflowChecks
                 """).SingleAsync(token), "the durable second cascade page reaches its child and clears the ledger");
             if (protection is not null)
             {
-                var detached = await nextFoundation.SendAsync(scope, new Contract.Target.Start(
+                var detached = await nextFoundation.SendAsync(scope, new ActorCore.Target.Start(
                     Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("detached-parent"))),
                     "detached-parent", ActorCore.Kinds.Start, cancellationToken: token);
                 var detachedParent = detached.Actor!.Value;
@@ -273,8 +272,8 @@ internal static class ServerChildWorkflowChecks
         async Task CheckCreatorParkAsync()
         {
             var (parent, parkedRef, creatorId) = await ParkCreatorAsync("terminate");
-            Check((await foundation.SendAsync(scope, new Contract.Target.Ref(parent), "terminate-faulted-creator",
-                ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await foundation.SendAsync(scope, new ActorCore.Target.Ref(parent), "terminate-faulted-creator",
+                ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the original owner accepts the parent's exact request to terminate the child's Park");
             await WaitForAsync(parkedRef, row => row is { Revision: 2, Status: InstanceStatus.Cancelled, ParkAt: null }, service);
             await WaitForAsync(parent, row => row.Children is null, service);
@@ -283,9 +282,9 @@ internal static class ServerChildWorkflowChecks
 
             (parent, parkedRef, creatorId) = await ParkCreatorAsync("recover");
             var parkedView = await foundation.GetAsync(scope, parkedRef, token);
-            Check(parkedView?.Selection is { } selection && await foundation.SendAsync(scope, new Contract.Target.Ref(parkedRef),
-                "recover-creator", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
-                is { Outcome: Contract.AdmissionOutcome.Accepted }, "the first owner admits selected Recover for the creator Park");
+            Check(parkedView?.Selection is { } selection && await foundation.SendAsync(scope, new ActorCore.Target.Ref(parkedRef),
+                "recover-creator", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
+                is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the first owner admits selected Recover for the creator Park");
             var afterRecovery = await WaitForAsync(parkedRef, row => row.Revision == 2, service);
             var refusedRecovery = Json.Write(new { Outcome = "refused", Operation = "recover-creator", Reason = "plan" });
             Check(afterRecovery is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
@@ -293,18 +292,18 @@ internal static class ServerChildWorkflowChecks
                 await db.Journal.AnyAsync(row => row.Actor == afterRecovery.Actor.Id && row.Revision == 2 &&
                     row.Entries == refusedRecovery, token),
                 "Recover records a plan refusal and retains the creator when Native has no committed state");
-            Check(await foundation.SendAsync(scope, new Contract.Target.Ref(parent), "terminate-recovery-refused-child",
-                ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await foundation.SendAsync(scope, new ActorCore.Target.Ref(parent), "terminate-recovery-refused-child",
+                ChildFixtureActor.TerminateChild, parkedRef.Id, cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the parent can terminate the child after the recovery refusal");
             await WaitForAsync(parkedRef, row => row is { Revision: 3, Status: InstanceStatus.Cancelled, ParkAt: null }, service);
             await WaitForAsync(parent, row => row.Children is null, service);
 
             async Task<(ActorCore.ActorRef Parent, ActorCore.ActorRef Child, string CreatorId)> ParkCreatorAsync(string operation)
             {
-                var admitted = await foundation.SendAsync(scope, new Contract.Target.Start(
+                var admitted = await foundation.SendAsync(scope, new ActorCore.Target.Start(
                     Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start("creator-fault-parent"))),
                     operation + "-creator-fault-parent", ActorCore.Kinds.Start, cancellationToken: token);
-                Check(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the first owner admits the creator-fault parent");
+                Check(admitted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the first owner admits the creator-fault parent");
                 var target = admitted.Actor!.Value;
                 var registered = await WaitForAsync(target, row => row.Children is not null, service);
                 var exactChild = ChildRegistry.Read(registered.Children).Single();
@@ -329,7 +328,7 @@ internal static class ServerChildWorkflowChecks
 
         async Task CheckParkedAttachedTerminationAsync(string lane, bool fromParent)
         {
-            var added = await nextFoundation.SendAsync(scope, new Contract.Target.Start(
+            var added = await nextFoundation.SendAsync(scope, new ActorCore.Target.Start(
                 Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.Start(NativeExecutionModel.Start(fromParent ? "nested-parent" : "job-parent"))),
                 lane + "-parent", ActorCore.Kinds.Start, cancellationToken: token);
             var parent = added.Actor!.Value;
@@ -343,19 +342,19 @@ internal static class ServerChildWorkflowChecks
             if (descendant is not null)
                 await WaitForAsync(new(descendant), image => image.Status == InstanceStatus.Running, successor);
             else await partner.Entered.Task.WaitAsync(token);
-            Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(attached), lane + "-park", ChildFixtureActor.Fault,
-                cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, $"the {lane} child fault is admitted");
+            Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(attached), lane + "-park", ChildFixtureActor.Fault,
+                cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, $"the {lane} child fault is admitted");
             var parkedChild = await WaitForAsync(attached, image => image.ParkAt is not null, successor);
             var view = (await nextFoundation.GetAsync(scope, attached, token))!;
             if (fromParent)
             {
-                Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(attached), "attached-park-delete", ActorCore.Kinds.Delete,
-                    Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(attached), "attached-park-delete", ActorCore.Kinds.Delete,
+                    Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "the selected parked Delete reaches the attached child for durable refusal");
                 await WaitForAsync(attached, image => image.ParkAt == parkedChild.ParkAt && image.Revision == parkedChild.Revision + 1, successor);
-                Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(attached), "attached-park-then-delete", ActorCore.Kinds.Terminate,
-                    Json.Write(new Contract.OperatorCommand(view.Selection, ThenDelete: true, ExpectedTarget: attached)),
-                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(attached), "attached-park-then-delete", ActorCore.Kinds.Terminate,
+                    Json.Write(new ActorCore.OperatorCommand(view.Selection, ThenDelete: true, ExpectedTarget: attached)),
+                    cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "the selected parked compound reaches the attached child for durable refusal");
                 await WaitForAsync(attached, image => image.ParkAt == parkedChild.ParkAt && image.Revision == parkedChild.Revision + 2, successor);
                 var refusals = await db.Database.SqlQuery<string>($"""
@@ -364,13 +363,13 @@ internal static class ServerChildWorkflowChecks
                     """).ToArrayAsync(token);
                 Check(refusals.Length == 2 && refusals.All(entry => entry.Contains("\"Reason\":\"outstanding\"", StringComparison.Ordinal)),
                     "unsupported parked Delete and compound leave the exact Park held with durable refusal entries");
-                Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(parent), lane + "-terminate", ChildFixtureActor.TerminateChild,
-                    childId, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(parent), lane + "-terminate", ChildFixtureActor.TerminateChild,
+                    childId, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "the exact parent receives an authored request to use the foundation Terminate control");
             }
             else
-                Check((await nextFoundation.SendAsync(scope, new Contract.Target.Ref(attached), lane + "-terminate", ActorCore.Kinds.Terminate,
-                    Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                Check((await nextFoundation.SendAsync(scope, new ActorCore.Target.Ref(attached), lane + "-terminate", ActorCore.Kinds.Terminate,
+                    Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "the selected Terminate admits an exact parked attached child");
             await WaitForAsync(attached, image => image is { Status: InstanceStatus.Cancelled, ParkAt: null, Jobs: null }, successor);
             await WaitForAsync(parent, image => image.Children is null, successor);

@@ -32,7 +32,7 @@ public static partial class ServerHosting
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken) =>
             admission.ReadEventStartPageAsync(tenant, after, through, limit, cancellationToken);
 
-        public Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
+        public Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
             ProtectRootStartAsync protect, CancellationToken cancellationToken) =>
             admission.AdmitEventStartAsync(tenant, target, start, protect, cancellationToken);
 

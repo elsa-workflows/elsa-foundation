@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -31,7 +32,7 @@ internal static class ServerHeldDirectChecks
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(Build());
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "start", NativeExecutionModel.Start(Definition), cancellationToken: stop);
-        Check(started.Outcome == Contract.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
+        Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
         var actor = started.Actor!.Value;
         var requests = new Requests();
         var transport = new EdgeLink(requests);

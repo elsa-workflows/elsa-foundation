@@ -134,8 +134,8 @@ internal static class RetainedRootResponseChecks
             Require(!absent.Present && absent.Payload is null, "a terminal turn without an authored response records committed absence");
             var oversized = await WaitForResponseAsync(handoff, large);
             Require(oversized is { Present: true, Payload: null }, "an oversized first response yields a bounded durable marker");
-            var passed = await ingress.SendAsync(Scope, new Contract.Target.Ref(response.Actor), "finish-response", "finish", cancellationToken: token);
-            Require(passed.Outcome == Contract.AdmissionOutcome.Accepted, "a second response runs in a later turn");
+            var passed = await ingress.SendAsync(Scope, new ActorCore.Target.Ref(response.Actor), "finish-response", "finish", cancellationToken: token);
+            Require(passed.Outcome == ActorCore.AdmissionOutcome.Accepted, "a second response runs in a later turn");
             while ((await reads.GetAsync(Scope, response.Actor, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                 await Task.Delay(20, token);
             Require(await retention.Policies.TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.Zero),
@@ -172,7 +172,7 @@ internal static class RetainedRootResponseChecks
                 observed = offer;
                 return ValueTask.FromResult(true);
             }, token);
-            return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } started } && observed is { } pending && started == pending.Actor
+            return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } started } && observed is { } pending && started == pending.Actor
                 ? pending : throw new InvalidOperationException("The prepared root has no accepted physical birth.");
         }
 
@@ -208,7 +208,7 @@ internal static class RetainedRootResponseChecks
         {
             turn.State = "{}";
             if (turn.Inbox.Single().Kind == ActorCore.Kinds.Start) turn.SetHeader(turn.Header.TypeData, turn.Header.Labels);
-            var response = (Contract.IRetainedRootResponseTurn)turn;
+            var response = (ActorCore.IRetainedRootResponseTurn)turn;
             if (turn.Inbox.Single().Kind == "finish")
             {
                 response.RetainFirstResponse(ResponseKey, Second);

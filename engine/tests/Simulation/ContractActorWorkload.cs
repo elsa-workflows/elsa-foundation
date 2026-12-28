@@ -83,8 +83,8 @@ internal static partial class ContractActorWorkload
         await driver.TakeOver();
         await driver.Pass(18);
 
-        var rebound = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(left), "rebind", "rebind", Json.Write(LaterDefinition));
-        Require(rebound.Outcome == Contract.AdmissionOutcome.Accepted, "the counter rebind was refused");
+        var rebound = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(left), "rebind", "rebind", Json.Write(LaterDefinition));
+        Require(rebound.Outcome == ActorCore.AdmissionOutcome.Accepted, "the counter rebind was refused");
         await driver.Pass(12);
         for (var action = 0; action < actions; action++)
         {
@@ -119,11 +119,11 @@ internal static partial class ContractActorWorkload
             if (await driver.Reads.GetAsync(scope, child) is null) unborn.Add(child);
         Require(unborn.Count > 0, "the cancellation witness needs a child whose owner has yet to take its scope");
 
-        var forged = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(finishing), "forged-notice", ActorCore.Kinds.ChildFinished,
+        var forged = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(finishing), "forged-notice", ActorCore.Kinds.ChildFinished,
             Json.Write(new ActorCore.ChildFinished(finishingChildren[0], ActorCore.ActorStatus.Finished, "1", Final: true)));
-        Require(forged.Outcome == Contract.AdmissionOutcome.Refused, "outside ingress admitted a child completion");
-        var cancel = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(cancelling), "cancel", "cancel");
-        Require(cancel.Outcome == Contract.AdmissionOutcome.Accepted, "the family cancel input was refused");
+        Require(forged.Outcome == ActorCore.AdmissionOutcome.Refused, "outside ingress admitted a child completion");
+        var cancel = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(cancelling), "cancel", "cancel");
+        Require(cancel.Outcome == ActorCore.AdmissionOutcome.Accepted, "the family cancel input was refused");
         await driver.Pass(12);
 
         var remote = await driver.StartElsewhere(finishingChildren.Select(child => (scope, child)).ToArray());
@@ -171,18 +171,18 @@ internal static partial class ContractActorWorkload
         async Task<ActorCore.ActorRef> Begin(string callerKey, Models.WorkflowStart start)
         {
             var receipt = await runtime.StartAsync(scope, "start", start, callerKey);
-            Require(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start of {callerKey} was refused");
+            Require(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"start of {callerKey} was refused");
             return receipt.Actor!.Value;
         }
 
         async Task Add(ActorCore.ActorRef subject, string token, ActorCore.ActorRef? next = null, bool hold = false)
         {
-            var target = new Contract.Target.Ref(subject);
+            var target = new ActorCore.Target.Ref(subject);
             var payload = Json.Write(new Add(token, next?.Id, hold));
             trace.Add($"send {token} to {(subject == left ? "left" : "right")}, hold {hold}, forward {next.HasValue}");
             var sent = await driver.Ingress.SendAsync(scope, target, token, "add", payload);
             var again = await driver.Ingress.SendAsync(scope, target, token, "add", payload);
-            Require(sent.Outcome == Contract.AdmissionOutcome.Accepted && again.Outcome == Contract.AdmissionOutcome.Duplicate,
+            Require(sent.Outcome == ActorCore.AdmissionOutcome.Accepted && again.Outcome == ActorCore.AdmissionOutcome.Duplicate,
                 $"the ingress retry did not deduplicate {token}");
             (subject == left ? leftInputs : rightInputs).Add(token);
             if (next is not null) forwarded.Add(token + ">");

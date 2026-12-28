@@ -3,7 +3,6 @@ using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -12,7 +11,7 @@ internal sealed partial class RootAdmission
     private RootIssuer? _atomicStartIssuer;
 
     /// <summary>Admits a start in the transaction in which the host protects its executable. Both use the same database.</summary>
-    internal async Task<Contract.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
+    internal async Task<ActorCore.Admission?> AdmitAtomicRootStartAsync(string tenant, string operation, StartSpec spec,
         ProtectAndAdmitRootStartAsync protectAndCommit, CancellationToken token, CancellationToken caller)
     {
         FoundationRootCreator.RequireCreator(operation, spec);
@@ -53,11 +52,11 @@ internal sealed partial class RootAdmission
         {
             attempt?.Committed();
             wake?.Send([actor.Partition]);
-            return new(Contract.AdmissionOutcome.Accepted, new(root.Reference));
+            return new(ActorCore.AdmissionOutcome.Accepted, new(root.Reference));
         }
         if (refusal is not null) return refusal.Admission;
         if (started is not null) return Duplicate(started);
-        throw new RootAdmissionRefused(Contract.RefusalReason.TargetMismatch, TimeSpan.Zero);
+        throw new RootAdmissionRefused(ActorCore.RefusalReason.TargetMismatch, TimeSpan.Zero);
 
         Task<string?> FindStartedAsync(CancellationToken ct) =>
             Store.RunAsync((store, stop) => new AdmissionStore.StartTransaction(store).FindStartedAsync(tenant, digest, stop), ct, readOnly: true);
@@ -85,7 +84,7 @@ internal sealed partial class RootAdmission
             return false;
         }
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
+        static ActorCore.Admission Duplicate(string reference) => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     private async Task<RootIssuer> ReadAtomicStartIssuerAsync(CancellationToken token)

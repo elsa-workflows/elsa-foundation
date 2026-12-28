@@ -82,9 +82,9 @@ internal static class ActorInboxChecks
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("hold-order"), "hold-order");
         Contract.IActorReads reads = new ActorList(store, 16);
         var probe = new HeldProbe();
-        var start = new Contract.Target.Start(new(probe.Type, "probe"));
+        var start = new ActorCore.Target.Start(new(probe.Type, "probe"));
         var subject = (await ingress.SendAsync(scope, start, "begin", ActorCore.Kinds.Start)).Actor!.Value;
-        var target = new Contract.Target.Ref(subject);
+        var target = new ActorCore.Target.Ref(subject);
         var owner = await Activate("hold-first");
         await Pump(owner);
         await ingress.SendAsync(scope, target, "a", "fc-hold");
@@ -92,7 +92,7 @@ internal static class ActorInboxChecks
         await ingress.SendAsync(scope, target, "b", "fc-hold");
         await Pump(owner);
         var duplicate = await ingress.SendAsync(scope, target, "a", "fc-hold");
-        check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && (await reads.InboxAsync(scope, subject)).Items is
+        check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && (await reads.InboxAsync(scope, subject)).Items is
             [{ Id: "a", State: Contract.DeliveryState.Held }, { Id: "b", State: Contract.DeliveryState.Held }] &&
             Applied().Count == 0, "Hold keeps multiple public messages unconsumed in their original order");
 

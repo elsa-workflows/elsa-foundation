@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -195,7 +194,7 @@ internal static class ServerRootStateFamilyChecks
         async Task<string> Birth(string definition, int pad)
         {
             var started = await runtime.StartAsync(scope, definition + "-" + pads.Count, NativeExecutionModel.Start(definition), cancellationToken: ct);
-            Check(started.Outcome == Contract.AdmissionOutcome.Accepted, $"the store admits a public start of {definition}");
+            Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the store admits a public start of {definition}");
             pads.Add(started.Actor!.Value.Id, pad);
             return started.Actor!.Value.Id;
         }

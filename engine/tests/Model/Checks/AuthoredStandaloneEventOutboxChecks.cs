@@ -111,8 +111,8 @@ internal static class AuthoredStandaloneEventOutboxChecks
         var isolated = await StartAsync(Isolated, "test-author", "author");
         var local = await StartAsync(Scope, "local");
         var rollback = await StartAsync(Scope, "rollback");
-        var outside = await ingress.SendAsync(Scope, new Contract.Target.Event(Key), "outside", "event", First, cancellationToken: token);
-        Require(outside.Outcome == Contract.AdmissionOutcome.Accepted, "outside publication is accepted through its own ingress route");
+        var outside = await ingress.SendAsync(Scope, new ActorCore.Target.Event(Key), "outside", "event", First, cancellationToken: token);
+        Require(outside.Outcome == ActorCore.AdmissionOutcome.Accepted, "outside publication is accepted through its own ingress route");
         Require((await outbox.ReadAsync(cancellationToken: token)).Count == 0,
             "admitted creators and outside Event ingress do not produce authored transfers");
 
@@ -163,9 +163,9 @@ internal static class AuthoredStandaloneEventOutboxChecks
 
         async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string operation, string? mode = null)
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(Publisher.ActorType, mode ?? operation, "{}")),
                 operation, ActorCore.Kinds.Start, cancellationToken: token);
-            return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } started }
+            return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } started }
                 ? started : throw new InvalidOperationException($"The fixture start {operation} was refused as {result}.");
         }
 

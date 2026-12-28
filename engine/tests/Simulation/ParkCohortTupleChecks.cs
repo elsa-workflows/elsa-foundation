@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -47,9 +46,9 @@ internal static class ParkCohortTupleChecks
             }
         });
         await using var first = await Activate(Owner("before-interruption"));
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(first);
         await ingress.SendAsync(scope, target, "park", "fault");
         await Pump(first);
@@ -139,8 +138,8 @@ internal static class ParkCohortTupleChecks
         {
             var selection = (await reads.GetAsync(scope, actor))!.Selection;
             var result = await ingress.SendAsync(scope, target, id, ActorCore.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume)));
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+                Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume)));
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The recovery fixture could not admit {id}.");
         }
     }
@@ -165,8 +164,8 @@ internal static class ParkCohortTupleChecks
         });
         var old = Worker("tie-original");
         await using var first = await Activate(old);
-        var actor = (await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start)).Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var actor = (await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start)).Actor!.Value;
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(first);
         await ingress.SendAsync(scope, target, "park", "fault");
         await Pump(first);
@@ -176,7 +175,7 @@ internal static class ParkCohortTupleChecks
         await Pump(first);
         var park = (await reads.GetAsync(scope, actor))!.Selection!;
         await ingress.SendAsync(scope, target, "open", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(park, Contract.RecoverMode.Resume)));
+            Json.Write(new ActorCore.OperatorCommand(park, ActorCore.RecoverMode.Resume)));
         for (var pass = 0; pass < 8; pass++)
         {
             now += 20;
@@ -250,8 +249,8 @@ internal static class ParkCohortTupleChecks
         });
         var old = Owner("before-ordinary-tie");
         await using var first = await Activate(old);
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "")), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         await Pump(first);
         await ingress.SendAsync(scope, target, "arm", "arm");
         await Pump(first);

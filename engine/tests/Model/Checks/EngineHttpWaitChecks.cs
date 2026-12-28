@@ -149,14 +149,14 @@ internal static class EngineHttpWaitChecks
             Require((await PublishAsync(ContractScopes.Bind("other-tenant"))).Error == "no waiter" &&
                 await fixture.EventCount(token) == before && await StateAsync(reference) == ActorCore.ActorStatus.Running,
                 "another tenant cannot publish to the committed wait or leave a receipt");
-            Require(await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(reference), "park-request", ParkProbe.InvalidWait, cancellationToken: token)
-                is { Outcome: Contract.AdmissionOutcome.Accepted }, "the actor admits the fixture's faulting input");
+            Require(await fixture.Ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "park-request", ParkProbe.InvalidWait, cancellationToken: token)
+                is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the actor admits the fixture's faulting input");
             var parked = await AwaitViewAsync(reference, view => view.Park is not null);
             Require((await PublishAsync(scope)).Error == "no waiter" && await fixture.EventCount(token) == before,
                 "the unresolved Park has no live wait and a held request leaves no durable receipt");
-            Require(await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(reference), "recover-park", ActorCore.Kinds.Recover,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token)
-                is { Outcome: Contract.AdmissionOutcome.Accepted }, "the provider admits Recover for the exact Park selection");
+            Require(await fixture.Ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "recover-park", ActorCore.Kinds.Recover,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(parked.Selection)), cancellationToken: token)
+                is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the provider admits Recover for the exact Park selection");
             await AwaitViewAsync(reference, view => view is { Park: null, Header.Status: ActorCore.ActorStatus.Running });
             var resumed = await PublishAsync(scope);
             Require(resumed is { Channel: "response", Error: null } &&
@@ -165,8 +165,8 @@ internal static class EngineHttpWaitChecks
             await AwaitViewAsync(reference, view => view.Header.Status == ActorCore.ActorStatus.Finished);
             Require(await fixture.EventCount(token) == before + 1, "only the successfully matched request retains an event receipt");
 
-            async Task<Contract.Reply> PublishAsync(Contract.BoundScope tenant) => await fixture.Ingress.RequestAsync(tenant,
-                new Contract.Target.Event(key), operation, ActorCore.Kinds.Terminate, payload, null,
+            async Task<ActorCore.Reply> PublishAsync(Contract.BoundScope tenant) => await fixture.Ingress.RequestAsync(tenant,
+                new ActorCore.Target.Event(key), operation, ActorCore.Kinds.Terminate, payload, null,
                 new(null, await fixture.Clock(token) + 5_000), token);
         }
 
@@ -187,7 +187,7 @@ internal static class EngineHttpWaitChecks
                 // that commits the new wait. Other keyed statements run meanwhile on other sessions (the pump's, for
                 // other keys), so the waiting session is known by whom it waits for, not by what it sent.
                 var publication = await race.EnteringMatch.Task.WaitAsync(token);
-                await fixture.Ingress.SendAsync(scope, new Contract.Target.Ref(failing), "fail-meanwhile", ParkProbe.InvalidWait, cancellationToken: token);
+                await fixture.Ingress.SendAsync(scope, new ActorCore.Target.Ref(failing), "fail-meanwhile", ParkProbe.InvalidWait, cancellationToken: token);
                 await AwaitViewAsync(failing, view => view.Park is not null);
                 later = StartAsync("sequence", order);
                 while (!await race.IsBlockingAsync(publication, token)) await Task.Delay(15, token);
@@ -205,8 +205,8 @@ internal static class EngineHttpWaitChecks
             using var resumed = await PostAsync("sequence", order, "cancel");
             Require(resumed.IsSuccessStatusCode, "a new publication reaches the later registered wait");
 
-            async Task<Contract.Reply> PublishAsync(long waitFor) => await fixture.Ingress.RequestAsync(scope,
-                new Contract.Target.Event(key), operation, ActorCore.Kinds.Event, payload, null,
+            async Task<ActorCore.Reply> PublishAsync(long waitFor) => await fixture.Ingress.RequestAsync(scope,
+                new ActorCore.Target.Event(key), operation, ActorCore.Kinds.Event, payload, null,
                 new(null, await fixture.Clock(token) + waitFor), token);
         }
 

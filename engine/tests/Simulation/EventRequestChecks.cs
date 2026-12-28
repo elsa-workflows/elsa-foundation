@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -99,9 +98,9 @@ internal static class EventRequestChecks
 
         var bound = new EventIngress(store, requests, "caller");
         var scope = ContractScopes.Bind("acme");
-        var eventTarget = new Contract.Target.Event("typed");
-        var keep = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
-        var options = new Contract.RequestOptions(null, now + 60_000);
+        var eventTarget = new ActorCore.Target.Event("typed");
+        var keep = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(1));
+        var options = new ActorCore.RequestOptions(null, now + 60_000);
         await EventRouting.SubscribeAsync(store, starter with { Key = "other_typed" }, 2);
         var missedTyped = bound.RequestAsync(scope, eventTarget, "typed-request", "typed", keep, options);
         check(missedTyped.IsCompletedSuccessfully &&

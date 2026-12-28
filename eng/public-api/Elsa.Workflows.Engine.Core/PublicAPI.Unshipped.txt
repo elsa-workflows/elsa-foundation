@@ -278,34 +278,6 @@ Elsa.Workflows.Engine.Core.ActorView.Park.get -> Elsa.Workflows.Engine.Core.Park
 Elsa.Workflows.Engine.Core.ActorView.Park.init -> void
 Elsa.Workflows.Engine.Core.ActorView.Selection.get -> string?
 Elsa.Workflows.Engine.Core.ActorView.Selection.init -> void
-Elsa.Workflows.Engine.Core.AddOptions
-Elsa.Workflows.Engine.Core.AddOptions.<Clone>$() -> Elsa.Workflows.Engine.Core.AddOptions!
-Elsa.Workflows.Engine.Core.AddOptions.AddOptions(long? DueAt = null, System.TimeSpan? KeepFor = null) -> void
-Elsa.Workflows.Engine.Core.AddOptions.Deconstruct(out long? DueAt, out System.TimeSpan? KeepFor) -> void
-Elsa.Workflows.Engine.Core.AddOptions.DueAt.get -> long?
-Elsa.Workflows.Engine.Core.AddOptions.DueAt.init -> void
-Elsa.Workflows.Engine.Core.AddOptions.Equals(Elsa.Workflows.Engine.Core.AddOptions? other) -> bool
-Elsa.Workflows.Engine.Core.AddOptions.KeepFor.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Core.AddOptions.KeepFor.init -> void
-Elsa.Workflows.Engine.Core.Admission
-Elsa.Workflows.Engine.Core.Admission.<Clone>$() -> Elsa.Workflows.Engine.Core.Admission!
-Elsa.Workflows.Engine.Core.Admission.Actor.get -> Elsa.Actors.Core.ActorRef?
-Elsa.Workflows.Engine.Core.Admission.Actor.init -> void
-Elsa.Workflows.Engine.Core.Admission.Admission(Elsa.Workflows.Engine.Core.AdmissionOutcome Outcome, Elsa.Actors.Core.ActorRef? Actor = null, Elsa.Workflows.Engine.Core.RefusalReason? Reason = null, System.TimeSpan? RetryAfter = null) -> void
-Elsa.Workflows.Engine.Core.Admission.Deconstruct(out Elsa.Workflows.Engine.Core.AdmissionOutcome Outcome, out Elsa.Actors.Core.ActorRef? Actor, out Elsa.Workflows.Engine.Core.RefusalReason? Reason, out System.TimeSpan? RetryAfter) -> void
-Elsa.Workflows.Engine.Core.Admission.Equals(Elsa.Workflows.Engine.Core.Admission? other) -> bool
-Elsa.Workflows.Engine.Core.Admission.Outcome.get -> Elsa.Workflows.Engine.Core.AdmissionOutcome
-Elsa.Workflows.Engine.Core.Admission.Outcome.init -> void
-Elsa.Workflows.Engine.Core.Admission.Publication.get -> Elsa.Workflows.Engine.Core.PublicationReceipt?
-Elsa.Workflows.Engine.Core.Admission.Publication.init -> void
-Elsa.Workflows.Engine.Core.Admission.Reason.get -> Elsa.Workflows.Engine.Core.RefusalReason?
-Elsa.Workflows.Engine.Core.Admission.Reason.init -> void
-Elsa.Workflows.Engine.Core.Admission.RetryAfter.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Core.Admission.RetryAfter.init -> void
-Elsa.Workflows.Engine.Core.AdmissionOutcome
-Elsa.Workflows.Engine.Core.AdmissionOutcome.Accepted = 0 -> Elsa.Workflows.Engine.Core.AdmissionOutcome
-Elsa.Workflows.Engine.Core.AdmissionOutcome.Duplicate = 1 -> Elsa.Workflows.Engine.Core.AdmissionOutcome
-Elsa.Workflows.Engine.Core.AdmissionOutcome.Refused = 2 -> Elsa.Workflows.Engine.Core.AdmissionOutcome
 Elsa.Workflows.Engine.Core.BoundScope
 Elsa.Workflows.Engine.Core.BoundScope.IsHostIsolated.get -> bool
 Elsa.Workflows.Engine.Core.BoundScope.Tenant.get -> string!
@@ -385,8 +357,8 @@ Elsa.Workflows.Engine.Core.IExecutionModel.TerminalGrowth(Elsa.Workflows.Engine.
 Elsa.Workflows.Engine.Core.IExecutionModel.TurnAsync(Elsa.Workflows.Engine.Core.ITurn! turn, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Engine.Core.IExecutionModel.UpgradeState(string! state, int fromVersion) -> object!
 Elsa.Workflows.Engine.Core.IIngress
-Elsa.Workflows.Engine.Core.IIngress.RequestAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Workflows.Engine.Core.Target! target, string! id, string! kind, string? payload, Elsa.Workflows.Engine.Core.AddOptions? add, Elsa.Workflows.Engine.Core.RequestOptions! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Reply!>
-Elsa.Workflows.Engine.Core.IIngress.SendAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Workflows.Engine.Core.Target! target, string! id, string! kind, string? payload = null, Elsa.Workflows.Engine.Core.AddOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Admission!>
+Elsa.Workflows.Engine.Core.IIngress.RequestAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload, Elsa.Actors.Core.AddOptions? add, Elsa.Actors.Core.RequestOptions! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Reply!>
+Elsa.Workflows.Engine.Core.IIngress.SendAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, Elsa.Actors.Core.Target! target, string! id, string! kind, string? payload = null, Elsa.Actors.Core.AddOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Admission!>
 Elsa.Workflows.Engine.Core.IModelMetadata
 Elsa.Workflows.Engine.Core.IModelMetadata.HandlesMetadata(Elsa.Actors.Core.Message! message) -> bool
 Elsa.Workflows.Engine.Core.IModelMetadata.MetadataAsync(Elsa.Workflows.Engine.Core.ITurn! turn, Elsa.Actors.Core.ActorStatus status, long? endedAt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
@@ -395,10 +367,8 @@ Elsa.Workflows.Engine.Core.IModelMetadata.TerminateMetadata(object! state) -> vo
 Elsa.Workflows.Engine.Core.IModelTerminalDeletionGuard
 Elsa.Workflows.Engine.Core.IModelTerminalDeletionGuard.HasExternalDeletionGuard.get -> bool
 Elsa.Workflows.Engine.Core.IModelTerminalDeletionGuard.ProtectsTerminalDeletionAsync(Elsa.Actors.Core.ActorHeader! header, object! state, long now, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<bool>
-Elsa.Workflows.Engine.Core.IRetainedRootResponseTurn
-Elsa.Workflows.Engine.Core.IRetainedRootResponseTurn.RetainFirstResponse(string! key, string? payload) -> void
 Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions
-Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.AdmitAsync(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence! occurrence, Elsa.Actors.Core.StartSpec! workflow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.Admission!>
+Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.AdmitAsync(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence! occurrence, Elsa.Actors.Core.StartSpec! workflow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Core.Admission!>
 Elsa.Workflows.Engine.Core.IScheduleOccurrenceAdmissions.ConfirmRetiredAsync(Elsa.Workflows.Engine.Core.AcceptedScheduleOccurrence! occurrence, Elsa.Actors.Core.StartSpec! workflow, Elsa.Actors.Core.ActorRef actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Elsa.Workflows.Engine.Core.IScheduleRootControls
 Elsa.Workflows.Engine.Core.IScheduleRootControls.ApplyRecurringEventControlAsync(Elsa.Workflows.Engine.Core.BoundScope! scope, string! eventKey, long revision, Elsa.Workflows.Engine.Core.ScheduleControlKind kind, string? setHeader = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Engine.Core.ScheduleControlResult!>
@@ -478,23 +448,6 @@ Elsa.Workflows.Engine.Core.JournalEntry.Equals(Elsa.Workflows.Engine.Core.Journa
 Elsa.Workflows.Engine.Core.JournalEntry.JournalEntry(long Revision, string! Entry) -> void
 Elsa.Workflows.Engine.Core.JournalEntry.Revision.get -> long
 Elsa.Workflows.Engine.Core.JournalEntry.Revision.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand
-Elsa.Workflows.Engine.Core.OperatorCommand.<Clone>$() -> Elsa.Workflows.Engine.Core.OperatorCommand!
-Elsa.Workflows.Engine.Core.OperatorCommand.Deconstruct(out string? Selection, out Elsa.Workflows.Engine.Core.RecoverMode Mode, out System.Collections.Generic.IReadOnlyList<string!>? Handles, out string? Reason, out bool ThenDelete, out Elsa.Actors.Core.ActorRef? ExpectedTarget) -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.Equals(Elsa.Workflows.Engine.Core.OperatorCommand? other) -> bool
-Elsa.Workflows.Engine.Core.OperatorCommand.ExpectedTarget.get -> Elsa.Actors.Core.ActorRef?
-Elsa.Workflows.Engine.Core.OperatorCommand.ExpectedTarget.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.Handles.get -> System.Collections.Generic.IReadOnlyList<string!>?
-Elsa.Workflows.Engine.Core.OperatorCommand.Handles.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.Mode.get -> Elsa.Workflows.Engine.Core.RecoverMode
-Elsa.Workflows.Engine.Core.OperatorCommand.Mode.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.OperatorCommand(string? Selection, Elsa.Workflows.Engine.Core.RecoverMode Mode = Elsa.Workflows.Engine.Core.RecoverMode.Resume, System.Collections.Generic.IReadOnlyList<string!>? Handles = null, string? Reason = null, bool ThenDelete = false, Elsa.Actors.Core.ActorRef? ExpectedTarget = null) -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.Reason.get -> string?
-Elsa.Workflows.Engine.Core.OperatorCommand.Reason.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.Selection.get -> string?
-Elsa.Workflows.Engine.Core.OperatorCommand.Selection.init -> void
-Elsa.Workflows.Engine.Core.OperatorCommand.ThenDelete.get -> bool
-Elsa.Workflows.Engine.Core.OperatorCommand.ThenDelete.init -> void
 Elsa.Workflows.Engine.Core.Page<T>
 Elsa.Workflows.Engine.Core.Page<T>.<Clone>$() -> Elsa.Workflows.Engine.Core.Page<T>!
 Elsa.Workflows.Engine.Core.Page<T>.AsOf.get -> long
@@ -543,70 +496,6 @@ Elsa.Workflows.Engine.Core.ParkView.Equals(Elsa.Workflows.Engine.Core.ParkView? 
 Elsa.Workflows.Engine.Core.ParkView.OpenResolution.get -> string?
 Elsa.Workflows.Engine.Core.ParkView.OpenResolution.init -> void
 Elsa.Workflows.Engine.Core.ParkView.ParkView(long At, string? OpenResolution) -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt
-Elsa.Workflows.Engine.Core.PublicationReceipt.<Clone>$() -> Elsa.Workflows.Engine.Core.PublicationReceipt!
-Elsa.Workflows.Engine.Core.PublicationReceipt.CorrelationKey.get -> string!
-Elsa.Workflows.Engine.Core.PublicationReceipt.CorrelationKey.init -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt.Deconstruct(out string! CorrelationKey, out string! EventId, out System.Guid Incarnation, out Elsa.Workflows.Engine.Core.PublicationStatus Status) -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt.Equals(Elsa.Workflows.Engine.Core.PublicationReceipt? other) -> bool
-Elsa.Workflows.Engine.Core.PublicationReceipt.EventId.get -> string!
-Elsa.Workflows.Engine.Core.PublicationReceipt.EventId.init -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt.Incarnation.get -> System.Guid
-Elsa.Workflows.Engine.Core.PublicationReceipt.Incarnation.init -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt.PublicationReceipt(string! CorrelationKey, string! EventId, System.Guid Incarnation, Elsa.Workflows.Engine.Core.PublicationStatus Status) -> void
-Elsa.Workflows.Engine.Core.PublicationReceipt.Status.get -> Elsa.Workflows.Engine.Core.PublicationStatus
-Elsa.Workflows.Engine.Core.PublicationReceipt.Status.init -> void
-Elsa.Workflows.Engine.Core.PublicationStatus
-Elsa.Workflows.Engine.Core.PublicationStatus.DeadLettered = 2 -> Elsa.Workflows.Engine.Core.PublicationStatus
-Elsa.Workflows.Engine.Core.PublicationStatus.Matched = 1 -> Elsa.Workflows.Engine.Core.PublicationStatus
-Elsa.Workflows.Engine.Core.PublicationStatus.Pending = 0 -> Elsa.Workflows.Engine.Core.PublicationStatus
-Elsa.Workflows.Engine.Core.RecoverMode
-Elsa.Workflows.Engine.Core.RecoverMode.Resume = 0 -> Elsa.Workflows.Engine.Core.RecoverMode
-Elsa.Workflows.Engine.Core.RecoverMode.Retry = 1 -> Elsa.Workflows.Engine.Core.RecoverMode
-Elsa.Workflows.Engine.Core.RecoverMode.RetryAll = 2 -> Elsa.Workflows.Engine.Core.RecoverMode
-Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.AlreadyRunning = 9 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.Conflict = 7 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.InboxFull = 2 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.InvalidEventId = 3 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.NodeBusy = 1 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.ObligationOutstanding = 6 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.RateLimited = 0 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.Repeat = 4 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.StaleSelection = 5 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.RefusalReason.TargetMismatch = 8 -> Elsa.Workflows.Engine.Core.RefusalReason
-Elsa.Workflows.Engine.Core.Reply
-Elsa.Workflows.Engine.Core.Reply.<Clone>$() -> Elsa.Workflows.Engine.Core.Reply!
-Elsa.Workflows.Engine.Core.Reply.Actor.get -> Elsa.Actors.Core.ActorRef?
-Elsa.Workflows.Engine.Core.Reply.Actor.init -> void
-Elsa.Workflows.Engine.Core.Reply.Channel.get -> string?
-Elsa.Workflows.Engine.Core.Reply.Channel.init -> void
-Elsa.Workflows.Engine.Core.Reply.Deconstruct(out string? Channel, out object? Item, out Elsa.Actors.Core.ActorStatus? Status, out string? Error) -> void
-Elsa.Workflows.Engine.Core.Reply.Equals(Elsa.Workflows.Engine.Core.Reply? other) -> bool
-Elsa.Workflows.Engine.Core.Reply.Error.get -> string?
-Elsa.Workflows.Engine.Core.Reply.Error.init -> void
-Elsa.Workflows.Engine.Core.Reply.Item.get -> object?
-Elsa.Workflows.Engine.Core.Reply.Item.init -> void
-Elsa.Workflows.Engine.Core.Reply.RefusalReason.get -> Elsa.Workflows.Engine.Core.RefusalReason?
-Elsa.Workflows.Engine.Core.Reply.RefusalReason.init -> void
-Elsa.Workflows.Engine.Core.Reply.Reply(string? Channel, object? Item, Elsa.Actors.Core.ActorStatus? Status = null, string? Error = null) -> void
-Elsa.Workflows.Engine.Core.Reply.RetryAfter.get -> System.TimeSpan?
-Elsa.Workflows.Engine.Core.Reply.RetryAfter.init -> void
-Elsa.Workflows.Engine.Core.Reply.Status.get -> Elsa.Actors.Core.ActorStatus?
-Elsa.Workflows.Engine.Core.Reply.Status.init -> void
-Elsa.Workflows.Engine.Core.RequestOptions
-Elsa.Workflows.Engine.Core.RequestOptions.<Clone>$() -> Elsa.Workflows.Engine.Core.RequestOptions!
-Elsa.Workflows.Engine.Core.RequestOptions.Ambient.get -> object?
-Elsa.Workflows.Engine.Core.RequestOptions.Ambient.init -> void
-Elsa.Workflows.Engine.Core.RequestOptions.Deadline.get -> long
-Elsa.Workflows.Engine.Core.RequestOptions.Deadline.init -> void
-Elsa.Workflows.Engine.Core.RequestOptions.Deconstruct(out object? Ambient, out long Deadline, out bool ReleaseBeforeCommit, out bool Inline) -> void
-Elsa.Workflows.Engine.Core.RequestOptions.Equals(Elsa.Workflows.Engine.Core.RequestOptions? other) -> bool
-Elsa.Workflows.Engine.Core.RequestOptions.Inline.get -> bool
-Elsa.Workflows.Engine.Core.RequestOptions.Inline.init -> void
-Elsa.Workflows.Engine.Core.RequestOptions.ReleaseBeforeCommit.get -> bool
-Elsa.Workflows.Engine.Core.RequestOptions.ReleaseBeforeCommit.init -> void
-Elsa.Workflows.Engine.Core.RequestOptions.RequestOptions(object? Ambient, long Deadline, bool ReleaseBeforeCommit = false, bool Inline = false) -> void
 Elsa.Workflows.Engine.Core.ScheduleControlKind
 Elsa.Workflows.Engine.Core.ScheduleControlKind.Set = 0 -> Elsa.Workflows.Engine.Core.ScheduleControlKind
 Elsa.Workflows.Engine.Core.ScheduleControlKind.Stop = 1 -> Elsa.Workflows.Engine.Core.ScheduleControlKind
@@ -639,22 +528,6 @@ Elsa.Workflows.Engine.Core.SequencedJournalEntry.Revision.init -> void
 Elsa.Workflows.Engine.Core.SequencedJournalEntry.Sequence.get -> long
 Elsa.Workflows.Engine.Core.SequencedJournalEntry.Sequence.init -> void
 Elsa.Workflows.Engine.Core.SequencedJournalEntry.SequencedJournalEntry(long Sequence, long Revision, int CommitOrdinal, string? Entry, long RecordedAt) -> void
-Elsa.Workflows.Engine.Core.Target
-Elsa.Workflows.Engine.Core.Target.Event
-Elsa.Workflows.Engine.Core.Target.Event.CorrelationKey.get -> string!
-Elsa.Workflows.Engine.Core.Target.Event.Event(string! correlationKey) -> void
-Elsa.Workflows.Engine.Core.Target.Event.SingleWait.get -> bool
-Elsa.Workflows.Engine.Core.Target.Event.SingleWait.init -> void
-Elsa.Workflows.Engine.Core.Target.Key
-Elsa.Workflows.Engine.Core.Target.Key.CallerKey.get -> string!
-Elsa.Workflows.Engine.Core.Target.Key.Key(string! callerKey, Elsa.Actors.Core.StartSpec? spec = null) -> void
-Elsa.Workflows.Engine.Core.Target.Key.Spec.get -> Elsa.Actors.Core.StartSpec?
-Elsa.Workflows.Engine.Core.Target.Ref
-Elsa.Workflows.Engine.Core.Target.Ref.Actor.get -> Elsa.Actors.Core.ActorRef
-Elsa.Workflows.Engine.Core.Target.Ref.Ref(Elsa.Actors.Core.ActorRef actor) -> void
-Elsa.Workflows.Engine.Core.Target.Start
-Elsa.Workflows.Engine.Core.Target.Start.Spec.get -> Elsa.Actors.Core.StartSpec!
-Elsa.Workflows.Engine.Core.Target.Start.Start(Elsa.Actors.Core.StartSpec! spec) -> void
 Elsa.Workflows.Engine.Core.WorkflowExecutionSubject
 Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.<Clone>$() -> Elsa.Workflows.Engine.Core.WorkflowExecutionSubject!
 Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.Deconstruct(out string! Tenant, out string! SubjectId) -> void
@@ -740,12 +613,6 @@ override Elsa.Workflows.Engine.Core.ActorValueRecord.ToString() -> string!
 override Elsa.Workflows.Engine.Core.ActorView.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.ActorView.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.ActorView.ToString() -> string!
-override Elsa.Workflows.Engine.Core.AddOptions.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.AddOptions.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.AddOptions.ToString() -> string!
-override Elsa.Workflows.Engine.Core.Admission.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.Admission.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.Admission.ToString() -> string!
 override Elsa.Workflows.Engine.Core.CommittedActorCheckpoint.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.CommittedActorCheckpoint.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.CommittedActorCheckpoint.ToString() -> string!
@@ -761,9 +628,6 @@ override Elsa.Workflows.Engine.Core.JournalCancellation.ToString() -> string!
 override Elsa.Workflows.Engine.Core.JournalEntry.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.JournalEntry.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.JournalEntry.ToString() -> string!
-override Elsa.Workflows.Engine.Core.OperatorCommand.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.OperatorCommand.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.OperatorCommand.ToString() -> string!
 override Elsa.Workflows.Engine.Core.Page<T>.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.Page<T>.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.Page<T>.ToString() -> string!
@@ -774,15 +638,6 @@ override Elsa.Workflows.Engine.Core.ParkInboxEntry.ToString() -> string!
 override Elsa.Workflows.Engine.Core.ParkView.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.ParkView.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.ParkView.ToString() -> string!
-override Elsa.Workflows.Engine.Core.PublicationReceipt.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.PublicationReceipt.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.PublicationReceipt.ToString() -> string!
-override Elsa.Workflows.Engine.Core.Reply.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.Reply.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.Reply.ToString() -> string!
-override Elsa.Workflows.Engine.Core.RequestOptions.Equals(object? obj) -> bool
-override Elsa.Workflows.Engine.Core.RequestOptions.GetHashCode() -> int
-override Elsa.Workflows.Engine.Core.RequestOptions.ToString() -> string!
 override Elsa.Workflows.Engine.Core.ScheduleControlResult.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Core.ScheduleControlResult.GetHashCode() -> int
 override Elsa.Workflows.Engine.Core.ScheduleControlResult.ToString() -> string!
@@ -829,10 +684,6 @@ static Elsa.Workflows.Engine.Core.ActorValueRecord.operator !=(Elsa.Workflows.En
 static Elsa.Workflows.Engine.Core.ActorValueRecord.operator ==(Elsa.Workflows.Engine.Core.ActorValueRecord? left, Elsa.Workflows.Engine.Core.ActorValueRecord? right) -> bool
 static Elsa.Workflows.Engine.Core.ActorView.operator !=(Elsa.Workflows.Engine.Core.ActorView? left, Elsa.Workflows.Engine.Core.ActorView? right) -> bool
 static Elsa.Workflows.Engine.Core.ActorView.operator ==(Elsa.Workflows.Engine.Core.ActorView? left, Elsa.Workflows.Engine.Core.ActorView? right) -> bool
-static Elsa.Workflows.Engine.Core.AddOptions.operator !=(Elsa.Workflows.Engine.Core.AddOptions? left, Elsa.Workflows.Engine.Core.AddOptions? right) -> bool
-static Elsa.Workflows.Engine.Core.AddOptions.operator ==(Elsa.Workflows.Engine.Core.AddOptions? left, Elsa.Workflows.Engine.Core.AddOptions? right) -> bool
-static Elsa.Workflows.Engine.Core.Admission.operator !=(Elsa.Workflows.Engine.Core.Admission? left, Elsa.Workflows.Engine.Core.Admission? right) -> bool
-static Elsa.Workflows.Engine.Core.Admission.operator ==(Elsa.Workflows.Engine.Core.Admission? left, Elsa.Workflows.Engine.Core.Admission? right) -> bool
 static Elsa.Workflows.Engine.Core.CommittedActorCheckpoint.operator !=(Elsa.Workflows.Engine.Core.CommittedActorCheckpoint? left, Elsa.Workflows.Engine.Core.CommittedActorCheckpoint? right) -> bool
 static Elsa.Workflows.Engine.Core.CommittedActorCheckpoint.operator ==(Elsa.Workflows.Engine.Core.CommittedActorCheckpoint? left, Elsa.Workflows.Engine.Core.CommittedActorCheckpoint? right) -> bool
 static Elsa.Workflows.Engine.Core.DeliveryView.operator !=(Elsa.Workflows.Engine.Core.DeliveryView? left, Elsa.Workflows.Engine.Core.DeliveryView? right) -> bool
@@ -844,8 +695,6 @@ static Elsa.Workflows.Engine.Core.JournalCancellation.operator !=(Elsa.Workflows
 static Elsa.Workflows.Engine.Core.JournalCancellation.operator ==(Elsa.Workflows.Engine.Core.JournalCancellation? left, Elsa.Workflows.Engine.Core.JournalCancellation? right) -> bool
 static Elsa.Workflows.Engine.Core.JournalEntry.operator !=(Elsa.Workflows.Engine.Core.JournalEntry? left, Elsa.Workflows.Engine.Core.JournalEntry? right) -> bool
 static Elsa.Workflows.Engine.Core.JournalEntry.operator ==(Elsa.Workflows.Engine.Core.JournalEntry? left, Elsa.Workflows.Engine.Core.JournalEntry? right) -> bool
-static Elsa.Workflows.Engine.Core.OperatorCommand.operator !=(Elsa.Workflows.Engine.Core.OperatorCommand? left, Elsa.Workflows.Engine.Core.OperatorCommand? right) -> bool
-static Elsa.Workflows.Engine.Core.OperatorCommand.operator ==(Elsa.Workflows.Engine.Core.OperatorCommand? left, Elsa.Workflows.Engine.Core.OperatorCommand? right) -> bool
 static Elsa.Workflows.Engine.Core.Page<T>.operator !=(Elsa.Workflows.Engine.Core.Page<T>? left, Elsa.Workflows.Engine.Core.Page<T>? right) -> bool
 static Elsa.Workflows.Engine.Core.Page<T>.operator ==(Elsa.Workflows.Engine.Core.Page<T>? left, Elsa.Workflows.Engine.Core.Page<T>? right) -> bool
 static Elsa.Workflows.Engine.Core.PageToken.operator !=(Elsa.Workflows.Engine.Core.PageToken left, Elsa.Workflows.Engine.Core.PageToken right) -> bool
@@ -854,12 +703,6 @@ static Elsa.Workflows.Engine.Core.ParkInboxEntry.operator !=(Elsa.Workflows.Engi
 static Elsa.Workflows.Engine.Core.ParkInboxEntry.operator ==(Elsa.Workflows.Engine.Core.ParkInboxEntry? left, Elsa.Workflows.Engine.Core.ParkInboxEntry? right) -> bool
 static Elsa.Workflows.Engine.Core.ParkView.operator !=(Elsa.Workflows.Engine.Core.ParkView? left, Elsa.Workflows.Engine.Core.ParkView? right) -> bool
 static Elsa.Workflows.Engine.Core.ParkView.operator ==(Elsa.Workflows.Engine.Core.ParkView? left, Elsa.Workflows.Engine.Core.ParkView? right) -> bool
-static Elsa.Workflows.Engine.Core.PublicationReceipt.operator !=(Elsa.Workflows.Engine.Core.PublicationReceipt? left, Elsa.Workflows.Engine.Core.PublicationReceipt? right) -> bool
-static Elsa.Workflows.Engine.Core.PublicationReceipt.operator ==(Elsa.Workflows.Engine.Core.PublicationReceipt? left, Elsa.Workflows.Engine.Core.PublicationReceipt? right) -> bool
-static Elsa.Workflows.Engine.Core.Reply.operator !=(Elsa.Workflows.Engine.Core.Reply? left, Elsa.Workflows.Engine.Core.Reply? right) -> bool
-static Elsa.Workflows.Engine.Core.Reply.operator ==(Elsa.Workflows.Engine.Core.Reply? left, Elsa.Workflows.Engine.Core.Reply? right) -> bool
-static Elsa.Workflows.Engine.Core.RequestOptions.operator !=(Elsa.Workflows.Engine.Core.RequestOptions? left, Elsa.Workflows.Engine.Core.RequestOptions? right) -> bool
-static Elsa.Workflows.Engine.Core.RequestOptions.operator ==(Elsa.Workflows.Engine.Core.RequestOptions? left, Elsa.Workflows.Engine.Core.RequestOptions? right) -> bool
 static Elsa.Workflows.Engine.Core.ScheduleControlResult.operator !=(Elsa.Workflows.Engine.Core.ScheduleControlResult? left, Elsa.Workflows.Engine.Core.ScheduleControlResult? right) -> bool
 static Elsa.Workflows.Engine.Core.ScheduleControlResult.operator ==(Elsa.Workflows.Engine.Core.ScheduleControlResult? left, Elsa.Workflows.Engine.Core.ScheduleControlResult? right) -> bool
 static Elsa.Workflows.Engine.Core.SequencedJournalEntry.operator !=(Elsa.Workflows.Engine.Core.SequencedJournalEntry? left, Elsa.Workflows.Engine.Core.SequencedJournalEntry? right) -> bool

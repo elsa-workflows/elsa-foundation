@@ -377,16 +377,16 @@ public sealed class ReadableResultsEngineTests
     // Holds the request it is given and answers it as a workflow that finished without a response.
     private sealed class CapturingIngress : Contract.IIngress
     {
-        public Contract.Target? Target { get; private set; }
+        public ActorCore.Target? Target { get; private set; }
 
-        public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload = null,
-            Contract.AddOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload = null,
+            ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload,
-            Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+            ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
             Target = target;
-            return ValueTask.FromResult(new Contract.Reply(null, null, ActorCore.ActorStatus.Finished));
+            return ValueTask.FromResult(new ActorCore.Reply(null, null, ActorCore.ActorStatus.Finished));
         }
     }
 

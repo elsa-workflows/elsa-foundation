@@ -64,24 +64,24 @@ internal static class ServerRootThenDeleteChecks
         var selectedBeforeFinish = (await reads.GetAsync(tenant, finishesNaturally, stop))!;
         Check(ReceiptModel.IsOpen(Json.Read<NativeState>(protectedImage.State!)),
             "the checkpoint has an open receipt");
-        Check((await Then("remove", selected)).Outcome == Contract.AdmissionOutcome.Refused,
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
             "terminate permission alone does not admit ThenDelete");
         allowTerminate = false;
         allowDelete = true;
-        Check((await Then("remove", selected)).Outcome == Contract.AdmissionOutcome.Refused,
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
             "delete permission alone does not admit ThenDelete");
         allowTerminate = true;
         var wrong = selected with { Header = selected.Header with { Ref = keep } };
-        Check((await Then("remove", wrong)).Outcome == Contract.AdmissionOutcome.Refused &&
-            (await ingress.SendAsync(tenant, new Contract.Target.Ref(remove), "remove", ActorCore.Kinds.Terminate,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(selected.Selection, ThenDelete: true)), cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Refused, "the command requires the exact running selection and target");
-        Check((await Then("remove", selected)).Outcome == Contract.AdmissionOutcome.Accepted &&
-              (await Then("keep", selectedKeep)).Outcome == Contract.AdmissionOutcome.Accepted,
+        Check((await Then("remove", wrong)).Outcome == ActorCore.AdmissionOutcome.Refused &&
+            (await ingress.SendAsync(tenant, new ActorCore.Target.Ref(remove), "remove", ActorCore.Kinds.Terminate,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection, ThenDelete: true)), cancellationToken: stop)).Outcome ==
+                ActorCore.AdmissionOutcome.Refused, "the command requires the exact running selection and target");
+        Check((await Then("remove", selected)).Outcome == ActorCore.AdmissionOutcome.Accepted &&
+              (await Then("keep", selectedKeep)).Outcome == ActorCore.AdmissionOutcome.Accepted,
             "both authorized live targets admit ThenDelete");
         Check((await runtime.TerminateAsync(tenant, "end-first", selectedLate, cancellationToken: stop)).Outcome ==
-                Contract.AdmissionOutcome.Accepted &&
-            (await Then("remove-late", selectedLate)).Outcome == Contract.AdmissionOutcome.Accepted,
+                ActorCore.AdmissionOutcome.Accepted &&
+            (await Then("remove-late", selectedLate)).Outcome == ActorCore.AdmissionOutcome.Accepted,
             "the earlier Terminate and the selected ThenDelete are admitted before the owner runs");
 
         await CheckWireFraming(removable);
@@ -92,11 +92,11 @@ internal static class ServerRootThenDeleteChecks
         {
             Check(((Worker)owner).Epoch > originalEpoch, "a newer owner processes the admitted operations");
             endedBeforeDelivery = await Drive(owner, endsFirst, InstanceStatus.Cancelled);
-            Check((await ingress.SendAsync(tenant, new Contract.Target.Ref(finishesNaturally), "natural-approval", NativeKinds.Resume,
+            Check((await ingress.SendAsync(tenant, new ActorCore.Target.Ref(finishesNaturally), "natural-approval", NativeKinds.Resume,
                 Gate.Open("approve", "Ada"), cancellationToken: stop)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, "the ordinary Native completion input is admitted");
+                    ActorCore.AdmissionOutcome.Accepted, "the ordinary Native completion input is admitted");
             finishedBeforeAdmission = await Drive(owner, finishesNaturally, InstanceStatus.Finished);
-            Check((await Then("finished-remove", selectedBeforeFinish)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Then("finished-remove", selectedBeforeFinish)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the earlier running selection still admits ThenDelete after the exact root finishes naturally");
             while (await reads.GetAsync(tenant, remove, stop) is not null ||
                    await reads.GetAsync(tenant, keep, stop) is not { Header.Status: ActorCore.ActorStatus.Cancelled } ||
@@ -105,7 +105,7 @@ internal static class ServerRootThenDeleteChecks
                 await Next(owner);
 
             var protectedEnd = (await cold.ReadFirstRootAsync(tenant.Tenant, keep.Id, stop))!;
-            Check((await Then("keep-after-end", selectedKeep)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Check((await Then("keep-after-end", selectedKeep)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the earlier selection admits another authorized request to the protected ended root");
             while (await admission.ReadDueRootOperatorAsync(tenant.Tenant, keep.Id, stop) is not null)
                 await Next(owner);
@@ -141,8 +141,8 @@ internal static class ServerRootThenDeleteChecks
             retained.TerminalAt is not null && ReceiptModel.IsClosed(Json.Read<NativeState>(retained.State!)) &&
             (await cold.ReadJournalOfAsync(0, protectedImage.Actor.Id, 0, stop)).Last() is { Revision: 2 },
             "the receipt's protection keeps the cancelled checkpoint and its terminal journal");
-        Check((await Then("remove", selected)) is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var actor } && actor == remove &&
-              (await Then("new-operation", selected)).Outcome == Contract.AdmissionOutcome.Refused,
+        Check((await Then("remove", selected)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var actor } && actor == remove &&
+              (await Then("new-operation", selected)).Outcome == ActorCore.AdmissionOutcome.Refused,
             "the retired root replays its original admission and refuses a fresh operation");
         return 0;
 
@@ -197,7 +197,7 @@ internal static class ServerRootThenDeleteChecks
         async Task<ActorCore.ActorRef> Start(string id, string definition = "wait") =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        ValueTask<Contract.Admission> Then(string id, Contract.ActorView at) =>
+        ValueTask<ActorCore.Admission> Then(string id, Contract.ActorView at) =>
             runtime.TerminateThenDeleteAsync(tenant, id, at, stop);
 
         async Task<IScopeActivation> Own(string node)

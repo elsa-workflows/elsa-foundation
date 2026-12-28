@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -76,7 +75,7 @@ public interface IEventStartAdmissions
 {
     Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> registrations, CancellationToken cancellationToken);
     Task<IReadOnlyList<EventStartTarget>> ListAsync(string? after, CancellationToken cancellationToken);
-    Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
+    Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
         CancellationToken cancellationToken);
     Task<bool> ConfirmDrainedAsync(string slot, long revision, CancellationToken cancellationToken);
 

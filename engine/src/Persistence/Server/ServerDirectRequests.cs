@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Persistence.Server;
 /// <summary>
 /// The receiving edge of held requests on a store with held replies (<c>ReplyProtocol</c>): it holds each caller
 /// until the owner answers, or until the request's deadline by database time. A request starts a root
-/// (<see cref="Contract.Target.Start"/>) or sends to an exact root reference (<see cref="Contract.Target.Ref"/>). It is
+/// (<see cref="ActorCore.Target.Start"/>) or sends to an exact root reference (<see cref="ActorCore.Target.Ref"/>). It is
 /// also the <see cref="IReplyTransport"/> its node's owner answers through when the owner runs in this process
 /// (<see cref="ServerHosting.StartAsync"/>, its <c>replies</c>).
 /// </summary>
@@ -142,13 +142,13 @@ public sealed class ServerDirectRequests : IReplyTransport
         set => edge.ReplyClock = value;
     }
 
-    internal ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target,
-        string id, string kind, string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken stop) =>
+    internal ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target,
+        string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop) =>
         edge.RequestAsync(scope, target, id, kind, payload, add, request, stop);
 
-    internal ValueTask<Contract.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
-        string id, Contract.AddOptions? add, Contract.RequestOptions request,
-        Func<HeldRootRequest, CancellationToken, Task<Contract.Admission?>> admit, CancellationToken token) =>
+    internal ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        string id, ActorCore.AddOptions? add, ActorCore.RequestOptions request,
+        Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> admit, CancellationToken token) =>
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
             async ct => (ActorCore.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
 

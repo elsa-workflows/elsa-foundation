@@ -99,7 +99,7 @@ internal static class NativeLeafCancelChecks
         CancellationToken token)
     {
         var admission = await runtime.StartAsync(scope, workflow, NativeExecutionModel.Start(workflow), cancellationToken: token);
-        return admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor }
+        return admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor }
             ? actor
             : throw new InvalidOperationException($"{workflow} was not admitted: {admission}.");
     }
@@ -107,9 +107,9 @@ internal static class NativeLeafCancelChecks
     private static async Task ResumeAsync(Contract.IIngress ingress, Contract.BoundScope scope, ActorCore.ActorRef run, string name,
         CancellationToken token, bool mayRefuse = false)
     {
-        var sent = await ingress.SendAsync(scope, new Contract.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
+        var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(run), $"resume-{name}", NativeKinds.Resume,
             Elsa.Workflows.Engine.Durable.Json.Write(new ResumeStimulus(name)), cancellationToken: token);
-        if (!mayRefuse && sent.Outcome != Contract.AdmissionOutcome.Accepted)
+        if (!mayRefuse && sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException($"The {name} event was not admitted: {sent}.");
     }
 

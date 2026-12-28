@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Actors.RootAdmissionWire;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -12,13 +11,13 @@ internal static partial class RootEventAdmission
     internal sealed class HeldPublicEventExpired : Exception;
 
     /// <summary>Accepts an event. The owner of its partition delivers it afterwards, in pages.</summary>
-    internal static async Task<Contract.Admission> PublishOutsideAsync(EngineDb db, string tenant, string key, string id,
+    internal static async Task<ActorCore.Admission> PublishOutsideAsync(EngineDb db, string tenant, string key, string id,
         string? payload, long now, TimeSpan retention, TimeSpan receiptWindow, RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         await using var engine = EngineDialect.For(db).Open(db);
         var (qualified, operation) = (tenant + "_" + key, FoundationRootCreator.OperationDigest(id));
         if (await RootPublicEventPublications.FindReplayAsync(engine, tenant, qualified, id, operation, now, token) is { } replay)
-            return new(Contract.AdmissionOutcome.Duplicate) { Publication = replay };
+            return new(ActorCore.AdmissionOutcome.Duplicate) { Publication = replay };
         attempt?.RequireCapacity();
 
         var (incarnation, occurrence) = NewOccurrence(qualified);
@@ -36,7 +35,7 @@ internal static partial class RootEventAdmission
         RootPublicEventPublications.Add(engine, tenant, qualified, id, operation, incarnation, occurrence, payload, now, receiptUntil, keepUntil);
         engine.Add(ticket.NewDispatch());
         await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
-        return new(Contract.AdmissionOutcome.Accepted) { Publication = new(key, id, incarnation, Contract.PublicationStatus.Pending) };
+        return new(ActorCore.AdmissionOutcome.Accepted) { Publication = new(key, id, incarnation, ActorCore.PublicationStatus.Pending) };
     }
 
     /// <summary>Delivers an event at once to the workflows that wait for it, for a caller who waits for their answers. It is not kept.</summary>
