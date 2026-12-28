@@ -18,6 +18,7 @@
     <ProjectReference Include="../../SampleActors/Elsa.Workflows.Engine.SampleActors.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="Elsa.Actors.Addressing" />
     <Using Include="Elsa.Actors.Ownership" />
     <Using Include="Elsa.Workflows.Engine.Partitions" />
     <Using Include="Elsa.Workflows.Engine.Durable" />

@@ -719,7 +719,7 @@ internal static class ServerHostLifetimeChecks
         {
             public int Scope => scope;
             public bool Active { get; private set; } = true;
-            public ValueTask WokenAsync(Elsa.Workflows.Engine.Partitions.InstanceRef? actor, CancellationToken cancellationToken = default) => default;
+            public ValueTask WokenAsync(Elsa.Actors.Addressing.InstanceRef? actor, CancellationToken cancellationToken = default) => default;
             public ValueTask<TimeSpan?> RunAsync(CancellationToken cancellationToken = default) => new(TimeSpan.FromMilliseconds(50));
             public async ValueTask DisposeAsync()
             {

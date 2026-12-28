@@ -103,7 +103,7 @@ internal sealed partial class ActorAdapter
             return NextPage(envelope.Issue(row, serial, drainAt: checked(input.Services.Now + 10)), drain, null);
 
         var release = new Elsa.Workflows.Engine.Durable.ParkRelease(row.Creation, row.ParkResolutionGeneration);
-        var address = new Elsa.Workflows.Engine.Durable.CreationAddress(row.Id, row.Creation);
+        var address = new Elsa.Actors.Addressing.CreationAddress(row.Id, row.Creation);
         var page = store.ReadFoundationRecoveryPage(address, park, release.Generation, drain.Cursor);
         if (page is not { Count: > 0 })
         {

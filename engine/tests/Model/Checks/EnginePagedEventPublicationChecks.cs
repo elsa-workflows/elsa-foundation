@@ -321,7 +321,7 @@ internal static partial class EngineAuthoredEventChecks
         var address = await db.Database.SqlQuery<string>($"""
             SELECT "Actor" AS "Value" FROM "elsa_engine_root" WHERE "Tenant" = {tenant} AND "Reference" = {author.Id} AND "Creation" = 1
             """).SingleAsync(token);
-        var target = new Elsa.Workflows.Engine.Partitions.InstanceRef(address);
+        var target = new Elsa.Actors.Addressing.InstanceRef(address);
         var key = tenant + "_" + PagedEventActor.Key;
         var issued = "fixture-publication-" + Guid.NewGuid().ToString("N");
         var material = new EventRow(key, "~" + issued, PagedEventActor.Payload, (long)TimeSpan.FromMinutes(5).TotalMilliseconds)

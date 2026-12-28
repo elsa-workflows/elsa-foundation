@@ -1,3 +1,5 @@
+using Elsa.Actors.Addressing;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 internal enum FoundationScopeCheck { Load, Poll, Commit, Sweep }

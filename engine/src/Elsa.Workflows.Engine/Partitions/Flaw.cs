@@ -1,32 +1,4 @@
-using System.Globalization;
-
 namespace Elsa.Workflows.Engine.Partitions;
-
-/// <summary>
-/// An actor's address. The id embeds the partition, its scope under the built-in runtime: "3/order-17". The name keeps
-/// the engine's word for the actors it has so far, workflow instances.
-/// </summary>
-public readonly record struct InstanceRef(string Id)
-{
-    public bool EventStartAddress => Id.StartsWith("e", StringComparison.Ordinal) && Id.IndexOf('/') > 1;
-    public bool ChildAddress => Id.StartsWith('g');
-    public bool GeneratedAddress => EventStartAddress || ChildAddress;
-    public int Partition => int.Parse(Id.AsSpan(GeneratedAddress ? 1 : 0, Id.IndexOf('/') - (GeneratedAddress ? 1 : 0)), CultureInfo.InvariantCulture);
-    public static InstanceRef ForEvent(int partition, string unique) => new($"e{partition}/{unique}");
-    public static InstanceRef ForChild(int destination, int issuer, long epoch, long ordinal) =>
-        new(FormattableString.Invariant($"g{destination}/child/{issuer}.{epoch}.{ordinal}"));
-
-    public static InstanceRef In(int partition, string name) => new($"{partition}/{name}");
-
-    /// <summary>A partition for a name, the same on every node: placement, the runtime's business.</summary>
-    public static int Spread(string name, int partitions)
-    {
-        var hash = 2166136261;
-        foreach (var c in name) hash = (hash ^ c) * 16777619;
-        return (int)(hash % (uint)partitions);
-    }
-    public override string ToString() => Id;
-}
 
 /// <summary>
 /// Deliberate defects. Each switches off one rule of the protocol so that the simulation can show it notices.

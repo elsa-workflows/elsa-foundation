@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Elsa.Actors.Addressing;
 
 namespace Elsa.Workflows.Engine.Partitions;
 

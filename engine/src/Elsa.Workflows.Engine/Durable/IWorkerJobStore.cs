@@ -77,7 +77,7 @@ internal sealed record WorkerGeneratedChild(string BirthFingerprint, WorkerAttac
 // Only a change to the same live job's header permits another eligibility check.
 internal readonly record struct WorkerEntryResult(WorkerEntry? Entered = null, WorkerCallbackBinding? Changed = null);
 
-internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Elsa.Workflows.Engine.Partitions.InstanceRef Target, JobTicket Ticket, int FailedAttempts);
+internal sealed record WorkerEntry(WorkerCallbackBinding Binding, Elsa.Actors.Addressing.InstanceRef Target, JobTicket Ticket, int FailedAttempts);
 
 internal sealed record WorkerJobIdentity(string Tenant, int Partition, string Actor, long Creation, string Key, long Generation);
 

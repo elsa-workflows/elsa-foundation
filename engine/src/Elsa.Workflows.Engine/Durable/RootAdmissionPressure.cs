@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 
