@@ -5,8 +5,8 @@ using Elsa.Workflows.Design.Validations.Core.Models;
 namespace Elsa.Workflows.Design.Validations.Core.Events;
 
 /// <summary>
-/// Lifecycle counterpart to <see cref="DraftValidating"/>. Fires AFTER the validation pass
-/// completed AND the errors have been persisted alongside the Draft's state. Subscribers
+/// Lifecycle counterpart to <see cref="DraftValidating"/>. Fires after a validated Draft is
+/// created, cloned or updated and that write is committed; the errors are derived, not persisted. Subscribers
 /// (UI push, audit, telemetry) react to "validation just landed" — they don't feed back.
 /// </summary>
 /// <remarks>
@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Design.Validations.Core.Events;
 /// </para>
 /// <para>
 /// <see cref="Draft"/> is the same post-mutation snapshot validators saw on
-/// <see cref="DraftValidating"/>. <see cref="Errors"/> is the persisted error set —
+/// <see cref="DraftValidating"/>. <see cref="Errors"/> is the derived error set —
 /// empty if validation found no issues.
 /// </para>
 /// </remarks>

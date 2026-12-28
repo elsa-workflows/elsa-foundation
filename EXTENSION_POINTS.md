@@ -174,7 +174,7 @@ not automatic constitution violations.
 
 | Domain | Catalog |
 |---|---|
-| Workflows design — model, activity-input option providers, mutation events, commands, diff engine, safe folder deletion | [`modules/Workflows/src/Design/Api/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Api/EXTENSION_POINTS.md) |
+| Workflows design — model, activity-input option providers, draft lifecycle events, commands, safe folder deletion | [`modules/Workflows/src/Design/Api/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Api/EXTENSION_POINTS.md) |
 | Workflows design — draft validators | [`modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Validations/Elsa.Workflows.Design.Validations/EXTENSION_POINTS.md) |
 | Workflows design — reconciliation sources | [`modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Reconciliation/Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md) |
 | Workflows design — JSON reconciliation source contribution and catalog reader/writer | [`modules/Workflows/src/Design/Reconciliation/Json/EXTENSION_POINTS.md`](modules/Workflows/src/Design/Reconciliation/Json/EXTENSION_POINTS.md) |

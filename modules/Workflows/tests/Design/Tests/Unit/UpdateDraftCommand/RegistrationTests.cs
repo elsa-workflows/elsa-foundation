@@ -5,13 +5,7 @@ using Xunit;
 
 namespace Elsa.Workflows.Design.Tests.Unit.UpdateDraftCommand;
 
-/// <summary>
-/// The collapsed command surface. The single
-/// <see cref="IUpdateDraftCommand"/> resolves from DI; the 20 former granular mutation
-/// contracts no longer exist on the public surface of
-/// <c>Elsa.Workflows.Design.Persistence.Core.Contracts</c>; the 4 lifecycle contracts remain.
-/// Supersedes the former <c>CommandRegistrationTests</c>.
-/// </summary>
+/// <summary>One command changes a Draft; the four lifecycle commands stay separate.</summary>
 public sealed class RegistrationTests
 {
     [Fact]
@@ -24,18 +18,6 @@ public sealed class RegistrationTests
 
         Assert.NotNull(resolved);
         Assert.IsAssignableFrom<IUpdateDraftCommand>(resolved);
-    }
-
-    [Fact]
-    public async Task DraftStateDiffEngine_is_not_registered()
-    {
-        // Per-diff mutation-event publication is retired until an event-sourcing consumer exists,
-        // so neither provider registers the diff engine. The engine + event records remain as the
-        // tested contract (constructed directly by the engine-level diff tests), not resolved from DI.
-        using var host = await WorkflowsDesignTestHost.CreateAsync();
-        using var scope = host.Services.CreateScope();
-
-        Assert.Null(scope.ServiceProvider.GetService<IDraftStateDiffEngine>());
     }
 
     [Theory]

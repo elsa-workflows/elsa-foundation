@@ -49,7 +49,7 @@ public sealed class ValidationDerivationTests
         host.EventPublisher.ContributeError(StubError);
 
         var draftId = await CreateDraft(host, "wf-1");
-        await Update(host, draftId, State(activities: [Node("node-1")]));
+        await Update(host, draftId, State(Node("node-1")));
 
         var validated = Assert.IsType<DraftValidated>(host.EventPublisher.LastOf<DraftValidated>());
         Assert.True(validated.HasErrors);
@@ -67,7 +67,7 @@ public sealed class ValidationDerivationTests
 
         // Subsequent pass: no error contributed. Errors are recomputed wholesale (not appended).
         host.EventPublisher.OnPublish = null;
-        await Update(host, draftId, State(activities: [Node("node-1")]));
+        await Update(host, draftId, State(Node("node-1")));
 
         var validated = Assert.IsType<DraftValidated>(host.EventPublisher.LastOf<DraftValidated>());
         Assert.False(validated.HasErrors);

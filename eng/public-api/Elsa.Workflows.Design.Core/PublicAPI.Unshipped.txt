@@ -168,60 +168,6 @@ Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Ta
 Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.Take.init -> void
 Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.WorkflowDraftId.get -> string!
 Elsa.Workflows.Design.Core.Contracts.ResolveExpressionAuthoringContextRequest.WorkflowDraftId.init -> void
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.Activity.get -> Elsa.Workflows.Design.Core.Models.ActivityNode!
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.ActivityAddedToDraft(string! draftId, Elsa.Workflows.Design.Core.Models.ActivityNode! activity) -> void
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.ActivityVersionId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityAddedToDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.ActivityInputAddedToDraft(string! draftId, string! nodeId, Elsa.Workflows.Design.Core.Models.ArgumentState! input) -> void
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.Input.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.InputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputAddedToDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.ActivityInputRemovedFromDraft(string! draftId, string! nodeId, string! inputReferenceKey) -> void
-Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.InputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputRemovedFromDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.ActivityInputUpdatedInDraft(string! draftId, string! nodeId, string! inputReferenceKey, Elsa.Workflows.Design.Core.Models.ArgumentState! oldValue, Elsa.Workflows.Design.Core.Models.ArgumentState! newValue) -> void
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.InputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.NewValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityInputUpdatedInDraft.OldValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.ActivityMovedInDraft(string! draftId, string! nodeId, double newX, double newY, double? newWidth = null, double? newHeight = null) -> void
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewHeight.get -> double?
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewWidth.get -> double?
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewX.get -> double
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NewY.get -> double
-Elsa.Workflows.Design.Core.Events.ActivityMovedInDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.ActivityOutputAddedToDraft(string! draftId, string! nodeId, Elsa.Workflows.Design.Core.Models.ArgumentState! output) -> void
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.Output.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityOutputAddedToDraft.OutputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.ActivityOutputRemovedFromDraft(string! draftId, string! nodeId, string! outputReferenceKey) -> void
-Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputRemovedFromDraft.OutputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.ActivityOutputUpdatedInDraft(string! draftId, string! nodeId, string! outputReferenceKey, Elsa.Workflows.Design.Core.Models.ArgumentState! oldValue, Elsa.Workflows.Design.Core.Models.ArgumentState! newValue) -> void
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.NewValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.NodeId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.OldValue.get -> Elsa.Workflows.Design.Core.Models.ArgumentState!
-Elsa.Workflows.Design.Core.Events.ActivityOutputUpdatedInDraft.OutputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.ActivityRemovedFromDraft(string! draftId, string! nodeId) -> void
-Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.ActivityRemovedFromDraft.NodeId.get -> string!
 Elsa.Workflows.Design.Core.Events.DraftCreated
 Elsa.Workflows.Design.Core.Events.DraftCreated.DraftCreated(string! draftId, string! workflowDefinitionId, string? sourceVersionId = null) -> void
 Elsa.Workflows.Design.Core.Events.DraftCreated.DraftId.get -> string!
@@ -231,48 +177,6 @@ Elsa.Workflows.Design.Core.Events.DraftDiscarded
 Elsa.Workflows.Design.Core.Events.DraftDiscarded.DraftDiscarded(string! draftId, string! workflowDefinitionId) -> void
 Elsa.Workflows.Design.Core.Events.DraftDiscarded.DraftId.get -> string!
 Elsa.Workflows.Design.Core.Events.DraftDiscarded.WorkflowDefinitionId.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft
-Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.Variable.get -> Elsa.Expressions.Core.Models.VariableDefinition!
-Elsa.Workflows.Design.Core.Events.VariableDeclaredInDraft.VariableDeclaredInDraft(string! draftId, Elsa.Expressions.Core.Models.VariableDefinition! variable) -> void
-Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.VariableReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableRemovedFromDraft.VariableRemovedFromDraft(string! draftId, string! variableReferenceKey) -> void
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.NewValue.get -> Elsa.Expressions.Core.Models.VariableDefinition!
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.OldValue.get -> Elsa.Expressions.Core.Models.VariableDefinition!
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.VariableReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.VariableUpdatedInDraft.VariableUpdatedInDraft(string! draftId, string! variableReferenceKey, Elsa.Expressions.Core.Models.VariableDefinition! oldValue, Elsa.Expressions.Core.Models.VariableDefinition! newValue) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft
-Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.Input.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowInputAddedToDraft.WorkflowInputAddedToDraft(string! draftId, Elsa.Activities.Design.Core.Models.InputDefinition! input) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.InputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowInputRemovedFromDraft.WorkflowInputRemovedFromDraft(string! draftId, string! inputReferenceKey) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.InputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.NewValue.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.OldValue.get -> Elsa.Activities.Design.Core.Models.InputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowInputUpdatedInDraft.WorkflowInputUpdatedInDraft(string! draftId, string! inputReferenceKey, Elsa.Activities.Design.Core.Models.InputDefinition! oldValue, Elsa.Activities.Design.Core.Models.InputDefinition! newValue) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft
-Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.Output.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputAddedToDraft.WorkflowOutputAddedToDraft(string! draftId, Elsa.Activities.Design.Core.Models.OutputDefinition! output) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft
-Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.OutputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputRemovedFromDraft.WorkflowOutputRemovedFromDraft(string! draftId, string! outputReferenceKey) -> void
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.DraftId.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.NewValue.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.OldValue.get -> Elsa.Activities.Design.Core.Models.OutputDefinition!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.OutputReferenceKey.get -> string!
-Elsa.Workflows.Design.Core.Events.WorkflowOutputUpdatedInDraft.WorkflowOutputUpdatedInDraft(string! draftId, string! outputReferenceKey, Elsa.Activities.Design.Core.Models.OutputDefinition! oldValue, Elsa.Activities.Design.Core.Models.OutputDefinition! newValue) -> void
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.DefinitionId.get -> string!
 Elsa.Workflows.Design.Core.Exceptions.WorkflowDefinitionAuthorizationException.Operation.get -> string!

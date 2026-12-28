@@ -3,9 +3,9 @@ using Elsa.Events.Core.Contracts;
 namespace Elsa.Workflows.Design.Core.Events;
 
 /// <summary>
-/// Lifecycle event for a discarded Draft (terminal entry on the Draft's event stream).
-/// Published by <c>IDiscardDraftCommand</c> after the Draft + its sibling rows (layout +
-/// validation) are atomically deleted.
+/// The last event of a Draft: it was discarded.
+/// Published by <c>IDiscardDraftCommand</c> after the Draft and its layout are
+/// atomically deleted.
 /// </summary>
 public sealed class DraftDiscarded(string draftId, string workflowDefinitionId) : IEvent
 {
