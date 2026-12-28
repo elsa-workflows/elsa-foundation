@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -39,7 +38,7 @@ internal static class ActorListChecks
         var scope = ContractScopes.Bind("acme");
         var reader = new ActorList(store, 2);
         var labels = new Dictionary<string, string> { ["version"] = "1", ["definition"] = "invoice" };
-        var query = new Contract.ActorQuery("list", ActorCore.ActorStatus.Finished, labels, To: stamp, Parked: false);
+        var query = new ActorCore.ActorQuery("list", ActorCore.ActorStatus.Finished, labels, To: stamp, Parked: false);
         var source = store.ReadFoundationActor("acme", authoredFault).Actor!.Row;
         var claimed = source with { Revision = source.Revision + 1, Status = InstanceStatus.Faulted, Fault = "actor-owned outcome" };
         var custom = new Dictionary<string, string> { ["region"] = "west" };
@@ -79,10 +78,10 @@ internal static class ActorListChecks
 
         var wrongTenant = ContractScopes.Bind("other");
         check(await Refused(wrongTenant, query, first.Next) && await Refused(scope, query with { Parked = true }, first.Next) &&
-            await Refused(scope, query, new Contract.PageToken("journal-opaque")),
+            await Refused(scope, query, new ActorCore.PageToken("journal-opaque")),
             "list continuations reject another tenant, altered filters and a different read kind");
         var forgedContext = System.Text.Encoding.UTF8.GetBytes("journal");
-        var wrongKind = new Contract.PageToken(store.SealActorListCursor(forgedContext, new(0, started[0])));
+        var wrongKind = new ActorCore.PageToken(store.SealActorListCursor(forgedContext, new(0, started[0])));
         check(await Refused(scope, query, wrongKind), "even a valid token from another read context cannot continue the list");
 
         var parkView = await reader.GetAsync(scope, new(parked));
@@ -111,7 +110,7 @@ internal static class ActorListChecks
         check(parkedOnly.Items is [{ Header.Ref.Id: var parkedRef }] && parkedRef == parked,
             "the Park filter returns parked work through the live read route");
 
-        async Task<bool> Refused(ActorCore.BoundScope fromScope, Contract.ActorQuery selected, Contract.PageToken? token)
+        async Task<bool> Refused(ActorCore.BoundScope fromScope, ActorCore.ActorQuery selected, ActorCore.PageToken? token)
         {
             try { await nextReader.ListAsync(fromScope, selected, token); return false; }
             catch (ArgumentException exception) when (exception.ParamName == "from") { return true; }

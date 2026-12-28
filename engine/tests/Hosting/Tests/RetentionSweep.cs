@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -19,7 +18,7 @@ internal static class RetentionSweep
         var policy = await store.RetentionPolicies.ReadRetentionPolicyAsync(tenant, token);
         var applied = await store.RetentionPolicies.TryApplyRetentionPolicyAsync(tenant, policy.Revision, new(Finished: TimeSpan.Zero),
             long.MaxValue, cancellationToken: token);
-        Assert.Equal(Contract.ActorRetentionPolicyChangeOutcome.Applied, applied.Outcome);
+        Assert.Equal(ActorCore.ActorRetentionPolicyChangeOutcome.Applied, applied.Outcome);
         var actor = new WorkflowActor([new NativeExecutionModel(services.GetRequiredService<EngineServing>().Registry, new FixtureNativeOptions())]);
         Assert.InRange((await store.RetentionPolicies.DeleteExpiredAsync(tenant, actor, 100, cancellationToken: token)).Deleted, 1, 100);
     }

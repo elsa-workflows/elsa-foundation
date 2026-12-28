@@ -443,7 +443,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             using var native = await ExecuteAsync(alias.Identity.ArtifactId, new { sourceReferenceId = target });
             var completed = await VerifyAsync(native, alias, canonical.Identity, "blue", "authored-input", "authored-variable");
             // A published root is born with its definition and executable labels, and its birth row records the executable.
-            var born = Assert.IsType<Contract.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
+            var born = Assert.IsType<ActorCore.ActorView>(await reads.GetAsync(bound, new(completed), token)).Header.Labels;
             Assert.Equal(canonical.Identity.ArtifactId, born["executable"]);
             Assert.Equal(alias.Identity.DefinitionId, born["definition"]);
             Assert.Equal(canonical.Identity.ArtifactId, await BirthExecutableAsync(completed));
@@ -507,7 +507,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             if (coverage != StandardExecuteCoverage.Admission) await VerifyFullRecoveryAsync(bound, reads);
             if (provider != "Sqlite") await VerifyReducedHistoryProjectionsAsync();
 
-            async Task VerifyFullRecoveryAsync(ActorCore.BoundScope owner, Contract.IActorReads recoveryReads)
+            async Task VerifyFullRecoveryAsync(ActorCore.BoundScope owner, ActorCore.IActorReads recoveryReads)
             {
                 var nativeParkSelection = await VerifyRecoveryAsync(recoverable, nativeRoute, owner, recoveryReads);
                 await VerifyRecoveryAsync(recoverableFlowchart, flowchartRoute, owner, recoveryReads, nativeParkSelection);
@@ -662,7 +662,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 var promoted = await InlineAsync(slow, HttpStatusCode.OK, "Committed");
                 Assert.Equal("Running", promoted.ActorStatus);
                 var actor = new ActorCore.ActorRef(Assert.IsType<string>(promoted.WorkflowExecutionId));
-                var row = Assert.IsType<Contract.ActorView>(await read.GetAsync(scope, actor, token));
+                var row = Assert.IsType<ActorCore.ActorView>(await read.GetAsync(scope, actor, token));
                 Assert.Equal(promoted.SourceReferenceId, Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.DescribeRun(row.Header)?.PublishedStart?.SourceReferenceId);
                 using (var response = await ReadRunAsync(actor.Id))
                 {
@@ -805,7 +805,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
             }
 
             async Task<string> VerifyRecoveryAsync(WorkflowExecutable executable, string path,
-                ActorCore.BoundScope bound, Contract.IActorReads reads, string? otherSelection = null)
+                ActorCore.BoundScope bound, ActorCore.IActorReads reads, string? otherSelection = null)
             {
                 // Both labels are fixed test phases. Never record URLs or actor references.
                 var phase = otherSelection is null ? "native-recovery" : "flowchart-recovery";
@@ -964,7 +964,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 using var delayed = await ExecuteAsync(waiting.Identity.ArtifactId, new { });
                 Assert.Equal(HttpStatusCode.OK, delayed.StatusCode);
                 var receipt = Assert.IsType<WorkflowExecutionStartDispatchView>(await delayed.Content.ReadFromJsonAsync<WorkflowExecutionStartDispatchView>(token));
-                Contract.ActorView? actor;
+                ActorCore.ActorView? actor;
                 do
                 {
                     await Task.Delay(50, token);
@@ -1141,7 +1141,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                 Assert.Equal("publish-" + source.Identity.DefinitionId, receipt.PublicationId);
                 Assert.Equal(WorkflowActivationSlotIdentity.Create(source.Identity.DefinitionId, slot), receipt.SlotId);
                 var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 do
                 {
                     await Task.Delay(50, token);
@@ -1857,7 +1857,7 @@ public sealed partial class EnginePublishedExecuteTests(ITestOutputHelper output
                     Assert.True((await real.GetAsync(actor, token)).Missing);
                     return;
                 }
-                Contract.ActorView? view;
+                ActorCore.ActorView? view;
                 do
                 {
                     await Task.Delay(50, token);

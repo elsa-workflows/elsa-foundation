@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -81,7 +80,7 @@ internal static class AuthoredStandaloneEventOutboxChecks
         return 0;
     }
 
-    private static async Task CheckAsync(IHostedService owner, ActorCore.IIngress ingress, Contract.IActorReads reads,
+    private static async Task CheckAsync(IHostedService owner, ActorCore.IIngress ingress, ActorCore.IActorReads reads,
         Func<ActorCore.BoundScope, IAuthoredStandaloneEventOutbox> bind, CancellationToken token, bool relayEnabled)
     {
         var outbox = bind(Scope);

@@ -6,7 +6,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Migration.SqliteFixture;
 
@@ -159,7 +158,7 @@ internal static class SqlitePlanProjectionChecks
             }
         }
 
-        async Task CheckCancelledReadAsync(SqlitePlanProjection view, ActorCore.ActorRef actor, Contract.IActorReads reads, bool expectEmpty)
+        async Task CheckCancelledReadAsync(SqlitePlanProjection view, ActorCore.ActorRef actor, ActorCore.IActorReads reads, bool expectEmpty)
         {
             var before = await view.BookmarkAsync(stop);
             var snapshot = await view.ReadPageAsync(null, 4, stop);
@@ -230,7 +229,7 @@ internal static class SqlitePlanProjectionChecks
         return 0;
     }
 
-    private static string Digest(ActorCore.ActorRef plan, bool closed, long asOf, Contract.PageToken bookmark,
+    private static string Digest(ActorCore.ActorRef plan, bool closed, long asOf, ActorCore.PageToken bookmark,
         IEnumerable<SqlitePlanProjection.Outcome> rows)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
@@ -270,7 +269,7 @@ internal static class SqlitePlanProjectionChecks
     }
 
     private static async Task VerifyNeighborProcessAsync(string file, ActorCore.ActorRef plan, ActorCore.ActorRef actor,
-        CancellationToken stop, Contract.PageToken? token = null)
+        CancellationToken stop, ActorCore.PageToken? token = null)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
         foreach (var value in new[] { System.Reflection.Assembly.GetEntryAssembly()!.Location, "sqlite-plan-projection",
@@ -314,7 +313,7 @@ internal static class SqlitePlanProjectionChecks
         using var timer = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var stop = timer.Token;
         IMigrationPlanReads reads = await SqliteMigrationPlanReads.OpenAsync(file, stop);
-        var page = await reads.ListAsync(Scope, new(planRef), size, pageToken is null ? null : new Contract.PageToken(pageToken), stop);
+        var page = await reads.ListAsync(Scope, new(planRef), size, pageToken is null ? null : new ActorCore.PageToken(pageToken), stop);
         Console.WriteLine(Json.Write(new
         {
             page.Closed,
@@ -363,7 +362,7 @@ internal static class SqlitePlanProjectionChecks
     }
 
     private static async Task RefusesAsync(IMigrationPlanReads reads, ActorCore.BoundScope scope, ActorCore.ActorRef plan,
-        int size, Contract.PageToken from, string context, CancellationToken stop)
+        int size, ActorCore.PageToken from, string context, CancellationToken stop)
     {
         try { await reads.ListAsync(scope, plan, size, from, stop); }
         catch (ArgumentException error) when (error.ParamName == "from") { return; }
@@ -375,17 +374,17 @@ internal static class SqlitePlanProjectionChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
-    private sealed class TailWitness(Contract.IActorReads inner, bool synchronize = false, Func<Task>? afterFirstRead = null) : Contract.IActorReads
+    private sealed class TailWitness(ActorCore.IActorReads inner, bool synchronize = false, Func<Task>? afterFirstRead = null) : ActorCore.IActorReads
     {
         private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _calls;
         internal int Calls => _calls;
         internal bool FirstEmpty { get; private set; }
-        internal Contract.PageToken? LastNext { get; private set; }
-        internal Contract.PageToken? First { get; private set; }
+        internal ActorCore.PageToken? LastNext { get; private set; }
+        internal ActorCore.PageToken? First { get; private set; }
 
-        public async ValueTask<Contract.Page<Contract.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-            Contract.PageToken? from = null, CancellationToken cancellationToken = default)
+        public async ValueTask<ActorCore.Page<ActorCore.JournalEntry>> TailAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+            ActorCore.PageToken? from = null, CancellationToken cancellationToken = default)
         {
             var page = await inner.TailAsync(scope, actor, from, cancellationToken);
             if (page.Next is { } next) LastNext = next;
@@ -404,15 +403,15 @@ internal static class SqlitePlanProjectionChecks
             return page;
         }
 
-        public ValueTask<Contract.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.ActorView?> GetAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, CancellationToken cancellationToken = default) =>
             inner.GetAsync(scope, actor, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.ActorView>> ListAsync(ActorCore.BoundScope scope, Contract.ActorQuery query,
-            Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Page<ActorCore.ActorView>> ListAsync(ActorCore.BoundScope scope, ActorCore.ActorQuery query,
+            ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.ListAsync(scope, query, from, cancellationToken);
 
-        public ValueTask<Contract.Page<Contract.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-            Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Page<ActorCore.DeliveryView>> InboxAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+            ActorCore.PageToken? from = null, CancellationToken cancellationToken = default) =>
             inner.InboxAsync(scope, actor, from, cancellationToken);
     }
 

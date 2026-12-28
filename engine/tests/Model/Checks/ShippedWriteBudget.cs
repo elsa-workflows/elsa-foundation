@@ -13,7 +13,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using SQLitePCL;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -78,7 +77,7 @@ internal static class ShippedWriteBudget
         try
         {
             ActorCore.IIngress ingress;
-            Contract.IActorReads reads;
+            ActorCore.IActorReads reads;
             IReplyTransport transport;
             RootAdmissionPressure? pressure;
             if (server)
@@ -114,7 +113,7 @@ internal static class ShippedWriteBudget
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
                 TestWf.ForEach("each", Binding.Literal(new JsonArray([.. items.Select(item => (JsonNode?)item)])),
                     TestWf.Sequence("body", TestWf.Delay("wait", 2), TestWf.WriteLine("write-item", Binding.Expr("currentItem")))));
-            var sequenced = (Contract.IActorSequencedJournalReads)reads;
+            var sequenced = (ActorCore.IActorSequencedJournalReads)reads;
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
@@ -313,7 +312,7 @@ internal static class ShippedWriteBudget
 
     private sealed record CheckpointBytes(string Id, long Revision, InstanceStatus Status, long? TerminalRevision, long Bytes, string? Timer);
 
-    private static string? StructuralWriteLineCompletion(Contract.JournalEntry entry)
+    private static string? StructuralWriteLineCompletion(ActorCore.JournalEntry entry)
     {
         const int completed = 3;
         using var document = JsonDocument.Parse(entry.Entry);

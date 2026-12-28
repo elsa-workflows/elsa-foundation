@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -233,7 +232,7 @@ internal static partial class EngineAuthoredEventChecks
 
             async Task VerifyDeliveryAsync(ActorCore.ActorRef actor, string input, string wait, string payload, string id, string correlationKey)
             {
-                Contract.ActorView? seen = null;
+                ActorCore.ActorView? seen = null;
                 await UntilAsync(async () =>
                 {
                     seen = await reads.GetAsync(scope, actor, token);

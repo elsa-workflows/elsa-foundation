@@ -8,7 +8,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -109,7 +108,7 @@ internal static class RetainedRootResponseChecks
             "the restored exact birth reads the same first response");
     }
 
-    private static async Task<PendingRootStart> CheckAsync(IHostedService owner, ActorCore.IIngress ingress, Contract.IActorReads reads,
+    private static async Task<PendingRootStart> CheckAsync(IHostedService owner, ActorCore.IIngress ingress, ActorCore.IActorReads reads,
         RetentionSweepChecks retention,
         IPreparedRootStartHandoff handoff, IPreparedRootStartHandoff foreign,
         Func<IPreparedRootStartHandoff> reopen, CancellationToken token)
@@ -139,7 +138,7 @@ internal static class RetainedRootResponseChecks
             while ((await reads.GetAsync(Scope, response.Actor, token))?.Header.Status != ActorCore.ActorStatus.Finished)
                 await Task.Delay(20, token);
             Require(await retention.Policies.TryApplyRetentionPolicyAsync(Scope, 0, new(Finished: TimeSpan.Zero),
-                long.MaxValue, cancellationToken: token) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
+                long.MaxValue, cancellationToken: token) is { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied },
                 "ordinary retention can retire an actor with an undispatched retained response");
             while (await reads.GetAsync(Scope, response.Actor, token) is not null)
             {

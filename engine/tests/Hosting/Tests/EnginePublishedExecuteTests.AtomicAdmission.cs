@@ -134,7 +134,7 @@ public sealed partial class EnginePublishedExecuteTests
             var actor = new ActorCore.ActorRef(Assert.IsType<string>(receipt.WorkflowExecutionId));
             var bound = EmbeddedTenant.Bind(Scope.Value);
             var reads = await shell.ReadAsync(token);
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             do
             {
                 await Task.Delay(50, token);

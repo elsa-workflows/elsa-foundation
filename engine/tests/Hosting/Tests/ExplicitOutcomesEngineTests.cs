@@ -15,7 +15,6 @@ using Microsoft.Extensions.Time.Testing;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -163,8 +162,8 @@ public sealed class ExplicitOutcomesEngineTests
 
             await owner.StopAsync(token);
             var cold = foundation.CreateReads();
-            var journal = Assert.IsAssignableFrom<Contract.IActorSequencedJournalReads>(cold);
-            var page = Assert.IsType<Contract.ActorSequencedJournalPage>(await journal.ReadSequencedJournalAsync(tenant, actor, 0, null, 100, token));
+            var journal = Assert.IsAssignableFrom<ActorCore.IActorSequencedJournalReads>(cold);
+            var page = Assert.IsType<ActorCore.ActorSequencedJournalPage>(await journal.ReadSequencedJournalAsync(tenant, actor, 0, null, 100, token));
             var completion = Assert.Single(page.Items.Select(entry => entry.Entry is { } json ? JsonNode.Parse(json) as JsonObject : null),
                 entry => entry?["Node"]?.GetValue<string>() == "choice" && entry["Kind"]?.GetValue<int>() == (int)NativeJournalKind.Completed);
             Assert.Equal(new[] { "Audit", "Approved" }, completion!["OutcomeNames"]!.Deserialize<string[]>());

@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Migration.SelectionFixture;
@@ -28,7 +27,7 @@ public sealed class MigrationSelectionFixture
 
     public Elsa.Workflows.Engine.Core.IExecutionModel PlanModel => _plan;
 
-    public async Task RunAsync(ActorCore.IIngress ingress, Func<int, CancellationToken, ValueTask<Contract.IActorReads>> openReads,
+    public async Task RunAsync(ActorCore.IIngress ingress, Func<int, CancellationToken, ValueTask<ActorCore.IActorReads>> openReads,
         ActorCore.BoundScope blue, ActorCore.BoundScope red, ActorCore.ActorRef eligible, ActorCore.ActorRef colliding,
         Func<CancellationToken, Task> pass, Func<Func<Task>, Task> withoutOwnerBody, CancellationToken stop)
     {
@@ -62,7 +61,7 @@ public sealed class MigrationSelectionFixture
         // A one-row list has two source rows. Target the later row's model so the first
         // page commits an empty batch, which can advance without migration dispatch.
         var pageReads = await openReads(1, stop);
-        var query = new Contract.ActorQuery(PublicActor.ActorType, ActorCore.ActorStatus.Running,
+        var query = new ActorCore.ActorQuery(PublicActor.ActorType, ActorCore.ActorStatus.Running,
             new Dictionary<string, string> { ["definition"] = source });
         var first = await pageReads.ListAsync(blue, query, cancellationToken: stop);
         Check(first is { Items: [var earlier], Next: not null } &&
@@ -89,7 +88,7 @@ public sealed class MigrationSelectionFixture
             await resumed.ReadOutcomesAsync(stop) is { Closed: false } outcome && outcome.Pending.SequenceEqual([selectedRef]),
             "the resumed plan reaches its last page and reports only the selected opaque actor reference");
 
-        MigrationPlanOperator Operator(Contract.IActorReads sourceReads) =>
+        MigrationPlanOperator Operator(ActorCore.IActorReads sourceReads) =>
             new(ingress, sourceReads, _plan, _authority, scope => ReferenceEquals(scope, blue), () => true);
 
         async Task<ActorCore.ActorRef> StartPlan(MigrationPlanOperator service, string id, string model)
@@ -111,7 +110,7 @@ public sealed class MigrationSelectionFixture
             throw new InvalidOperationException("The fixture plan did not start.");
         }
 
-        async Task<MigrationPlanJournal.Selected> DriveBatch(Contract.IActorReads reader, ActorCore.ActorRef plan, long number)
+        async Task<MigrationPlanJournal.Selected> DriveBatch(ActorCore.IActorReads reader, ActorCore.ActorRef plan, long number)
         {
             for (var attempt = 0; attempt < 24; attempt++)
             {
@@ -121,10 +120,10 @@ public sealed class MigrationSelectionFixture
             throw new InvalidOperationException($"The fixture plan did not commit selection batch {number}.");
         }
 
-        async Task<List<MigrationPlanJournal.Selected>> Batches(Contract.IActorReads reader, ActorCore.ActorRef plan)
+        async Task<List<MigrationPlanJournal.Selected>> Batches(ActorCore.IActorReads reader, ActorCore.ActorRef plan)
         {
             var batches = new List<MigrationPlanJournal.Selected>();
-            Contract.PageToken? after = null;
+            ActorCore.PageToken? after = null;
             while (true)
             {
                 var page = await reader.TailAsync(blue, plan, after, stop);
@@ -136,7 +135,7 @@ public sealed class MigrationSelectionFixture
         }
     }
 
-    private static Contract.ActorView WithField(Contract.ActorView view, string name, JsonNode? value)
+    private static ActorCore.ActorView WithField(ActorCore.ActorView view, string name, JsonNode? value)
     {
         var typeData = JsonNode.Parse(view.Header.TypeData)!.AsObject();
         typeData[name] = value;

@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -78,7 +77,7 @@ internal static class ServerHostWatchdogChecks
         await service.StartAsync(stop);
         try
         {
-            Contract.ActorView? view;
+            ActorCore.ActorView? view;
             while ((view = await reads.GetAsync(scope, root, stop)) is not { Header.Status: ActorCore.ActorStatus.Finished })
             {
                 if (service.LastError is { } error) throw new InvalidOperationException("The host failed before serving the actor.", error);

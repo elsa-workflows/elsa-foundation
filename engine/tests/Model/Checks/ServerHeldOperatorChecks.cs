@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
@@ -79,7 +78,7 @@ internal static class ServerHeldOperatorChecks
             removal = Call(selection, "remove", now + 15_000).AsTask();
             var pending = await ReadPending(remove);
             Check((await reads.InboxAsync(tenant, remove, cancellationToken: stop)).Items is
-                [{ Id: "remove", Kind: ActorCore.Kinds.Terminate, State: Contract.DeliveryState.Pending, Sender: null }],
+                [{ Id: "remove", Kind: ActorCore.Kinds.Terminate, State: ActorCore.DeliveryState.Pending, Sender: null }],
                 "held operator inspection reports only the pending operation's public metadata");
             var registration = ReplyTo.Parse(pending.ReplyTo!).Request;
             Remember(pending);
@@ -407,7 +406,7 @@ internal static class ServerHeldOperatorChecks
             }
         }
 
-        ValueTask<ActorCore.Reply> Call(Contract.ActorView selected, string operation, long due,
+        ValueTask<ActorCore.Reply> Call(ActorCore.ActorView selected, string operation, long due,
             bool early = false, string kind = ActorCore.Kinds.Terminate, bool thenDelete = true, ActorCore.IIngress? edge = null) =>
             (edge ?? ingress).RequestAsync(tenant, new ActorCore.Target.Ref(selected.Header.Ref), operation, kind,
                 JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection,

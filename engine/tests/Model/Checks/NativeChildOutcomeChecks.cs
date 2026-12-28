@@ -54,7 +54,7 @@ internal static class NativeChildOutcomeChecks
     }
 
     internal static async Task VerifyAsync(Func<EngineDb> open, ActorCore.BoundScope scope, ActorCore.IIngress ingress,
-        Contract.IActorReads reads, CancellationToken token)
+        ActorCore.IActorReads reads, CancellationToken token)
     {
         var runtime = new WorkflowRuntime(ingress, reads);
         var outputs = (Contract.IActorTerminalOutputReads)reads;
@@ -99,7 +99,7 @@ internal static class NativeChildOutcomeChecks
             }
         }
 
-        Task<Contract.ActorView?> ReadAsync(ActorCore.ActorRef actor) => reads.GetAsync(scope, actor, token).AsTask();
+        Task<ActorCore.ActorView?> ReadAsync(ActorCore.ActorRef actor) => reads.GetAsync(scope, actor, token).AsTask();
     }
 
     private static async Task<T> EventuallyAsync<T>(Func<Task<T?>> read, Func<T?, bool> ready, CancellationToken token) where T : class

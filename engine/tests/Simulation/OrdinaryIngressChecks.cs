@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -83,8 +82,8 @@ internal static class OrdinaryIngressChecks
         var pending = await read.InboxAsync(scope, first);
         check(delayedFirst.Outcome == ActorCore.AdmissionOutcome.Accepted && delayedDuplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             delayedSecond.Outcome == ActorCore.AdmissionOutcome.Accepted && immediateRetry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
-            pending.Items is [{ Id: "scheduled", Due: var firstDue, Handle: var firstHandle, State: Contract.DeliveryState.Pending },
-                { Id: "scheduled", Due: var secondDue, Handle: var secondHandle, State: Contract.DeliveryState.Pending }] &&
+            pending.Items is [{ Id: "scheduled", Due: var firstDue, Handle: var firstHandle, State: ActorCore.DeliveryState.Pending },
+                { Id: "scheduled", Due: var secondDue, Handle: var secondHandle, State: ActorCore.DeliveryState.Pending }] &&
             firstDue == due && secondDue == due && firstHandle != secondHandle,
             "an expired pending send admits a second occurrence while preserving the first and deduplicating the second");
         now = due - 1;

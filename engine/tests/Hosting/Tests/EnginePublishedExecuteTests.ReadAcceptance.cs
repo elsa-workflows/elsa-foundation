@@ -8,7 +8,6 @@ using Elsa.Workflows.Runtime.Api.Models;
 using Elsa.Workflows.Runtime.Api.Services;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -48,17 +47,17 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private sealed record ProjectedRun(Contract.IActorReads Reads, ActorCore.BoundScope Scope, ActorCore.ActorRef Actor,
+    private sealed record ProjectedRun(ActorCore.IActorReads Reads, ActorCore.BoundScope Scope, ActorCore.ActorRef Actor,
         string Definition, ActorCore.History History)
     {
-        internal async Task<Contract.ActorView> ReadAsync(ActorCore.ActorStatus status, bool parked, CancellationToken token)
+        internal async Task<ActorCore.ActorView> ReadAsync(ActorCore.ActorStatus status, bool parked, CancellationToken token)
         {
-            Contract.ActorView? point;
+            ActorCore.ActorView? point;
             while ((point = await Reads.GetAsync(Scope, Actor, token)) is null ||
                 point.Header.Status != status || (point.Park is not null) != parked)
                 await Task.Delay(40, token);
 
-            var filter = new Contract.ActorQuery(Type: Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, Status: status,
+            var filter = new ActorCore.ActorQuery(Type: Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, Status: status,
                 Labels: new Dictionary<string, string> { ["definition"] = Definition }, Parked: parked);
             var page = await Reads.ListAsync(Scope, filter, cancellationToken: token);
             var listed = Assert.Single(page.Items, view => view.Header.Ref == Actor);
@@ -78,7 +77,7 @@ public sealed partial class EnginePublishedExecuteTests
         }
     }
 
-    private static async Task VerifyTenantReadIsolationAsync(HttpClient http, Contract.IActorReads reads, ActorCore.BoundScope owner,
+    private static async Task VerifyTenantReadIsolationAsync(HttpClient http, ActorCore.IActorReads reads, ActorCore.BoundScope owner,
         ActorCore.ActorRef actor, string definition, CancellationToken token, ExecuteTiming? timing)
     {
         const string instances = "/runtime/workflows/instances";

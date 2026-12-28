@@ -21,7 +21,6 @@ using Npgsql;
 using Xunit;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
@@ -245,7 +244,7 @@ public sealed class EngineEphemeralStartTests
             }
         }
 
-        internal async Task<IReadOnlyList<Contract.ActorView>> ListRunsAsync() =>
+        internal async Task<IReadOnlyList<ActorCore.ActorView>> ListRunsAsync() =>
             (await (await _shell.ReadAsync(Token)).ListAsync(_tenant, new(), cancellationToken: Token)).Items;
 
         internal async Task<string> ReadJournalAsync(ActorCore.ActorRef run)

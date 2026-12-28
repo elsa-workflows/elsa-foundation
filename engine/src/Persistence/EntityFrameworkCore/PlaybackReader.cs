@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Microsoft.EntityFrameworkCore;
 using static Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.EfStore;

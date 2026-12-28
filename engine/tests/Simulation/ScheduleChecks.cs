@@ -8,7 +8,6 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using static Elsa.Workflows.Engine.Model.Wf;
 using static Elsa.Workflows.Engine.Model.TestWf;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Simulation;
@@ -91,12 +90,12 @@ internal static class ScheduleChecks
             }
             return [.. outcomes];
         }
-        async Task<List<Contract.ActorView>> List(string? type)
+        async Task<List<ActorCore.ActorView>> List(string? type)
         {
-            var all = new List<Contract.ActorView>();
-            for (Contract.PageToken? next = null; ;)
+            var all = new List<ActorCore.ActorView>();
+            for (ActorCore.PageToken? next = null; ;)
             {
-                var page = await driver.Reads.ListAsync(scope, new Contract.ActorQuery(Type: type), next);
+                var page = await driver.Reads.ListAsync(scope, new ActorCore.ActorQuery(Type: type), next);
                 all.AddRange(page.Items);
                 if ((next = page.Next) is null) return all;
             }
@@ -335,7 +334,7 @@ internal static class ScheduleChecks
         driver.Advance(80_000);
         await driver.TakeOver();
         await driver.PassAll(6);
-        var workflows = await driver.Reads.ListAsync(scope, new Contract.ActorQuery(Type: PublicWorkflow.ActorType));
+        var workflows = await driver.Reads.ListAsync(scope, new ActorCore.ActorQuery(Type: PublicWorkflow.ActorType));
         check(acceptor.Offered.Count == 4 && actor.Plans.Last() is { Timers.Count: 0, Jobs.Count: 0 } && workflows.Items.Count == 0,
             "an equal-revision Set cannot undo Stop, and neither acceptance nor refusal calls the legacy publication path");
 

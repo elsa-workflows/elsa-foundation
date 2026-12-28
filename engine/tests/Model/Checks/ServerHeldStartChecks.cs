@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PreparedStartEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PreparedStartEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -220,9 +219,9 @@ internal static class ServerHeldStartChecks
                     await PreparedBirthProofWitness.ExpireReceiptAsync(proof, scope, oneWayOffer!, stop);
                 Require(await ServerHosting.Proofs(Open, scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, stop),
                     "the exact birth still proves commitment after its ordinary operation receipt expires and is removed");
-                var policies = (Contract.IActorRetentionPolicies)foundation;
+                var policies = (ActorCore.IActorRetentionPolicies)foundation;
                 Require(await policies.TryApplyRetentionPolicyAsync(scope, 0, new(Finished: TimeSpan.Zero),
-                        long.MaxValue, cancellationToken: stop) is { Outcome: Contract.ActorRetentionPolicyChangeOutcome.Applied },
+                        long.MaxValue, cancellationToken: stop) is { Outcome: ActorCore.ActorRetentionPolicyChangeOutcome.Applied },
                     "the host enables terminal retention");
                 var retention = new RetentionSweepChecks(policies, actor, scope, Open, stop);
                 foreach (var offer in new[] { finishedOffer, oneWayOffer })

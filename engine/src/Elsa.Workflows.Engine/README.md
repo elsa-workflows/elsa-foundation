@@ -23,6 +23,11 @@ the hosts and the partition balancing are internal. The stores in this repositor
 
 ## Cross-domain contributions
 
+`RootReads` implements the [actor reads](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#actor-reads-and-retention) from `Elsa.Actors.Core` for both providers.
+It supplies `IActorReads`, `IActorParkInboxReads`, `IActorCommittedStateReads`,
+`IActorCommittedRetirementReads` and `IActorSequencedJournalReads`. It delegates named outputs,
+playback and recorded values to the workflow read store.
+
 `ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response)
 from `Elsa.Actors.Core`. It stages a persisted root's first response with its checkpoint.
 
