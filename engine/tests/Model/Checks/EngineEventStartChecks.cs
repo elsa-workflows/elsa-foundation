@@ -13,15 +13,8 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    private sealed record EventStartPort(
-        Func<ActorCore.BoundScope, string, long, IReadOnlyList<EventStartRegistration>, CancellationToken, Task<EventRegistrationResult>> Apply,
-        Func<ActorCore.BoundScope, string?, CancellationToken, Task<IReadOnlyList<EventStartTarget>>> List,
-        Func<ActorCore.BoundScope, string, Func<EventStartTarget, ActorCore.StartSpec>, ProtectRootStartAsync, CancellationToken, Task<ActorCore.Admission>> Start,
-        Func<ActorCore.BoundScope, string, long, CancellationToken, Task<bool>> Drained,
-        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof,
-        Func<ActorCore.BoundScope, CancellationToken, Task<int>> Prune,
-        Func<ActorCore.BoundScope, CancellationToken, Task<long>> ReadTail,
-        Func<ActorCore.BoundScope, long, long, int, CancellationToken, Task<IReadOnlyList<EventStartScanItem>>> ReadPage);
+    private sealed record EventStartPort(Func<ActorCore.BoundScope, IEventStartAdmissions> For,
+        Func<ActorCore.BoundScope, ActorCore.ActorRef, string, CancellationToken, Task<RootStartProof>> Proof);
 
     internal static async Task<int> RunStartsAsync(string provider)
     {
@@ -52,21 +45,21 @@ internal static partial class EngineAuthoredEventChecks
             var (open, ingress, reads, owner, eventPort, _) = await OpenAsync(model, provider, Path.Combine(directory.FullName, "store.db"), token, eventStarts: true, protectsStarts: true);
             await using var owned = owner;
             var events = eventPort ?? throw new InvalidOperationException("The event start port is missing.");
-            Check(await events.Apply(scope, slot, 5, [old], token) == EventRegistrationResult.Applied &&
-                  await events.Apply(other, slot, 5, [next], token) == EventRegistrationResult.Applied,
+            Check(await events.For(scope).ApplyAsync(slot, 5, [old], token) == EventRegistrationResult.Applied &&
+                  await events.For(other).ApplyAsync(slot, 5, [next], token) == EventRegistrationResult.Applied,
                 "the same event and slot register independently for two bound tenants");
             await PublishAsync("first-publisher");
-            var selectedOld = (await events.List(scope, null, token)).Single();
-            var firstTail = await events.ReadTail(scope, token);
+            var selectedOld = (await events.For(scope).ListPendingAsync(token)).Single();
+            var firstTail = await events.For(scope).ReadPendingTailAsync(token);
             Check(selectedOld is { Revision: 5, Key: eventKey, Registration.ActivationId: "old-activation" } &&
-                selectedOld.Payload == JsonSerializer.Serialize("old payload") && (await events.List(other, null, token)).Count == 0,
+                selectedOld.Payload == JsonSerializer.Serialize("old payload") && (await events.For(other).ListPendingAsync(token)).Count == 0,
                 "an authored publication captures its exact active Flowchart source, trigger and payload in the producer checkpoint");
 
-            Check(await events.Apply(scope, slot, 6, [next], token) == EventRegistrationResult.Applied &&
-                  await events.Apply(scope, slot, 5, [], token) == EventRegistrationResult.Stale &&
-                  await events.Apply(scope, slot, 6, [], token) == EventRegistrationResult.Conflict &&
-                  await events.Apply(scope, slot, 6, [next], token) == EventRegistrationResult.Duplicate &&
-                  !await events.Drained(scope, slot, 5, token),
+            Check(await events.For(scope).ApplyAsync(slot, 6, [next], token) == EventRegistrationResult.Applied &&
+                  await events.For(scope).ApplyAsync(slot, 5, [], token) == EventRegistrationResult.Stale &&
+                  await events.For(scope).ApplyAsync(slot, 6, [], token) == EventRegistrationResult.Conflict &&
+                  await events.For(scope).ApplyAsync(slot, 6, [next], token) == EventRegistrationResult.Duplicate &&
+                  !await events.For(scope).ConfirmDrainedAsync(slot, 5, token),
                 "replacement linearizes at the provider revision and keeps accepted predecessor work pinned");
             {
                 await using var db = open();
@@ -81,23 +74,23 @@ internal static partial class EngineAuthoredEventChecks
                     UPDATE "elsa_engine_event_start_target" SET "ReceiptUntil" = 1
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
                     """, token);
-                Check(await events.Prune(scope, token) == 0 &&
-                    (await events.List(scope, null, token)).Single() == selectedOld &&
-                    !await events.Drained(scope, slot, 5, token),
+                Check(await events.For(scope).PruneSettledAsync(token) == 0 &&
+                    (await events.For(scope).ListPendingAsync(token)).Single() == selectedOld &&
+                    !await events.For(scope).ConfirmDrainedAsync(slot, 5, token),
                     "an elapsed publisher deadline cannot delete pending work or release its previous publication");
             }
             await PublishAsync("next-publisher");
-            var pending = await events.List(scope, null, token);
+            var pending = await events.For(scope).ListPendingAsync(token);
             Check(pending.Count == 2 && pending.Any(item => item == selectedOld),
                 "the durable queue keeps the old start while selecting the new Native activation");
             var selectedNew = pending.Single(item => item.Revision == 6);
             Check(selectedNew.Registration == next && selectedNew.Payload == JsonSerializer.Serialize("new payload"),
                 "a subsequent publish sees only the replacement registration");
-            var nextTail = await events.ReadTail(scope, token);
+            var nextTail = await events.For(scope).ReadPendingTailAsync(token);
             Check(firstTail > 0 && nextTail > firstTail &&
-                (await events.ReadPage(scope, 0, firstTail, 16, token)) is [{ Target: var earlier }] && earlier == selectedOld &&
-                (await events.ReadPage(scope, firstTail, nextTail, 16, token)) is [{ Target: var later }] && later == selectedNew &&
-                await events.ReadTail(other, token) == 0,
+                (await events.For(scope).ReadPendingPageAsync(0, firstTail, 16, token)) is [{ Target: var earlier }] && earlier == selectedOld &&
+                (await events.For(scope).ReadPendingPageAsync(firstTail, nextTail, 16, token)) is [{ Target: var later }] && later == selectedNew &&
+                await events.For(other).ReadPendingTailAsync(token) == 0,
                 "the fixed tenant scan visits earlier work and leaves later captured targets for the next pass");
 
             static ActorCore.StartSpec Unexpected(EventStartTarget _) => throw new InvalidOperationException("No start may be composed.");
@@ -119,14 +112,14 @@ internal static partial class EngineAuthoredEventChecks
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => pressure.Backlog.HighWater + 1));
                 var full = await pressureRelay.AdmitAsync(selectedNew.Id, Compose, UnexpectedProtect, token);
                 Check(full is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InboxFull, RetryAfter: not null } &&
-                    (await pressureRelay.ListAsync(null, token)).Contains(selectedNew),
+                    (await pressureRelay.ListPendingAsync(token)).Contains(selectedNew),
                     "the Event relay observes owner pressure and retains the exact pending target");
                 pressure.Refresh(keys.ToDictionary(partition => partition, _ => 0));
             }
-            Check((await events.Start(other, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
+            Check((await events.For(other).AdmitAsync(selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
                 "another tenant cannot read or admit a captured target by its opaque ID");
 
-            Check((await events.Start(scope, selectedOld.Id, target => target.Registration.Template with
+            Check((await events.For(scope).AdmitAsync(selectedOld.Id, target => target.Registration.Template with
                     { TypeData = next.Template.TypeData }, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch,
                 "the provider rejects a different executable header before asking for protection");
 
@@ -136,11 +129,13 @@ internal static partial class EngineAuthoredEventChecks
                 abandoned = request;
                 return ValueTask.FromResult(false);
             }
-            var refused = await events.Start(scope, selectedOld.Id, Compose, RefuseProtection, token);
+            var refused = await events.For(scope).AdmitAsync(selectedOld.Id, Compose, RefuseProtection, token);
             Check(refused.Reason == ActorCore.RefusalReason.TargetMismatch && abandoned is not null &&
                   await events.Proof(scope, abandoned.Actor, abandoned.Issuance, token) == RootStartProof.PreparationDisarmed &&
-                  (await events.List(scope, null, token)).Any(item => item == selectedOld),
+                  (await events.For(scope).ListPendingAsync(token)).Any(item => item == selectedOld),
                 "a process can refuse one prepared pin and prove fenced absence while the exact accepted target survives");
+
+            if (provider == "sqlite") await CheckCancelledStartAsync();
 
             var prepared = new System.Collections.Concurrent.ConcurrentDictionary<ActorCore.ActorRef, PendingRootStart>();
             var bothPrepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -153,20 +148,20 @@ internal static partial class EngineAuthoredEventChecks
                 await bothPrepared.Task.WaitAsync(ct);
                 return true;
             }
-            var concurrent = await Task.WhenAll(events.Start(scope, selectedOld.Id, Compose, ProtectBoth, token),
-                events.Start(scope, selectedOld.Id, Compose, ProtectBoth, token));
+            var concurrent = await Task.WhenAll(events.For(scope).AdmitAsync(selectedOld.Id, Compose, ProtectBoth, token),
+                events.For(scope).AdmitAsync(selectedOld.Id, Compose, ProtectBoth, token));
             var accepted = concurrent.Single(item => item.Outcome == ActorCore.AdmissionOutcome.Accepted);
             var actor = accepted.Actor!.Value;
             Check(concurrent.Single(item => item.Outcome == ActorCore.AdmissionOutcome.Duplicate).Actor == actor &&
                 await events.Proof(scope, prepared.Values.Single(item => item.Actor != actor).Actor,
                     prepared.Values.Single(item => item.Actor != actor).Issuance, token) == RootStartProof.PreparationDisarmed,
                 "racing protected attempts settle one birth and disarm the unused preparation");
-            Check(await events.Drained(scope, slot, 5, token),
+            Check(await events.For(scope).ConfirmDrainedAsync(slot, 5, token),
                 "the replaced registration can release its source pin after the final target transfers to its root pin");
             var ended = await OutputAsync(actor, "old payload");
 
             var newer = pressureRelay is null
-                ? await events.Start(scope, selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token)
+                ? await events.For(scope).AdmitAsync(selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token)
                 : await pressureRelay.AdmitAsync(selectedNew.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
             Check(newer is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the replacement's independent target is admitted");
             if (pressureRelay is not null)
@@ -182,9 +177,9 @@ internal static partial class EngineAuthoredEventChecks
             await OutputAsync(newer.Actor!.Value, "new payload");
 
             await PublishAsync("null-publisher");
-            var emptyPayload = (await events.List(scope, null, token)).Single();
+            var emptyPayload = (await events.For(scope).ListPendingAsync(token)).Single();
             Check(emptyPayload.Payload is null && emptyPayload.Registration == next, "an authored empty payload remains distinct from an absent target");
-            var nullable = await events.Start(scope, emptyPayload.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
+            var nullable = await events.For(scope).AdmitAsync(emptyPayload.Id, Compose, (_, _) => ValueTask.FromResult(true), token);
             Check(nullable is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the no-payload event starts its selected Native entry");
             await OutputAsync(nullable.Actor!.Value, null);
 
@@ -205,26 +200,26 @@ internal static partial class EngineAuthoredEventChecks
             }
             var priorPin = prepared[actor];
             Check(await events.Proof(scope, actor, priorPin.Issuance, token) == RootStartProof.BirthRetired &&
-                (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)) is
+                (await events.For(scope).AdmitAsync(selectedOld.Id, Unexpected, UnexpectedProtect, token)) is
                     { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } duplicate } && duplicate == actor,
                 "retirement and ordinary receipt expiry preserve the exact target receipt without re-composing or pinning a new birth");
             {
-                Check(await events.Prune(scope, token) == 0, "the late settlement opens a fresh physical replay window");
+                Check(await events.For(scope).PruneSettledAsync(token) == 0, "the late settlement opens a fresh physical replay window");
                 await using var db = open();
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     UPDATE "elsa_engine_event_start_target" SET "ReceiptUntil" = 1
                     WHERE "Tenant" = {scope.Tenant} AND "Id" = {selectedOld.Id}
                     """, token);
-                Check(await events.Prune(other, token) == 0 && await events.Prune(scope, token) == 1 &&
-                      await events.Prune(scope, token) == 0 &&
-                      (await events.Start(scope, selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch &&
+                Check(await events.For(other).PruneSettledAsync(token) == 0 && await events.For(scope).PruneSettledAsync(token) == 1 &&
+                      await events.For(scope).PruneSettledAsync(token) == 0 &&
+                      (await events.For(scope).AdmitAsync(selectedOld.Id, Unexpected, UnexpectedProtect, token)).Reason == ActorCore.RefusalReason.TargetMismatch &&
                       await events.Proof(scope, actor, priorPin.Issuance, token) == RootStartProof.BirthRetired,
                     "expired receipt pruning is scoped, preserves the retired birth, and cannot reissue the missing target");
             }
-            Check(await events.Apply(scope, slot, 7, [], token) == EventRegistrationResult.Applied,
+            Check(await events.For(scope).ApplyAsync(slot, 7, [], token) == EventRegistrationResult.Applied,
                 "unpublish installs a newer tombstone");
             await PublishAsync("first-publisher");
-            Check((await events.List(scope, null, token)).Count == 0 && await events.Drained(scope, slot, 6, token),
+            Check((await events.For(scope).ListPendingAsync(token)).Count == 0 && await events.For(scope).ConfirmDrainedAsync(slot, 6, token),
                 "a publication after tombstone cannot select the retired slot");
             await stop.CancelAsync();
             return 0;
@@ -250,6 +245,34 @@ internal static partial class EngineAuthoredEventChecks
                     Input = NativeExecutionModel.Start(workflow.Id, definition: workflow.Definition, triggerNode: registration.Node,
                         trigger: target.Payload is null ? null : JsonNode.Parse(target.Payload)).Input
                 };
+            }
+
+            // Another program holds the file when the host asks for the workflow, and the host gives up before it gets its turn.
+            async Task CheckCancelledStartAsync()
+            {
+                using var caller = CancellationTokenSource.CreateLinkedTokenSource(token);
+                await using var busy = open();
+                await busy.Database.OpenConnectionAsync(token);
+                var cancelled = false;
+                try { await events.For(scope).AdmitAsync(selectedOld.Id, Compose, HoldFileAsync, caller.Token); }
+                catch (OperationCanceledException) { cancelled = true; }
+                await Task.Delay(500, token);
+                Check(cancelled && (await events.For(scope).ListPendingAsync(token)).Contains(selectedOld), "a start does not go on after its caller gave up");
+
+                async ValueTask<bool> HoldFileAsync(PendingRootStart prepared, CancellationToken stopping)
+                {
+                    await busy.Database.ExecuteSqlRawAsync("BEGIN IMMEDIATE", token);
+                    _ = ReleaseAsync();
+                    return true;
+                }
+
+                async Task ReleaseAsync()
+                {
+                    await Task.Delay(100, token);
+                    await caller.CancelAsync();
+                    await Task.Delay(200, token);
+                    await busy.Database.ExecuteSqlRawAsync("ROLLBACK", token);
+                }
             }
 
             async Task<ActorCore.ActorView> OutputAsync(ActorCore.ActorRef actorReference, string? expected)

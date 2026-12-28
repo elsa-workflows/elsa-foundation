@@ -12,15 +12,14 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
 /// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
-/// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
-/// events that could not be delivered or that an operator skipped, an event that is sent again after its message is gone, the kept responses,
-/// each kind of work that keeps an ended workflow, and what a host puts around its store: the wake of an owner, and the turns that callers
-/// take on a SQLite file.
+/// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover events that could
+/// not be delivered or that an operator skipped, an event that is sent again after its message is gone, the kept responses, each kind of work
+/// that keeps an ended workflow, and what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
 /// No case can show from outside which errors pass, or that a commit which has begun waits for the caller only.
 /// </summary>
 internal static partial class DeliveryChecks
 {
-    private const string Tenant = "acme";
+    private const string Tenant = DeliverySide.OutboxTenant;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
     private static readonly string OrderDigest = FoundationRootCreator.OperationDigest("order");
 
@@ -64,6 +63,14 @@ internal static partial class DeliveryChecks
         New("an event with many deliveries is cleaned up in steps", ForgottenDeliveries),
         New("an event whose publisher waits goes at once to those that wait for it", HeldEvent),
         New("prepared waits get their deliveries all together, once", PreparedWaits),
+        New("an event starts the workflows that are registered for it, once", EventStarts),
+        New("one of many attempts at the same event start creates the workflow", ConcurrentEventStart),
+        New("a refused event start stays, unless another workflow holds its exclusive key", RefusedEventStart),
+        New("an event starts what was registered when it was accepted", ReplacedRegistration),
+        New("a slot takes registrations in the order of their revisions", RegistrationOrder),
+        New("a registration does not change while an event is published", NoChangeWhilePublishing),
+        New("event starts are read in the order of their events", PagesOfEventStarts),
+        New("the events of workflows stay in the outbox until the host confirms them", Outbox),
     ];
 
     private static Case New(string name, Func<Host, Task> body) => new("deliveries: " + name, Level.Required, async context =>
@@ -481,7 +488,7 @@ internal static partial class DeliveryChecks
     /// <summary>A workflow that remembers what it received. It ends or fails when a message says so.</summary>
     private sealed class Probe(string type) : IActorType
     {
-        internal const string End = "end", Fail = "fail", Wait = "wait";
+        internal const string End = "end", Fail = "fail", Wait = "wait", Publish = "publish";
 
         public string Type => type;
         internal List<(ActorRef Actor, Message Message)> Received { get; } = [];
@@ -493,6 +500,7 @@ internal static partial class DeliveryChecks
             if (Fails && turn.Inbox.Any(message => message.Kind == Fail)) throw new InvalidOperationException("The message says so.");
             Received.AddRange(turn.Inbox.Select(message => (turn.Header.Ref, message)));
             foreach (var message in turn.Inbox.Where(message => message.Kind == Wait)) turn.Subscribe(message.Payload!, "wait", keep: true);
+            foreach (var message in turn.Inbox.Where(message => message.Kind == Publish)) turn.Publish(Paid, message.Payload, TimeSpan.Zero);
             if (turn.Inbox.Any(message => message.Kind == End)) turn.End(ActorStatus.Finished);
             if (turn.Inbox.Any(message => message.Kind == Kinds.Terminate)) turn.End(ActorStatus.Cancelled);
             return default;

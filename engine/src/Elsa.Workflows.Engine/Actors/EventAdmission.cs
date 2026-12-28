@@ -143,5 +143,6 @@ internal sealed partial class EventAdmission(IDeliveryStore store, TimeSpan dedu
 
     private static int[] PartitionsOf(IEnumerable<InboxRow> messages) => messages.Select(message => message.Partition).Distinct().ToArray();
 
-    private static string Qualify(string tenant, string key) => tenant + "_" + key;
+    /// <summary>The key under which the store knows an event key of the tenant.</summary>
+    internal static string Qualify(string tenant, string key) => tenant + "_" + key;
 }

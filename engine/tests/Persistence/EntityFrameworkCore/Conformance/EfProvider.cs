@@ -30,7 +30,7 @@ internal sealed class EfProvider(string engine, string? server, string[] flags) 
             _ => builder.UseSqlite(connection),
         };
         var options = builder.AddInterceptors(interceptors).Options;
-        return () => new EngineDb(options, new("workflow"));
+        return () => new EngineDb(options, new(DeliverySide.Workflow) { AuthoredStandaloneTenant = DeliverySide.OutboxTenant });
     }
 
     internal EfStore Store(Func<EngineDb> create, bool unfenced = false) => new(create)

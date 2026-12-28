@@ -29,14 +29,6 @@ internal sealed partial class DeliveryTransaction
         return null;
     }
 
-    public Task<string?> FindEventStartedAsync(string tenant, string target, StartSpec start, bool settling, CancellationToken token) =>
-        RootEventStarts.CheckTargetAsync(store, tenant, target, start, settling, token);
-
-    public Task SettleEventAsync(string tenant, string target, StartSpec start, PreparedRootStart prepared, CancellationToken token) =>
-        RootEventStarts.SettleAsync(store, tenant, target, start, prepared, token);
-
-    public Task DropEventAsync(string tenant, string target, CancellationToken token) => RootEventStarts.DropAsync(store, tenant, target, token);
-
     public Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token) =>
         PreparedStarts.RecordAsync(store.Engine, prepared, executable, token);
 
