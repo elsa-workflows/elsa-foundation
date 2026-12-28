@@ -18,7 +18,7 @@ namespace Elsa.Modularity.Api.Services;
 /// reported on its first attempt.
 /// </para>
 /// </remarks>
-public sealed class ShellReloader(IShellRegistry shellRegistry, IShell shell, ILogger<ShellReloader>? logger = null) : IShellReloader
+internal sealed class ShellReloader(IShellRegistry shellRegistry, IShell shell, ILogger<ShellReloader>? logger = null) : IShellReloader
 {
     private const int MaxAttempts = 3;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(300);

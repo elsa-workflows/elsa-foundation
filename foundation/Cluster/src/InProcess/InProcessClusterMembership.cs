@@ -20,7 +20,7 @@ namespace Elsa.Cluster.InProcess;
 /// clock, and its fresh read never fails, so <see cref="FleetMember.Conditions"/> on its own entry is always empty.
 /// </para>
 /// </remarks>
-public sealed class InProcessClusterMembership : IClusterMembership
+internal sealed class InProcessClusterMembership : IClusterMembership
 {
     private readonly InProcessMemberRecord _record;
     private readonly TimeSpan _expiryPeriod;

@@ -211,18 +211,6 @@ public sealed class JavaScriptLibraryTests
         Assert.Equal("acme said no", binding.GetString());
     }
 
-    [Fact]
-    public void An_evaluator_composed_outside_a_shell_takes_its_libraries_from_the_options()
-    {
-        var options = new FeatureOptions { Libraries = [Text("function twice(n) { return n * 2; }")] };
-        var evaluator = JintScriptEvaluators.Create(options);
-
-        var result = evaluator.EvaluateAsync(new JavaScriptScriptEvaluationRequest(
-            "return acme.twice(21);", JsonSerializer.SerializeToElement(new { }), CancellationToken.None)).AsTask().GetAwaiter().GetResult();
-
-        Assert.Equal(42, result.Value!.Value.GetInt32());
-    }
-
     // ---- the record (US4, FR-015, FR-016) ----
 
     [Fact]

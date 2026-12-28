@@ -19,7 +19,7 @@ namespace Elsa.Cluster.Readability;
 /// Under the in-process provider the fleet is this host alone, so a version this host reads finalizes at once.
 /// Under a durable provider every live member that reports the family is counted.
 /// </remarks>
-public sealed class ClusterSchemaFleet(IClusterMembership membership, IOptions<ClusterMembershipOptions>? options = null) : IEfSchemaFleet
+internal sealed class ClusterSchemaFleet(IClusterMembership membership, IOptions<ClusterMembershipOptions>? options = null) : IEfSchemaFleet
 {
     /// <summary>
     /// The membership expiry period plus the skew allowance, read when the backfill

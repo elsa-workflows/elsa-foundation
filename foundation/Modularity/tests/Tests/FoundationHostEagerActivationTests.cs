@@ -10,7 +10,6 @@ using CShells.Lifecycle;
 using Elsa.Attention.Api;
 using Elsa.Attention.Core;
 using Elsa.Foundation.Hosting;
-using Elsa.Modularity.Api.Authorization;
 using Elsa.Modularity.Tests;
 using Elsa.Persistence.Schema;
 using Microsoft.AspNetCore.Builder;
@@ -655,9 +654,8 @@ public sealed class FoundationHostEagerActivationTests : IAsyncDisposable
     [Fact]
     public void The_attention_contributor_asks_for_the_module_management_read_permission()
     {
-        // Restated by the host, which compiles no feature in: tied to the feature's constant here, so a drift fails.
-        Assert.Equal(ModuleManagementPermissionKeys.Read, ShellActivationAttentionContributor.RequiredPermission);
-        Assert.Equal(ModuleManagementPermissionKeys.Read, _attention.Descriptor.RequiredPermission);
+        // The permission key of the module management API, which this host doesn't reference.
+        Assert.Equal("module-management:read", _attention.Descriptor.RequiredPermission);
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ namespace Elsa.Modularity.Api.Services;
 /// nothing, so every requirement a feature declares is reported unmet by the same rule, never available.
 /// </para>
 /// </remarks>
-public sealed class FeatureAvailabilityCatalogContributor(ISchemaDormancyCheck? check = null) : IFeatureCatalogContributor
+internal sealed class FeatureAvailabilityCatalogContributor(ISchemaDormancyCheck? check = null) : IFeatureCatalogContributor
 {
     public async Task ContributeAsync(FeatureCatalogContributionContext context, CancellationToken cancellationToken = default)
     {

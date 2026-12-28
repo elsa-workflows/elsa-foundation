@@ -44,7 +44,7 @@ namespace Elsa.Modularity.EntityFrameworkCore;
 /// rather than only its first step.
 /// </para>
 /// </remarks>
-public sealed class EfPendingMigrationActivationGuard(IServiceProvider services, IEfModuleAssemblySource assemblies)
+internal sealed class EfPendingMigrationActivationGuard(IServiceProvider services, IEfModuleAssemblySource assemblies)
     : IFeatureActivationGuard
 {
     private const string ProviderSetting = "Provider";

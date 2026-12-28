@@ -30,4 +30,10 @@
     <None Update="nuplane.json" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.Testing" />
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Elsa.Cluster.EntityFrameworkCore.ProviderTests" />
+  </ItemGroup>
+
 </Project>

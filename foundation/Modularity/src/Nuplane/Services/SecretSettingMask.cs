@@ -12,7 +12,7 @@ namespace Elsa.Modularity.Nuplane.Services;
 /// When an apply request sends the placeholder back, <see cref="Restore"/> puts the stored value in its place, so a
 /// client that round-trips the catalog cannot overwrite a real secret with the mask.
 /// </summary>
-public static class SecretSettingMask
+internal static class SecretSettingMask
 {
     /// <summary>The value the catalog shows in place of a hidden value.</summary>
     public const string Placeholder = "********";

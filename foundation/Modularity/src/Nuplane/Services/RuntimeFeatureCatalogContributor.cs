@@ -4,7 +4,7 @@ using Elsa.Modularity.Core.Models;
 
 namespace Elsa.Modularity.Nuplane.Services;
 
-public sealed class RuntimeFeatureCatalogContributor(IRuntimeFeatureCatalog runtimeFeatureCatalog) : IFeatureCatalogContributor
+internal sealed class RuntimeFeatureCatalogContributor(IRuntimeFeatureCatalog runtimeFeatureCatalog) : IFeatureCatalogContributor
 {
     public async Task ContributeAsync(FeatureCatalogContributionContext context, CancellationToken cancellationToken = default)
     {
