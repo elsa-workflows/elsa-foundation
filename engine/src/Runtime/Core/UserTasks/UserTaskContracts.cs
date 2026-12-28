@@ -57,14 +57,6 @@ public interface IUserTaskFieldControlValidator
     string? ValidateResponse(UserTaskField field, JsonElement value);
 }
 
-/// <summary>Activity-facing staging/result seam; no HTTP or Design dependency.</summary>
-public interface IUserTaskRuntime
-{
-    ValueTask<UserTaskRecord> StageAsync(UserTaskCreation request, CancellationToken cancellationToken = default);
-    ValueTask<UserTaskResponse> ReadAcceptedAsync(string tenantId, string taskId, string completionId, CancellationToken cancellationToken = default);
-    ValueTask ReconcileAsync(UserTaskRecord task, CancellationToken cancellationToken = default);
-}
-
 /// <summary>Completes journal reconciliation for tasks owned by the selected ordinary Actor runtime.</summary>
 public interface IActorUserTaskRuntime
 {

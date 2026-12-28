@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Tracks ownership of the workflow trigger-binding store contract.</summary>
-public sealed class WorkflowTriggerBindingStoreBackend
+internal sealed class WorkflowTriggerBindingStoreBackend
 {
     public const string EntityFramework = "entity-framework";
     public const string InMemory = "in-memory";

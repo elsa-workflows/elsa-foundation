@@ -231,7 +231,7 @@ public sealed class NullPolicyNativeConversionParityTests(ITestOutputHelper outp
                 {
                     Assert.Equal(WorkflowExecutionStatus.Completed, run.Workflow!.Status);
                     // A leaf replaces a null by the type's default as it runs, after its inputs are recorded. A loop does it as it reads them.
-                    var value = await host.ReadStepValueAsync(subject, ActivityExecutionInspectionValueSubject.ActivityInput, member);
+                    var value = await host.ReadStepValueAsync(subject, "ActivityInput", member);
                     Assert.Equal(alias == "Int32" ? 0 : null, value?.GetValue<int>());
                     Assert.Equal(alias != "String", (await Warnings(host, run)).Any(warning => (string?)warning["code"] == "VF-NULL-001"));
                 }

@@ -5,7 +5,7 @@ namespace Elsa.Workflows.Runtime.Core.Models;
 /// <summary>
 /// Runtime-owned read model for committed inspection evidence for one concrete activity execution.
 /// </summary>
-public sealed record ActivityExecutionInspectionProjection(
+internal sealed record ActivityExecutionInspectionProjection(
     string ActivityExecutionId,
     string WorkflowExecutionId,
     string ExecutableNodeId,
@@ -34,7 +34,7 @@ public sealed record ActivityExecutionInspectionProjection(
 /// <summary>
 /// Lightweight runtime-owned summary for workflow-instance activity execution inspection lists.
 /// </summary>
-public sealed record ActivityExecutionInspectionSummaryProjection(
+internal sealed record ActivityExecutionInspectionSummaryProjection(
     string ActivityExecutionId,
     string WorkflowExecutionId,
     string ExecutableNodeId,

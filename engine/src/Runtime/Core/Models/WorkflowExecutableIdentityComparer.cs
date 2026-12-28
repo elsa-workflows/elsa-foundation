@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public static class WorkflowExecutableIdentityComparer
+internal static class WorkflowExecutableIdentityComparer
 {
     public static bool MatchesPinnedSnapshot(WorkflowExecutableIdentity executable, WorkflowExecutableIdentity pinned)
     {

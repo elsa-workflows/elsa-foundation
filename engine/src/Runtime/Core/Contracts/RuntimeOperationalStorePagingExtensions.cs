@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Explicit complete traversals for commands whose business semantics require every matching record.</summary>
-public static class RuntimeOperationalStorePagingExtensions
+internal static class RuntimeOperationalStorePagingExtensions
 {
     public static async ValueTask<IReadOnlyList<RecurringTriggerSchedule>> ListAllByActivationAsync(
         this IRecurringTriggerScheduleStore store,

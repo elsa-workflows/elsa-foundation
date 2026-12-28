@@ -1,6 +1,6 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
-public enum ActivityExecutionStatus
+internal enum ActivityExecutionStatus
 {
     Scheduled,
     Running,

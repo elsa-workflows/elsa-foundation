@@ -4,10 +4,10 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 
 /// <summary>The authored start node and its durable publication key.</summary>
-public sealed record RuntimeEventEntry(string Node, string Key);
+internal sealed record RuntimeEventEntry(string Node, string Key);
 
 /// <summary>The immutable source and material of an Event registration.</summary>
-public sealed record RuntimeEventSource(string ActivationId, string ReferenceId, string Kind, string SourceId,
+internal sealed record RuntimeEventSource(string ActivationId, string ReferenceId, string Kind, string SourceId,
     string? SourceVersion, WorkflowExecutableIdentity Executable)
 {
     /// <summary>The resolved durable persistence mode. Absent values use Balanced.</summary>
@@ -16,7 +16,7 @@ public sealed record RuntimeEventSource(string ActivationId, string ReferenceId,
 }
 
 /// <summary>One scoped slot revision awaiting or retaining its provider registration.</summary>
-public sealed record RuntimeEventPublication(TriggerScope Scope, string SlotId, string SlotName, string DefinitionId,
+internal sealed record RuntimeEventPublication(TriggerScope Scope, string SlotId, string SlotName, string DefinitionId,
     long Revision, RuntimeEventSource? Source, IReadOnlyList<RuntimeEventEntry> Entries)
 {
     public const string ReservationType = "engine-event-publication-v1";
@@ -28,10 +28,10 @@ public sealed record RuntimeEventPublication(TriggerScope Scope, string SlotId, 
 }
 
 /// <summary>A publication generation and its immutable position in the scoped Event scan.</summary>
-public sealed record RuntimeEventPublicationScanItem(long Ordinal, RuntimeEventPublication Publication);
+internal sealed record RuntimeEventPublicationScanItem(long Ordinal, RuntimeEventPublication Publication);
 
 /// <summary>Reads Event registrations staged with publication authority and records exact provider acknowledgments.</summary>
-public interface IRuntimeEventPublicationStore
+internal interface IRuntimeEventPublicationStore
 {
     ValueTask<RuntimeEventPublication?> FindAsync(TriggerScope scope, string slotId, long revision,
         CancellationToken cancellationToken = default);

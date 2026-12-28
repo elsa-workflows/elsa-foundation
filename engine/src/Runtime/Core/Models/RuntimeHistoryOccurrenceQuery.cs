@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>A bounded read. Position is zero based within the admitted retained segment, not elapsed time.</summary>
-public sealed class RuntimeHistoryOccurrenceQuery
+internal sealed class RuntimeHistoryOccurrenceQuery
 {
     public RuntimeHistoryOccurrenceQuery(string workflowExecutionId, int limit = 50, string? sequenceToken = null,
         long? position = null, string? anchorActivityExecutionId = null, string? activityExecutionId = null,

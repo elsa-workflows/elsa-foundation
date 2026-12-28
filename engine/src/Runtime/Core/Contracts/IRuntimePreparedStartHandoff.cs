@@ -13,7 +13,7 @@ public interface IRuntimePreparedStartAttemptProof
 }
 
 /// <summary>Private host qualification for a sealed standalone recipient's prepared actor.</summary>
-public interface IRuntimePreparedStartHandoff
+internal interface IRuntimePreparedStartHandoff
 {
     ValueTask<RuntimeCommittedRecipient?> CommitPreparedStartAsync(RuntimeDeliverySourceContext source, string recipientId,
         CancellationToken cancellationToken = default);
@@ -42,7 +42,7 @@ public interface IRuntimePreparedStandaloneRecipient
 }
 
 /// <summary>Reads the exact live execution named by a committed prepared standalone recipient receipt.</summary>
-public interface IRuntimePreparedStandaloneRunReader
+internal interface IRuntimePreparedStandaloneRunReader
 {
     ValueTask<WorkflowExecutionState?> ReadAsync(TriggerScope scope, RuntimeSubscriptionRecipient recipient,
         RuntimeTargetAcceptanceReceipt receipt, CancellationToken cancellationToken);

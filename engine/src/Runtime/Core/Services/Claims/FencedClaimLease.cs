@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Runtime.Services.Claims;
 /// Renews a fenced claim on a claimable row. Returns the renewed claim, or <see langword="null"/> when the presented claim
 /// no longer holds the row: another claimant re-claimed it, or it was completed or removed.
 /// </summary>
-public delegate ValueTask<TClaim?> FencedClaimRenewal<TClaim>(
+internal delegate ValueTask<TClaim?> FencedClaimRenewal<TClaim>(
     TClaim claim,
     DateTimeOffset now,
     TimeSpan visibilityTimeout,
@@ -44,7 +44,7 @@ public delegate ValueTask<TClaim?> FencedClaimRenewal<TClaim>(
 /// never as a cancellation and never as a failure of the row.
 /// </para>
 /// </remarks>
-public sealed class FencedClaimLease<TClaim> where TClaim : class
+internal sealed class FencedClaimLease<TClaim> where TClaim : class
 {
     private readonly FencedClaimRenewal<TClaim> _renew;
     private readonly TimeSpan _visibilityTimeout;
@@ -224,7 +224,7 @@ public sealed class FencedClaimLease<TClaim> where TClaim : class
 }
 
 /// <summary>How one <see cref="FencedClaimLease{TClaim}.RunAsync{TResult}"/> ended.</summary>
-public enum FencedClaimRunStatus
+internal enum FencedClaimRunStatus
 {
     /// <summary>The side effect returned while the claim was still held. Complete the row with the run's claim.</summary>
     Completed,
@@ -243,7 +243,7 @@ public enum FencedClaimRunStatus
 }
 
 /// <summary>The outcome of running one side effect under a <see cref="FencedClaimLease{TClaim}"/>.</summary>
-public sealed class FencedClaimRun<TClaim, TResult> where TClaim : class
+internal sealed class FencedClaimRun<TClaim, TResult> where TClaim : class
 {
     internal FencedClaimRun(FencedClaimRunStatus status, TClaim claim, TResult? result, Exception? exception)
     {

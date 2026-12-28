@@ -33,10 +33,10 @@ public interface IWorkflowTestScopeStore
 }
 
 /// <summary>
-/// Single-provider replacement contract for asserting immutable test-scope context inside a provider-owned admission transaction.
-/// Feature composition must reject multiple implementations; this precondition must not be implemented as a racy service-level check.
+/// Asserts immutable test-scope context inside the admission transaction of the store that owns the scope.
+/// It must not be implemented as a racy service-level check.
 /// </summary>
-public interface IWorkflowTestScopeAdmissionStore
+internal interface IWorkflowTestScopeAdmissionStore
 {
     ValueTask AssertOpenAsync(
         WorkflowTestScope scope,

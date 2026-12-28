@@ -37,8 +37,7 @@ internal static class IncidentStrategyIdentity
         if (!IsNamespaced(kind) || kind.StartsWith("Elsa.", StringComparison.Ordinal))
             throw new ArgumentException($"Incident-strategy safe intent kind '{kind}' must be a third-party dotted namespace.", nameof(kind));
 
-        if (StringComparer.Ordinal.Equals(kind, RuntimePostCommitIntentKinds.EnqueueSchedulerWork) ||
-            kind.Contains("Dispatch", StringComparison.OrdinalIgnoreCase) ||
+        if (kind.Contains("Dispatch", StringComparison.OrdinalIgnoreCase) ||
             kind.Contains("Stimulus", StringComparison.OrdinalIgnoreCase) ||
             kind.Contains("Scheduler", StringComparison.OrdinalIgnoreCase) ||
             kind.Contains("Retry", StringComparison.OrdinalIgnoreCase))

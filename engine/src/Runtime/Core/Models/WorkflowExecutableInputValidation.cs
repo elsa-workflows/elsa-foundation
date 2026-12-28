@@ -72,7 +72,7 @@ public sealed class WorkflowExecutableInputValidationFinding
 }
 
 /// <summary>Stable reason codes emitted by executable input validation.</summary>
-public static class WorkflowExecutableInputValidationReasonCodes
+internal static class WorkflowExecutableInputValidationReasonCodes
 {
     public const string UnsupportedContractVersion = "runtime.input.unsupported-contract-version";
     public const string BlankName = "runtime.input.blank-name";

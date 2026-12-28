@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Adds trusted Engine schedule claims to an existing publication using its physical activation transaction.</summary>
-public interface IWorkflowScheduleAdoption
+internal interface IWorkflowScheduleAdoption
 {
     /// <summary>
     /// Verifies the exact slot and source, repairs an interrupted empty projection when necessary, and commits its

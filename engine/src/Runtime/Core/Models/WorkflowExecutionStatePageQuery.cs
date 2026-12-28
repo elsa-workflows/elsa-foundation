@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>Provider-neutral, bounded workflow-execution history query.</summary>
-public sealed record WorkflowExecutionStatePageQuery(
+internal sealed record WorkflowExecutionStatePageQuery(
     int PageSize,
     string? TenantId = null,
     string? DefinitionId = null,
@@ -28,7 +28,7 @@ public sealed record WorkflowExecutionStatePageQuery(
 }
 
 /// <summary>The time and filter semantics of workflow-execution history.</summary>
-public static class WorkflowExecutionStateHistory
+internal static class WorkflowExecutionStateHistory
 {
     /// <summary>Effective timestamp used by the public run-history contract.</summary>
     public static DateTimeOffset SortTimestamp(WorkflowExecutionState state) =>

@@ -118,11 +118,17 @@ public sealed record PublicationEntry(string VersionId, string SourceVersionId, 
 public sealed record RunInstance(string WorkflowExecutionId, string ArtifactId, string DefinitionVersionId, string? SourceReferenceId, WorkflowExecutionStatus Status, string? SubStatus,
     DateTimeOffset? CompletedAt, string? CorrelationId, string? ParentWorkflowExecutionId, string? InstanceName);
 
+/// <summary>The states of an activity execution, by the names the runtime API returns.</summary>
+public enum ActivityExecutionStatus { Scheduled, Running, Waiting, Suspended, Completed, Faulted, Cancelled, Recovered }
+
+/// <summary>What one attempt of a step changed on its workflow, with the fields these tests read.</summary>
+public sealed record RunStateEffectReceipt(DateTimeOffset AcceptedAt, IReadOnlyCollection<string> Kinds);
+
 /// <summary>One activity execution as the runtime API lists it, with the fields these tests read.</summary>
 public sealed record RunActivity(string ActivityExecutionId, string WorkflowExecutionId, string ExecutableNodeId, string AuthoredActivityId, string ActivityType,
     ActivityExecutionStatus Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
     IReadOnlyCollection<string> OutcomeNames, int IncidentCount, IReadOnlyCollection<string> WorkflowStateEffects,
-    IReadOnlyCollection<StepWorkflowStateEffectReceipt> WorkflowStateEffectReceipts);
+    IReadOnlyCollection<RunStateEffectReceipt> WorkflowStateEffectReceipts);
 
 /// <summary>A run and its activity executions, as the runtime API returns them.</summary>
 public sealed record RunState(IReadOnlyCollection<RunActivity> Activities, RunInstance? Workflow,
@@ -898,12 +904,12 @@ public sealed class Elsa3ImportHost : IAsyncDisposable
     /// The value a step's input or output held, by input key or output name, read as an operator reads it: inspection lists
     /// the recorded value and the payload route returns it.
     /// </summary>
-    public async Task<JsonNode?> ReadStepValueAsync(RunActivity step, ActivityExecutionInspectionValueSubject subject, string name)
+    public async Task<JsonNode?> ReadStepValueAsync(RunActivity step, string subject, string name)
     {
         var path = $"runtime/workflows/instances/{Uri.EscapeDataString(step.WorkflowExecutionId)}/activity-executions/{Uri.EscapeDataString(step.ActivityExecutionId)}";
         var inspection = await GetJsonAsync(path);
         var recorded = inspection["valueSnapshots"]!.AsArray().LastOrDefault(value =>
-                (string?)value!["subject"] == subject.ToString() && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
+                (string?)value!["subject"] == subject && ((string?)value["inputKey"] ?? (string?)value["name"]) == name)
             ?? throw new Xunit.Sdk.XunitException($"Step '{step.ExecutableNodeId}' has no recorded {subject} '{name}': {inspection.ToJsonString()}");
         return (await GetJsonAsync($"{path}/value-evidence/{Uri.EscapeDataString(Required(recorded, "evidenceId"))}/payload"))["payload"];
     }

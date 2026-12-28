@@ -3,7 +3,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Hands accepted trigger requests to one deliverer at a time.</summary>
-public interface IRuntimePostCommitOutboxStore
+internal interface IRuntimePostCommitOutboxStore
 {
     ValueTask<IReadOnlyCollection<RuntimePostCommitOutboxClaim>> ClaimAsync(RuntimePostCommitOutboxClaimRequest request,
         CancellationToken cancellationToken = default);

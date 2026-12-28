@@ -5,7 +5,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>Protects a Runtime executable before Foundation can commit the corresponding actor birth.</summary>
-public sealed record RuntimeExecutablePin(PersistenceScope Scope, string Tenant, string ActorReference,
+internal sealed record RuntimeExecutablePin(PersistenceScope Scope, string Tenant, string ActorReference,
     WorkflowExecutableIdentity Executable, string Issuance)
 {
     /// <summary>The isolated provider tenant of a Test Run. <see cref="Tenant"/> remains its owning Runtime tenant.</summary>
@@ -14,10 +14,10 @@ public sealed record RuntimeExecutablePin(PersistenceScope Scope, string Tenant,
 }
 
 /// <summary>Open pins from one physical scope, in stable cursor order.</summary>
-public sealed record RuntimeExecutablePinPage(IReadOnlyList<RuntimeExecutablePin> Items, string? Next);
+internal sealed record RuntimeExecutablePinPage(IReadOnlyList<RuntimeExecutablePin> Items, string? Next);
 
 /// <summary>The outcome of confirming one exact pin with the Foundation provider that issued it.</summary>
-public enum RuntimeExecutablePinProof
+internal enum RuntimeExecutablePinProof
 {
     /// <summary>The birth may exist or may still commit, or the provider cannot prove its disposition.</summary>
     Unresolved,
@@ -28,7 +28,7 @@ public enum RuntimeExecutablePinProof
 }
 
 /// <summary>The Runtime root store for trusted, provider-issued actor births.</summary>
-public interface IRuntimeExecutablePinStore
+internal interface IRuntimeExecutablePinStore
 {
     /// <summary>
     /// Protects all births in one Runtime transaction. Replays require the same immutable identity and issuance.
