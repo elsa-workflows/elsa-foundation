@@ -28,7 +28,7 @@ export async function installedActivityTestRunJourney(page: Page, info: TestInfo
 
   async function runInstalled(name: string) {
     await page.goto("/workflows/activity-definitions");
-    await page.getByRole("button", { name: "Built-in", exact: true }).click();
+    await page.getByRole("tab", { name: "Built-in", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search", exact: true }).fill(name);
     await page.getByRole("row", { name: `Open Activity Definition ${name}`, exact: true }).press("Enter");
     await expect.poll(() => new URL(page.url()).searchParams.get("version")).toBeTruthy();

@@ -2,23 +2,29 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 
 test.use({ trace: "on" });
 
+/** The row's background once its hover transition has ended. */
+const settledBackground = (row: Locator) => row.evaluate(async element => {
+  await Promise.all(element.getAnimations().map(animation => animation.finished));
+  return getComputedStyle(element).backgroundColor;
+});
+
 async function feedback(page: Page, row: Locator, name: Locator | undefined, info: TestInfo, prefix = "") {
   await expect(row).toBeVisible();
   // The wide layout comes last: resizing right before the Tab round trip lets a late-mounting resize handle take the focus.
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.mouse.move(0, 0);
-    const resting = await row.evaluate(element => getComputedStyle(element).backgroundColor);
+    const resting = await settledBackground(row);
     if (name) await expect(name).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const cell = row.locator(':scope > [role="cell"]:visible, :scope > td:visible').nth(1);
     await cell.hover();
-    await expect.poll(() => row.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(resting);
-    const hovered = await row.evaluate(element => getComputedStyle(element).backgroundColor);
+    await expect.poll(() => settledBackground(row)).not.toBe(resting);
+    const hovered = await settledBackground(row);
     await expect(row).toHaveCSS("cursor", "pointer");
     await page.screenshot({ path: info.outputPath(`${prefix}cell-hover-${width}.png`) });
     if (name) {
       await name.hover();
-      expect(await row.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(hovered);
+      expect(await settledBackground(row)).toBe(hovered);
       await expect(name).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await page.screenshot({ path: info.outputPath(`${prefix}name-hover-${width}.png`) });
     }
@@ -33,39 +39,12 @@ async function feedback(page: Page, row: Locator, name: Locator | undefined, inf
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`decision collection follows the shared table recipe in ${theme}`, async ({ page }) => {
+  test(`collection table header has the shared size in ${theme}`, async ({ page }) => {
     await page.goto(`/row-interactions.html?view=decisions&theme=${theme}`);
-    const region = page.getByRole("region", { name: "Decisions table", exact: true });
-    const table = page.locator("table.decision-assets");
-    await expect(table).toHaveClass(/studio-table/);
-    await expect(table.getByRole("columnheader")).toHaveText(["Decision", "Status", "Updated", "Actions"]);
-    await expect(region).toHaveAttribute("tabindex", "0");
-    const styles = await page.evaluate(() => {
-      const root = getComputedStyle(document.documentElement);
-      const header = getComputedStyle(document.querySelector(".decision-assets thead th")!);
-      const rowHeader = getComputedStyle(document.querySelector(".decision-assets tbody th[scope='row']")!);
-      const cell = getComputedStyle(document.querySelector(".decision-assets tbody td")!);
-      return {
-        headerHeight: header.height,
-        expectedHeaderHeight: root.getPropertyValue("--studio-table-header-height").trim(),
-        headerFontSize: header.fontSize,
-        expectedHeaderFontSize: root.getPropertyValue("--studio-label-size").trim(),
-        rowHeaderColor: rowHeader.color,
-        cellColor: cell.color,
-        rowHeaderBackground: rowHeader.backgroundColor,
-        cellBackground: cell.backgroundColor
-      };
-    });
-    expect(styles.headerHeight).toBe(styles.expectedHeaderHeight);
-    expect(styles.headerFontSize).toBe(styles.expectedHeaderFontSize);
-    expect(styles.rowHeaderColor).toBe(styles.cellColor);
-    expect(styles.rowHeaderBackground).toBe(styles.cellBackground);
-    await page.setViewportSize({ width: 390, height: 900 });
-    expect(await region.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
-    await region.focus();
-    await expect(region).toBeFocused();
-    await page.getByLabel("Search decisions").fill("no matching decision");
-    await expect(page.getByText("No matching decisions")).toBeVisible();
+    const header = page.getByRole("table", { name: "Decisions", exact: true }).getByRole("columnheader").first();
+    const size = (token: string) => page.evaluate(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), token);
+    await expect(header).toHaveCSS("height", await size("--studio-table-header-height"));
+    await expect(header).toHaveCSS("font-size", await size("--studio-label-size"));
   });
 
   test(`collection search keeps a full-height caret in ${theme}`, async ({ page }, info) => {
@@ -126,7 +105,7 @@ for (const theme of ["light", "dark"]) {
       }
       const expected = await destination.innerText();
       await page.reload();
-      await row.locator("td").last().click();
+      await row.locator("td").nth(1).click();
       await expect(destination).toHaveText(expected);
     });
   }

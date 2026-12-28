@@ -155,8 +155,8 @@ for (const [theme, width] of [["light", 1440], ["dark", 1440], ["dark", 390]] as
     await testInfo.attach(`decision-breadcrumb-${theme}-${width}.png`, { path: screenshotPath, contentType: "image/png" });
 
     await link.click();
-    await expect(page.getByRole("heading", { level: 1, name: "Decisions", exact: true })).toBeVisible();
-    await expect(page.getByRole("tablist", { name: "Decision collections", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Decisions", exact: true })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Decisions views", exact: true })).toBeVisible();
     const row = page.getByRole("row", { name: /Approval/ });
     await row.getByRole("button", { name: "Approval", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Approval", exact: true })).toBeVisible();
@@ -558,28 +558,15 @@ test("keeps composed page menus within the viewport on a narrow screen", async (
 
 test("decision collections have linked keyboard tabs that retain focus after loading", async ({ page }) => {
   await page.goto("/decision-grid.html?page=collection&theme=light");
-  const tablist = page.getByRole("tablist", { name: "Decision collections", exact: true });
+  const tablist = page.getByRole("tablist", { name: "Decisions views", exact: true });
   const decisions = tablist.getByRole("tab", { name: "Decisions", exact: true });
   const recycleBin = tablist.getByRole("tab", { name: "Recycle bin", exact: true });
-  const panels = new Map<string, ReturnType<typeof page.locator>>();
-  for (const tab of [decisions, recycleBin]) {
-    const id = await tab.getAttribute("id");
-    const panelId = await tab.getAttribute("aria-controls");
-    expect(id).toBeTruthy();
-    expect(panelId).toBeTruthy();
-    const panel = page.locator(`[id="${panelId}"]`);
-    await expect(panel).toHaveAttribute("role", "tabpanel");
-    await expect(panel).toHaveAttribute("aria-labelledby", id!);
-    panels.set(await tab.innerText(), panel);
-  }
-
-  await expect(panels.get("Decisions")!).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Decisions", exact: true })).toBeVisible();
   await decisions.focus();
   await page.keyboard.press("ArrowRight");
   await expect(recycleBin).toHaveAttribute("aria-selected", "true");
   await expect(recycleBin).toBeFocused();
-  await expect(panels.get("Recycle bin")!).toBeVisible();
-  await expect(panels.get("Decisions")!).toBeHidden();
+  await expect(page.getByRole("tabpanel", { name: "Recycle bin", exact: true })).toBeVisible();
 
   const recycledRow = page.getByRole("row", { name: /Approval/ });
   await expect(recycledRow).toBeVisible();

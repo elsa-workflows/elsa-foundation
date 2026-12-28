@@ -76,8 +76,7 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
     try {
       await page.goto("/questions");
       await page.getByRole("searchbox", { name: "Search questions", exact: true }).fill(suffix);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "No questions match your search", exact: true })).toBeVisible();
       await capture(page, info, "questions-empty");
       const launcher = page.getByRole("button", { name: "Assistant", exact: true });
       await launcher.press("Enter");
@@ -503,7 +502,6 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       await expectResourceLocation("dashboards", dashboardCopy.id); await capture(page, info, "dashboard-copy");
       await page.goto("/dashboards");
       await page.getByRole("searchbox", { name: "Search dashboards", exact: true }).fill(dashboardCopy.name);
-      await page.getByRole("button", { name: "Search", exact: true }).click();
       await expect(page.getByRole("link", { name: dashboardCopy.name, exact: true })).toBeVisible();
       const rowActions = page.getByRole("button", { name: `Actions for ${dashboardCopy.name}`, exact: true });
       const deleteCopy = page.getByRole("menuitem", { name: "Delete", exact: true });
@@ -521,15 +519,14 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       const deleted = await deleteResponse;
       expect(deleted.ok()).toBe(true);
       expect(deleted.request().headers()["if-match"]).toBe(`"${dashboardCopy.revision}"`);
-      await expect(page.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "No dashboards match your search", exact: true })).toBeVisible();
       expect((await backend.response(`/_elsa/studio/dashboards/${dashboardCopy.id}`)).status()).toBe(404);
       expect((await backend.api<Resource>(`/_elsa/studio/dashboards/${dashboard.id}`)).id).toBe(dashboard.id);
       await capture(page, info, "dashboard-copy-deleted");
       await share("questions", questionId); await share("dashboards", dashboardId);
       await signInDashboardReader(reader, info);
       await reader.getByRole("searchbox", { name: "Search questions", exact: true }).fill(suffix);
-      await reader.getByRole("button", { name: "Search", exact: true }).click();
-      await expect(reader.getByRole("heading", { name: "No matching definitions", exact: true })).toBeVisible();
+      await expect(reader.getByRole("heading", { name: "No questions match your search", exact: true })).toBeVisible();
       const sharedSearch = reader.waitForResponse(response => {
         const url = new URL(response.url());
         return url.pathname.endsWith("/_elsa/studio/questions") && url.searchParams.get("ownership") === "shared";

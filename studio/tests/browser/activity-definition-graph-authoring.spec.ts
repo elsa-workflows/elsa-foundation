@@ -20,20 +20,17 @@ test("Activity Definition graph authoring shares the designer without workflow l
   await category.fill("Financial controls");
   const flowchartRadio = create.getByRole("radio", { name: "Flowchart" });
   const sequenceRadio = create.getByRole("radio", { name: "Sequence" });
-  const rootCardFor = (radio: typeof flowchartRadio) => radio.locator("xpath=ancestor::label[contains(concat(' ', normalize-space(@class), ' '), ' wf-root-card ')]");
-  const flowchartCard = rootCardFor(flowchartRadio);
-  const sequenceCard = rootCardFor(sequenceRadio);
-  const cardBackground = (card: typeof flowchartCard) => card.evaluate(async element => {
+  const cardBackground = (card: typeof flowchartRadio) => card.evaluate(async element => {
     await Promise.all(element.getAnimations().map(animation => animation.finished));
     return getComputedStyle(element).backgroundColor;
   });
   await expect(flowchartRadio).toBeEnabled();
   await expect(sequenceRadio).toBeEnabled();
   await expect(flowchartRadio).toBeChecked();
-  expect(await cardBackground(flowchartCard)).not.toBe(await cardBackground(sequenceCard));
-  await sequenceCard.click();
+  expect(await cardBackground(flowchartRadio)).not.toBe(await cardBackground(sequenceRadio));
+  await sequenceRadio.click();
   await expect(sequenceRadio).toBeChecked();
-  expect(await cardBackground(sequenceCard)).not.toBe(await cardBackground(flowchartCard));
+  expect(await cardBackground(sequenceRadio)).not.toBe(await cardBackground(flowchartRadio));
   await create.getByRole("button", { name: "Create" }).click();
   await expect(page.getByText("Created Payment decision.")).toBeVisible();
   expect(requests).toHaveLength(1);

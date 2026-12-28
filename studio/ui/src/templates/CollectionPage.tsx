@@ -8,7 +8,7 @@ import { StudioField } from "../forms/Field";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioActiveFiltersBar, type StudioActiveFilterChip } from "../layout/ActiveFiltersBar";
 import { StudioCollectionEmptyState, StudioCollectionFooter, StudioCollectionToolbar, StudioPage, StudioPageHeader, StudioResultState, StudioTableContainer } from "../layout/Page";
-import type { StudioTabsVariant } from "../layout/Tabs";
+import { tabElementIds, type StudioTabsVariant } from "../layout/Tabs";
 import { StudioToolbarMenu, StudioToolbarSelect } from "../layout/ToolbarControls";
 import { canSelect, CollectionTable } from "./CollectionTable";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
@@ -171,6 +171,7 @@ export function StudioCollectionPage<T>({
 }: StudioCollectionPageProps<T>) {
   const titleId = useId();
   const advancedPanelId = useId();
+  const viewsId = useId();
   const pageRef = useFocusOnOpen();
   const { singular, plural } = resource;
   const createLabel = create?.label ?? `New ${singular}`;
@@ -260,6 +261,10 @@ export function StudioCollectionPage<T>({
     : paging?.onLoadMore ? `${count(items.length)} loaded`
     : count(items.length);
 
+  // The address can name a view that this user isn't offered, so that no tab names the results.
+  const viewIndex = views?.options.findIndex(view => view.id === views.value) ?? -1;
+  const viewPanel = viewIndex >= 0 ? tabElementIds(viewsId, viewIndex) : undefined;
+
   const chosen = selection ? items.filter(item => selection.selected.has(getKey(item)) && canSelect(selection, item)) : [];
   const footerTotalCount = hasItems ? Math.max(items.length, paging?.totalCount ?? items.length) : 0;
 
@@ -278,6 +283,7 @@ export function StudioCollectionPage<T>({
     />
     {views ? <div className="studio-collection-views">
       <PeerViewSwitch
+        baseId={viewsId}
         ariaLabel={`${capitalize(plural)} views`}
         variant={views.variant ?? "underline"}
         value={views.value}
@@ -342,7 +348,8 @@ export function StudioCollectionPage<T>({
     <div className="studio-collection-body" data-aside={aside ? "" : undefined}>
       {aside ? <CollectionAside {...aside} /> : null}
       <div className="studio-collection-main">
-        <div ref={resultsRef} role="group" aria-labelledby={titleId} tabIndex={-1} onClickCapture={rememberClicked}>
+        <div ref={resultsRef} {...(viewPanel ? { role: "tabpanel", id: viewPanel.panelId, "aria-labelledby": viewPanel.tabId } : { role: "group", "aria-labelledby": titleId })}
+          tabIndex={-1} onClickCapture={rememberClicked}>
           {hasItems || loading ? <CollectionTable {...{ title, items, getKey, columns: columns.filter(column => column.optional?.shown !== false), onOpen: open, getRowLabel, getRowTitle, rowActions, selection }} loadingLabel={`Loading ${plural}`} />
             : errorState ? <StudioTableContainer>
                 <StudioResultState headingLevel={3} tone="danger" icon={<CircleX size={20} />} title={errorState.title} description={errorState.description}

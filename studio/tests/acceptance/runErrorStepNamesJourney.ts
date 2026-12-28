@@ -93,7 +93,8 @@ export async function runErrorStepNamesJourney(page: Page, info: TestInfo, captu
     await expect(incident).toHaveText(observed.apiMessage!);
     observed.uiMessage = await incident.innerText();
     named(observed.uiMessage, observed.executableNodeId!);
-    await incident.scrollIntoViewIfNeeded();
+    // Scrolling to an edge can leave a fraction of a pixel clipped.
+    await incident.evaluate(element => element.scrollIntoView({ block: "center" }));
     await expect(incident).toBeInViewport({ ratio: 1 });
     expect(await incident.evaluate(element => element.scrollWidth <= element.clientWidth + 1), "The incident message wraps without being cut off").toBe(true);
     await expect.poll(() => incident.evaluate(element => {

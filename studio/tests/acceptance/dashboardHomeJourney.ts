@@ -43,12 +43,13 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     expect(previousDefault.value.widgets.map(({ id, size, visible }) => ({ id, size, visible }))).toEqual(expectedBuiltIn);
     await attachDashboardJson(info, "home-default-baseline.json", { source: process.env.UX_SOURCE_SHA ?? "unknown", owners: homeOwners, documentation: "studio/src/essentials/Elsa.Studio.Hosting/README.md#home", authenticatedDefault: original.value, anonymousFallback: "The client fallback is a separate source and is not exercised by this authenticated server-default journey. Main-source comparison belongs to the review evidence, not this runtime result." });
     await capture(page, info, "home-widgets");
-    await page.getByRole("combobox", { name: "Refresh interval", exact: true }).selectOption("0");
+    await page.getByRole("button", { name: "Refresh Home: refresh interval", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Off", exact: true }).click();
     await page.getByRole("button", { name: "Edit home", exact: true }).press("Enter");
     for (const [index, title] of ["Workflow run health", "Workflow portfolio"].entries()) {
       await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
       const modulePicker = page.getByRole("dialog", { name: "Add widget", exact: true });
-      await modulePicker.getByRole("textbox", { name: "Search widgets", exact: true }).fill(title);
+      await modulePicker.getByRole("searchbox", { name: "Search widgets", exact: true }).fill(title);
       await expect(modulePicker.getByRole("heading", { name: "From modules", exact: true })).toBeVisible();
       await expect(modulePicker.getByRole("button", { name: title, exact: true })).toBeVisible();
       await capture(page, info, `home-module-picker-${index + 1}`);
@@ -121,7 +122,7 @@ export async function dashboardHomeJourney(page: Page, info: TestInfo, capture: 
     await expect(page.locator(`[data-widget-id="${hiddenId}"]`)).toHaveCount(0);
     await page.getByRole("button", { name: "Add widget", exact: true }).first().click();
     const picker = page.getByRole("dialog", { name: "Add widget", exact: true });
-    await expect(picker).toBeVisible(); await picker.getByRole("textbox", { name: "Search widgets", exact: true }).fill(targetTitle);
+    await expect(picker).toBeVisible(); await picker.getByRole("searchbox", { name: "Search widgets", exact: true }).fill(targetTitle);
     await capture(page, info, "home-widget-picker");
     const restoredWrite = page.waitForResponse(response => response.request().method() === "PUT" && /\/_elsa\/studio\/home-layout$/.test(response.url()));
     await picker.getByRole("button", { name: `${targetTitle} Dismissed`, exact: true }).click();
