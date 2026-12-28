@@ -12,12 +12,11 @@ This is a point-in-time report from generated map facts. It is not a constitutio
 - Discovered source catalogs not linked from root index: 1
 - Root-indexed catalogs missing on disk: 0
 - Runtime-to-design direct reference signals: 0
-- Design-to-runtime direct reference signals: 10
-- Bridge-like direct reference shapes: 25
+- Design-to-runtime direct reference signals: 8
+- Bridge-like direct reference shapes: 23
 
 ## Reference Signals
 
-- Elsa.Activities.Design.Persistence.EntityFrameworkCore -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa.Activities.Design.Reconciliation -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa.Activities.DispatchWorkflow.Design -> Elsa.Activities.DispatchWorkflow.Runtime (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa.Activities.DispatchWorkflow.Design -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
@@ -25,7 +24,6 @@ This is a point-in-time report from generated map facts. It is not a constitutio
 - Elsa.Connections.Design -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa.Workflows.Design.Persistence.EntityFrameworkCore -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa3.Activities.Design.Import -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
-- Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 - Elsa3.Activities.Design.Import.Reconciliation -> Elsa.Workflows.Runtime.Core (design-to-runtime): expected in some design/read/publish paths; review context.
 
 ## Next Map Work
