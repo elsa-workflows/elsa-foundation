@@ -49,8 +49,8 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
   const [loadingMore, setLoadingMore] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
   const lifetime = useRequestLifetime();
-  const collectionRef = useRef({ ownership, search: submittedSearch.current });
-  collectionRef.current = { ownership, search: submittedSearch.current };
+  const ownershipRef = useRef(ownership); ownershipRef.current = ownership;
+  const currentScope = () => JSON.stringify([ownershipRef.current, submittedSearch.current]);
   const deletingRef = useRef<string | undefined>(undefined);
   const [deletingId, setDeletingId] = useState<string>();
   const canCreate = permissions.has(`studio/${kind}s:create`);
@@ -73,10 +73,10 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
   }, [search]);
   const deleteResource = async (item: DashboardResource) => {
     if (!item.capabilities.canDelete || deletingRef.current) return;
-    const scope = JSON.stringify([ownership, submittedSearch.current]);
+    const scope = currentScope();
     const current = lifetime.capture();
     const confirmed = await api.dialogs.confirm({ title: `Delete ${kind}`, message: kind === "dashboard" ? `Delete "${item.name}"? Its saved questions will remain.` : `Delete "${item.name}"? Dashboard references will become unavailable. Underlying records will remain.`, tone: "danger" });
-    if (!confirmed || !current() || deletingRef.current || JSON.stringify([collectionRef.current.ownership, collectionRef.current.search]) !== scope) return;
+    if (!confirmed || !current() || deletingRef.current || currentScope() !== scope) return;
     const latest = itemsRef.current.find(candidate => candidate.id === item.id && candidate.revision === item.revision && candidate.capabilities.canDelete);
     if (!latest) return;
     const operation = lifetime.begin("collection-delete");
@@ -84,15 +84,15 @@ function ResourceCollection({ api, native, kind, navigate }: RouteProps & { nati
     try {
       await native.remove(latest, operation.signal);
       if (!operation.current()) return;
-      if (JSON.stringify([collectionRef.current.ownership, collectionRef.current.search]) === scope) {
+      if (currentScope() === scope) {
         setItems(currentItems => currentItems.filter(candidate => candidate.id !== latest.id));
         searchInput.current?.focus();
       }
       deletingRef.current = undefined; setDeletingId(undefined); operation.finish();
-      void loadRef.current(collectionRef.current.search);
+      void loadRef.current(submittedSearch.current);
     } catch (cause) {
       if (operation.current()) {
-        if (JSON.stringify([collectionRef.current.ownership, collectionRef.current.search]) === scope) setDeleteError(errorMessage(cause));
+        if (currentScope() === scope) setDeleteError(errorMessage(cause));
         deletingRef.current = undefined; setDeletingId(undefined);
       }
     } finally { operation.finish(); }
