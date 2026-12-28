@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Design.Validations.Validators;
 /// (<c>MyVar</c> and <c>myvar</c> collide). One error per offending name per scope. Names remain free
 /// to repeat ACROSS scopes: nested shadowing is allowed (advisory warnings only).
 /// </summary>
-public sealed class VariableUniquenessValidator(
+internal sealed class VariableUniquenessValidator(
     IOptions<WorkflowDesignValidatorOptions> options,
     ActivityTreeWalker activityTreeWalker,
     IActivityStructureService activityStructureService

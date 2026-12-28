@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Validations.Services;
 /// The default <see cref="IScriptBodyWriteAnalyzer"/>: resolves the node's literal script body with the same resolver
 /// and visibility publication uses, so Studio shows the may-write set the published node pins (spec 1231 FR-036).
 /// </summary>
-public sealed class ScriptBodyWriteAnalyzer(ScriptVariableReadResolver resolver, IActivityStructureService structures) : IScriptBodyWriteAnalyzer
+internal sealed class ScriptBodyWriteAnalyzer(ScriptVariableReadResolver resolver, IActivityStructureService structures) : IScriptBodyWriteAnalyzer
 {
     public async ValueTask<ScriptBodyWriteSet?> AnalyzeAsync(
         WorkflowDefinitionState state,

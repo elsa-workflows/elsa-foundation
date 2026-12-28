@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Elsa.Workflows.Design.Persistence.EntityFrameworkCore.Commands;
 
-public sealed class EfDeleteWorkflowDefinitionVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access,
+internal sealed class EfDeleteWorkflowDefinitionVersionCommand(WorkflowsDesignDbContext db, IPersistenceAccessContextAccessor access,
     IDesignAtomicWriter atomic, IDistributedLockProvider lockProvider, IWorkflowVersionDeletionGuard? guard = null) : EfDesignCommand(db, access, atomic), IDeleteWorkflowDefinitionVersionCommand
 {
     private const string OperationKind = "workflow.version.delete.v1";

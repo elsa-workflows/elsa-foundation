@@ -13,8 +13,8 @@ A reconciliation **source** module (§2.6.1). It contributes to the workflow rec
   ordinal file-name order) through `IJsonWorkflowCatalogReader` and returns the concatenated
   `WorkflowVersionReconciliationModel`s. With `PublishOnReconcile`, it requests publication of the latest reconciled
   version of each definition it owns.
-- **Register:** `services.AddScoped<IWorkflowReconciliationSource, JsonWorkflowReconciliationSource>()`, plus one per
-  `AdditionalSources` entry (done by `JsonWorkflowReconciliationFeature`).
+- **Register:** enable `JsonWorkflowReconciliationFeature`. It registers one source for its own options and one per
+  `AdditionalSources` entry.
 - **Consumed by:** the reconciler in `Elsa.Workflows.Design.Reconciliation`.
 - **Catalog:** [`Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md`](../Elsa.Workflows.Design.Reconciliation/EXTENSION_POINTS.md).
 
