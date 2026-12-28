@@ -6,6 +6,7 @@ import { displayActivityDefinitionVersion } from "../activity-definitions/activi
 import { isActivityDefinitionEnumValue } from "../activity-definitions/activityDefinitionTypes";
 import type { ActivityDefinitionVersionView, RecommendedActivityDefinition } from "../activity-definitions/activityDefinitionTypes";
 import { StudioLink } from "../shared/StudioLink";
+import { useMayEditActivities } from "../shared/useMayManageActivities";
 
 /** Which version of its activity this step uses, and the ways to another one. */
 export function ActivityVersion({ node, definitionId, semanticVersion, version, status, recommendation, onChangeVersion }: {
@@ -18,6 +19,7 @@ export function ActivityVersion({ node, definitionId, semanticVersion, version, 
   onChangeVersion?(activity: ActivityNode, version: ActivityDefinitionVersionView): void;
 }) {
   const headingId = useId();
+  const mayEdit = useMayEditActivities();
   const upgrade = recommendation?.isAvailable
     && recommendation.definitionId === (version?.definition.definitionId ?? definitionId)
     && recommendation.versionId !== node.activityVersionId ? recommendation : null;
@@ -36,7 +38,7 @@ export function ActivityVersion({ node, definitionId, semanticVersion, version, 
         <Repeat2 size={14} aria-hidden="true" /> Change version…
       </StudioButton>
       <StudioLink href={sourceUrl}>Open the activity</StudioLink>
-      {madeInStudio ? <StudioLink href={`${sourceUrl}&createDraftFrom=${encodeURIComponent(versionId)}`}>Edit it in a new draft</StudioLink> : null}
+      {madeInStudio && mayEdit ? <StudioLink href={`${sourceUrl}&createDraftFrom=${encodeURIComponent(versionId)}`}>Edit it in a new draft</StudioLink> : null}
     </div>
   </section>;
 }

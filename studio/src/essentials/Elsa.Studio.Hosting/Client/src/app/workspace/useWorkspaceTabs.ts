@@ -169,6 +169,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
   }, [commit, findShowing, switchTo]);
 
   const accept = useCallback((location: string) => {
+    const traversed = unqualifyLocation(location) !== activeLocationRef.current;
+    const pushedFrom = locationBeforePushRef.current;
     locationBeforePushRef.current = null;
     acceptedLocationRef.current = currentRelativeLocation();
     activeLocationRef.current = unqualifyLocation(location);
@@ -176,7 +178,8 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     const active = getActiveTab(current);
     // Another page starts at its top. A page that only changes its query, such as for a filter, stays where it is.
     if (locationPathname(active.location) !== locationPathname(activeLocationRef.current)) pendingScrollRef.current = 0;
-    if (active.location !== activeLocationRef.current) commit(updateTab(current, active.id, { location: activeLocationRef.current }));
+    const previousLocation = pushedFrom ?? (traversed ? undefined : active.previousLocation);
+    if (active.location !== activeLocationRef.current || active.previousLocation !== previousLocation) commit(updateTab(current, active.id, { location: activeLocationRef.current, previousLocation }));
   }, [commit]);
 
   /** Ordinary navigation replaces the active tab's screen, unless another tab already shows that resource. */
@@ -328,7 +331,24 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
       const owner = findShowing(location, { excludeId: current.activeId, matchLists: false });
       if (owner) {
         event.stopImmediatePropagation();
+        // A screen that replaced its own address, such as an overview that forwards to its only draft, would forward
+        // again on every visit. Its tab goes back to the page before that screen, or to the screen without its query when
+        // that page is unknown or another tab shows it by now.
+        const forwarded = locationBeforePushRef.current === null && activeLocationRef.current === location;
+        const forwardingState = window.history.state;
+        if (forwarded) activeLocationRef.current = getActiveTab(current).location;
         switchTo(owner.id, "replace");
+        const left = stateRef.current.tabs.find(tab => tab.id === current.activeId);
+        if (forwarded && left && !left.guarded) {
+          const previous = left.previousLocation;
+          commit(updateTab(stateRef.current, left.id, {
+            location: previous && !findShowing(previous, { excludeId: left.id, matchLists: false }) ? previous : locationPathname(left.location),
+            previousLocation: undefined,
+            retained: false,
+            scrollTop: 0,
+            historyState: forwardingState
+          }));
+        }
         return;
       }
       const nextPath = locationPathname(location);
@@ -376,7 +396,7 @@ export function useWorkspaceTabs({ scope, qualifyPath, resourceKeyOf, titleOf, c
     };
     window.addEventListener("popstate", onPopState, { capture: true });
     return () => window.removeEventListener("popstate", onPopState, { capture: true });
-  }, [accept, findShowing, switchTo, writeAddress]);
+  }, [accept, commit, findShowing, switchTo, writeAddress]);
 
   // Tabs are restored before routes are registered, so a deep link or the restored set can hold two tabs
   // for one resource. Fold them as soon as routes can name resources, before the duplicate mounts. This
