@@ -14,6 +14,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 /// What an <see cref="IDeliveryStore"/> must do for the rules that use it. The cases run those rules, and read back what reached the
 /// workflows from the workflows themselves. The checks of the hosts (engine/tests/Model/Checks) cover the starts that an event asks for,
 /// the kept responses and what a host puts around its store: the wake of an owner, and the turns that callers take on a SQLite file.
+/// No case can show from outside which errors pass, or that a commit which has begun waits for the caller only.
 /// </summary>
 internal static class DeliveryChecks
 {
