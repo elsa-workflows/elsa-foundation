@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Elsa.Actors.Addressing;
 using Elsa.Primitives.Exceptions;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;

@@ -1,3 +1,5 @@
+using Elsa.Actors.Storage;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Observation of existing actor commit facts; no opt-in, capture or release.</summary>

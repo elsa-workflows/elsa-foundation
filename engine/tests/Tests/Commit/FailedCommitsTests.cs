@@ -1,3 +1,4 @@
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Durable;
 using Xunit;

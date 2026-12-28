@@ -9,5 +9,9 @@ Inside the runtime, `InstanceRef` in `Elsa.Actors.Addressing` locates an actor b
 `CreationAddress` pairs its id with a creation number. Zero denotes a legacy address without a specific creation.
 Actor types use the opaque `ActorRef` instead.
 
+Store providers report failures through `StoreException` in `Elsa.Actors.Storage`.
+`Failure` distinguishes an unknown outcome, a transient failure, a definite refusal and an expired transaction window.
+`StoreFormatException` reports an unreadable store format as a definite failure.
+
 For an actor type, reference [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/README.md).
 It contains the turn, ingress and read contracts and has no dependency on this runtime.

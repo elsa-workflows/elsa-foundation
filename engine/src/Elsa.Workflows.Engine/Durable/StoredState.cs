@@ -1,3 +1,5 @@
+using Elsa.Actors.Storage;
+
 namespace Elsa.Workflows.Engine.Durable;
 
 /// <summary>Physical state-cell control encoding. Logical State and IdentityOnly remain separate.

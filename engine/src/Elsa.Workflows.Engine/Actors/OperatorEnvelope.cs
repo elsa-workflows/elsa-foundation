@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
 

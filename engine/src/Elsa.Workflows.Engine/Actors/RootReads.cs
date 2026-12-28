@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Elsa.Actors.Core;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 using Bookmark = Elsa.Workflows.Engine.Durable.FoundationJournalPaging.Bookmark;

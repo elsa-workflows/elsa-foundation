@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Actors;
 using static Elsa.Workflows.Engine.Persistence.Conformance.Context;
 using InstanceStatus = Elsa.Workflows.Engine.Durable.InstanceStatus;
 using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
-using StoreFormatException = Elsa.Workflows.Engine.Durable.StoreFormatException;
 
 namespace Elsa.Workflows.Engine.Persistence.Conformance;
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Actors.Core;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using StartSpec = Elsa.Workflows.Engine.Durable.StartSpec;
 
