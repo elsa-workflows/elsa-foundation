@@ -867,3 +867,5 @@ static Elsa.Actors.Core.TimerSpec.operator ==(Elsa.Actors.Core.TimerSpec? left, 
 ~override Elsa.Actors.Core.ActorRef.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.Equals(object obj) -> bool
 ~override Elsa.Actors.Core.ActorStartSettings.ToString() -> string
+~override Elsa.Actors.Core.PageToken.Equals(object obj) -> bool
+~override Elsa.Actors.Core.PageToken.ToString() -> string

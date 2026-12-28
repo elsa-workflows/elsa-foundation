@@ -357,5 +357,3 @@ static Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.operator !=(Elsa.Work
 static Elsa.Workflows.Engine.Core.WorkflowExecutionSubject.operator ==(Elsa.Workflows.Engine.Core.WorkflowExecutionSubject? left, Elsa.Workflows.Engine.Core.WorkflowExecutionSubject? right) -> bool
 static Elsa.Workflows.Engine.Core.WorkflowStart.operator !=(Elsa.Workflows.Engine.Core.WorkflowStart? left, Elsa.Workflows.Engine.Core.WorkflowStart? right) -> bool
 static Elsa.Workflows.Engine.Core.WorkflowStart.operator ==(Elsa.Workflows.Engine.Core.WorkflowStart? left, Elsa.Workflows.Engine.Core.WorkflowStart? right) -> bool
-~override Elsa.Actors.Core.PageToken.Equals(object obj) -> bool
-~override Elsa.Actors.Core.PageToken.ToString() -> string
