@@ -103,7 +103,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
             new { sourceReferenceId });
         var executionId = Required(started, "workflowExecutionId");
         var journey = new WorkflowJourney(marker, reusable, versionId, executionId, artifactId, sourceReferenceId);
-        var completed = await WaitForCompletionAsync(client, executionId);
+        var completed = await WaitForRunAsync(client, executionId, requireTerminal: true);
         AssertCompletedRun(completed, journey);
         var activityPage = await GetAsync(client, $"runtime/workflows/instances/{executionId}/activity-executions?limit=50");
         Assert.Contains(activityPage["items"]!.AsArray(), item =>
@@ -126,6 +126,14 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         var published = await PostAsync(client, $"publishing/workflows/{old}/publish", new { });
         var started = await PostAsync(client, $"runtime/workflows/executables/{Required(published, "artifactId")}/execute",
             new { sourceReferenceId = Required(published, "sourceReferenceId") });
+        Assert.Equal("Accepted", Required(started, "commandDispatchStatus"));
+        var executionId = Required(started, "workflowExecutionId");
+        var running = (await WaitForRunAsync(client, executionId, requireTerminal: false))["instance"];
+        Assert.Equal("Running", Required(running, "status"));
+        Assert.Equal(executionId, Required(running, "workflowExecutionId"));
+        Assert.Equal(old, Required(running, "definitionVersionId"));
+        Assert.Equal(Required(published, "artifactId"), Required(running, "artifactId"));
+        Assert.Equal(Required(published, "sourceReferenceId"), Required(running, "sourceReferenceId"));
         await AssertRefusedAsync("latest version");
 
         var definitionId = Required(await GetAsync(client, $"design/workflows/versions/{old}"), "definition", "id");
@@ -139,7 +147,9 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         await PostAsync(client, $"publishing/workflows/{Required(restored, "id")}/publish", new { });
         await AssertRefusedAsync("runs that are not finished");
 
-        await PostAsync(client, $"runtime/workflows/instances/{Required(started, "workflowExecutionId")}/cancel", new { });
+        await PostAsync(client, $"runtime/workflows/instances/{executionId}/cancel", new { });
+        var cancelled = await WaitForRunAsync(client, executionId, requireTerminal: true);
+        Assert.Equal("Cancelled", Required(cancelled, "instance", "status"));
         using var deleted = await client.DeleteAsync($"design/workflows/versions/{old}");
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         using var gone = await client.GetAsync($"design/workflows/versions/{old}");
@@ -388,7 +398,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         return Required(item, "definition", "headVersionId");
     }
 
-    private static async Task<JsonNode> WaitForCompletionAsync(HttpClient client, string executionId)
+    private static async Task<JsonNode> WaitForRunAsync(HttpClient client, string executionId, bool requireTerminal)
     {
         var path = $"runtime/workflows/instances/{executionId}";
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -403,7 +413,7 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
                 {
                     Assert.True(response.IsSuccessStatusCode, $"GET {path} returned {(int)response.StatusCode}.");
                     var result = (await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: token))!;
-                    if ((string?)result["instance"]?["status"] is "Completed" or "Finished" or "Faulted" or "Cancelled")
+                    if (!requireTerminal || (string?)result["instance"]?["status"] is "Completed" or "Finished" or "Faulted" or "Cancelled")
                         return result;
                 }
                 await Task.Delay(250, token);
@@ -411,7 +421,8 @@ public sealed class SharedPersistenceJourneyTests(PostgreSqlTargetFixture target
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            throw new TimeoutException($"The shared-resource workflow '{executionId}' did not reach a terminal state.");
+            var expected = requireTerminal ? "reach a terminal state" : "become visible";
+            throw new TimeoutException($"The shared-resource workflow '{executionId}' did not {expected}.");
         }
     }
 
