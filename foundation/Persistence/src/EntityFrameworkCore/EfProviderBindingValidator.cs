@@ -11,7 +11,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// mirrors <see cref="EfModuleMigration{TContext}"/>: several features share one context and the last provider
 /// configured for it is the one its migrator applies.
 /// </summary>
-public sealed class EfProviderBindingRequirements
+internal sealed class EfProviderBindingRequirements
 {
     private readonly Dictionary<string, string> providersByModule = new(StringComparer.Ordinal);
 
@@ -32,7 +32,7 @@ public sealed class EfProviderBindingRequirements
 /// the CShells <see cref="LifecyclePhase.Prepare"/> phase ahead of every <see cref="EfModuleMigrator{TContext}"/>, and
 /// as the first hosted service on plain hosts, so nothing has touched a store by the time it reports.
 /// </summary>
-public sealed class EfProviderBindingValidator(EfProviderBindingRequirements requirements) : IHostedService, IShellInitializer
+internal sealed class EfProviderBindingValidator(EfProviderBindingRequirements requirements) : IHostedService, IShellInitializer
 {
     /// <summary>The order that puts this ahead of <see cref="EfModuleMigrator{TContext}"/>, which registers at 0.</summary>
     internal const int PrepareOrder = -100;
@@ -69,7 +69,7 @@ public sealed class EfProviderBindingValidator(EfProviderBindingRequirements req
     }
 }
 
-public static class EfProviderBindingValidationServiceCollectionExtensions
+internal static class EfProviderBindingValidationServiceCollectionExtensions
 {
     /// <summary>
     /// Records that <typeparamref name="TContext"/> is configured for <paramref name="provider"/> and registers the

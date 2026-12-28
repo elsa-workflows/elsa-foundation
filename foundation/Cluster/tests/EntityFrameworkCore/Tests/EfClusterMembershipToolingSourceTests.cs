@@ -99,7 +99,7 @@ public sealed class EfClusterMembershipToolingSourceTests : IAsyncDisposable
 
         Assert.Equal(EfToolingExitCode.Success, exitCode);
         var cluster = response.RootElement.GetProperty("finalization").GetProperty("cluster");
-        Assert.Equal(EfToolingClusterAvailability.Read, cluster.GetProperty("availability").GetString());
+        Assert.Equal("read", cluster.GetProperty("availability").GetString());
         Assert.Equal(JsonValueKind.Null, cluster.GetProperty("note").ValueKind);
         Assert.Equal([Older, Newer], cluster.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("hostId").GetString()));
     }

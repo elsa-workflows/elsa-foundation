@@ -19,7 +19,7 @@ namespace Elsa.Persistence.EntityFrameworkCore.Tooling;
 /// <c>finalization.cluster</c> (with its <c>availability</c> marker) and each pending version's <c>waitsFor</c>.
 /// </para>
 /// </remarks>
-public static class EfToolingContract
+internal static class EfToolingContract
 {
     /// <summary>The only request/response envelope version this build speaks.</summary>
     public const int Version = 1;
@@ -38,7 +38,7 @@ public static class EfToolingContract
 }
 
 /// <summary>The commands <see cref="EfToolingHost"/> backs.</summary>
-public static class EfToolingCommands
+internal static class EfToolingCommands
 {
     public const string List = "list";
     public const string Plan = "plan";
@@ -69,7 +69,7 @@ public static class EfToolingCommands
 /// <c>migration-plan.json</c> can tell a package-derived fact from an assembly-metadata-derived one.
 /// <see cref="EfToolingHost"/> can observe neither, so the worker states it and this build only checks it.
 /// </summary>
-public static class EfToolingPackageSource
+internal static class EfToolingPackageSource
 {
     /// <summary>Read from the host's own <c>.deps.json</c>.</summary>
     public const string HostDepsFile = "host-deps-file";
@@ -81,7 +81,7 @@ public static class EfToolingPackageSource
 }
 
 /// <summary>What the per-feature provider-agreement check reports about a run.</summary>
-public static class EfToolingProviderAgreement
+internal static class EfToolingProviderAgreement
 {
     public const string Checked = "checked";
     public const string NotChecked = "not-checked";
@@ -282,7 +282,7 @@ public sealed class EfToolingPackageFacts
 }
 
 /// <summary>One response. Exactly one payload is present, and it is the one <see cref="Command"/> names.</summary>
-public sealed class EfToolingResponse
+internal sealed class EfToolingResponse
 {
     public int Version { get; init; } = EfToolingContract.Version;
 
@@ -325,12 +325,12 @@ public sealed class EfToolingResponse
     public IReadOnlyList<string>? Skipped { get; internal set; }
 }
 
-public sealed class EfToolingListPayload
+internal sealed class EfToolingListPayload
 {
     public IReadOnlyList<EfToolingModuleListing> Modules { get; init; } = [];
 }
 
-public sealed class EfToolingModuleListing
+internal sealed class EfToolingModuleListing
 {
     public string Module { get; init; } = "";
     public string Assembly { get; init; } = "";
@@ -342,14 +342,14 @@ public sealed class EfToolingModuleListing
     public IReadOnlyList<string> Providers { get; init; } = [];
 }
 
-public sealed class EfToolingPlanPayload
+internal sealed class EfToolingPlanPayload
 {
     public string Provider { get; init; } = "";
     public string? Schema { get; init; }
     public IReadOnlyList<EfToolingPlanEntry> Modules { get; init; } = [];
 }
 
-public sealed class EfToolingPlanEntry
+internal sealed class EfToolingPlanEntry
 {
     public int Order { get; init; }
     public string Module { get; init; } = "";
@@ -366,7 +366,7 @@ public sealed class EfToolingPlanEntry
     public IReadOnlyList<string> DependsOn { get; init; } = [];
 }
 
-public sealed class EfToolingScriptPayload
+internal sealed class EfToolingScriptPayload
 {
     /// <summary>The manifest's file name, always <c>migration-plan.json</c>.</summary>
     public string Manifest { get; init; } = "";
@@ -376,7 +376,7 @@ public sealed class EfToolingScriptPayload
     public IReadOnlyList<EfToolingScriptFile> Files { get; init; } = [];
 }
 
-public sealed class EfToolingScriptFile
+internal sealed class EfToolingScriptFile
 {
     public int Order { get; init; }
     public string Module { get; init; } = "";
@@ -385,14 +385,14 @@ public sealed class EfToolingScriptFile
 }
 
 /// <summary>What <c>apply</c> applied against the selected database, per module.</summary>
-public sealed class EfToolingApplyPayload
+internal sealed class EfToolingApplyPayload
 {
     public string Provider { get; init; } = "";
     public string? Schema { get; init; }
     public IReadOnlyList<EfToolingApplyEntry> Modules { get; init; } = [];
 }
 
-public sealed class EfToolingApplyEntry
+internal sealed class EfToolingApplyEntry
 {
     public int Order { get; init; }
     public string Module { get; init; } = "";
@@ -404,14 +404,14 @@ public sealed class EfToolingApplyEntry
 }
 
 /// <summary>What <c>validate</c> found against the selected database, per module. Present only on success — a pending migration is refused instead.</summary>
-public sealed class EfToolingValidatePayload
+internal sealed class EfToolingValidatePayload
 {
     public string Provider { get; init; } = "";
     public string? Schema { get; init; }
     public IReadOnlyList<EfToolingValidateEntry> Modules { get; init; } = [];
 }
 
-public sealed class EfToolingValidateEntry
+internal sealed class EfToolingValidateEntry
 {
     public int Order { get; init; }
     public string Module { get; init; } = "";
@@ -420,14 +420,14 @@ public sealed class EfToolingValidateEntry
 }
 
 /// <summary>What <c>post-migrate</c> did, per module. The one command that runs an action at all.</summary>
-public sealed class EfToolingPostMigratePayload
+internal sealed class EfToolingPostMigratePayload
 {
     public string Provider { get; init; } = "";
     public string? Schema { get; init; }
     public IReadOnlyList<EfToolingPostMigrateEntry> Modules { get; init; } = [];
 }
 
-public sealed class EfToolingPostMigrateEntry
+internal sealed class EfToolingPostMigrateEntry
 {
     public int Order { get; init; }
     public string Module { get; init; } = "";
@@ -444,7 +444,7 @@ public sealed class EfToolingPostMigrateEntry
 /// Each selected module's schema families as <c>hold</c>, <c>release</c> or <c>status</c> leaves them.
 /// <c>hold</c> and <c>release</c> report the one family they changed.
 /// </summary>
-public sealed class EfToolingFinalizationPayload
+internal sealed class EfToolingFinalizationPayload
 {
     public string Provider { get; init; } = "";
     public string? Schema { get; init; }
@@ -458,7 +458,7 @@ public sealed class EfToolingFinalizationPayload
     public EfToolingCluster? Cluster { get; init; }
 }
 
-public sealed class EfToolingFinalizationFamily
+internal sealed class EfToolingFinalizationFamily
 {
     public string Module { get; init; } = "";
     public string Family { get; init; } = "";
@@ -492,7 +492,7 @@ public sealed class EfToolingFinalizationFamily
 }
 
 /// <summary>A claimed backfill run: the version it upgrades to, the member that claimed it, and until when the claim holds.</summary>
-public sealed class EfToolingBackfillRun
+internal sealed class EfToolingBackfillRun
 {
     public string TargetVersion { get; init; } = "";
     public string Member { get; init; } = "";
@@ -500,7 +500,7 @@ public sealed class EfToolingBackfillRun
 }
 
 /// <summary>A withdrawn completion: the version, who withdrew it and when, and why, naming the tables and counts.</summary>
-public sealed class EfToolingCompletionWithdrawal
+internal sealed class EfToolingCompletionWithdrawal
 {
     public string Version { get; init; } = "";
     public string WithdrawnBy { get; init; } = "";
@@ -508,14 +508,14 @@ public sealed class EfToolingCompletionWithdrawal
     public string? Reason { get; init; }
 }
 
-public sealed class EfToolingFinalizationIntent
+internal sealed class EfToolingFinalizationIntent
 {
     public string Version { get; init; } = "";
     public string Member { get; init; } = "";
     public DateTimeOffset At { get; init; }
 }
 
-public sealed class EfToolingFinalizationHold
+internal sealed class EfToolingFinalizationHold
 {
     /// <summary>The version the hold is limited to, or null for the whole family.</summary>
     public string? Version { get; init; }
@@ -524,7 +524,7 @@ public sealed class EfToolingFinalizationHold
     public DateTimeOffset PlacedAt { get; init; }
 }
 
-public sealed class EfToolingPendingVersion
+internal sealed class EfToolingPendingVersion
 {
     public string Version { get; init; } = "";
 
@@ -555,7 +555,7 @@ public sealed class EfToolingWaitingOn
 }
 
 /// <summary>How <c>status</c> came by the cluster: <see cref="EfToolingCluster.Availability"/>.</summary>
-public static class EfToolingClusterAvailability
+internal static class EfToolingClusterAvailability
 {
     /// <summary>The membership table was read, and <see cref="EfToolingCluster.Members"/> lists what it holds.</summary>
     public const string Read = "read";
@@ -577,7 +577,7 @@ public static class EfToolingClusterAvailability
 /// The membership table as one read of it shows it. <see cref="Availability"/> says whether it could be read, and
 /// <see cref="Note"/> why not: an empty <see cref="Members"/> is a cluster with nobody in it only when it was read.
 /// </summary>
-public sealed class EfToolingCluster
+internal sealed class EfToolingCluster
 {
     /// <summary>One of <see cref="EfToolingClusterAvailability"/>.</summary>
     public string Availability { get; init; } = EfToolingClusterAvailability.Read;
@@ -637,7 +637,7 @@ public sealed class EfToolingClusterReads
     public IReadOnlyList<string> Versions { get; init; } = [];
 }
 
-public sealed class EfToolingErrorPayload
+internal sealed class EfToolingErrorPayload
 {
     /// <summary>A stable machine-readable code; the message is for an operator, this is for a caller.</summary>
     public string Code { get; init; } = "";

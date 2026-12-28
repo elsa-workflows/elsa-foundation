@@ -25,7 +25,7 @@ namespace Elsa.Persistence.EntityFrameworkCore;
 /// module: a module that owns an excluded column also owns ordinary payload columns, and no switch can reach the
 /// excluded ones.
 /// </remarks>
-public static class EfPayloadCompressionSettings
+internal static class EfPayloadCompressionSettings
 {
     /// <summary>
     /// The host-wide default: <c>Elsa:Persistence:EntityFramework:PayloadCompression</c>, or the environment
