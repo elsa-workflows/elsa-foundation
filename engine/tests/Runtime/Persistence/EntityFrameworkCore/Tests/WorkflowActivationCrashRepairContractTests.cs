@@ -6,8 +6,8 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
 /// <summary>
 /// Runs <see cref="WorkflowActivationCrashRepairContract"/> against the in-memory stores and the EF Core stores on SQLite.
-/// The provider tests run the same contract on PostgreSQL, with the switches interleaved inside their transactions that
-/// SQLite cannot interleave.
+/// The provider tests run the same contract on PostgreSQL, SQL Server and MySQL, and on PostgreSQL also the switches
+/// interleaved inside their transactions, which only PostgreSQL lets interleave.
 /// </summary>
 public sealed class WorkflowActivationCrashRepairContractTests : IAsyncDisposable
 {

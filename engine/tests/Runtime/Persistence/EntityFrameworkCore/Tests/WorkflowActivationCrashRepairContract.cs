@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
-using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
+using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
@@ -12,32 +12,35 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Microsoft.Extensions.Options;
 using Xunit;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
 /// <summary>
 /// Where an activation can stop, and concurrent activations of the same artifact (#2251), now that a slot and its serving
-/// projections switch in one commit (#2230). Written once and run against the in-memory stores and EF Core on SQLite
-/// (<c>WorkflowActivationCrashRepairContractTests</c>) and on PostgreSQL (the provider tests).
+/// projections switch in one commit (#2230). Each process runs the engine's coordinator. Written once and run against
+/// the in-memory stores and EF Core on SQLite (<c>WorkflowActivationCrashRepairContractTests</c>) and on PostgreSQL, SQL
+/// Server and MySQL (the provider tests).
 /// </summary>
 /// <remarks>
 /// A process that stops for good once its switch commits is <see cref="PauseAfterSwitch"/> with nothing to resume it; one
 /// that stops before is a switch held at a <see cref="Latch"/> that is never released. Each scenario then works through
-/// another process over the same durable state and checks what serves, through the stimulus router's query and each
-/// activation's active recurring schedules. The property every scenario holds them to: the slot names the activation that serves, it
-/// alone serves, its reference is live, and every activation it replaced is switched off and retired.
+/// another process over the same durable state and checks what serves, through each activation's state in the two
+/// projection stores and the rows of its trigger-binding projection. The property every scenario holds them to: the slot
+/// names the activation that serves, it alone serves, its rows follow it, its reference is live, and every activation it
+/// replaced is switched off and retired. The engine prepares no recurring-schedule rows for an activation, so the
+/// schedule store is held to its state alone; <see cref="ProjectionSwitchContract"/> holds its rows to its own switch.
 /// </remarks>
 internal static partial class WorkflowActivationCrashRepairContract
 {
     private const string DefinitionId = "definition-crash";
     private const string SlotName = "default";
     private const string NodeId = "node-start";
-    private const string StimulusType = "Event";
-    private const string StimulusHash = "crash-window";
+    private const string RowName = "crash-contract-row";
     internal static readonly DateTimeOffset Now = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
 
-    /// <summary>Every activation a scenario makes, in ordinal order: the schedule store is asked about each.</summary>
+    /// <summary>Every activation a scenario makes, in ordinal order: each projection store is asked about each.</summary>
     private static readonly string[] Activations = ["activation-1", "activation-2", "activation-3"];
 
     private static readonly Dictionary<string, Func<Func<ActivationStores>, Task>> Crashes = new()
@@ -45,6 +48,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         ["a-call-that-stops-after-its-switch-leaves-the-activation-whole"] = ACallThatStopsAfterItsSwitchLeavesTheActivationWholeAsync,
         ["a-call-that-stops-before-its-switch-leaves-the-predecessor-serving"] = ACallThatStopsBeforeItsSwitchLeavesThePredecessorServingAsync,
         ["a-switch-whose-projection-cannot-switch-moves-nothing"] = ASwitchWhoseProjectionCannotSwitchMovesNothingAsync,
+        ["a-call-cancelled-before-its-sequence-writes-nothing"] = ACallCancelledBeforeItsSequenceWritesNothingAsync,
         ["a-refused-switch-changes-nothing"] = ARefusedSwitchChangesNothingAsync,
         ["a-stale-call-cannot-switch-a-replaced-first-activation-back-on"] = AStaleCallCannotSwitchAReplacedFirstActivationBackOnAsync,
         ["a-revert-restores-the-predecessor-with-a-live-reference"] = ARevertRestoresThePredecessorWithALiveReferenceAsync,
@@ -76,8 +80,9 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>
-    /// A process that stops once its switch commits leaves the slot, the projections and the references agreeing.
-    /// Activating the same artifact again, and a check that the slot serves, both find it already active.
+    /// A process that stops once its switch commits leaves the slot, the projections and the references agreeing. A
+    /// check that the slot serves finds it already active and makes the checking process serve it; activating the same
+    /// artifact again finds it already active too.
     /// </summary>
     private static async Task ACallThatStopsAfterItsSwitchLeavesTheActivationWholeAsync(Func<ActivationStores> open)
     {
@@ -86,7 +91,9 @@ internal static partial class WorkflowActivationCrashRepairContract
         await using var node = Start(open());
 
         await node.AssertConsistentAsync("activation-2", "activation-1");
+        Assert.Null(node.HostServing);
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await node.Coordinator.EnsureServingAsync(DefinitionId, SlotName)).Outcome);
+        Assert.Equal("activation-2", node.HostServing);
         Assert.Equal(WorkflowActivationOutcome.AlreadyActive, (await node.ActivateAsync("activation-2", "artifact-2")).Outcome);
         await node.AssertConsistentAsync("activation-2", "activation-1");
     }
@@ -107,6 +114,27 @@ internal static partial class WorkflowActivationCrashRepairContract
 
         await node.AssertConsistentAsync("activation-3", "activation-1");
         await node.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Prepared);
+    }
+
+    /// <summary>
+    /// A call is cancelled while it waits to start its sequence, as a node shutting down mid-reconcile is. The
+    /// cancellation is rethrown, not reported as a lease that could not be acquired, and the call has written nothing.
+    /// </summary>
+    private static async Task ACallCancelledBeforeItsSequenceWritesNothingAsync(Func<ActivationStores> open)
+    {
+        await ActivateAsync(open, "activation-1", "artifact-1");
+        using var cancellation = new CancellationTokenSource();
+        var latch = new Latch();
+        await using var node = Start(open(), beforeSequence: latch.PassAsync);
+        var call = node.ActivateAsync("activation-2", "artifact-2", cancellation.Token);
+        Assert.Same(latch.Reached, await Task.WhenAny(call, latch.Reached));
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        await node.AssertConsistentAsync("activation-1");
+        await node.AssertProjectionsAsync("activation-2", WorkflowActivationProjectionState.Missing);
+        Assert.Null(await node.Stores.References.FindAsync(WorkflowActivationReferenceIdentity.Create("activation-2")));
     }
 
     /// <summary>
@@ -390,20 +418,37 @@ internal static partial class WorkflowActivationCrashRepairContract
         Assert.Same(latch.Reached, await Task.WhenAny(activation, latch.Reached));
     }
 
+    /// <summary>
+    /// A workflow the engine maps. It has no trigger, so the engine prepares an empty projection for it; the row every
+    /// activation carries here comes from <see cref="Row"/>.
+    /// </summary>
     private static WorkflowExecutable Executable(string artifactId) => new(
         new WorkflowExecutableIdentity(artifactId, DefinitionId, "version-1", "1.0.0", $"sha256:{artifactId}"),
-        new ExecutableNode(
-            NodeId,
-            NodeId,
-            "test/activity",
-            "1.0.0",
-            "test",
-            JsonSerializer.SerializeToElement(new { }),
-            new Dictionary<string, RuntimeInputBinding>(),
-            new Dictionary<string, string>()),
+        WriteLine(NodeId, Literal("text", artifactId)),
         Now,
         new Dictionary<string, string>(),
         IncidentStrategyBuiltIns.FaultReference);
+
+    /// <summary>
+    /// The one row of an activation's trigger-binding projection, so that every scenario also holds the stores to moving
+    /// an activation's rows with its state. A host writes such rows for workflows that start on a schedule or an event,
+    /// and those claims have contracts of their own; this row reserves nothing and no stimulus routes to it. Its artifact
+    /// is a name of its own, because a preparation carries the activation and not its artifact.
+    /// </summary>
+    private static WorkflowTriggerBinding Row(string activationId) => new(
+        WorkflowTriggerBinding.BuildId(activationId, RowName, NodeId, RowName),
+        RowName,
+        DefinitionId,
+        "1.0.0",
+        $"sha256:{RowName}",
+        NodeId,
+        RowName,
+        RowName,
+        null,
+        new Dictionary<string, string>(),
+        Now,
+        activationId,
+        SlotId);
 
     private static WorkflowExecutableSourceReference Reference(string artifactId) => new(
         SourceReferenceId: "caller-reference",
@@ -418,29 +463,37 @@ internal static partial class WorkflowActivationCrashRepairContract
         PublishedAt: Now,
         Scope: WorkflowExecutableReferenceScope.Published);
 
-    /// <summary>One process: a coordinator over its own view of the durable stores.</summary>
+    /// <summary>One process: the engine's coordinator, with what the process serves, over its own view of the durable stores.</summary>
     private sealed class ActivationNode : IAsyncDisposable
     {
-        private readonly OneTriggerIndexer _indexer;
+        private readonly ProcessBindings _bindings;
+        private readonly EngineServing _serving = new();
 
         public ActivationNode(ActivationStores stores, IWorkflowTriggerIndexObserver? observer, Func<Task>? beforeSequence)
         {
             Stores = stores;
-            _indexer = new(stores.Bindings, stores.Schedules);
+            _bindings = new(stores.Bindings);
             Coordinator = new(
                 stores.Authority,
                 stores.Switch,
                 stores.References,
                 new RootWrites(stores, beforeSequence),
+                stores.Executables,
+                _bindings,
+                _serving,
                 new FixedTimeProvider(Now),
-                _indexer,
-                stores.Bindings,
                 stores.Schedules,
-                observer is null ? null : [observer]);
+                triggerObservers: observer is null ? null : [observer])
+            {
+                ActivityRegistry = FixtureActivityRegistry(EngineHostCapabilities.All)
+            };
         }
 
         public ActivationStores Stores { get; }
-        public WorkflowActivationCoordinator Coordinator { get; }
+        public EngineActivationCoordinator Coordinator { get; }
+
+        /// <summary>The activation this process serves for the slot, which a process learns from its own calls alone.</summary>
+        public string? HostServing => _serving.Find(SlotId)?.ActivationId;
 
         public async Task<WorkflowActivationResult> ActivateAsync(string activationId, string artifactId, CancellationToken cancellationToken = default, string slotName = SlotName)
         {
@@ -465,12 +518,15 @@ internal static partial class WorkflowActivationCrashRepairContract
                 await RevisionAsync()));
 
         /// <summary>Makes this node's next projection preparation fail before it writes anything.</summary>
-        public void FailNextPreparation(Exception failure) => _indexer.NextFailure = failure;
+        public void FailNextPreparation(Exception failure) => _bindings.NextFailure = failure;
 
         /// <summary>Holds this node's next projection preparation at <paramref name="latch"/>: the call has minted its reference and prepared nothing.</summary>
-        public void HoldNextPreparation(Latch latch) => _indexer.BeforeNextPreparation = latch.PassAsync;
+        public void HoldNextPreparation(Latch latch) => _bindings.BeforeNext = latch.PassAsync;
 
-        /// <summary>What an activation has written before it reaches its switch.</summary>
+        /// <summary>
+        /// A candidate made by hand, for the scenarios that drive the stores and the switch themselves: its executable, a
+        /// live reference and its prepared projections.
+        /// </summary>
         public async Task PrepareCandidateAsync(string activationId, string artifactId)
         {
             await Stores.Executables.SaveAsync(Executable(artifactId));
@@ -480,7 +536,8 @@ internal static partial class WorkflowActivationCrashRepairContract
                 ActivationId = activationId,
                 SlotId = SlotId
             });
-            await _indexer.PrepareActivationAsync(Executable(artifactId), activationId, SlotId);
+            await Stores.Bindings.PrepareActivationAsync(activationId, [Row(activationId)]);
+            await Stores.Schedules.PrepareActivationAsync(activationId, []);
         }
 
         /// <summary>
@@ -512,19 +569,28 @@ internal static partial class WorkflowActivationCrashRepairContract
             (await Stores.Authority.FindAsync(DefinitionId, SlotName))?.ActiveActivationId;
 
         /// <summary>
-        /// Asserts which activations serve, through the stimulus router's query and each activation's active schedules. Every
-        /// schedule here is due at <see cref="Now"/>, so the active ones are those the recurring pump would claim; reading
-        /// them does not claim them (#2198).
+        /// Asserts which activations serve: each store reports exactly these as switched on, and every activation's row
+        /// follows its state, so it is on only while its activation serves and gone once its projection is.
         /// </summary>
         public async Task AssertServingAsync(params string[] activationIds)
         {
             var expected = activationIds.Order(StringComparer.Ordinal).ToArray();
-            var bindings = await Stores.Bindings.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery(StimulusType, StimulusHash));
-            Assert.Equal(expected, bindings.Items.Select(binding => binding.ActivationId!).Order(StringComparer.Ordinal));
+            var bound = new List<string>();
             var scheduled = new List<string>();
             foreach (var activationId in Activations)
-                if ((await Stores.Schedules.ListByActivationAsync(activationId)).Any(schedule => schedule.IsActive))
-                    scheduled.Add(activationId);
+            {
+                var state = await Stores.Bindings.FindActivationStateAsync(activationId);
+                if (state == WorkflowActivationProjectionState.Active) bound.Add(activationId);
+                if (await Stores.Schedules.FindActivationStateAsync(activationId) == WorkflowActivationProjectionState.Active) scheduled.Add(activationId);
+
+                var rows = await Stores.Bindings.ListAllByActivationAsync(activationId);
+                if (state == WorkflowActivationProjectionState.Missing)
+                    Assert.Empty(rows);
+                else
+                    Assert.Equal(state == WorkflowActivationProjectionState.Active, Assert.Single(rows).IsActive);
+            }
+
+            Assert.Equal(expected, bound);
             Assert.Equal(expected, scheduled);
         }
 
@@ -605,25 +671,21 @@ internal static partial class WorkflowActivationCrashRepairContract
         private async Task<long> RevisionAsync(string slotName = SlotName) => (await Stores.Authority.FindAsync(DefinitionId, slotName))?.Revision ?? 0;
     }
 
-    /// <summary>Prepares one trigger binding and one recurring schedule per activation, on the same stimulus.</summary>
-    private sealed class OneTriggerIndexer(IWorkflowTriggerBindingStore bindings, IRecurringTriggerScheduleStore schedules) : IWorkflowTriggerIndexer
+    /// <summary>
+    /// The trigger-binding store of one process. It adds <see cref="Row"/> to each projection the coordinator prepares,
+    /// and a scenario can hold or fail the next preparation.
+    /// </summary>
+    private sealed class ProcessBindings(IWorkflowTriggerBindingStore inner) : ForwardingTriggerBindingStore(inner)
     {
         public Exception? NextFailure { get; set; }
 
-        public Func<Task>? BeforeNextPreparation { get; set; }
+        public Func<Task>? BeforeNext { get; set; }
 
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> IndexAsync(WorkflowExecutable executable, CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<WorkflowTriggerBinding>>([]);
-
-        public async ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> PrepareActivationAsync(
-            WorkflowExecutable executable,
-            string activationId,
-            string slotId,
-            CancellationToken cancellationToken = default)
+        public override async ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default)
         {
-            if (BeforeNextPreparation is { } hold)
+            if (BeforeNext is { } hold)
             {
-                BeforeNextPreparation = null;
+                BeforeNext = null;
                 await hold();
             }
 
@@ -633,40 +695,7 @@ internal static partial class WorkflowActivationCrashRepairContract
                 throw failure;
             }
 
-            var identity = executable.Identity;
-            var binding = new WorkflowTriggerBinding(
-                WorkflowTriggerBinding.BuildId(activationId, identity.ArtifactId, NodeId, StimulusHash),
-                identity.ArtifactId,
-                identity.DefinitionId,
-                identity.ArtifactVersion,
-                identity.ArtifactHash,
-                NodeId,
-                StimulusType,
-                StimulusHash,
-                null,
-                new Dictionary<string, string>(),
-                Now,
-                activationId,
-                slotId);
-            await bindings.PrepareActivationAsync(activationId, [binding], cancellationToken);
-            await schedules.PrepareActivationAsync(
-                activationId,
-                [
-                    new RecurringTriggerSchedule(
-                        RecurringTriggerSchedule.BuildId(activationId, identity.ArtifactId, NodeId),
-                        identity.ArtifactId,
-                        NodeId,
-                        StimulusType,
-                        StimulusHash,
-                        RecurringScheduleKind.Interval,
-                        "PT1M",
-                        Now,
-                        Now,
-                        activationId,
-                        slotId)
-                ],
-                cancellationToken);
-            return [binding];
+            await base.PrepareActivationAsync(activationId, [.. bindings, Row(activationId)], cancellationToken);
         }
     }
 
@@ -745,7 +774,7 @@ internal static partial class WorkflowActivationCrashRepairContract
     /// Root-write leases fence the reference GC, which most of these scenarios do not run, so a node takes them, through the
     /// built-in manager on its own clock, only when its stores carry a <see cref="ActivationStores.LeaseClock"/> (#2274).
     /// The activation sequence runs inside the lease, after the checks that answer a call without one, so
-    /// <c>beforeSequence</c> holds a call just there.
+    /// <c>beforeSequence</c> holds a call just there, until it is released or the call is cancelled.
     /// </summary>
     private sealed class RootWrites(ActivationStores stores, Func<Task>? beforeSequence) : IWorkflowExecutableRootWriteLeaseManager
     {
@@ -763,7 +792,7 @@ internal static partial class WorkflowActivationCrashRepairContract
             async ValueTask SequenceAsync(CancellationToken token)
             {
                 if (beforeSequence is not null)
-                    await beforeSequence();
+                    await beforeSequence().WaitAsync(token);
                 await write(token);
             }
         }

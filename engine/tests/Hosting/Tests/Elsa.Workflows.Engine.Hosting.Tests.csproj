@@ -25,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../Runtime/Tests/Fixtures/ForwardingActivationSwitch.cs" Link="ForwardingActivationSwitch.cs" />
+    <Compile Include="../../Runtime/Tests/Fixtures/ForwardingTriggerBindingStore.cs" Link="ForwardingTriggerBindingStore.cs" />
     <Compile Include="../../Runtime/Persistence/EntityFrameworkCore/Tests/HeldExecutables.cs" Link="HeldExecutables.cs" />
     <Compile Include="../../../../modules/Workflows/tests/Design/Tests/Infrastructure/InMemoryDistributedLockProvider.cs" Link="InMemoryDistributedLockProvider.cs" />
     <Compile Include="../../../../modules/Workflows/tests/Publishing/Persistence/EntityFrameworkCore/Tests/EveryVersionStore.cs" Link="EveryVersionStore.cs" />

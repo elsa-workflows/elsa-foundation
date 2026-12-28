@@ -24,8 +24,6 @@ internal static partial class WorkflowActivationCrashRepairContract
         ["same-activation-losing-the-switch-keeps-the-winner"] = SameActivationLosingTheSwitchKeepsTheWinnerAsync,
         ["same-activation-losing-to-a-winner-that-stopped-after-its-switch-keeps-it"] = SameActivationLosingToAWinnerThatStoppedKeepsItAsync,
         ["same-activation-refused-at-preparation-keeps-the-winner"] = SameActivationRefusedAtPreparationKeepsTheWinnerAsync,
-        ["cancelled-same-activation-keeps-the-winner"] = open => CancelledSameActivationKeepsTheWinnerAsync(open, winnerStops: false),
-        ["cancelled-same-activation-keeps-a-winner-that-stopped"] = open => CancelledSameActivationKeepsTheWinnerAsync(open, winnerStops: true),
         ["same-activation-loser-discarding-before-the-winner-switches-fails-the-winner-loudly"] = SameActivationLoserDiscardingBeforeTheWinnerSwitchesAsync,
         ["same-activation-loser-discarding-after-the-winner-switched-keeps-the-winner"] = SameActivationLoserDiscardingAfterTheWinnerSwitchedAsync,
         ["same-activation-loser-discarding-before-the-winner-prepares-leaves-the-winners-reference-live"] = SameActivationLoserDiscardingBeforeTheWinnerPreparesAsync,
@@ -38,8 +36,8 @@ internal static partial class WorkflowActivationCrashRepairContract
 
     /// <summary>
     /// Both calls prepare before either switches, and the second to switch is refused. Compensating it would delete the
-    /// winner's projections and retire its reference. The loser's discard is refused because the activation serves, and it
-    /// answers as if it had arrived just after the winner.
+    /// winner's projections and retire its reference. The loser's discard is refused because the activation serves; the
+    /// loser's host serves it too and answers as the winner did, naming the activation that was replaced.
     /// </summary>
     private static async Task SameActivationLosingTheSwitchKeepsTheWinnerAsync(Func<ActivationStores> open)
     {
@@ -49,14 +47,13 @@ internal static partial class WorkflowActivationCrashRepairContract
 
         var result = await race.ReleaseAsync();
 
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
-        Assert.Equal("activation-2", result.Slot.ActiveActivationId);
+        AssertActivated(race.Loser, result, replaced: "activation-1");
         await race.Loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
     /// <summary>
-    /// The same race against a winner that stopped for good once its switch committed: the loser finds the activation
-    /// already active.
+    /// The same race against a winner that stopped for good once its switch committed: the loser answers for it, so the
+    /// caller hears which activation was replaced although the winner never said.
     /// </summary>
     private static async Task SameActivationLosingToAWinnerThatStoppedKeepsItAsync(Func<ActivationStores> open)
     {
@@ -66,7 +63,7 @@ internal static partial class WorkflowActivationCrashRepairContract
 
         var result = await race.ReleaseAsync();
 
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
+        AssertActivated(race.Loser, result, replaced: "activation-1");
         await race.Loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -83,27 +80,7 @@ internal static partial class WorkflowActivationCrashRepairContract
 
         var result = await race.ReleaseAsync();
 
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
-        await race.Loser.AssertConsistentAsync("activation-2", "activation-1");
-    }
-
-    /// <summary>
-    /// The loser of that order is cancelled instead, as a node shutting down mid-reconcile is. The cancellation is
-    /// rethrown, not reported as a failure, and its discard leaves the winner's activation alone, whether the winner
-    /// finished or stopped once its switch committed.
-    /// </summary>
-    private static async Task CancelledSameActivationKeepsTheWinnerAsync(Func<ActivationStores> open, bool winnerStops)
-    {
-        await ActivateAsync(open, "activation-1", "artifact-1");
-        using var cancellation = new CancellationTokenSource();
-        await using var race = await StartRaceAsync(open, holdBeforeSequence: true, cancellationToken: cancellation.Token);
-        if (winnerStops)
-            await StopAfterSwitchAsync(open, "activation-2", "artifact-2");
-        else
-            await ActivateAsync(open, "activation-2", "artifact-2");
-        await cancellation.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(race.ReleaseAsync);
+        AssertActivated(race.Loser, result, replaced: "activation-1");
         await race.Loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -118,7 +95,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         await ActivateAsync(open, "activation-1", "artifact-1");
         await using var winner = await StartRaceAsync(open);
         await using var loser = Start(open());
-        loser.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
+        loser.FailNextPreparation(new InvalidOperationException("The projection store is unavailable."));
 
         var lost = await loser.ActivateAsync("activation-2", "artifact-2");
         var won = await winner.ReleaseAsync();
@@ -133,7 +110,7 @@ internal static partial class WorkflowActivationCrashRepairContract
     /// <summary>
     /// The other order: the loser decided to discard before the
     /// winner switched, and discards only after. Its discard is refused, because the activation now serves, so the winner's
-    /// <see cref="WorkflowActivationOutcome.Activated"/> holds and the loser reports the activation already active.
+    /// <see cref="WorkflowActivationOutcome.Activated"/> holds and the loser answers the same.
     /// </summary>
     private static async Task SameActivationLoserDiscardingAfterTheWinnerSwitchedAsync(Func<ActivationStores> open)
     {
@@ -142,7 +119,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         var discard = new Latch();
         var loserStores = open();
         await using var loser = Start(loserStores with { Switch = new InterceptedSwitch(loserStores.Switch) { BeforeDiscard = discard.PassAsync } });
-        loser.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
+        loser.FailNextPreparation(new InvalidOperationException("The projection store is unavailable."));
         var losing = loser.ActivateAsync("activation-2", "artifact-2");
         Assert.Same(discard.Reached, await Task.WhenAny(losing, discard.Reached));
 
@@ -151,7 +128,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         var lost = await losing;
 
         Assert.Equal(WorkflowActivationOutcome.Activated, won.Outcome);
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, lost.Outcome);
+        AssertActivated(loser, lost, replaced: "activation-1");
         await loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -171,7 +148,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         var winning = winner.ActivateAsync("activation-2", "artifact-2");
         Assert.Same(preparation.Reached, await Task.WhenAny(winning, preparation.Reached));
         await using var loser = Start(open());
-        loser.FailNextPreparation(new InvalidOperationException("The trigger indexer is unavailable."));
+        loser.FailNextPreparation(new InvalidOperationException("The projection store is unavailable."));
 
         Assert.Equal(WorkflowActivationStep.ProjectionPreparation, (await loser.ActivateAsync("activation-2", "artifact-2")).FailedStep);
         Assert.Equal(WorkflowActivationSwitchRules.NotServingRetireReason, (await loser.FindReferenceAsync("activation-2")).DeletedReason);
@@ -185,7 +162,7 @@ internal static partial class WorkflowActivationCrashRepairContract
     /// A cancelled loser (#2274). The loser is cancelled, as a node shutting down mid-reconcile
     /// is, while its switch is in flight, and then finds the slot naming its activation. It cannot tell the winner's switch
     /// from its own, so it hands nothing back: its discard is refused because the activation serves. The winner's
-    /// activation-2 stays serving, and its <see cref="WorkflowActivationOutcome.Activated"/> holds.
+    /// activation-2 stays serving, and the loser answers for it instead of rethrowing the cancellation.
     /// </summary>
     private static async Task SameActivationLoserCancelledInItsSwitchKeepsTheWinnerAsync(Func<ActivationStores> open)
     {
@@ -195,7 +172,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         await ActivateAsync(open, "activation-2", "artifact-2");
         await cancellation.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(race.ReleaseAsync);
+        AssertActivated(race.Loser, await race.ReleaseAsync(), replaced: "activation-1");
         await race.Loser.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -216,8 +193,8 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>
-    /// A switch that commits and is then cancelled, as a provider that observes cancellation while committing is. The call
-    /// rethrows the cancellation, and its activation stands, as it would if the process stopped there.
+    /// A switch that commits and is then cancelled, as a provider that observes cancellation while committing is. The
+    /// activation stands, so the call answers for it instead of rethrowing the cancellation.
     /// </summary>
     private static async Task ACallCancelledAsItsSwitchCommittedKeepsItsActivationAsync(Func<ActivationStores> open)
     {
@@ -236,7 +213,7 @@ internal static partial class WorkflowActivationCrashRepairContract
             }
         });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => node.ActivateAsync("activation-2", "artifact-2", cancellation.Token));
+        AssertActivated(node, await node.ActivateAsync("activation-2", "artifact-2", cancellation.Token), replaced: "activation-1");
         await node.AssertConsistentAsync("activation-2", "activation-1");
     }
 
@@ -259,7 +236,7 @@ internal static partial class WorkflowActivationCrashRepairContract
         Assert.True(await renewals.Result.WaitAsync(TimeSpan.FromSeconds(30)));
         var result = await race.ReleaseAsync();
 
-        Assert.Equal(WorkflowActivationOutcome.AlreadyActive, result.Outcome);
+        AssertActivated(race.Loser, result, replaced: null);
         await race.Loser.AssertConsistentAsync("activation-2");
         var guard = await TryBeginCollectingAsync(collector, clock.GetUtcNow());
         Assert.NotNull(guard);
@@ -294,6 +271,18 @@ internal static partial class WorkflowActivationCrashRepairContract
 
         Assert.NotNull(guard);
         Assert.True(await collector.Stores.Executables.CancelDeletionAsync(guard));
+    }
+
+    /// <summary>
+    /// The call answers that its activation was made, in the place of <paramref name="replaced"/>, and the process that
+    /// made the call serves it.
+    /// </summary>
+    private static void AssertActivated(ActivationNode node, WorkflowActivationResult result, string? replaced)
+    {
+        Assert.Equal(WorkflowActivationOutcome.Activated, result.Outcome);
+        Assert.Equal(replaced, result.ReplacedActivationId);
+        Assert.NotNull(result.Slot.ActiveActivationId);
+        Assert.Equal(result.Slot.ActiveActivationId, node.HostServing);
     }
 
     /// <summary>

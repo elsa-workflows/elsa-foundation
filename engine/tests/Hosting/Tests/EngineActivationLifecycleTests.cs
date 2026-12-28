@@ -883,13 +883,13 @@ public sealed class EngineActivationLifecycleTests
     }
 
     /// <summary>The trigger-binding store, recording each prepared projection and failing or cancelling where a test asks.</summary>
-    private sealed class RecordingProjections(IWorkflowTriggerBindingStore inner, List<string> calls) : IWorkflowTriggerBindingStore
+    private sealed class RecordingProjections(IWorkflowTriggerBindingStore inner, List<string> calls) : ForwardingTriggerBindingStore(inner)
     {
         public Exception? Failure { get; set; }
         public CancellationTokenSource? CancelBeforeThrow { get; set; }
         public CancellationTokenSource? CancelAfterPrepare { get; set; }
 
-        public async ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default)
+        public override async ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default)
         {
             calls.Add("projection:prepare");
             if (CancelBeforeThrow is { } beforeSource)
@@ -903,7 +903,7 @@ public sealed class EngineActivationLifecycleTests
                 throw failure;
             }
 
-            await inner.PrepareActivationAsync(activationId, bindings, cancellationToken);
+            await base.PrepareActivationAsync(activationId, bindings, cancellationToken);
             if (CancelAfterPrepare is { } afterSource)
             {
                 CancelAfterPrepare = null;
@@ -911,16 +911,6 @@ public sealed class EngineActivationLifecycleTests
                 throw new OperationCanceledException(cancellationToken);
             }
         }
-
-        public ValueTask<WorkflowTriggerBinding> SaveAsync(WorkflowTriggerBinding binding, CancellationToken cancellationToken = default) => inner.SaveAsync(binding, cancellationToken);
-        public ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(WorkflowTriggerBindingActivationPageQuery query, CancellationToken cancellationToken = default) => inner.ListByActivationAsync(query, cancellationToken);
-        public ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default) => inner.ActivateAsync(activationId, replacedActivationId, cancellationToken);
-        public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(string activationId, CancellationToken cancellationToken = default) => inner.FindActivationStateAsync(activationId, cancellationToken);
-        public ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) => inner.DeleteByActivationAsync(activationId, cancellationToken);
-        public ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default) => inner.DeleteByArtifactAsync(artifactId, cancellationToken);
-        public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) => inner.ListByStimulusAsync(query, cancellationToken);
-        public ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(WorkflowTriggerBindingArtifactPageQuery query, CancellationToken cancellationToken = default) => inner.ListByArtifactAsync(query, cancellationToken);
-        public ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(WorkflowTriggerBindingTypePageQuery query, CancellationToken cancellationToken = default) => inner.ListByStimulusTypeAsync(query, cancellationToken);
     }
 
     private sealed class RecordingObserver(List<string> calls) : IWorkflowTriggerIndexObserver
