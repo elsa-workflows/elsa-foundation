@@ -3,7 +3,8 @@ using System.Globalization;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
@@ -84,8 +85,8 @@ internal static class LongHistoryReadChecks
         await CostsAsync("the journal up to an entry in the middle", Limit, async () =>
             (await store.ReadRootSequencedJournalAsync(Tenant, Long, Rows / 2, Rows, Limit, token))!.Items.Count);
 
-        await CostsAsync("the playback", Limit, async () => (await store.ReadRootPlaybackAsync(Tenant, Long, new(Limit, Rows / 2, null, null), token))!.Items.Count);
-        await CostsAsync("the playback of a composite activity", Limit, async () => (await store.ReadRootPlaybackAsync(Tenant, Long,
+        await CostsAsync("the playback", Limit, async () => (await store.WorkflowReads.ReadRootPlaybackAsync(Tenant, Long, new(Limit, Rows / 2, null, null), token))!.Items.Count);
+        await CostsAsync("the playback of a composite activity", Limit, async () => (await store.WorkflowReads.ReadRootPlaybackAsync(Tenant, Long,
             new(Limit, Rows / 2, null, Composite) { IncludeDescendants = true }, token))!.Items.Count);
 
         async Task CostsAsync(string page, int expected, Func<Task<int>> readAsync)

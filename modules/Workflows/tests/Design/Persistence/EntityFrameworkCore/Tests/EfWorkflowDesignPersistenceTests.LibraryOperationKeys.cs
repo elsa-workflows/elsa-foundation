@@ -1,5 +1,5 @@
 using Elsa.Locking.Core;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Microsoft.EntityFrameworkCore;

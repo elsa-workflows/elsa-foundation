@@ -1,5 +1,6 @@
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -44,7 +45,7 @@ internal static partial class ContractActorWorkload
         var clears = 0;
         var type = new PublicWorkflow([new PublicRunner(work), new PublicFragile(work), new PublicTree(work, treeEvent)]);
         await using var driver = new ContractWorkload.InMemoryDriver(partitions, flaws, type, maxAttempts,
-            (actorScope, kind) => actorScope.Tenant == scope.Tenant && kind == Contract.Kinds.Terminate,
+            (actorScope, kind) => actorScope.Tenant == scope.Tenant && kind == ActorCore.Kinds.Terminate,
             row =>
             {
                 if (!row.State.Contains(Fragile.Sour, StringComparison.Ordinal)) return false;
@@ -131,25 +132,25 @@ internal static partial class ContractActorWorkload
         await Parked(lethal, "on trial when 3 owners were lost", Kinds.Job, new WorkEntry("job-armed"));
         await Input(healthy, "ping", "ping");
         await driver.Pass(6);
-        Require((await View(healthy)).Header.Status == Contract.ActorStatus.Running &&
+        Require((await View(healthy)).Header.Status == ActorCore.ActorStatus.Running &&
             (await Journal(healthy)).SequenceEqual([new("baseline"), new("pong")]), "the bystander stopped during poison isolation");
 
         var fanout = random.Next(2, 4);
         var root = await Begin("tree", "tree", new TreeInput(2, fanout));
-        var family = new List<(Contract.ActorRef Actor, Contract.ActorRef? Parent)> { (root, null) };
+        var family = new List<(ActorCore.ActorRef Actor, ActorCore.ActorRef? Parent)> { (root, null) };
         var level = new[] { root };
         var onOtherOwner = false;
         await driver.Start([(scope, root)]);
         for (var depth = 0; depth < 2; depth++)
         {
             await driver.Pass(6);
-            var next = new List<Contract.ActorRef>();
+            var next = new List<ActorCore.ActorRef>();
             foreach (var parent in level)
             {
                 var spawned = (await Journal(parent)).Where(entry => entry.Action == "tree-child")
-                    .Select(entry => new Contract.ActorRef(entry.Detail!)).ToArray();
+                    .Select(entry => new ActorCore.ActorRef(entry.Detail!)).ToArray();
                 Require(spawned.Length == fanout && spawned.Distinct().Count() == fanout, "tree did not spawn distinct children");
-                family.AddRange(spawned.Select(child => (child, (Contract.ActorRef?)parent)));
+                family.AddRange(spawned.Select(child => (child, (ActorCore.ActorRef?)parent)));
                 next.AddRange(spawned);
             }
             onOtherOwner |= await driver.StartElsewhere(next.Select(actor => (scope, actor)).ToArray()) > 0;
@@ -172,21 +173,21 @@ internal static partial class ContractActorWorkload
             "the root must encounter an already running recovered trial");
         var selection = await View(root);
         var authorized = await runtime.TerminateAsync(scope, "end-tree", selection);
-        Require(authorized.Outcome == Contract.AdmissionOutcome.Accepted, "public root terminate was refused");
+        Require(authorized.Outcome == ActorCore.AdmissionOutcome.Accepted, "public root terminate was refused");
         await driver.Pass(20);
         Require(retrying.Any(attempt => attempt.Token.IsCancellationRequested) &&
             retrying.All(attempt => !attempt.Result.Task.IsCompleted) && clears == 0 &&
-            (await View(root)).Header.Status == Contract.ActorStatus.Running,
+            (await View(root)).Header.Status == ActorCore.ActorStatus.Running,
             "the trial did not signal the recovered bodies and keep the gate until they exit");
         if (treeStall) return; // The uncooperative bodies remain in flight under the original gate.
 
         ExitSignalled();
         trace.Add("the root termination answer is lost before the descendants settle");
         await driver.LoseTurnCommit(landed: true, stopAfterLoss: true);
-        Require((await View(root)).Header.Status == Contract.ActorStatus.Cancelled, "the lost root answer did not land");
+        Require((await View(root)).Header.Status == ActorCore.ActorStatus.Cancelled, "the lost root answer did not land");
         var queuedChildren = 0;
         foreach (var (actor, parent) in family.Where(node => node.Parent == root))
-            if ((await driver.Reads.InboxAsync(scope, actor)).Items.Any(row => row.Kind == Contract.Kinds.Terminate)) queuedChildren++;
+            if ((await driver.Reads.InboxAsync(scope, actor)).Items.Any(row => row.Kind == ActorCore.Kinds.Terminate)) queuedChildren++;
         Require(queuedChildren > 0, "the takeover witness needs a committed cascade still in flight");
         await driver.TakeOver();
         for (var pass = 0; pass < 20; pass++)
@@ -214,7 +215,7 @@ internal static partial class ContractActorWorkload
         foreach (var (actor, parent) in family)
         {
             var view = await View(actor);
-            Require(view.Header.Status == Contract.ActorStatus.Cancelled && view.Header.Parent == parent,
+            Require(view.Header.Status == ActorCore.ActorStatus.Cancelled && view.Header.Parent == parent,
                 "tree termination did not cancel the exact live descendant");
             await Empty(actor);
         }
@@ -230,35 +231,35 @@ internal static partial class ContractActorWorkload
                 attempt.Complete("late tree result");
         }
 
-        async Task<Contract.ActorRef> Begin(string key, string model, object? input = null)
+        async Task<ActorCore.ActorRef> Begin(string key, string model, object? input = null)
         {
             var accepted = await runtime.StartAsync(scope, $"start-{key}", new(model, model, input is null ? null : Json.Write(input)), key);
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted && accepted.Actor is not null, $"public creator {key} was refused");
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && accepted.Actor is not null, $"public creator {key} was refused");
             return accepted.Actor!.Value;
         }
 
-        async Task Input(Contract.ActorRef actor, string id, string kind, string? payload = null)
+        async Task Input(ActorCore.ActorRef actor, string id, string kind, string? payload = null)
         {
-            var accepted = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(actor), id, kind,
+            var accepted = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind,
                 payload is null ? null : Json.Write(payload));
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, $"public input {id} was refused");
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"public input {id} was refused");
         }
 
         async Task Event(string id)
         {
-            var accepted = await driver.Ingress.SendAsync(scope, new Contract.Target.Event(treeEvent), id, Contract.Kinds.Event);
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, $"public event {id} was refused");
+            var accepted = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Event(treeEvent), id, ActorCore.Kinds.Event);
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"public event {id} was refused");
         }
 
-        async Task<Contract.ActorView> View(Contract.ActorRef actor) =>
+        async Task<Contract.ActorView> View(ActorCore.ActorRef actor) =>
             await driver.Reads.GetAsync(scope, actor) ?? throw new InvalidOperationException("no actor view after its creator settled");
 
-        Task<List<WorkEntry>> Journal(Contract.ActorRef actor) => Entries<WorkEntry>(driver, scope, actor, nameof(WorkEntry.Action));
+        Task<List<WorkEntry>> Journal(ActorCore.ActorRef actor) => Entries<WorkEntry>(driver, scope, actor, nameof(WorkEntry.Action));
 
-        async Task Empty(Contract.ActorRef actor) =>
+        async Task Empty(ActorCore.ActorRef actor) =>
             Require((await driver.Reads.InboxAsync(scope, actor)).Items.Count == 0, "a settled actor has pending input");
 
-        async Task Exhaust(Contract.ActorRef actor, string kind)
+        async Task Exhaust(ActorCore.ActorRef actor, string kind)
         {
             // The first owner starts fresh. Its loss establishes a suspect without charging a trial.
             for (var loss = 1; loss <= maxAttempts + 1; loss++)
@@ -274,10 +275,10 @@ internal static partial class ContractActorWorkload
             }
         }
 
-        async Task Parked(Contract.ActorRef actor, string fault, string consumedKind, params WorkEntry[] committed)
+        async Task Parked(ActorCore.ActorRef actor, string fault, string consumedKind, params WorkEntry[] committed)
         {
             var view = await View(actor);
-            Require(view is { Park: not null, Header.Status: Contract.ActorStatus.Faulted } &&
+            Require(view is { Park: not null, Header.Status: ActorCore.ActorStatus.Faulted } &&
                 view.Header.Fault?.Contains(fault, StringComparison.Ordinal) == true,
                 $"Fragile failed to park with {fault}; observed {view.Header.Status}, {view.Header.Fault}");
             Require((await Journal(actor)).SequenceEqual(new WorkEntry[] { new("baseline") }.Concat(committed)),
@@ -294,10 +295,10 @@ internal static partial class ContractActorWorkload
         internal List<TaskCompletionSource> Turns { get; } = [];
         private readonly List<WorkAttempt> _jobs = [];
 
-        internal WorkAttempt[] Attempts(Contract.ActorRef actor, string key) =>
+        internal WorkAttempt[] Attempts(ActorCore.ActorRef actor, string key) =>
             _jobs.Where(attempt => attempt.Job.Actor == actor && attempt.Job.Key == key).ToArray();
 
-        internal ValueTask<object?> Enter(Contract.IJob job, CancellationToken token)
+        internal ValueTask<object?> Enter(ActorCore.IJob job, CancellationToken token)
         {
             var attempt = new WorkAttempt(job, token);
             _jobs.Add(attempt);
@@ -305,9 +306,9 @@ internal static partial class ContractActorWorkload
         }
     }
 
-    private sealed class WorkAttempt(Contract.IJob job, CancellationToken token)
+    private sealed class WorkAttempt(ActorCore.IJob job, CancellationToken token)
     {
-        internal Contract.IJob Job { get; } = job;
+        internal ActorCore.IJob Job { get; } = job;
         internal CancellationToken Token { get; } = token;
         internal TaskCompletionSource<object?> Result { get; } = new();
         internal void Complete(string value) => Result.TrySetResult(value);
@@ -322,8 +323,8 @@ internal static partial class ContractActorWorkload
         public virtual object CreateState(Models.WorkflowStart start) => new T();
         public object UpgradeState(string state, int fromVersion) => Json.Read<T>(state);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => Work.Enter(job, cancellationToken);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => Work.Enter(job, cancellationToken);
         public abstract ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken);
     }
 
@@ -334,9 +335,9 @@ internal static partial class ContractActorWorkload
             var log = ((RunnerState)turn.State).Log;
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.JobFinished)
+                if (message.Kind == ActorCore.Kinds.JobFinished)
                 {
-                    var finished = Json.Read<Contract.JobFinished>(message.Payload!);
+                    var finished = Json.Read<ActorCore.JobFinished>(message.Payload!);
                     log.Add("result " + finished.Key);
                     turn.Record(new WorkEntry("job-result", $"{finished.Key}:{(finished.Result is { } result ? Json.Read<string>(result) : finished.Error)}"));
                     continue;
@@ -370,7 +371,7 @@ internal static partial class ContractActorWorkload
                 state.Hits++;
                 switch (message.Kind)
                 {
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.Record(new WorkEntry("baseline"));
                         break;
                     case "ping":
@@ -416,7 +417,7 @@ internal static partial class ContractActorWorkload
             var spec = (TreeState)turn.State;
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start && !spec.Started)
+                if (message.Kind == ActorCore.Kinds.Start && !spec.Started)
                 {
                     spec.Started = true;
                     if (spec.Depth > 0)
@@ -424,7 +425,7 @@ internal static partial class ContractActorWorkload
                         for (var i = 0; i < spec.Fanout; i++)
                         {
                             var child = turn.Start(new("tree", "tree", Json.Write(new TreeInput(spec.Depth - 1, spec.Fanout))),
-                                i % 2 == 0 ? Contract.Placement.Spread : Contract.Placement.WithParent);
+                                i % 2 == 0 ? ActorCore.Placement.Spread : ActorCore.Placement.WithParent);
                             turn.Record(new WorkEntry("tree-child", child.Id));
                         }
                     }
@@ -435,11 +436,11 @@ internal static partial class ContractActorWorkload
                         turn.Record(new WorkEntry("tree-leaf"));
                     }
                 }
-                else if (message.Kind == Contract.Kinds.Event)
+                else if (message.Kind == ActorCore.Kinds.Event)
                     turn.Record(new WorkEntry("tree-event"));
-                else if (message.Kind == Contract.Kinds.JobFinished)
+                else if (message.Kind == ActorCore.Kinds.JobFinished)
                 {
-                    var result = Json.Read<Contract.JobFinished>(message.Payload!).Result;
+                    var result = Json.Read<ActorCore.JobFinished>(message.Payload!).Result;
                     turn.Record(new WorkEntry("tree-job-result", result is null ? null : Json.Read<string>(result)));
                 }
             }

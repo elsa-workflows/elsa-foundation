@@ -4,7 +4,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Hosting" />
   </ItemGroup>
@@ -20,9 +20,9 @@
     <ProjectReference Include="../Persistence/Server/Elsa.Workflows.Engine.Persistence.Server.csproj" />
     <ProjectReference Include="../Persistence/Sqlite/Elsa.Workflows.Engine.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../../../foundation/Modularity/src/Core/Elsa.Modularity.Core.csproj" />
-    <ProjectReference Include="../../../foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="../../../foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../Serving/Elsa.Workflows.Engine.Serving.csproj" />
     <ProjectReference Include="../Runtime/Persistence/Elsa.Workflows.Runtime.Persistence/Elsa.Workflows.Runtime.Persistence.csproj" />
     <ProjectReference Include="../Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />

@@ -9,13 +9,13 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerRootSelfChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var clock = new DeadlineClock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(clock).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Client() => new(Open, fenceInBatch: inBatch);
+        EfStore Client() => new(Open);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
         var bare = Client();

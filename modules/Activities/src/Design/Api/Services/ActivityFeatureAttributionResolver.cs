@@ -8,7 +8,7 @@ namespace Elsa.Activities.Design.Api.Services;
 /// startup type lives in that assembly (from the CShells runtime feature catalog). The catalog is optional so a host
 /// without CShells degrades to null attribution instead of failing catalog reads.
 /// </summary>
-public sealed class ActivityFeatureAttributionResolver(IRuntimeFeatureCatalog? featureCatalog = null) : IActivityFeatureAttributionResolver
+internal sealed class ActivityFeatureAttributionResolver(IRuntimeFeatureCatalog? featureCatalog = null) : IActivityFeatureAttributionResolver
 {
     // Built once per resolver instance (scoped lifetime). A benign race merely computes the index twice;
     // that is thread-safe enough for scoped use.

@@ -12,9 +12,9 @@ public sealed record ActivityTypeReferenceView(string Alias, string CollectionKi
     public bool? SupportsNull { get; init; }
 }
 
-public sealed record ActivityInputDefaultView(string Syntax, JsonElement Value);
+internal sealed record ActivityInputDefaultView(string Syntax, JsonElement Value);
 
-public sealed record ActivityInputContractView(
+internal sealed record ActivityInputContractView(
     string ReferenceKey,
     string Name,
     ActivityTypeReferenceView Type,
@@ -30,7 +30,7 @@ public sealed record ActivityInputContractView(
     string? UiHint = null,
     JsonElement? UiSpecifications = null);
 
-public sealed record ActivityOutputContractView(
+internal sealed record ActivityOutputContractView(
     string ReferenceKey,
     string Name,
     ActivityTypeReferenceView Type,
@@ -46,19 +46,19 @@ public sealed record ActivityOutputContractView(
     JsonElement? UiSpecifications = null,
     ValueRepresentation? SourceRepresentation = null);
 
-public sealed record ActivityOutcomeContractView(
+internal sealed record ActivityOutcomeContractView(
     string ReferenceKey,
     string Name,
     bool IsEmitted,
     string? Description = null);
 
-public sealed record ActivityContractView(
+internal sealed record ActivityContractView(
     string ContractSchemaVersion,
     IReadOnlyList<ActivityInputContractView> Inputs,
     IReadOnlyList<ActivityOutputContractView> Outputs,
     IReadOnlyList<ActivityOutcomeContractView> Outcomes);
 
-public sealed record ActivityDefinitionIdentityView(
+internal sealed record ActivityDefinitionIdentityView(
     string DefinitionId,
     string ActivityTypeKey,
     string? TenantId,
@@ -70,14 +70,14 @@ public sealed record ActivityDefinitionIdentityView(
     string? HeadVersionId,
     string? RecommendedVersionId);
 
-public sealed record ActivityDefinitionRecommendationView(
+internal sealed record ActivityDefinitionRecommendationView(
     string DefinitionId,
     string? HeadVersionId,
     string? RecommendedVersionId,
     DateTimeOffset ChangedAt,
     string Reason);
 
-public sealed record RecommendedActivityDefinitionView(
+internal sealed record RecommendedActivityDefinitionView(
     string DefinitionId,
     string ActivityTypeKey,
     string? TenantId,
@@ -89,22 +89,22 @@ public sealed record RecommendedActivityDefinitionView(
     bool IsAvailable,
     string? UnavailableReason);
 
-public sealed record RecommendedActivityDefinitionPageView(
+internal sealed record RecommendedActivityDefinitionPageView(
     IReadOnlyList<RecommendedActivityDefinitionView> Items,
     int? NextOffset);
 
-public sealed record ReusableActivityDefinitionMutationView(
+internal sealed record ReusableActivityDefinitionMutationView(
     ActivityDefinitionIdentityView Definition,
     ReusableActivityDraftSummaryView Draft);
 
-public enum ActivityForkCandidateLifecycleView
+internal enum ActivityForkCandidateLifecycleView
 {
     Reserved,
     Applied,
     Expired
 }
 
-public enum ActivityForkOutcomeView
+internal enum ActivityForkOutcomeView
 {
     Applied,
     AlreadyApplied,
@@ -116,9 +116,9 @@ public enum ActivityForkOutcomeView
     OutcomeUnknown
 }
 
-public sealed record ActivityForkAccessBindingView(string Fingerprint);
+internal sealed record ActivityForkAccessBindingView(string Fingerprint);
 
-public sealed record ActivityForkSourceView(
+internal sealed record ActivityForkSourceView(
     string DefinitionId,
     string VersionId,
     string Version,
@@ -127,12 +127,12 @@ public sealed record ActivityForkSourceView(
     string ProviderSchemaVersion,
     string ProviderFingerprint);
 
-public sealed record ActivityForkPresentationView(
+internal sealed record ActivityForkPresentationView(
     string Category,
     string DisplayName,
     string? Description);
 
-public sealed record ActivityForkTargetView(
+internal sealed record ActivityForkTargetView(
     string DefinitionId,
     string ActivityTypeKey,
     string DraftId,
@@ -141,7 +141,7 @@ public sealed record ActivityForkTargetView(
     string ManifestFingerprint,
     ActivityContractView Contract);
 
-public sealed record ActivityForkProviderMigrationView(
+internal sealed record ActivityForkProviderMigrationView(
     string SourceProviderKey,
     string SourceProviderSchemaVersion,
     string TargetProviderKey,
@@ -149,18 +149,18 @@ public sealed record ActivityForkProviderMigrationView(
     string TargetManifestFingerprint,
     IReadOnlyList<ActivityDiagnostic> Diagnostics);
 
-public sealed record ActivityForkContractChangeView(
+internal sealed record ActivityForkContractChangeView(
     string Kind,
     string? ReferenceKey,
     string Detail);
 
-public sealed record ActivityForkContractComparisonView(
+internal sealed record ActivityForkContractComparisonView(
     string SourceFingerprint,
     string TargetFingerprint,
     bool IsCompatible,
     IReadOnlyList<ActivityForkContractChangeView> Changes);
 
-public sealed record ActivityForkPreviewView(
+internal sealed record ActivityForkPreviewView(
     string CandidateId,
     string RequestFingerprint,
     ActivityForkCandidateLifecycleView Status,
@@ -173,7 +173,7 @@ public sealed record ActivityForkPreviewView(
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt);
 
-public sealed record ActivityForkReceiptView(
+internal sealed record ActivityForkReceiptView(
     string IdempotencyKey,
     string CandidateId,
     string RequestFingerprint,
@@ -183,7 +183,7 @@ public sealed record ActivityForkReceiptView(
     ReusableActivityDraftSummaryView Draft,
     DateTimeOffset AppliedAt);
 
-public sealed record ReusableActivityDraftSummaryView(
+internal sealed record ReusableActivityDraftSummaryView(
     string DraftId,
     string DefinitionId,
     long Revision,
@@ -194,9 +194,9 @@ public sealed record ReusableActivityDraftSummaryView(
     DateTimeOffset UpdatedAt,
     string? PresentationLabel = null);
 
-public sealed record ActivityManagementSnapshotView(string SnapshotId, DateTimeOffset AsOf);
+internal sealed record ActivityManagementSnapshotView(string SnapshotId, DateTimeOffset AsOf);
 
-public sealed record ActivityManagementPageView<T>(
+internal sealed record ActivityManagementPageView<T>(
     IReadOnlyList<T> Items,
     int Count,
     long TotalCount,
@@ -204,45 +204,45 @@ public sealed record ActivityManagementPageView<T>(
     string? Continuation,
     ActivityManagementSnapshotView Snapshot);
 
-public sealed record ActivityDefinitionVersionReferenceView(
+internal sealed record ActivityDefinitionVersionReferenceView(
     string VersionId,
     string Version,
     ActivityDefinitionVersionLifecycle Lifecycle,
     string ProviderKey,
     string ProviderSchemaVersion);
 
-public sealed record ActivityDefinitionLifecycleSummaryView(
+internal sealed record ActivityDefinitionLifecycleSummaryView(
     long DraftCount,
     long VersionCount,
     ActivityDefinitionVersionReferenceView? Head,
     ActivityDefinitionVersionReferenceView? Recommendation);
 
-public sealed record ReusableActivityDefinitionManagementView(
+internal sealed record ReusableActivityDefinitionManagementView(
     ActivityDefinitionIdentityView Definition,
     ActivityDefinitionLifecycleSummaryView Lifecycle,
     IReadOnlyList<ActivityActionAvailabilityView> Actions,
     DateTimeOffset UpdatedAt);
 
-public sealed record ActivityActionAvailabilityView(string Action, bool Allowed, string? UnavailableCode = null);
+internal sealed record ActivityActionAvailabilityView(string Action, bool Allowed, string? UnavailableCode = null);
 
-public sealed record ReusableActivityDraftManagementView(
+internal sealed record ReusableActivityDraftManagementView(
     ReusableActivityDraftSummaryView Draft,
     IReadOnlyList<ActivityActionAvailabilityView> Actions);
 
-public sealed record ReusableActivityVersionManagementView(
+internal sealed record ReusableActivityVersionManagementView(
     ReusableActivityVersionSummaryView Version,
     string ProviderKey,
     string ProviderSchemaVersion,
     bool IsRecommended,
     IReadOnlyList<ActivityActionAvailabilityView> Actions);
 
-public sealed record ActivityProviderManifestView(
+internal sealed record ActivityProviderManifestView(
     string ProviderKey,
     string SchemaVersion,
     string ManifestFingerprint,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Payload);
 
-public sealed record ActivityProviderManifestSchemaCapabilityView(
+internal sealed record ActivityProviderManifestSchemaCapabilityView(
     string SchemaVersion,
     bool IsAuthorable,
     IReadOnlyList<string> MigratableFromSchemaVersions)
@@ -251,15 +251,15 @@ public sealed record ActivityProviderManifestSchemaCapabilityView(
     public IReadOnlyList<ActivityProviderManifestSourceView>? MigratableFrom { get; init; }
 }
 
-public sealed record ActivityProviderManifestSourceView(string ProviderKey, string SchemaVersion);
+internal sealed record ActivityProviderManifestSourceView(string ProviderKey, string SchemaVersion);
 
-public sealed record ActivityProviderAuthoringCapabilityView(
+internal sealed record ActivityProviderAuthoringCapabilityView(
     string ProviderKey,
     string DisplayName,
     IReadOnlyList<ActivityProviderManifestSchemaCapabilityView> ManifestSchemas,
     IReadOnlyList<ActivityOutcomeContractView> RequiredOutcomes);
 
-public sealed record ActivityContractTypeCapabilityView(
+internal sealed record ActivityContractTypeCapabilityView(
     string Alias,
     string DisplayName,
     string Category,
@@ -268,7 +268,7 @@ public sealed record ActivityContractTypeCapabilityView(
     bool SupportsDurability,
     IReadOnlyList<string> CompatibleStorageDriverKeys);
 
-public sealed record ActivityAuthoringCapabilitiesView(
+internal sealed record ActivityAuthoringCapabilitiesView(
     IReadOnlyList<string> ContractSchemaVersions,
     ActivityTypeKeyRules ActivityTypeKeyRules,
     IReadOnlyList<ActivityProviderAuthoringCapabilityView> Providers,
@@ -289,7 +289,7 @@ internal sealed record ActivityAuthoringCapabilitiesSnapshot(
     IReadOnlyList<ActivityContractTypeCapabilityView> Types,
     IReadOnlyList<string> StorageDriverKeys);
 
-public sealed record ActivityContractProposalChangeView(
+internal sealed record ActivityContractProposalChangeView(
     string ChangeId,
     ActivityContractProposalOperation Operation,
     ActivityContractMemberKind MemberKind,
@@ -298,7 +298,7 @@ public sealed record ActivityContractProposalChangeView(
     ActivityOutputContractView? Output,
     ActivityOutcomeContractView? Outcome);
 
-public sealed record ActivityContractProposalView(
+internal sealed record ActivityContractProposalView(
     string DraftId,
     long Revision,
     string ProviderKey,
@@ -322,14 +322,14 @@ internal sealed record ActivityContractProposalFingerprintSnapshot(
     IReadOnlyList<ActivityContractProposalChange> Changes,
     IReadOnlyList<ActivityDiagnostic> Diagnostics);
 
-public sealed record ActivityDraftValidationView(
+internal sealed record ActivityDraftValidationView(
     string DraftId,
     long Revision,
     bool IsValid,
     DateTimeOffset ValidatedAt,
     IReadOnlyList<ActivityDiagnostic> Diagnostics);
 
-public sealed record ReusableActivityDraftView(
+internal sealed record ReusableActivityDraftView(
     string DraftId,
     string DefinitionId,
     string? TenantId,
@@ -347,14 +347,14 @@ public sealed record ReusableActivityDraftView(
     public IReadOnlyList<ActivityNodePresentationRecord> ActivityPresentation { get; init; } = [];
 }
 
-public sealed record ReusableActivityVersionSummaryView(
+internal sealed record ReusableActivityVersionSummaryView(
     string VersionId,
     string DefinitionId,
     string Version,
     ActivityDefinitionVersionLifecycle Lifecycle,
     DateTimeOffset PublishedAt);
 
-public sealed record ActivityPublishedTemplateView(
+internal sealed record ActivityPublishedTemplateView(
     string TemplateId,
     string TemplateHash,
     string SourceReferenceId,
@@ -363,7 +363,7 @@ public sealed record ActivityPublishedTemplateView(
     long ClosedTemplateCount,
     IReadOnlyList<ActivityRuntimeRequirementDeclaration> RuntimeRequirements);
 
-public sealed record ReusableActivityVersionView(
+internal sealed record ReusableActivityVersionView(
     ActivityDefinitionIdentityView Definition,
     string VersionId,
     string Version,
@@ -378,7 +378,7 @@ public sealed record ReusableActivityVersionView(
     public IReadOnlyList<ActivityNodePresentationRecord> ActivityPresentation { get; init; } = [];
 }
 
-public sealed record ReusableActivityVersionLifecycleView(
+internal sealed record ReusableActivityVersionLifecycleView(
     string VersionId,
     ActivityDefinitionVersionLifecycle Lifecycle,
     string Reason,

@@ -4,7 +4,7 @@ using Elsa.Persistence.Core.Extensions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Structures.List;
 
 [Get("structures")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IEnumerable<IActivityStructureHandler> structureHandlers)
+internal sealed class Endpoint(IEnumerable<IActivityStructureHandler> structureHandlers)
     : ApiEndpoint<ListActivityStructures, ActivityStructuresResponse>
 {
     public override void Configure(ApiEndpointOptions options) =>

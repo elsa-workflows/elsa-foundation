@@ -158,7 +158,7 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
-      "elsa.activities.contracts": {
+      "elsa.activities.core": {
         "type": "Project",
         "dependencies": {
           "Elsa.Primitives": "[4.0.0-dev, )",
@@ -168,16 +168,14 @@
       "elsa.activities.design.api": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Api.AspNetCore": "[4.0.0-dev, )",
           "Elsa.Api.Capabilities": "[4.0.0-dev, )",
-          "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
-          "Elsa.Mediator.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Persistence.Core": "[4.0.0-dev, )",
@@ -189,7 +187,7 @@
       "elsa.activities.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )"
@@ -371,13 +369,6 @@
       "elsa.locking.core": {
         "type": "Project"
       },
-      "elsa.mediator.core": {
-        "type": "Project",
-        "dependencies": {
-          "Elsa.Pipelines.Core": "[4.0.0-dev, )",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.12, )"
-        }
-      },
       "elsa.persistence.core": {
         "type": "Project",
         "dependencies": {
@@ -426,7 +417,6 @@
           "Elsa.Foundation.Identity": "[4.0.0-dev, )",
           "Elsa.Foundation.Identity.Core": "[4.0.0-dev, )",
           "Elsa.Locking.Core": "[4.0.0-dev, )",
-          "Elsa.Mediator.Core": "[4.0.0-dev, )",
           "Elsa.Serialization.Core": "[4.0.0-dev, )",
           "Elsa.Tasks.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Design.Core": "[4.0.0-dev, )",
@@ -438,7 +428,7 @@
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Design.Core": "[4.0.0-dev, )",
           "Elsa.Events.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
@@ -483,7 +473,7 @@
       "elsa.workflows.runtime.core": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Activities.Contracts": "[4.0.0-dev, )",
+          "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Expressions.Core": "[4.0.0-dev, )",
           "Elsa.Persistence.Core": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",

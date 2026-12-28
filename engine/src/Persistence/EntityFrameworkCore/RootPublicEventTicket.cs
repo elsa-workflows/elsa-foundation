@@ -2,7 +2,7 @@ using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;

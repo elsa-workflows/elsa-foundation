@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
+using PublicModel = Elsa.Workflows.Engine.Core;
 
-namespace Elsa.Workflows.Engine.TestSupport;
+namespace Elsa.Workflows.Engine.Testing;
 
 internal static class NativeTerminalFixture
 {

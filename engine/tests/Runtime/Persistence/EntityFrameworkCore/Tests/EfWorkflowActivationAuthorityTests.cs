@@ -1,5 +1,5 @@
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Models;
@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.ProviderFailures;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.ProviderFailures;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 

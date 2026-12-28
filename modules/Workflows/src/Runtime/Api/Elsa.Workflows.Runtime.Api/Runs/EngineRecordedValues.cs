@@ -5,7 +5,8 @@ using Elsa.Workflows.Runtime.Api.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Inspection.Core;
 using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Runtime.Api;
 

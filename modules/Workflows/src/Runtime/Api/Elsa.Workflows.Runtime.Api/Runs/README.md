@@ -58,7 +58,7 @@ as the runtime capability link `workflow-instance-cancel`, beside `workflow-inst
 
 ## While the database is away
 
-`DatabaseFailures.IsTemporary` in Persistence Core decides for every route whether a failure is a short outage or a
+`DatabaseFailures.IsTemporary` in Primitives decides for every route whether a failure is a short outage or a
 defect, also when Entity Framework wraps the provider's error. An outage answers `503` and a defect answers `500`.
 The answer to a `POST` has no `Retry-After`, because the request may have been carried out before the connection was lost.
 Every other method can be repeated without harm and gets one.

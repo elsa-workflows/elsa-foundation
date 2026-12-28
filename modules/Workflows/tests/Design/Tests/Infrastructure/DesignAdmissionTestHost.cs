@@ -4,7 +4,6 @@ using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Add;
 using Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit;
-using Elsa.Workflows.Design.Api.Endpoints.Definitions.Update;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote;
 using Elsa.Workflows.Design.Api.Endpoints.Drafts.Replace;
 using Elsa.Workflows.Design.Api.Endpoints.Versions;
@@ -28,7 +27,6 @@ using AddVersionEndpoint = Elsa.Workflows.Design.Api.Endpoints.Versions.Add.Endp
 using PromoteDraftEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.Promote.Endpoint;
 using ReplaceDraftEndpoint = Elsa.Workflows.Design.Api.Endpoints.Drafts.Replace.Endpoint;
 using SubmitDefinitionEndpoint = Elsa.Workflows.Design.Api.Endpoints.Definitions.Submit.Endpoint;
-using UpdateDefinitionHandler = Elsa.Workflows.Design.Api.Endpoints.Definitions.Update.Handler;
 
 namespace Elsa.Workflows.Design.Tests.Infrastructure;
 
@@ -84,11 +82,6 @@ internal sealed class DesignAdmissionTestHost : IAsyncDisposable
     public Task<WorkflowDraftView> ReplaceDraftAsync(string draftId, WorkflowDefinitionState state) =>
         CallAsync<ReplaceDraftEndpoint, WorkflowDraftView>(endpoint =>
             endpoint.HandleAsync(new ReplaceDraft(null, draftId, state.ToStateView()), CancellationToken.None));
-
-    /// <summary>Definitions/Update of definition <paramref name="definitionId"/>'s draft.</summary>
-    public Task<WorkflowDefinitionDetailsView> UpdateDefinitionAsync(string definitionId, WorkflowDefinitionState state) =>
-        CallAsync<UpdateDefinitionHandler, WorkflowDefinitionDetailsView>(handler =>
-            handler.Handle(new UpdateDefinition(null, definitionId, state.ToStateView()), CancellationToken.None));
 
     /// <summary>Versions/Add to definition <paramref name="definitionId"/>.</summary>
     public Task<WorkflowDefinitionVersionDetailsView> AddVersionAsync(string definitionId, WorkflowDefinitionState state) =>

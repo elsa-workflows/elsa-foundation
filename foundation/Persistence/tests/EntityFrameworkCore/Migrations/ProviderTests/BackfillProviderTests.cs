@@ -1,10 +1,10 @@
-using Elsa.Persistence.EntityFramework.SchemaBackfill;
+using Elsa.Persistence.EntityFrameworkCore.SchemaBackfill;
 using Elsa.Persistence.Schema.SchemaFinalization;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.BackfillDatabase;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.BackfillDatabase;
 
 namespace Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests;
 

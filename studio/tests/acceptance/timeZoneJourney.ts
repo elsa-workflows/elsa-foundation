@@ -187,7 +187,7 @@ export async function timeZoneJourney(page: Page, info: TestInfo, capture: Captu
   await page.goto("/settings/appearance");
   await picker().selectOption("Europe/Amsterdam");
   await page.goto("/workflows/instances");
-  await page.getByRole("button", { name: /^More filters/ }).click();
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("From", { exact: true }).fill("2026-01-15T09:30");
   const to = page.getByLabel("To", { exact: true });
   await to.fill("2026-07-15T09:30");

@@ -83,11 +83,4 @@ internal sealed class PassTurnSchedule(IReadOnlyDictionary<string, int> weights)
         // The next pass can give it the rest of its credit if any actors are still ready.
         return actor;
     }
-
-    internal void Clear()
-    {
-        _pass.Clear();
-        _round.Clear();
-        _tenants.Clear();
-    }
 }

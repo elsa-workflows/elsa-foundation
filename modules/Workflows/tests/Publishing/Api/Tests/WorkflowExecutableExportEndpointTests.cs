@@ -202,6 +202,18 @@ public sealed class WorkflowExecutableExportEndpointTests
     }
 
     [Fact]
+    public async Task A_database_outage_is_a_503_that_asks_to_come_back()
+    {
+        await using var host = await StartAsync(new StubClosureFactory(new WorkflowArtifactClosureStorageException(
+            VersionId, "read the executable source references", new TimeoutException())));
+
+        using var response = await ExportAsync(host, VersionId);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.NotNull(response.Headers.RetryAfter);
+    }
+
+    [Fact]
     public async Task A_codec_failure_is_wrapped_rather_than_escaping_as_a_raw_json_exception()
     {
         // The codec deliberately lets JsonException through — this boundary owns the version id it does not, so

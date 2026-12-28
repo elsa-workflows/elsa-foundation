@@ -4,9 +4,9 @@
 
 ## Endpoint composition
 
-`ActivitiesDesignApi.MapActivitiesDesignApi(IEndpointRouteBuilder)` is the public, framework-neutral composition seam. It maps the complete owner surface as standard ASP.NET Core endpoints; hosts should compose the feature or call that mapper, not discover endpoint classes or introduce a parallel Elsa endpoint builder.
+Hosts compose `ActivitiesDesignApiFeature`, whose `MapEndpoints` maps the complete surface as standard ASP.NET Core endpoints. Endpoint classes and request and response types are internal.
 
-The feature registers owner-local source-generated JSON metadata and dynamic API Explorer refresh. API request/response contracts come from `Elsa.Activities.Design.Core` and the API project; implementation handlers, providers, stores, authorization adapters, and compiler-generated delegate state remain outside endpoint/OpenAPI metadata so a removed feature generation can be collected.
+The feature registers owner-local source-generated JSON metadata and dynamic API Explorer refresh. Providers, stores, authorization adapters, and compiler-generated delegate state remain outside endpoint/OpenAPI metadata so a removed feature generation can be collected.
 
 The owner contributes `activities/design:read`, `activities/design:manage`, `activities/design:author`, and `activities/design/provider-payload:read` to the Foundation Identity catalog. Route metadata uses only the read/manage action appropriate to the operation. The author-provider and provider-payload actions remain inner resource decisions through the authorization context seams below; permission implication and wildcard grants remain evaluator-owned.
 
@@ -20,7 +20,8 @@ The owner contributes `activities/design:read`, `activities/design:manage`, `act
 | `IActivityAvailabilityDiagnosticsProjector` | `DefaultActivityAvailabilityDiagnosticsProjector` | Produces stable explanations for unavailable activities. |
 | `IActivityAvailabilitySettingsStore` | `InMemoryActivityAvailabilitySettingsStore` | Stores API-managed availability settings; durable providers may replace it. |
 | `IActivityFeatureAttributionResolver` | `ActivityFeatureAttributionResolver` | Best-effort resolution of the shell feature providing an activity class (the `featureId` in catalog/version `provenance`). The default looks up the class's assembly in the runtime feature catalog and returns `null` when the composition has no such catalog. |
-| `IActivityAuthoringContextAsync` / `IActivityDependencyContextAsync` | `HttpContextActivityDesignAuthorizationContext` | Async request authorization seams for authoring, provider payload, management, and tenant-scoped dependency decisions. They are replacement contracts backed by Foundation Identity, and both resolve to the same per-request instance; provider-specific rules receive a stable resource object. |
+| `IActivityAuthoringCatalogReader` | `ActivityAuthoringCatalogReader` | The activities the designer offers, for a `ListActivityAuthoringCatalog` request: the addable ones, or all of them (`ActivityCatalogAvailability`). |
+| `IActivityAuthoringContextAsync` / `IActivityDependencyContextAsync` | `HttpContextActivityDesignAuthorizationContext` | Async request authorization seams for authoring, provider payload, management, and tenant-scoped dependency decisions. They are replacement contracts backed by Foundation Identity, and both resolve to the same per-request instance; provider-specific rules receive an `ActivityProviderAuthorizationResource`, which a host's `IPermissionResourceHandler` can match to allow or deny `activities/design:author` and `activities/design/provider-payload:read` per provider. |
 
 These are single-owner seams. Replace them through DI; do not register competing implementations and rely on resolution order.
 

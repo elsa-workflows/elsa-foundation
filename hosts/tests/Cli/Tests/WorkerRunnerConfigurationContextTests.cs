@@ -75,8 +75,8 @@ public sealed class WorkerRunnerConfigurationContextTests
     private static ToolingEntryPoint CreateToolingEntryPoint()
     {
         var host = typeof(FakeContextHost);
-        var context = typeof(FakeWorkerHost::Elsa.Persistence.EntityFramework.Tooling.EfToolingConfigurationContext);
-        var contract = typeof(FakeWorkerHost::Elsa.Persistence.EntityFramework.Tooling.EfToolingContextContract);
+        var context = typeof(FakeWorkerHost::Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingConfigurationContext);
+        var contract = typeof(FakeWorkerHost::Elsa.Persistence.EntityFrameworkCore.Tooling.EfToolingContextContract);
         var contextApi = ToolingEntryPoint.BindContextApi(host, context, contract)!;
 
         return new ToolingEntryPoint(

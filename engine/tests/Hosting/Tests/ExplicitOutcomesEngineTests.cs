@@ -13,8 +13,9 @@ using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using Declared = Elsa.Activities;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -117,7 +118,7 @@ public sealed class ExplicitOutcomesEngineTests
         else
             Assert.Empty(turn.Jobs);
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, turn.Status);
         Assert.Equal(expected, Assert.Single(selections));
         var routed = turn.Output?.AsObject().Select(member => member.Key) ?? [];
         Assert.Equal(expected.Order(StringComparer.Ordinal), routed.Order(StringComparer.Ordinal));
@@ -153,8 +154,8 @@ public sealed class ExplicitOutcomesEngineTests
             var reads = foundation.CreateReads();
             var runtime = new WorkflowRuntime(await foundation.OpenIngressAsync(token), reads);
             var started = await runtime.StartAsync(tenant, "start", NativeExecutionModel.Start(workflow), cancellationToken: token);
-            var actor = Assert.IsType<Contract.ActorRef>(started.Actor);
-            while (await reads.GetAsync(tenant, actor, token) is not { Header.Status: Contract.ActorStatus.Finished })
+            var actor = Assert.IsType<ActorCore.ActorRef>(started.Actor);
+            while (await reads.GetAsync(tenant, actor, token) is not { Header.Status: ActorCore.ActorStatus.Finished })
             {
                 Assert.Null(owner.LastError);
                 await Task.Delay(20, token);
@@ -232,7 +233,7 @@ public sealed class ExplicitOutcomesEngineTests
             RunRegisteredLeaf = (call, token) => invoker.RunAsync(services, call, token)
         });
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, turn.Status);
         Assert.Equal(1, calls);
         Assert.Equal("1.0.0", workflow.Root.Hosted!.PinnedVersion);
         Assert.Equal(expected, workflow.Root.Hosted.Outcomes.Order(StringComparer.Ordinal));
@@ -321,7 +322,7 @@ public sealed class ExplicitOutcomesEngineTests
         var started = await NativeTurn.StartAsync(model, workflow);
         var turn = await started.FinishJobsAsync(model);
 
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         Assert.Equal(selected, (string?)turn.Output!["selected"]);
     }
 
@@ -344,7 +345,7 @@ public sealed class ExplicitOutcomesEngineTests
 
         var turn = await NativeTurn.StartAsync(MapShipped(Executable(root)));
 
-        Assert.True(turn.Status == Contract.ActorStatus.Finished, turn.Output?.ToJsonString());
+        Assert.True(turn.Status == ActorCore.ActorStatus.Finished, turn.Output?.ToJsonString());
         var output = Assert.IsType<JsonObject>(turn.Output);
         Assert.Equal([selected], output.Select(member => member.Key));
     }
@@ -360,7 +361,7 @@ public sealed class ExplicitOutcomesEngineTests
         var turn = await NativeTurn.StartAsync(MapRegisteredScript(Executable(root), services),
             new FixtureNativeOptions { RunRegisteredLeaf = ScriptFixtureRunner(services) });
 
-        Assert.Equal(Contract.ActorStatus.Finished, turn.Status);
+        Assert.Equal(ActorCore.ActorStatus.Finished, turn.Status);
     }
 
     // Spec 1208 FR-003, from the removed BackgroundActivityCompletionCodecSelectionTests: a background job's selection

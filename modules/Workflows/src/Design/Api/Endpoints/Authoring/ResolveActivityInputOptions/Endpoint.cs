@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.ResolveActivityInputOpti
 /// <summary>The status code is chosen by the resolution result, so the handler returns it with the response.</summary>
 [Post("activities/{activityVersionId}/inputs/{inputName}/options")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(ActivityInputOptionsAuthoringService authoringService)
+internal sealed class Endpoint(ActivityInputOptionsAuthoringService authoringService)
     : ApiEndpointWithResult<ActivityInputOptionsRequest, ActivityInputOptionsResponse>
 {
     public override void Configure(ApiEndpointOptions options)

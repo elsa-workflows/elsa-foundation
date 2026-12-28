@@ -89,3 +89,13 @@ it("does not open over another dialog", () => {
   expect(input()).toBeNull();
   dialog.remove();
 });
+
+it("groups pages by area while browsing and switches to ranked results when typing", () => {
+  shortcut();
+  expect([...document.querySelectorAll(".shell-search-section")].map(el => el.textContent)).toEqual([
+    "Home", "Build", "Operate", "Library", "Settings", "Help"
+  ]);
+
+  type("workflows");
+  expect(document.querySelectorAll(".shell-search-section")).toHaveLength(0);
+});

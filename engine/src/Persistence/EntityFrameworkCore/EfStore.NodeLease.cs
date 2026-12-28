@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using StoredNode = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity;
+using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -8,26 +10,17 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 /// </summary>
 public sealed partial class EfStore
 {
-    /// <summary>
-    /// MUTATION, for NL-9: the take reads the owners' node records as a subquery of its update, after it has locked
-    /// partition rows. On MySQL that is a locking read.
-    /// </summary>
-    public bool NodeReadInUpdate { get; init; }
+    /// <summary>MUTATION, for NL-9: the take holds the other owners' node records that it reads until it ends.</summary>
+    internal bool HoldsNodeRead { get; init; }
 
-    /// <summary>MUTATION, for NL-9: the take's transaction runs at REPEATABLE READ, so its read of a node record holds until it ends.</summary>
-    public bool RepeatableReadTake { get; init; }
-
-    /// <summary>MUTATION: the PostgreSQL take locks every other owner's node record with FOR SHARE.</summary>
-    public bool LockNodeRead { get; init; }
-
-    private delegate Task<List<EngineDialect.TakenPartition>> Take(EngineDb db, MySqlSessionAbort? abort, CancellationToken token);
+    private delegate Task<OwnedLease> Take(EngineDb db, MySqlSessionAbort? abort, CancellationToken token);
 
     /// <summary>
     /// Runs a take in one READ COMMITTED transaction. The lease limits how long it waits for a lock (MySQL counts in whole seconds)
     /// and each command (in whole seconds, at least one), which is also how long SQLite's provider retries a busy database. A take that
     /// failed because of others is transient: the caller takes again at its next round.
     /// </summary>
-    private async Task<List<EngineDialect.TakenPartition>> TakeInTransactionAsync(TimeSpan lease, CancellationToken cancellationToken, Take take)
+    private async Task<OwnedLease> TakeInTransactionAsync(TimeSpan lease, CancellationToken cancellationToken, Take take)
     {
         await using var caller = ProtectCaller(cancellationToken);
         var token = caller?.Token ?? cancellationToken;
@@ -38,9 +31,7 @@ public sealed partial class EfStore
             var db = lifetime.Database;
             await using var cover = abort is null ? null : await abort.CoverAsync(db, token);
             db.Database.SetCommandTimeout(Math.Max(1, (int)lease.TotalSeconds));
-            await using var transaction = RepeatableReadTake && Database.IsServer
-                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, token)      // MUTATION
-                : await Database.BeginAsync(db, readOnly: false, token);
+            await using var transaction = await Database.BeginAsync(db, readOnly: false, token);
             await using var limit = new LockWaitLimit(db, Database.ResetLockWait);       // ends before the transaction, on its open connection
             if (Database.LimitLockWait(lease) is { } statement) await db.Database.ExecuteSqlRawAsync(statement, token);
             var taken = await take(db, abort, token);
@@ -86,40 +77,40 @@ public sealed partial class EfStore
             : null;
 
     /// <summary>
-    /// The format marker and steps 1 and 2 of a take, under one deadline of a third of the lease (the client's cancel;
-    /// K4 qualifies the server side). 1: the owners of <paramref name="ids"/> other than this node, then their node records: two plain reads,
-    /// neither a locking read nor a subquery of the update, so the read of a node record holds no partition row. A missing
-    /// record counts as expired. 2: this node's own record (<c>SeenAt</c>, <c>LeaseUntil</c>), whatever the take gets.
-    /// Returns the expired owners, which step 3 may take from.
+    /// The first half of a take, under one deadline of a third of the lease. It reads the owners of <paramref name="partitions"/> and their
+    /// leases, and then writes this node's own record, whatever the take gets. The reads lock nothing, so that they never keep a partition
+    /// waiting behind a heartbeat. An owner without a record has expired.
     /// </summary>
-    private async Task<List<string>> ReadAndRenewAsync(EngineDb db, string? ids, string node, TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
+    /// <returns>The time of the database, the partitions that the take can get, and the owners that have expired.</returns>
+    private async Task<(long Now, List<int> Takeable, HashSet<string> Expired)> ReadAndRenewAsync(EngineDb db, IReadOnlyCollection<int> partitions, string node,
+        TimeSpan lease, MySqlSessionAbort? abort, CancellationToken cancellationToken)
     {
         await using var deadline = new LeaseIoDeadline(cancellationToken, lease / 3, Database.IgnoresCancellation);
         using var ended = abort?.On(deadline.Token);
         try
         {
             deadline.CheckRenewalWindow();
-            await Database.HoldFormatAsync(db, deadline.Token);
-            var expired = new List<string>();
-            if (ids is not null)
+            var now = (await Database.HoldFormatAsync(db, deadline.Token)).Now;
+            var (takeable, expired) = (new List<int>(), new HashSet<string>(StringComparer.Ordinal));
+            if (partitions.Count > 0)
             {
-                var owners = await db.Database.SqlQueryRaw<string>(Database.Sql($"""SELECT DISTINCT "Owner" AS "Value" FROM "elsa_engine_partition" WHERE "Id" IN ({ids}) AND "Owner" IS NOT NULL AND "Owner" <> {"{0}"}"""), node).ToListAsync(deadline.Token);
-                if (owners.Count > 0)
+                await using var engine = Database.Open(db);
+                var owners = await engine.Set<StoredPartition>().Where(row => partitions.Contains(row.Id))
+                    .ToDictionaryAsync(row => row.Id, row => row.Owner, deadline.Token);
+                expired = [.. owners.Values.OfType<string>().Where(owner => owner != node)];
+                if (expired.Count > 0)
                 {
-                    var slots = string.Join(", ", owners.Select((_, i) => $"{{{i}}}"));
-                    // Under the PostgreSQL mutation, lock even an expired owner's row before testing its lease.
-                    var ownerRows = $"""SELECT "Id", "LeaseUntil" FROM "elsa_engine_node" WHERE "Id" IN ({slots})""";
-                    var sql = LockNodeRead && db.Database.IsNpgsql()
-                        ? $"""WITH locked AS MATERIALIZED ({ownerRows} FOR SHARE) SELECT "Id" AS "Value" FROM locked WHERE "LeaseUntil" >= {Database.Clock}"""
-                        : $"""SELECT "Id" AS "Value" FROM "elsa_engine_node" WHERE "Id" IN ({slots}) AND "LeaseUntil" >= {Database.Clock}""";
-                    var live = await db.Database.SqlQueryRaw<string>(Database.Sql(sql), [.. owners]).ToListAsync(deadline.Token);
-                    expired = [.. owners.Except(live, StringComparer.Ordinal)];
+                    var records = HoldsNodeRead
+                        ? Database.HoldShared<StoredNode>(engine, $"\"Id\" IN ({string.Join(", ", expired.Select((_, at) => $"{{{at}}}"))})", [.. expired])
+                        : engine.Set<StoredNode>().Where(row => expired.Contains(row.Id));
+                    expired.ExceptWith((await records.AsNoTracking().ToListAsync(deadline.Token)).Where(row => row.LeaseUntil >= now).Select(row => row.Id));
                 }
+                takeable = [.. owners.Where(row => row.Value is null || row.Value == node || expired.Contains(row.Value)).Select(row => row.Key)];
             }
             deadline.CheckRenewalWindow();
-            await Database.BeatAsync(db, node, lease, deadline.Token);
+            now = await Database.BeatAsync(db, node, lease, deadline.Token);
             deadline.CheckRenewalWindow();
-            return expired;
+            return (now, takeable, expired);
         }
         catch (Exception error) when (deadline.CallerCancelled)
         {
@@ -187,7 +178,7 @@ public sealed partial class EfStore
             }
         }
         await using var read = create();
-        await using var pinned = await BeginPinnedRootOperationAsync(read, cancellationToken);
+        await using var pinned = await Database.BeginHoldingFormatAsync(read, readOnly: true, cancellationToken);
         var cluster = await MembershipAsync(read, now, window, cancellationToken);
         await RefreshAdmissionPressureAsync(read, (node, owned, now), cancellationToken);
         return new NodeBeat(owned, now, cluster);

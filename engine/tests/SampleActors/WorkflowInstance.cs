@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Engine.SampleActors;
 /// status, parent and children, cancel of a tree, suspend, resume, terminate, rebind and delete, the history envelope;
 /// and an execution model (<see cref="IExecutionModel"/>) for the rest, found by the row's model key.
 /// </summary>
-public sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IActorType
+internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IActorType
 {
     private readonly Dictionary<string, IExecutionModel> _models = models.ToDictionary(m => m.Key, StringComparer.Ordinal);
     public bool SingleMessage(Message message) => message.Kind == WorkflowKinds.ChildFinished;

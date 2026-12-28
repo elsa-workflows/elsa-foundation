@@ -1,10 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -21,7 +22,7 @@ internal static class MigrationPlanActorChecks
         var key = RandomNumberGenerator.GetBytes(32);
         var authority = new MigrationPlanAuthority(key);
         var foundation = new InMemoryActorFixture(store, "real-plan", 1,
-            (_, kind) => kind is Contract.Kinds.Migrate or Contract.Kinds.Terminate or Contract.Kinds.Delete);
+            (_, kind) => kind is ActorCore.Kinds.Migrate or ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete);
         var ingress = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(ingress, reads);
@@ -44,18 +45,18 @@ internal static class MigrationPlanActorChecks
 
         var plan = await StartPlan("main-plan", deadline);
         var declaredFull = PublicWorkflow.Start(plans.Start(new("source", "target", deadline)));
-        var actualMinimal = await StartRawPlan("minimal-history", declaredFull with { History = Contract.History.Minimal });
+        var actualMinimal = await StartRawPlan("minimal-history", declaredFull with { History = ActorCore.History.Minimal });
         var actualEphemeral = await StartRawPlan("ephemeral-plan", declaredFull with { Ephemeral = true });
         await StartWorkflow("first-workflow");
         await StartWorkflow("second-workflow");
         await using var owner = await Open("first-plan-owner");
         await Pump(owner);
-        check((await reads.GetAsync(scope, actualMinimal))?.Header.Status == Contract.ActorStatus.Faulted &&
-            (await reads.GetAsync(scope, actualEphemeral))?.Header.Status is null or Contract.ActorStatus.Faulted &&
+        check((await reads.GetAsync(scope, actualMinimal))?.Header.Status == ActorCore.ActorStatus.Faulted &&
+            (await reads.GetAsync(scope, actualEphemeral))?.Header.Status is null or ActorCore.ActorStatus.Faulted &&
             (await reads.TailAsync(scope, actualMinimal)).Items.All(entry => MigrationPlanJournal.Read(entry.Entry) is not MigrationPlanJournal.Created) &&
             (await reads.TailAsync(scope, actualEphemeral)).Items.All(entry => MigrationPlanJournal.Read(entry.Entry) is not MigrationPlanJournal.Created),
             "the creator turn rejects contradictory foundation history and ephemeral settings");
-        var query = new Contract.ActorQuery(PublicWorkflow.ActorType, Contract.ActorStatus.Running,
+        var query = new Contract.ActorQuery(PublicWorkflow.ActorType, ActorCore.ActorStatus.Running,
             new Dictionary<string, string> { ["definition"] = "source" });
         var firstPage = await runtime.ListAsync(scope, query);
         var first = firstPage.Items.Single().Header.Ref;
@@ -68,12 +69,12 @@ internal static class MigrationPlanActorChecks
         var cursor = firstPage.Next ?? throw new InvalidOperationException("The source selection should have another page.");
         var firstControl = new MigrationPlanControl(1, [first], After: cursor);
         var checkpoint = NewReader(plan);
-        var target = new Contract.Target.Ref(plan);
+        var target = new ActorCore.Target.Ref(plan);
         await ingress.SendAsync(scope, target, "first-page", MigrationPlanControl.Select, Json.Write(firstControl));
         var copied = authority.Protect(scope.Tenant, first, MigrationPlanControl.Select, "wrong-plan", firstControl);
         await ingress.SendAsync(scope, target, "wrong-plan", MigrationPlanControl.Select, copied);
         var tooMany = Enumerable.Range(0, MigrationPlanModel.BatchLimit + 1)
-            .Select(index => new Contract.ActorRef($"selected-{index}")).ToArray();
+            .Select(index => new ActorCore.ActorRef($"selected-{index}")).ToArray();
         await checkpoint.SendAsync(MigrationPlanControl.Select, "oversize", firstControl with { Actors = tooMany });
         await checkpoint.SendAsync(MigrationPlanControl.Select, "empty-cursor", firstControl with { After = new("") });
         await Pump(owner);
@@ -90,7 +91,7 @@ internal static class MigrationPlanActorChecks
         await Pump(owner);
         var pending = await checkpoint.ReadPendingAsync(scope, plan, default);
         check(!earlyCompletion && pending is { Number: 1, Actors: [var selected] } && selected == first &&
-            (await reads.GetAsync(scope, plan))?.Header.Status == Contract.ActorStatus.Running,
+            (await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Running,
             "the real plan keeps one pending batch and rejects a premature page or completion");
 
         now += 20_000;
@@ -127,12 +128,12 @@ internal static class MigrationPlanActorChecks
         await Pump(successor);
         await Refresh(outcomes);
         var saved = foundation.ReadCheckpoint(scope.Tenant, plan.Id)!.State;
-        check(requested && outcomes.Read().Closed && (await reads.GetAsync(scope, plan))?.Header.Status == Contract.ActorStatus.Finished &&
+        check(requested && outcomes.Read().Closed && (await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Finished &&
             !saved.Contains(first.Id, StringComparison.Ordinal) && !saved.Contains(second.Id, StringComparison.Ordinal) &&
             (await reads.InboxAsync(scope, plan)).Items.All(item => item.Kind != MigrationPlanControl.Deadline),
             "completion retains bounded plan state and recalls the still-future deadline");
 
-        await ingress.SendAsync(scope, new Contract.Target.Event("event:approval"), "approve", "publish", "yes");
+        await ingress.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approve", "publish", "yes");
         await Pump(successor);
         check(FinishedUnderTarget(first) && FinishedUnderTarget(second), "both migrated Native waits resume under the target definition");
 
@@ -142,18 +143,18 @@ internal static class MigrationPlanActorChecks
         var unansweredReader = NewReader(unanswered);
         await unansweredReader.SendAsync(MigrationPlanControl.Select, "departure-batch", new(1, [departing], AllSelected: true));
         await Pump(successor);
-        var departingTarget = new Contract.Target.Ref(departing);
-        await ingress.SendAsync(scope, departingTarget, "end-departing", Contract.Kinds.Terminate);
+        var departingTarget = new ActorCore.Target.Ref(departing);
+        await ingress.SendAsync(scope, departingTarget, "end-departing", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var deletion = (await reads.GetAsync(scope, departing))!.Selection!;
-        await ingress.SendAsync(scope, departingTarget, "delete-departing", Contract.Kinds.Delete,
-            Json.Write(new Contract.OperatorCommand(deletion)));
+        await ingress.SendAsync(scope, departingTarget, "delete-departing", ActorCore.Kinds.Delete,
+            Json.Write(new ActorCore.OperatorCommand(deletion)));
         await Pump(successor);
         var missing = await new MigrationPlanDispatch(ingress, unansweredReader).DispatchAsync(scope, unanswered);
         await Pump(successor);
         check(missing is { Unavailable: 1 } && await unansweredReader.ReadPendingAsync(scope, unanswered, default) is null &&
             !await unansweredReader.TryCompleteAsync() &&
-            (await reads.GetAsync(scope, unanswered))?.Header.Status == Contract.ActorStatus.Running,
+            (await reads.GetAsync(scope, unanswered))?.Header.Status == ActorCore.ActorStatus.Running,
             "an acknowledged final page with a deleted, unanswered life cannot complete automatically");
 
         var empty = await StartPlan("empty-plan", deadline);
@@ -164,7 +165,7 @@ internal static class MigrationPlanActorChecks
         await Pump(successor);
         var afterSelection = await emptyReader.TryCompleteAsync();
         await Pump(successor);
-        check(!beforeSelection && afterSelection && (await reads.GetAsync(scope, empty))?.Header.Status == Contract.ActorStatus.Finished,
+        check(!beforeSelection && afterSelection && (await reads.GetAsync(scope, empty))?.Header.Status == ActorCore.ActorStatus.Finished,
             "an explicit empty final page completes without a dispatch acknowledgment");
 
         var forced = await StartPlan("force-close-plan", deadline);
@@ -180,7 +181,7 @@ internal static class MigrationPlanActorChecks
         check(forcedOutcomes.Read() is { Closed: true } closedEarly && closedEarly.NoAnswer.SequenceEqual([late]) &&
             (await reads.InboxAsync(scope, forced)).Items.All(item => item.Kind != MigrationPlanControl.Deadline),
             "an operator close recalls the future deadline and reports its selected life as unanswered");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(late), "force-close-late", Contract.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(late), "force-close-late", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", forced)));
         await Pump(successor);
         await Refresh(forcedOutcomes);
@@ -199,14 +200,14 @@ internal static class MigrationPlanActorChecks
         var openPlan = (await reads.GetAsync(scope, cancelled))!;
         var openState = foundation.ReadCheckpoint(scope.Tenant, cancelled.Id)!.State;
         var growth = actorType.TerminalGrowth(openPlan.Header, openState);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(cancelled), "terminate-plan", Contract.Kinds.Terminate);
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(cancelled), "terminate-plan", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var cancelledState = foundation.ReadCheckpoint(scope.Tenant, cancelled.Id)!.State;
         check(Encoding.UTF8.GetByteCount(cancelledState) - Encoding.UTF8.GetByteCount(openState) == 2 && growth >= 2,
             "the reserved terminal growth covers clearing a one-digit pending batch");
         var cancelledOutcomes = new MigrationPlanOutcomes(reads, scope, cancelled);
         await Refresh(cancelledOutcomes);
-        check((await reads.GetAsync(scope, cancelled))?.Header.Status == Contract.ActorStatus.Cancelled &&
+        check((await reads.GetAsync(scope, cancelled))?.Header.Status == ActorCore.ActorStatus.Cancelled &&
             await new MigrationPlanDispatch(ingress, cancelledReader).DispatchAsync(scope, cancelled) is null &&
             await NewReader(cancelled).ReadPendingAsync(scope, cancelled, default) is null &&
             cancelledOutcomes.Read() is { Closed: true } closed && closed.NoAnswer.SequenceEqual([secondSelection]) &&
@@ -229,11 +230,11 @@ internal static class MigrationPlanActorChecks
         await Pump(successor);
         check(await expiryReader.ReadPendingAsync(scope, expiring, default) is { Number: 1 },
             "the pending selection can be released before the deadline");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(waiting), "delayed-migration", Contract.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(waiting), "delayed-migration", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", expiring)), new(DueAt: expiry + 100));
         var lateOutcomes = new MigrationPlanOutcomes(reads, scope, expiring);
         now = expiry;
-        check((await reads.GetAsync(scope, expiring))?.Header.Status == Contract.ActorStatus.Running &&
+        check((await reads.GetAsync(scope, expiring))?.Header.Status == ActorCore.ActorStatus.Running &&
             await expiryReader.ReadPendingAsync(scope, expiring, default) is null &&
             await NewReader(expiring).ReadPendingAsync(scope, expiring, default) is null,
             "the deadline stops both cached and cold dispatch while the owner has not run");
@@ -250,18 +251,18 @@ internal static class MigrationPlanActorChecks
             "a late Native result updates the same closed plan from the exact selected life");
         await CheckParkAsync(check);
 
-        async Task<Contract.ActorRef> StartPlan(string id, long expires) =>
+        async Task<ActorCore.ActorRef> StartPlan(string id, long expires) =>
             (await runtime.StartAsync(scope, id, plans.Start(new("source", "target", expires)))).Actor!.Value;
-        async Task<Contract.ActorRef> StartRawPlan(string id, Contract.StartSpec spec) =>
-            (await ingress.SendAsync(scope, new Contract.Target.Start(spec), id, Contract.Kinds.Start)).Actor!.Value;
-        async Task<Contract.ActorRef> StartWorkflow(string id) =>
+        async Task<ActorCore.ActorRef> StartRawPlan(string id, ActorCore.StartSpec spec) =>
+            (await ingress.SendAsync(scope, new ActorCore.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
+        async Task<ActorCore.ActorRef> StartWorkflow(string id) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start("source"))).Actor!.Value;
         async Task<IScopeActivation> Open(string node) => (await new DurableHost(
             [new Worker(node, 0, store, foundation.Bind(actorType), new WorkerOptions { Monotonic = () => now - initial })])
             .ActivateAsync(0))!;
-        JournalMigrationDispatchState NewReader(Contract.ActorRef reference, MigrationPlanAuthority? authenticator = null) =>
+        JournalMigrationDispatchState NewReader(ActorCore.ActorRef reference, MigrationPlanAuthority? authenticator = null) =>
             new(ingress, reads, authenticator ?? authority, scope, reference);
-        bool FinishedUnderTarget(Contract.ActorRef reference) =>
+        bool FinishedUnderTarget(ActorCore.ActorRef reference) =>
             foundation.ReadCheckpoint(scope.Tenant, reference.Id) is { Status: InstanceStatus.Finished } row &&
             Json.Read<NativeState>(row.State).Variables["output"]?.GetValue<string>() == "new";
     }
@@ -275,7 +276,7 @@ internal static class MigrationPlanActorChecks
         var scope = ContractScopes.Bind("plan-park");
         var authority = new MigrationPlanAuthority(RandomNumberGenerator.GetBytes(32));
         var foundation = new InMemoryActorFixture(store, "plan-park", 8,
-            (_, kind) => kind is Contract.Kinds.Recover or Contract.Kinds.Terminate or Contract.Kinds.Migrate or Contract.Kinds.Discard);
+            (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate or ActorCore.Kinds.Migrate or ActorCore.Kinds.Discard);
         var ingress = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(ingress, reads);
@@ -293,14 +294,14 @@ internal static class MigrationPlanActorChecks
         await Pump(owner);
         var parkedTimer = await reads.GetAsync(scope, timerPlan);
         var timer = foundation.ResolveTargetId(scope, timerPlan);
-        check(parkedTimer is { Park: not null, Header.Status: Contract.ActorStatus.Faulted } &&
+        check(parkedTimer is { Park: not null, Header.Status: ActorCore.ActorStatus.Faulted } &&
             foundation.HasConsumedDelivery(timer, MigrationPlanControl.Deadline),
             "a failed deadline is retained by the actual Park path");
-        await Resolve(timerPlan, "retry", Contract.Kinds.Recover, Contract.RecoverMode.RetryAll);
+        await Resolve(timerPlan, "retry", ActorCore.Kinds.Recover, ActorCore.RecoverMode.RetryAll);
         await Pump(owner);
         var timerHistory = new MigrationPlanOutcomes(reads, scope, timerPlan);
         await Refresh(timerHistory);
-        check((await reads.GetAsync(scope, timerPlan))?.Header.Status == Contract.ActorStatus.Finished &&
+        check((await reads.GetAsync(scope, timerPlan))?.Header.Status == ActorCore.ActorStatus.Finished &&
             timerHistory.Read().Closed && wrapper.DeadlineTurns == 2,
             "RetryAll restores the original deadline and the real plan closes on that delivery");
 
@@ -312,18 +313,18 @@ internal static class MigrationPlanActorChecks
         await Pump(owner);
         check(await dispatch.ReadPendingAsync(scope, plan, default) is { Number: 1 },
             "dispatch has a cached committed batch before the plan parks");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(plan), "park", "fixture-park");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), "park", "fixture-park");
         await Pump(owner);
         for (var i = 0; i < 2; i++)
-            await ingress.SendAsync(scope, new Contract.Target.Ref(plan), $"kept-{i}", "arrival",
+            await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), $"kept-{i}", "arrival",
                 new string('x', InMemoryActorFixture.RecoveryCreditLimit + 1));
         await Pump(owner);
-        await Resolve(plan, "resume-open", Contract.Kinds.Recover, Contract.RecoverMode.Resume);
+        await Resolve(plan, "resume-open", ActorCore.Kinds.Recover, ActorCore.RecoverMode.Resume);
         await Step(plan);
-        check(await reads.GetAsync(scope, plan) is { Park: not null, Header.Status: Contract.ActorStatus.Running } &&
+        check(await reads.GetAsync(scope, plan) is { Park: not null, Header.Status: ActorCore.ActorStatus.Running } &&
             await dispatch.ReadPendingAsync(scope, plan, default) is null,
             "an open recovery with a Running header keeps the cached batch unavailable");
-        await Resolve(plan, "terminate-recovery", Contract.Kinds.Terminate);
+        await Resolve(plan, "terminate-recovery", ActorCore.Kinds.Terminate);
         var physicalPlan = foundation.ResolveTargetId(scope, plan);
         for (var pass = 0; pass < 5 && !foundation.HasDiscardDrain(physicalPlan); pass++) await Step(plan);
         check(await reads.GetAsync(scope, plan) is { Park.OpenResolution: "terminating" } &&
@@ -332,10 +333,10 @@ internal static class MigrationPlanActorChecks
         await Pump(owner);
         var outcomes = new MigrationPlanOutcomes(reads, scope, plan);
         await Refresh(outcomes);
-        check((await reads.GetAsync(scope, plan))?.Header.Status == Contract.ActorStatus.Cancelled &&
+        check((await reads.GetAsync(scope, plan))?.Header.Status == ActorCore.ActorStatus.Cancelled &&
             outcomes.Read() is { Closed: true } closed && closed.NoAnswer.SequenceEqual([selected]),
             "the completed parked termination closes the projection and lists the unanswered life");
-        await ingress.SendAsync(scope, new Contract.Target.Ref(selected), "late-migrate", Contract.Kinds.Migrate,
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(selected), "late-migrate", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", plan)));
         await Pump(owner);
         await Refresh(outcomes);
@@ -351,35 +352,35 @@ internal static class MigrationPlanActorChecks
             var reader = new JournalMigrationDispatchState(ingress, reads, authority, scope, subject);
             await reader.SendAsync(MigrationPlanControl.Select, "final-page", new(1, [selected], AllSelected: true));
             await Pump(owner);
-            await ingress.SendAsync(scope, new Contract.Target.Ref(subject), action, "fixture-park");
+            await ingress.SendAsync(scope, new ActorCore.Target.Ref(subject), action, "fixture-park");
             await Pump(owner);
             var projection = new MigrationPlanOutcomes(reads, scope, subject);
             await Refresh(projection);
             var parked = projection.Read();
             if (expire) now += parkWindow;
-            else await Resolve(subject, action, Contract.Kinds.Discard);
+            else await Resolve(subject, action, ActorCore.Kinds.Discard);
             await Pump(owner);
             await Refresh(projection);
             check(parked is { Closed: false } && parked.Pending.SequenceEqual([selected]) &&
                 projection.Read() is { Closed: true } final && final.NoAnswer.SequenceEqual([selected]) &&
-                await reads.GetAsync(scope, subject) is { Header.Status: Contract.ActorStatus.Faulted, Park: null },
+                await reads.GetAsync(scope, subject) is { Header.Status: ActorCore.ActorStatus.Faulted, Park: null },
                 $"Park {action} closes the projected plan while an unresolved Park keeps its selections pending");
         }
 
-        async Task<Contract.ActorRef> StartPlan(string operation, long deadline) =>
+        async Task<ActorCore.ActorRef> StartPlan(string operation, long deadline) =>
             (await runtime.StartAsync(scope, operation, plans.Start(new("source", "target", deadline)))).Actor!.Value;
 
-        async Task Resolve(Contract.ActorRef planRef, string operation, string kind, Contract.RecoverMode mode = Contract.RecoverMode.Resume)
+        async Task Resolve(ActorCore.ActorRef planRef, string operation, string kind, ActorCore.RecoverMode mode = ActorCore.RecoverMode.Resume)
         {
             var selection = (await reads.GetAsync(scope, planRef))?.Selection ??
                 throw new InvalidOperationException("The parked plan has no selection.");
-            var reply = await ingress.SendAsync(scope, new Contract.Target.Ref(planRef), operation, kind,
-                Json.Write(new Contract.OperatorCommand(selection, mode)));
-            if (reply.Outcome != Contract.AdmissionOutcome.Accepted)
+            var reply = await ingress.SendAsync(scope, new ActorCore.Target.Ref(planRef), operation, kind,
+                Json.Write(new ActorCore.OperatorCommand(selection, mode)));
+            if (reply.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The plan operator request {operation} was refused.");
         }
 
-        async Task Step(Contract.ActorRef planRef)
+        async Task Step(ActorCore.ActorRef planRef)
         {
             var actor = foundation.ResolveTargetId(scope, planRef);
             await worker.PollAsync();
@@ -390,13 +391,14 @@ internal static class MigrationPlanActorChecks
         }
     }
 
-    private sealed class ParkPlanActor(PublicWorkflow actor) : Contract.IActorType
+    private sealed class ParkPlanActor(PublicWorkflow actor) : ActorCore.IActorType, ActorCore.IActorContributions
     {
         public string Type => actor.Type;
+        public IReadOnlyList<Type> ContributionTypes => actor.ContributionTypes;
         internal bool FailDeadline { get; set; }
         internal int DeadlineTurns { get; private set; }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             if (turn.Inbox.Any(message => message.Kind == "fixture-park"))
                 throw new InvalidOperationException("The plan Park fixture interrupted its turn.");
@@ -412,11 +414,11 @@ internal static class MigrationPlanActorChecks
             return actor.TurnAsync(turn, cancellationToken);
         }
 
-        public bool Withholds(Contract.ActorHeader header) => actor.Withholds(header);
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => actor.RestoreWaits(header, state);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) =>
+        public bool Withholds(ActorCore.ActorHeader header) => actor.Withholds(header);
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => actor.RestoreWaits(header, state);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => actor.TerminalGrowth(header, state);
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => actor.ProtectsDeletion(header, state, now);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) =>
             actor.ExecuteJobAsync(job, cancellationToken);
     }
 
@@ -424,18 +426,18 @@ internal static class MigrationPlanActorChecks
     {
         internal const string ModelKey = "test-journal";
         public string Key => ModelKey;
-        public Type StateType => typeof(Contract.ActorRef);
+        public Type StateType => typeof(ActorCore.ActorRef);
         public int StateVersion => 1;
-        public object CreateState(Models.WorkflowStart start) => Json.Read<Contract.ActorRef>(start.Input!);
+        public object CreateState(Models.WorkflowStart start) => Json.Read<ActorCore.ActorRef>(start.Input!);
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {
             turn.Record(new MigrationPlanJournal.Created("source", "target", long.MaxValue));
-            turn.Record(new MigrationPlanJournal.Selected([(Contract.ActorRef)turn.State], Number: 1));
+            turn.Record(new MigrationPlanJournal.Selected([(ActorCore.ActorRef)turn.State], Number: 1));
             return ValueTask.CompletedTask;
         }
     }

@@ -6,7 +6,7 @@ namespace Elsa.Diagnostics.StructuredLogs.Persistence.EntityFrameworkCore;
 public sealed class StructuredLogsMySqlDbContext(DbContextOptions<StructuredLogsMySqlDbContext> options)
     : StructuredLogsDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.MySql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.MySql;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

@@ -2,9 +2,9 @@ using System.Reflection;
 using CShells;
 using CShells.Configuration;
 using CShells.Features;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.ResourceResolution;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.ResourceResolution;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Microsoft.Extensions.Configuration;
 
 namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;

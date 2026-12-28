@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Durable;
 /// What an owner sends to a caller that waits: an item a turn emitted, or the end of the observation. <c>Key</c> is the
 /// same however often it is sent. An end has no channel: the instance's status, or an error ("lost", "missing").
 /// </summary>
-public sealed record Reply(string Request, string Key, string? Channel, object? Item, InstanceStatus? Status = null, string? Error = null)
+internal sealed record Reply(string Request, string Key, string? Channel, object? Item, InstanceStatus? Status = null, string? Error = null)
 {
     /// <summary>The bound tenant of the delivery that supplied the route. Legacy replies leave it empty.</summary>
     public string? Tenant { get; init; }
@@ -22,7 +22,7 @@ internal readonly record struct RetiredReply(string Occurrence, LiveReplyRoute R
 /// twice. Between the workers of one process it is a call. It rides on the runtime's transport between nodes, but it carries
 /// layer 2's replies, so its contract is declared here.
 /// </summary>
-public interface IReplyTransport
+internal interface IReplyTransport
 {
     void Send(string node, Reply reply);
 }
@@ -59,7 +59,7 @@ public static class ReplyTo
 /// One caller's wait: an HTTP request, say. It ends once, with the first response, the first end, or its deadline, and
 /// ignores whatever arrives after that, so neither a duplicate nor a late reply can give it a second answer.
 /// </summary>
-public sealed class Request(string id, long deadline)
+internal sealed class Request(string id, long deadline)
 {
     internal const char EventRecipientSeparator = '~';
     public const string Response = "response";      // the channel whose first item answers the request
@@ -142,7 +142,7 @@ public sealed class Request(string id, long deadline)
 }
 
 /// <summary>The open requests of one process. The host gives it what the transport brings and calls <see cref="Expire"/> as time passes.</summary>
-public sealed class Requests
+internal sealed class Requests
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Request> _open = new(StringComparer.Ordinal);

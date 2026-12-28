@@ -3,7 +3,8 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Sqlite;
 
@@ -77,23 +78,23 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     /// <summary>Creates the host service whose reply edge also serves <see cref="OpenIngressAsync"/>.</summary>
     /// <param name="auxiliaryActor">A second, distinct actor that the same node owns.</param>
     /// <param name="protectChildBirths">Protects every prepared child birth before its parent's checkpoint commits.</param>
-    public SqliteEmbeddedHostedService CreateHostedService(Contract.IActorType actor, Action<string> endProcess,
-        LoopOptions? options = null, bool fenceInBatch = true, ILogger<SqliteEmbeddedHostedService>? logger = null,
-        Contract.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null)
+    public SqliteEmbeddedHostedService CreateHostedService(ActorCore.IActorType actor, Action<string> endProcess,
+        LoopOptions? options = null, ILogger<SqliteEmbeddedHostedService>? logger = null,
+        ActorCore.IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
-        if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
-        return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, fenceInBatch, logger,
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
+        return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, logger,
             () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths);
     }
 
     /// <summary>Confirms an exact protected child in this foundation's installed file.</summary>
-    public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Contract.BoundScope scope, Contract.ActorRef child,
+    public ValueTask<FoundationChildBirthProof> ConfirmChildBirthAsync(Contract.BoundScope scope, ActorCore.ActorRef child,
         string issuance, CancellationToken cancellationToken = default) =>
         SqliteEmbeddedHosting.ConfirmChildBirthAsync(InstalledPath, scope, child, issuance, cancellationToken);
 
-    internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
+    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
         CancellationToken token) =>
         await requests.Value.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
 
@@ -117,7 +118,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     }
 
     /// <summary>Confirms an exact protected held start under the installed root source.</summary>
-    public Task<RootStartProof> ConfirmPreparedStartAsync(Contract.BoundScope scope, Contract.ActorRef actor, string issuance,
+    public Task<RootStartProof> ConfirmPreparedStartAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string issuance,
         CancellationToken cancellationToken = default) => Proofs(scope).ConfirmAsync(actor, issuance, cancellationToken);
 
     /// <summary>Removes one bounded page of expired held-root preparations for this scope.</summary>
@@ -127,7 +128,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
     internal PreparedStartProofs Proofs(Contract.BoundScope scope) => requests.Value.Proofs(scope);
 
     /// <summary>Opens installed ingress with the host's authorization for each exact operator target.</summary>
-    public Task<Contract.IIngress> OpenIngressWithOperatorsAsync(Func<Contract.BoundScope, Contract.ActorRef, string, bool> authorize,
+    public Task<Contract.IIngress> OpenIngressWithOperatorsAsync(Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorize,
         CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(InstalledPath, actorType, authorize, requests.Value, cancellationToken);
 
@@ -146,7 +147,7 @@ public sealed partial class SqliteEmbeddedFoundation : Contract.IActorRetentionP
             cancellationToken);
 
     ValueTask<Contract.ActorRetentionPage> Contract.IActorRetentionPolicies.DeleteExpiredAsync(Contract.BoundScope scope,
-        Contract.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
+        ActorCore.IActorType actor, int limit, Contract.ActorRetentionCursor? from, CancellationToken cancellationToken) =>
         SqliteEmbeddedHosting.RunRetentionPolicyAsync(InstalledPath,
             store => store.DeleteExpiredRootsAsync(scope, actorType, actor, limit, from, cancellationToken), cancellationToken);
 

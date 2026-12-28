@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
 import { formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { OverflowMenu, StudioSplitButton } from "../disclosure/OverflowMenu";
@@ -12,6 +12,9 @@ import { useFocusAfterLoad } from "./useFocusAfterLoad";
 import { useFocusOnOpen } from "./useFocusOnOpen";
 import { useVisited } from "./useVisited";
 import "./EditorPage.css";
+
+/** Optional host hook notified while a `StudioEditorPage` is mounted so the shell can auto-collapse docked secondary navigation. */
+export const StudioEditorSurfaceContext = createContext<(() => () => void) | null>(null);
 
 /** What happened to the user's last changes. The page words it, and offers the way on when they are not saved. */
 export type StudioEditorSaveState =
@@ -45,6 +48,8 @@ export interface StudioEditorPageHandle {
 
 export interface StudioEditorAction {
   label: string;
+  /** Optional leading icon rendered inside the primary button of the action. */
+  icon?: React.ReactNode;
   /** Replaces the label while the action runs. It can't be started again until then. */
   busyLabel: string;
   busy: boolean;
@@ -115,6 +120,8 @@ export function StudioEditorPage({
   const titleId = useId();
   const tabsId = useId();
   const pageRef = useFocusOnOpen();
+  const registerEditorSurface = useContext(StudioEditorSurfaceContext);
+  useLayoutEffect(() => registerEditorSurface?.(), [registerEditorSurface]);
   const { retryRef, resultsRef, onFocus, keepFocus } = useFocusAfterLoad(loading);
   const visited = useVisited(activeView);
   const [issuesOpen, setIssuesOpen] = useState(false);
@@ -148,15 +155,23 @@ export function StudioEditorPage({
   const hasTools = Boolean(history || secondaryAction);
   // First in its row, so that no other button moves when it comes and goes.
   const saveButton = save?.state === "unsaved" && save.onSave ? <StudioButton onClick={save.onSave}>Save</StudioButton> : null;
+  const stateParts = [
+    status ? <React.Fragment key="status">{status}</React.Fragment> : null,
+    live ? <span key="live" className="studio-editor-live">{live}</span> : null,
+    save ? <SaveStatus key="save" save={save} /> : null
+  ].filter(Boolean);
 
   return <StudioPage ref={pageRef} tabIndex={-1} onFocus={onFocus} className="studio-editor-page studio-authoring-workspace" aria-labelledby={titleId}>
     {breadcrumbs}
     <header className="studio-editor-header">
       <h2 id={titleId} title={title}>{title}</h2>
       <div className="studio-editor-state">
-        {status}
-        {live ? <span className="studio-editor-live">{live}</span> : null}
-        {save ? <SaveStatus save={save} /> : null}
+        {stateParts.map((part, index) => (
+          <React.Fragment key={index}>
+            {index > 0 ? <span className="studio-editor-state-sep" aria-hidden="true">·</span> : null}
+            {part}
+          </React.Fragment>
+        ))}
       </div>
       {hasTools ? <div className="studio-editor-tools">
         {saveButton}
@@ -221,12 +236,13 @@ function count(items: number, noun: string) {
 }
 
 function ActionButton({ action, variant }: { action: StudioEditorAction; variant: "primary" | "default" }) {
-  const { busy, disabledReason, onAction, options } = action;
+  const { busy, disabledReason, onAction, options, icon } = action;
   const label = busy ? action.busyLabel : action.label;
+  const content = icon ? <>{icon}<span>{label}</span></> : label;
   if (options?.length) return <StudioSplitButton items={options} ariaLabel={`${action.label} options`}
-    primaryAction={{ label, groupLabel: action.label, variant, busy, disabledReason, onSelect: onAction }} />;
+    primaryAction={{ label: content, groupLabel: action.label, variant, busy, disabledReason, onSelect: onAction }} />;
   return <StudioButton variant={variant} aria-disabled={busy || Boolean(disabledReason)} aria-description={disabledReason} title={disabledReason}
-    onClick={() => { if (!busy && !disabledReason) onAction(); }}>{label}</StudioButton>;
+    onClick={() => { if (!busy && !disabledReason) onAction(); }}>{content}</StudioButton>;
 }
 
 function SaveStatus({ save }: { save: StudioEditorSaveState }) {

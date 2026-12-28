@@ -506,7 +506,7 @@ internal static class WorkflowsDesignNativeProviderSmoke
         await InNewContextAsync((context, writer) => new EfSaveWorkflowDefinitionCommand(context, access, writer).Execute(
             WorkflowReconciliationOperationKeys.DefinitionMetadataWrite(definitionId),
             new WorkflowDefinition { Id = definitionId, Name = "Reimported", DeletedAt = Now, IsSourceOwned = true }));
-        await InNewContextAsync((context, writer) => new EfDeleteWorkflowDefinitionPermanentlyCommand(context, access, writer, [new NeverPublishedGuard()])
+        await InNewContextAsync((context, writer) => new EfDeleteWorkflowDefinitionPermanentlyCommand(context, access, writer, new InMemoryDistributedLockProvider(), [new NeverPublishedGuard()])
             .Execute(new DesignOperationKey($"provider-permanent-delete-{Guid.NewGuid():N}"), definitionId));
         // The tenant is this test's own, so the delete's marker is the only one its reconciliation markers leave.
         await InNewContextAsync(async (context, _) => Assert.Equal(

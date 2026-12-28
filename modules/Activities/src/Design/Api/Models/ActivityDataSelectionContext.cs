@@ -7,7 +7,7 @@ namespace Elsa.Activities.Design.Api.Models;
 
 /// <summary>Analyzes the existing Activity Definition state envelope without saving it.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ActivityDataSelectionContextRequest(
+internal sealed record ActivityDataSelectionContextRequest(
     [property: JsonIgnore] string DraftId,
     [property: JsonRequired] string ContractVersion,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long ExpectedBaseRevision,
@@ -17,7 +17,7 @@ public sealed record ActivityDataSelectionContextRequest(
     JsonElement? CurrentSnapshot = null,
     string? SnapshotHash = null);
 
-public sealed record ActivityDataSelectionContextResponse(
+internal sealed record ActivityDataSelectionContextResponse(
     string ContractVersion,
     string State,
     string? Code,

@@ -13,7 +13,7 @@ public sealed partial class EfStore
         return await PollAsync(snapshot, owned, horizon, limit, cancellationToken);
     }
 
-    bool IOwnerPollLookups.CanPollLookups => Database.IsServer && _owner is not null;
+    bool IOwnerPollLookups.CanPollLookups => _owner is not null;
 
     async ValueTask<(Polled Poll, IReadOnlyList<ActorLookup>? Lookups)> IOwnerPollLookups.PollLookupsAsync(
         IReadOnlyCollection<PartitionFence> fences, TimeSpan horizon, int limit, Func<Polled, string[]> selectLookups,

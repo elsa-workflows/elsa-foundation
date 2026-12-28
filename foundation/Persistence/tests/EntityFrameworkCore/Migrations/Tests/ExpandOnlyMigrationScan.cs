@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -194,7 +194,7 @@ internal static class ExpandOnlyMigrationScanner
 
             baselineMigrations += ordered.Length - postFreeze.Length;
             postFreezeMigrations += postFreeze.Length;
-            var families = Elsa.Persistence.EntityFramework.SchemaFinalization.EfSchemaModuleFamilies.For(descriptor.Name, descriptor.Assembly);
+            var families = Elsa.Persistence.EntityFrameworkCore.SchemaFinalization.EfSchemaModuleFamilies.For(descriptor.Name, descriptor.Assembly);
 
             foreach (var (id, migrationType) in postFreeze)
             {

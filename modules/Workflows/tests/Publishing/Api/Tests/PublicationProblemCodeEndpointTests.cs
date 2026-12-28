@@ -132,7 +132,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_publish_or_unpublish_that_the_database_interrupts_answers_that_it_can_be_sent_again()
+    public async Task A_publish_or_unpublish_that_the_database_interrupts_answers_503_and_can_be_sent_again()
     {
         var interrupted = new HashSet<string>();
         await using var host = await PublishingMinimalApiScenarioHost.StartAsync(
@@ -145,10 +145,10 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 services.AddScoped<IPublicationSlotUnpublisher, UnpublishPublicationSlotRequestHandler>();
             });
 
-        await AssertInterruptedOnceAsync(() => PostAsync(host, PublishRoute, "{}"));
-        await AssertInterruptedOnceAsync(() => UnpublishAsync(host));
+        await AssertInterruptedOnceAsync(() => PostAsync(host, PublishRoute, "{}"), retryAfter: null);
+        await AssertInterruptedOnceAsync(() => UnpublishAsync(host), retryAfter: TimeSpan.FromSeconds(1));
 
-        static async Task AssertInterruptedOnceAsync(Func<Task<HttpResponseMessage>> send)
+        static async Task AssertInterruptedOnceAsync(Func<Task<HttpResponseMessage>> send, TimeSpan? retryAfter)
         {
             using var first = await send();
             using var repeated = await send();
@@ -156,7 +156,7 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.ServiceUnavailable, first.StatusCode);
             using var problem = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
             Assert.Equal("database_unavailable", problem.RootElement.GetProperty("errorCode").GetString());
-            Assert.Equal(TimeSpan.FromSeconds(1), first.Headers.RetryAfter?.Delta);
+            Assert.Equal(retryAfter, first.Headers.RetryAfter?.Delta);
             Assert.True(IsSuccess(repeated.StatusCode), $"{(int)repeated.StatusCode}: {await repeated.Content.ReadAsStringAsync()}");
         }
     }

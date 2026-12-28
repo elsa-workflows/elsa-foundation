@@ -170,6 +170,24 @@ public sealed class PublishingHttpContractTests
         Assert.Contains("\"errorCode\":\"activity.draft.stale-revision\"", await conflict.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    /// <summary>The commit reports every failed save as a lost race, and only the cause tells an outage apart.</summary>
+    [Fact]
+    public async Task An_activity_publish_that_the_database_interrupts_is_a_503_and_not_a_conflict()
+    {
+        await using var host = await PublishingMinimalApiHost.StartAsync();
+        host.App.Services.GetRequiredService<CaptureActivityPublisher>().Failure = new ActivityPublicationRejectedException(
+            "activity.publication.conflict", "Activity publication lost an expected-state or uniqueness race.", [], true, new TimeoutException());
+
+        using var response = await SendAsync(
+            host,
+            HttpMethod.Post,
+            "/design/activities/drafts/draft-1/publish",
+            "{\"expectedDraftRevision\":8,\"version\":\"1.0.0\",\"reviewToken\":\"review-sha256\",\"idempotencyKey\":\"publish-operation-1\"}");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("\"errorCode\":\"database_unavailable\"", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Publishing_problem_details_order_diagnostics_and_serialize_string_severity_and_empty_metadata()
     {

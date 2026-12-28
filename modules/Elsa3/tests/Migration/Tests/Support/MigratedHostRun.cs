@@ -1,5 +1,7 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Text.Json;
 using CShells.Lifecycle;
+using Elsa.Activities.Design.Api.Commands;
 using Elsa.Migration.Host;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -57,6 +59,7 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         {
             var builder = MigrationHost.CreateBuilder([.. args]);
             builder.Services.AddSingleton<IRuntimeDurableValueStorageDriver, BlobStorageDriver>();
+            builder.Services.AddSingleton<IActivityAuthoringContextAsync, ContentReader>();
             app = MigrationHost.Build(builder);
             var shell = await app.Services.GetRequiredService<IShellRegistry>().GetOrActivateAsync(MigrationHost.DefaultShell, CancellationToken.None);
             return new MigratedHostRun(app, shell, root);
@@ -135,4 +138,15 @@ internal sealed class MigratedHostRun : IAsyncDisposable
         {
         }
     }
+}
+
+/// <summary>A reader without a tenant that may see the content of every activity; no request signs in to this host.</summary>
+internal sealed class ContentReader : IActivityAuthoringContextAsync
+{
+    public string? TenantId => null;
+    public string ActorId => "reader";
+    public ValueTask<string> GetAuthorizationProfileAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult("profile");
+    public ValueTask<bool> CanAuthorProviderAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
+    public ValueTask<bool> CanReadProviderPayloadAsync(string providerKey, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
+    public ValueTask<bool> CanManageActivityDefinitionsAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 }

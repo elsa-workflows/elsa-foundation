@@ -6,34 +6,40 @@
  * A host brands Studio by setting `--studio-brand` and `data-studio-brand` on <html>: the accent
  * then takes its hue, at a lightness that stays legible in each mode.
  */
-:root {
-  accent-color: var(--studio-accent);
+:root,
+[data-studio-theme-preview="light"] {
+  accent-color: var(--studio-action-primary-bg);
   color-scheme: light;
 
-  /* Surfaces and text */
+  /* Surfaces and text (4-step elevation: canvas → surface → surface-raised, plus surface-sunken) */
+  --studio-canvas: #f6f8fa;
   --studio-bg: #ffffff;
   --studio-surface: #ffffff;
+  --studio-surface-sunken: #f1f4f8;
   --studio-surface-muted: #f6f7f9;
   --studio-surface-raised: #ffffff;
   --studio-text: #17202b;
   --studio-text-muted: #596473;
+  --studio-text-subtle: #636e7d;
   --studio-border: #dee2e8;
   --studio-edge-subtle: var(--studio-border);
   --studio-edge-control: #c3cad3;
-  --studio-canvas: var(--studio-surface-muted);
   --studio-panel: var(--studio-surface);
   --studio-workspace-frame-bg: var(--studio-bg);
   --studio-workspace-panel-background: var(--studio-panel);
 
-  /* Accent */
+  /* Accent & primary action surfaces */
   --studio-accent: #0b5cb8;
   --studio-accent-text: #ffffff;
   --studio-accent-soft: #e6f0fb;
   --studio-focus: var(--studio-accent);
+  --studio-focus-ring: 0 0 0 3px color-mix(in srgb, var(--studio-focus) 24%, transparent);
+  --studio-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.22);
   --studio-action-primary-bg: var(--studio-accent);
-  --studio-action-primary-fg: var(--studio-accent-text);
+  --studio-action-primary-bg-hover: color-mix(in srgb, var(--studio-action-primary-bg) 86%, #000000);
+  --studio-action-primary-fg: #ffffff;
   --studio-selection-mark: var(--studio-accent);
-  --studio-row-hover: var(--studio-surface-muted);
+  --studio-row-hover: #f8fafc;
   --studio-row-selected: var(--studio-accent-soft);
 
   /* Status: the fill, the text on that fill, and `-fg` for text on a tint or a plain surface. */
@@ -78,18 +84,20 @@
   --studio-space-4: 16px;
   --studio-space-6: 24px;
   --studio-page-gap: var(--studio-space-6);
-  --studio-control-height: 32px;
+  --studio-control-height-sm: 28px;
+  --studio-control-height: 34px;
+  --studio-control-height-lg: 40px;
   --studio-row-height: 36px;
   --studio-table-header-height: 34px;
   --studio-row-boundary-style: solid;
   --studio-section-boundary-style: solid;
 
   /* Shape and elevation */
-  --studio-radius-sm: 4px;
-  --studio-radius: 6px;
+  --studio-radius-sm: 6px;
+  --studio-radius: 7px;
   --studio-radius-control: var(--studio-radius);
-  --studio-radius-md: 8px;
-  --studio-radius-lg: 10px;
+  --studio-radius-md: 10px;
+  --studio-radius-lg: 12px;
   --studio-radius-pill: 999px;
   --studio-shadow-sm: 0 1px 2px rgb(16 32 47 / 0.06);
   --studio-shadow-md: 0 4px 12px rgb(16 32 47 / 0.1);
@@ -103,21 +111,31 @@
   --studio-disclosure-duration: 150ms;
 }
 
-html[data-theme-mode="dark"] {
+html[data-theme-mode="dark"],
+[data-studio-theme-preview="dark"] {
   color-scheme: dark;
 
+  --studio-canvas: #0c1016;
   --studio-bg: #12171d;
   --studio-surface: #1b222b;
+  --studio-surface-sunken: #141a21;
   --studio-surface-muted: #181e26;
-  --studio-surface-raised: #222b35;
+  --studio-surface-raised: #232c38;
   --studio-text: #e8ecf1;
   --studio-text-muted: #a0abb8;
+  --studio-text-subtle: #8b98a8;
   --studio-border: #2b343f;
   --studio-edge-control: #46535f;
 
   --studio-accent: #6cb1fa;
   --studio-accent-text: #0b1016;
   --studio-accent-soft: #17304a;
+  --studio-focus-ring: 0 0 0 3px color-mix(in srgb, var(--studio-focus) 30%, transparent);
+  --studio-control-highlight: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  --studio-action-primary-bg: #2563eb;
+  --studio-action-primary-bg-hover: #1d4ed8;
+  --studio-action-primary-fg: #ffffff;
+  --studio-row-hover: #212935;
 
   --studio-success: #4fb97c;
   --studio-success-text: #0b1016;
@@ -144,30 +162,46 @@ html[data-theme-mode="dark"] {
   --studio-scrim: rgb(0 0 0 / 0.6);
 }
 
-html[data-studio-brand] {
+html[data-studio-brand],
+html[data-studio-brand] [data-studio-theme-preview="light"] {
   --studio-accent: oklch(from var(--studio-brand) 0.47 c h);
   --studio-accent-soft: oklch(from var(--studio-brand) 0.95 min(c, 0.03) h);
+  --studio-action-primary-bg: oklch(from var(--studio-brand) 0.47 min(c, 0.18) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) 0.41 min(c, 0.18) h);
+  --studio-action-primary-fg: #ffffff;
 }
 
-html[data-studio-brand][data-theme-mode="dark"] {
+html[data-studio-brand][data-theme-mode="dark"],
+html[data-studio-brand] [data-studio-theme-preview="dark"] {
   --studio-accent: oklch(from var(--studio-brand) 0.76 min(c, 0.13) h);
   --studio-accent-soft: oklch(from var(--studio-brand) 0.3 min(c, 0.06) h);
+  --studio-action-primary-bg: oklch(from var(--studio-brand) 0.52 min(c, 0.18) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) 0.46 min(c, 0.18) h);
+  --studio-action-primary-fg: #ffffff;
 }
 
 /* High contrast: borders carry the depth, never a shadow. Zero-size shadows keep composed lists valid. */
-html[data-theme-mode][data-theme-appearance="high-contrast"] {
+html[data-theme-mode][data-theme-appearance="high-contrast"],
+[data-studio-theme-preview="high-contrast"] {
+  --studio-canvas: #000000;
   --studio-bg: #000000;
   --studio-surface: #000000;
+  --studio-surface-sunken: #0a0a0a;
   --studio-surface-muted: #121212;
   --studio-surface-raised: #000000;
   --studio-text: #ffffff;
   --studio-text-muted: #dedede;
+  --studio-text-subtle: #dedede;
   --studio-border: #ffffff;
   --studio-edge-control: #ffffff;
 
   --studio-accent: #7cc4ff;
   --studio-accent-text: #000000;
   --studio-accent-soft: #06345a;
+  --studio-action-primary-bg: var(--studio-accent);
+  --studio-action-primary-bg-hover: color-mix(in srgb, var(--studio-accent) 82%, #ffffff);
+  --studio-action-primary-fg: var(--studio-accent-text);
+  --studio-row-hover: #1a1a1a;
 
   --studio-success: #5fe08f;
   --studio-success-text: #000000;
@@ -185,6 +219,8 @@ html[data-theme-mode][data-theme-appearance="high-contrast"] {
   --studio-nav-active: var(--studio-accent);
   --studio-nav-active-text: #000000;
 
+  --studio-control-highlight: 0 0 0 0 transparent;
+  --studio-focus-ring: 0 0 0 0 transparent;
   --studio-shadow-sm: 0 0 0 0 transparent;
   --studio-shadow-md: 0 0 0 0 transparent;
   --studio-shadow-lg: 0 0 0 0 transparent;

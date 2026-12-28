@@ -614,7 +614,7 @@ public sealed class DecisionLifecycleTests
         }
         var read = await Assert.ThrowsAsync<DecisionDesignException>(async () => await fixture.Reader.FindAssetAsync(fixture.Caller.TenantId, asset.Id));
         Assert.Equal("unavailable", read.Code);
-        Assert.IsType<Elsa.Persistence.EntityFramework.EfSchemaVersionSkewException>(read.InnerException);
+        Assert.IsType<Elsa.Persistence.EntityFrameworkCore.EfSchemaVersionSkewException>(read.InnerException);
         var write = await Assert.ThrowsAsync<DecisionDesignException>(async () => await fixture.Writer.SaveAssetAsync(
             new(fixture.Caller.TenantId, fixture.Caller.SubjectId, "old-host-write"),
             new(asset.Id, asset.Revision, "Overwrite", null, Fixture.Xml, asset.SourceHash, false)));
@@ -645,7 +645,7 @@ public sealed class DecisionLifecycleTests
         var directory = Path.Combine(Path.GetTempPath(), "elsa-decisions-module-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {
-            var binding = Elsa.Persistence.EntityFramework.EfModuleBinding.For(typeof(DecisionsDbContext));
+            var binding = Elsa.Persistence.EntityFrameworkCore.EfModuleBinding.For(typeof(DecisionsDbContext));
             Assert.Equal(DecisionsEfModule.HistoryTableName, binding.HistoryTableName);
             var services = new ServiceCollection(); services.AddLogging();
             services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());

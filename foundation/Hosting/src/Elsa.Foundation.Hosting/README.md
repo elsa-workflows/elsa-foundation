@@ -31,6 +31,7 @@ builder.AddFoundationShellHosting(shells => shells
     .WithWebRouting(options => options.ExcludePaths = ["/health/live", "/health/ready"]));
 
 var app = builder.Build();
+app.UseDatabaseOutageResponse(); // 503 instead of 500 when the database is away for a moment
 app.MapFoundationHealth(HostOwner); // /health/live and /health/ready
 
 // Reconcile and reload behind a static API key; read once at startup.

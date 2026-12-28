@@ -1,5 +1,5 @@
 using Elsa.Persistence.Core;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Serialization.Core;
 using Elsa.Persistence.Core.Contracts;

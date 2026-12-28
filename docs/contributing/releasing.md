@@ -42,8 +42,7 @@ The environment `release` must require the owner's approval, because nothing els
 
    Don't use a trial **Packages** run for this: it signs, and signatures for final versions stay in a public log.
 4. Write the API baseline: `python3 tools/versioning/public_api.py --ship` puts the surface being released in every
-   library's `PublicAPI.Shipped.txt`. In the same pull request, make RS0016 and RS0017 errors
-   ([#4862](https://github.com/elsa-workflows/elsa-foundation/issues/4862)), so a later change to it cannot go unseen.
+   library's [central `PublicAPI.Shipped.txt`](../../tools/versioning/README.md#public-api-baselines).
    From the release on, every public member is a promise: first make internal what nobody building on Elsa needs
    ([#2591](https://github.com/elsa-workflows/elsa-foundation/issues/2591)).
 5. Check that the database schema is still [frozen](../../tools/ef/README.md#the-schema-is-frozen-for-40), with one
@@ -72,8 +71,9 @@ The environment `release` must require the owner's approval, because nothing els
     repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported
     database. Load the Essentials Server archive into Docker and run the [endurance test](../../tools/endurance/README.md) on it
-    for three days, and a day with one shared database, on a machine that stays on: a CI job ends after hours. A fix means
-    starting again at step 8.
+    for three days, and a day with one shared database, on a machine that stays on: a CI job ends after hours. After 4.0, run the
+    [upgrade check](../../tools/upgrade/README.md) on the saved databases of every version that people upgrade from. A fix
+    means starting again at step 8.
 
 ## Release
 
@@ -90,6 +90,8 @@ The environment `release` must require the owner's approval, because nothing els
     `docker/compose/docker-compose.elsa3-import.yml`. Drop `--prerelease` and the Feedz source from the tool's install
     commands.
 15. Keep the `release` artifact, tag the commit `v4.0.0` and announce it with the manifest attached.
-16. Resume previews. Main's next preview follows the released versions.
-17. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
+16. Save the databases of the released Essentials image with the [upgrade check](../../tools/upgrade/README.md), and attach the
+    folder to the GitHub release.
+17. Resume previews. Main's next preview follows the released versions.
+18. Let `tools/ci/schema_freeze.py` and `ModuleMigrationTests` accept migrations that are added with `--add`. A released
     migration never changes again.

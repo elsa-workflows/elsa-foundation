@@ -5,7 +5,8 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { StudioButton } from "../forms/Button";
 import { StudioIconButton } from "@elsa-workflows/studio-ui";
 import { StudioDialogFooter } from "../layout/DialogFooter";
-import { StudioCollectionFooter } from "../layout/Page";
+import { StudioCollectionFooter, StudioTableContainer } from "../layout/Page";
+import { StudioDataGrid, StudioDataGridRow } from "../data-grid/DataGrid";
 import { StudioCheckboxField } from "../forms/ChoiceFields";
 import { StudioSearchInput } from "../forms/SearchInput";
 import { StudioActionNotice } from "../feedback/ActionNotice";
@@ -15,6 +16,7 @@ import { StudioListContainer, StudioListRow } from "../list/ListRow";
 import { StudioVersionHistory } from "../layout/VersionHistory";
 import { StudioSparkline, StudioStatTile } from "../stat/StatTile";
 import { CopyableIdentifier } from "../identity/CopyableIdentifier";
+import { StudioStepper } from "../layout/Stepper";
 
 let cleanup: (() => void) | null = null;
 
@@ -116,6 +118,11 @@ describe("StudioCollectionFooter", () => {
     expect(onChange.mock.calls).toEqual([[50]]);
     expect(select.value).toBe("50");
     expect(summary?.textContent).toBe("Showing 50 workflows");
+  });
+
+  it("hides the footer automatically when totalCount is explicitly 0", () => {
+    const host = mount(<StudioCollectionFooter totalCount={0} summary="0 of 0" />);
+    expect(host.querySelector("footer")).toBeNull();
   });
 
   it("loads only when ready, then disables the action while busy or exhausted", () => {
@@ -406,6 +413,19 @@ describe("StatusPill", () => {
     const host = mount(<StatusPill>Tag</StatusPill>);
     expect(host.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("neutral");
   });
+
+  it("renders an optional decorative status dot on StatusPill and StatusChip", () => {
+    const host = mount(<>
+      <StatusPill tone="success" dot>Active</StatusPill>
+      <StatusChip tone="danger" dot>Faulted</StatusChip>
+    </>);
+    const pill = host.querySelector(".studio-status-pill")!;
+    const chip = host.querySelector(".studio-status-chip")!;
+    expect(pill.querySelector(".studio-status-dot")?.getAttribute("aria-hidden")).toBe("true");
+    expect(pill.textContent).toBe("Active");
+    expect(chip.querySelector(".studio-status-dot")?.getAttribute("aria-hidden")).toBe("true");
+    expect(chip.textContent).toBe("Faulted");
+  });
 });
 
 describe("StudioActionNotice", () => {
@@ -573,5 +593,61 @@ describe("StudioSparkline", () => {
   it("falls back to a flat baseline for fewer than two points", () => {
     const host = mount(<StudioSparkline points={[7]} width={100} height={20} />);
     expect(host.querySelector("path")?.getAttribute("d")).toBe("M0 10 L100 10");
+  });
+});
+
+describe("StudioStepper", () => {
+  it("marks completed steps with checkmarks and marks the active step with aria-current", () => {
+    const host = mount(
+      <StudioStepper
+        label="Import steps"
+        current="review"
+        steps={[{ id: "upload", label: "Upload" }, { id: "review", label: "Review" }, { id: "import", label: "Import" }]}
+      />
+    );
+    const items = [...host.querySelectorAll("li")];
+    expect(items[0].hasAttribute("data-completed")).toBe(true);
+    expect(items[0].querySelector("svg")).not.toBeNull();
+    expect(items[1].getAttribute("aria-current")).toBe("step");
+    expect(items[1].querySelector(".studio-stepper-marker")?.textContent).toBe("2");
+    expect(items[2].hasAttribute("data-completed")).toBe(false);
+    expect(items[2].getAttribute("aria-current")).toBeNull();
+  });
+});
+
+describe("horizontal scroll cues", () => {
+  it("tracks data-scroll-start and data-scroll-end on composed StudioDataGrid and StudioTableContainer", () => {
+    const host = mount(<>
+      <StudioDataGrid className="composed-grid" aria-label="Composed">
+        <StudioDataGridRow><span>Cell</span></StudioDataGridRow>
+      </StudioDataGrid>
+      <StudioTableContainer className="wrapped-table">
+        <table><tbody><tr><td>Cell</td></tr></tbody></table>
+      </StudioTableContainer>
+    </>);
+
+    for (const selector of [".composed-grid", ".wrapped-table"]) {
+      const scroller = host.querySelector<HTMLDivElement>(selector)!;
+      let scrollLeft = 0;
+      Object.defineProperties(scroller, {
+        clientWidth: { configurable: true, value: 200 },
+        scrollWidth: { configurable: true, value: 400 },
+        scrollLeft: { configurable: true, get: () => scrollLeft, set: value => { scrollLeft = value; } }
+      });
+
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBeNull();
+      expect(scroller.getAttribute("data-scroll-end")).toBe("true");
+
+      scrollLeft = 100;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBe("true");
+      expect(scroller.getAttribute("data-scroll-end")).toBe("true");
+
+      scrollLeft = 200;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(scroller.getAttribute("data-scroll-start")).toBe("true");
+      expect(scroller.getAttribute("data-scroll-end")).toBeNull();
+    }
   });
 });

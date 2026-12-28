@@ -286,9 +286,11 @@ other workflows lowers it, and the brake then comes on earlier and goes off late
 would ask. Between
 two heartbeats the host keeps its own tally, which misses what it did not store itself: a child workflow's start and a
 start that another host accepted are subtracted when they begin but only added at the next count. The store's count at
-each heartbeat replaces the tally. A count that the store takes after a commit and before the owner has told of it is
-lowered by that commit's starts once more, until the next count. A commit that lands outside a pass, when an owner
-hands partitions over, tells of its starts without the time of that commit.
+each heartbeat replaces the tally. A count is taken beside the host's own work, so until the next count it can be off
+by what happened around it: a count taken after a commit and before the owner has told of it is lowered by that
+commit's starts once more, and a count taken after a start is stored and before the host has added it to its tally
+holds that start twice. A commit that lands outside a pass, when an owner hands partitions over, tells of its starts
+without the time of that commit.
 
 Two doors are not covered. Requests to standalone HTTP triggers are not held back, because the runtime accepts them
 before the engine sees them. And the route that starts a published workflow reads its executable and applies the start
@@ -310,7 +312,10 @@ refuses the rest, where it took 26,991 before, and the quiet tenant's slowest st
 **Worker scheduling (layer 2):**
 
 1. **A turn budget per pass (K3, in-memory).** A pass runs at most `PassTurnBudget` turns, flushes, and returns `TimeSpan.Zero` while
-   ready work remains. Layer 1 then runs its other scopes before this one again. The flush cap stays.
+   ready work remains. Layer 1 then runs its other scopes before this one again. The flush cap stays. A pass also runs
+   no further turn once its turns have taken a quarter of the lease. The host renews the lease only while passes
+   complete within it ([ownership and fencing](ownership-and-fencing.md), "Liveness follows the Worker's passes"), so
+   a pass of many slow turns would otherwise lose its work with the lease and begin the same work again.
 2. **Deficit round robin by tenant (K3, in-memory).** The ready instances are grouped by the tenant on their row. Each round gives every
    tenant with ready instances a quantum of turns (its weight; equal by default). Within a tenant, instances rotate: a
    newly ready instance joins the back of its tenant's queue, in the order its oldest deliverable message was

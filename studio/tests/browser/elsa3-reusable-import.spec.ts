@@ -42,7 +42,8 @@ test("Elsa 3 import pages exact rows, preserves a valid subset, expands closure,
 
   await page.goto("/workflows/activity-definitions/import-elsa3");
   await expect(page.getByRole("heading", { name: "Import from Elsa 3" })).toBeVisible();
-  await expect(page.getByLabel("Elsa 3 export files")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Drop Elsa 3 export files/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
   await page.getByRole("button", { name: "Use an existing collection ID" }).click();
   const collectionId = page.getByLabel("Existing collection ID");
   await collectionId.fill("collection");
@@ -250,7 +251,7 @@ test("Elsa 3 export upload sends the selected file and is cancellable without ac
 
   await page.goto("/workflows/activity-definitions/import-elsa3");
   const rawCollection = JSON.stringify([{ id: "source-v1", definitionId: "source" }]);
-  await page.getByLabel("Elsa 3 export files").setInputFiles({
+  await page.locator('.studio-file-dropzone input[type="file"]').setInputFiles({
     name: "elsa3.json",
     mimeType: "application/json",
     buffer: Buffer.from(rawCollection)

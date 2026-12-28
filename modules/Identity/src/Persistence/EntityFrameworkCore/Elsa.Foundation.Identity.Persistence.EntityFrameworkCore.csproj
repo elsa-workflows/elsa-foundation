@@ -19,7 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\foundation\Identity\src\Core\Elsa.Foundation.Identity.Core.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Identity\src\Elsa.Foundation.Identity\Elsa.Foundation.Identity.csproj" />
-    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFramework\Elsa.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\EntityFrameworkCore\Elsa.Persistence.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\foundation\Persistence\src\Core\Elsa.Persistence.Core.csproj" />
   </ItemGroup>
 

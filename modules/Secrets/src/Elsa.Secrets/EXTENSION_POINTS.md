@@ -90,8 +90,7 @@ The bridge [`Elsa.Secrets.Workflows`](../Workflows/README.md) (feature `SecretsW
   selects it.
 - The latest active version is read at every activation and never written back into workflow state, so a rotation takes
   effect at the next activation without republishing.
-- A failure faults the activity with the reference name and the failure code only. `StoreUnavailable` is retryable and
-  every other code is permanent. `ResolvedSecret.Error` never reaches the fault.
+- A failure faults the activity with the input's name and the failure code only. `ResolvedSecret.Error` never reaches the fault.
 - `DefaultSecretValueResolver` reports `StoreUnavailable`, transient, only for an outage of the payload store
   (`ISecretStore`) or the metadata repository (`ISecretRepository`): a `TimeoutException`, `IOException`,
   `SocketException` or a cancellation the caller did not request in the exception chain, or a `DbException` that is an

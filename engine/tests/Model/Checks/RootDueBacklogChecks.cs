@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootDueBacklogChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool inBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var token = timeout.Token;
@@ -28,7 +28,7 @@ internal static class RootDueBacklogChecks
             RootPublicEventHost host = new("backlog");
             EngineDb Open() => new EngineDb(builder.Options, host);
             await using var db = Open();
-            var store = new EfStore(Open, inBatch);
+            var store = new EfStore(Open);
             if (server) Check(await ServerDatabase.IsEmptyAsync(db, token), "the fixture is empty");
             await ProductStore.PrepareAsync(db, token, partitions: 2);
 

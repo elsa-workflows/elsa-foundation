@@ -17,7 +17,7 @@ module's own wire shapes; the unkeyed registration remains the single-module fal
 
 | Contract | Kind and registration | Selection semantics | Known implementations |
 |---|---|---|---|
-| `IEndpointFaultRenderer` | Enumerable; register keyed by owner id (unkeyed = fallback). | Consulted before translation; the first renderer returning `true` owns the response end to end. Scope shapes with endpoint metadata read via `HttpContext.GetEndpoint()`. | `WorkflowPublishingFaultRenderer` (Publishing), `WorkflowDesignFaultRenderer` (Workflows Design: the authorization-unavailable 503 with `errorCode`), `ActivitiesDesignFaultRenderer` (Activities Design), `BpmnInterchangeFaultRenderer` (BPMN Interchange, cross-domain; see [its README](../../../modules/Bpmn/src/Interchange/README.md#cross-domain-contributions)) |
+| `IEndpointFaultRenderer` | Enumerable; register keyed by owner id (unkeyed = fallback). | Consulted before translation; the first renderer returning `true` owns the response end to end. Scope shapes with endpoint metadata read via `HttpContext.GetEndpoint()`. | `WorkflowPublishingFaultRenderer` (Publishing), `WorkflowDesignFaultRenderer` (Workflows Design: the authorization-unavailable 503 with `errorCode`), `ActivitiesDesignFaultRenderer` (Activities Design), `RuntimeHttpFaultRenderer` (Workflows Runtime), `ConnectionCredentialWriteFaultRenderer` (Connections), `ModularityFaultRenderer`, `AgentApiFaultRenderer`, `ReusableActivityImportFaultRenderer` (Elsa 3 import), `DatabaseOutageRenderer` (unkeyed, for every owner), `BpmnInterchangeFaultRenderer` (BPMN Interchange, cross-domain; see [its README](../../../modules/Bpmn/src/Interchange/README.md#cross-domain-contributions)) |
 | `IEndpointExceptionTranslator` | Enumerable; register keyed by owner id (unkeyed = fallback). | Consulted in registration order after renderers decline; the first non-null `EndpointProblem` wins. Exception-to-status mapping is domain knowledge and stays with the module that defines the exceptions. | `WorkflowDesignExceptionTranslator` (Workflows Design), `WorkflowPublishingExceptionTranslator` (Publishing) |
 | `IEndpointProblemWriter` | Single per owner; register keyed by owner id (unkeyed = fallback). | Writes every `EndpointProblem` — binder failures included — in the owner's established error shape, which is part of its published contract. | `WorkflowDesignProblemWriter`, `WorkflowPublishingProblemWriter`, `ActivitiesDesignProblemWriter` |
 
@@ -30,8 +30,21 @@ that turns the refusal into `SchemaWriteRefusalProblem.For`'s problem, so an own
 nothing of its own. A fault renderer that owns a shape end to end answers the refusal in that shape, from
 `SchemaWriteRefusalProblem.For` or with the code in the shape's own code member. An operation mapped with
 `containFailures: false` is answered by `MapUnboundOperation` itself, the only seam allowed to map one. The
-architecture guard `SchemaWriteRefusalMappingGuardTests` runs the refusal through every endpoint of each owner that
+architecture guard `EndpointFailureMappingGuardTests` runs the refusal through every endpoint of each owner that
 registers failure services of its own, and fails when an owner registers them without being checked.
+
+### Database outages
+
+A request that failed because the database was busy or could not be reached gets a 503, never a 500, and `Retry-After` unless it
+was a POST. `AddElsaEndpoints` registers one unkeyed fault renderer for it (`DatabaseOutageResponse`), asked after the owner's own
+renderers and before any translator. A renderer that answers every exception returns `false` for `DatabaseFailures.IsTemporary`, or
+answers the outage in its own shape, as Publishing and the run API do. A host calls `UseDatabaseOutageResponse` for what fails
+outside an endpoint, such as the sign-in check. `EndpointFailureMappingGuardTests` runs an outage through the same endpoints as a
+refusal.
+
+That check can't see what a handler catches itself. Code that catches every exception, or every `InvalidOperationException`, around a
+database call has to let `DatabaseFailures.IsTemporary` pass, because Entity Framework wraps an outage in one. A caught outage would
+tell the caller that a token, a permission or a request is wrong.
 
 ## Endpoint composition contracts
 

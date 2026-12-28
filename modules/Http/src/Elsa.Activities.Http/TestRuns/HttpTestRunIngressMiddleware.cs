@@ -5,6 +5,7 @@ using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Responding;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Http.Core.Routing;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -89,7 +90,7 @@ internal sealed class HttpTestRunIngressMiddleware(
         {
             throw;
         }
-        catch
+        catch (Exception exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             // Missing or unavailable authorization fails closed before resolving the target id.
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -228,7 +229,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             context.Response.StatusCode = StatusCodes.Status410Gone;
             return;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             context.Response.StatusCode = StatusCodes.Status409Conflict;
             return;
@@ -293,7 +294,7 @@ internal sealed class HttpTestRunIngressMiddleware(
             context.User = result.Principal;
             return context.User.Identities.Any(identity => identity.IsAuthenticated);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             return false;
         }

@@ -22,7 +22,7 @@ public sealed class RootBuildFileTests
         var parsed = MsBuildFile.Parse(File.ReadAllBytes(Path.Join(RepoRoot, file)));
 
         Assert.False(parsed.NamesEveryFile);
-        Assert.False(parsed.Names("essentials/src/Tasks/README.md", "essentials/src/Tasks/", file));
+        Assert.False(parsed.Names("essentials/src/Tasks/README.md", "essentials/src/Tasks/Elsa.Tasks.csproj", file));
         Assert.All(parsed.Imports, import => Assert.NotNull(RepositoryPath.Expand(import, string.Empty, string.Empty, "essentials/src/Tasks/")));
     }
 

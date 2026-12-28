@@ -7,6 +7,7 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Core.Reconciliation;
+using Elsa.Locking.Core;
 using Elsa.Workflows.Design.Persistence.Core.Constants;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
@@ -345,6 +346,7 @@ public sealed class WorkflowsVersionReconcilerConvergenceTests : IAsyncLifetime
                 services.GetRequiredService<WorkflowsDesignDbContext>(),
                 services.GetRequiredService<IPersistenceAccessContextAccessor>(),
                 services.GetRequiredService<IDesignAtomicWriter>(),
+                services.GetRequiredService<IDistributedLockProvider>(),
                 [new NeverPublishedGuard()])
             .Execute(new DesignOperationKey($"permanent-delete-{Guid.NewGuid():N}"), DefinitionId));
 

@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -13,17 +13,19 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan deduplicationWindow, RootAdmissionPressure? pressure = null,
     OwnerWake? wake = null)
 {
-    private readonly AdmissionStore _store = new(create, wake);
+    private readonly AdmissionStore _admission = new(create, wake);
 
     // Work that nobody waits for gives up soon instead of holding what others need.
-    private readonly AdmissionStore _background = new(() =>
+    private readonly DeliveryStore _background = new(() =>
     {
         var db = create();
         db.Database.SetCommandTimeout(TimeSpan.FromSeconds(2));
         return db;
     }, wake);
 
-    internal AdmissionStore Store => _store;
+    internal DeliveryStore Store => _admission.Delivery;
+
+    internal IProtectedStartStore ProtectedStarts => _admission;
 
     internal RootAdmissionPressure? Pressure => pressure;
 
@@ -40,24 +42,24 @@ internal sealed partial class RootAdmission(Func<EngineDb> create, TimeSpan dedu
     /// <summary>Admits a start, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> StartAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
-        new RootStartAdmission(_store, deduplicationWindow, pressure).AdmitAsync(start, token, reserved);
+        new RootStartAdmission(_admission, deduplicationWindow, pressure).AdmitAsync(start, token, reserved);
 
     /// <summary>Admits a start whose executable the host protects first.</summary>
     internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect, CancellationToken token,
-        CancellationToken caller) => new ProtectedRootAdmission(_store, deduplicationWindow, pressure).AdmitAsync(start, protect, token, caller);
+        CancellationToken caller) => new ProtectedRootAdmission(ProtectedStarts, deduplicationWindow, pressure).AdmitAsync(start, protect, token, caller);
 
     /// <inheritdoc cref="ExclusiveStarts.ClaimAsync"/>
     internal Task<string?> ClaimExclusiveKeyAsync(string tenant, string reference, string exclusiveKey, CancellationToken token) =>
-        _store.RunAsync((store, ct) => ExclusiveStarts.ClaimAsync(store, tenant, reference, exclusiveKey, ct), token);
+        Store.RunAsync((store, ct) => ExclusiveStarts.ClaimAsync(store, tenant, reference, exclusiveKey, ct), token);
 
     /// <summary>Admits a message for one workflow, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> SendAsync(DirectMessage message, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
-        new MessageAdmission(_store, deduplicationWindow, pressure).AdmitAsync(message, token, reserved);
+        new MessageAdmission(Store, deduplicationWindow, pressure).AdmitAsync(message, token, reserved);
 
     /// <summary>Admits an operator command, or returns null when its caller stopped waiting first.</summary>
     /// <param name="reserved">An attempt that the caller of this method already began.</param>
     internal Task<Contract.Admission?> OperateAsync(OperatorCommandRequest command, CancellationToken token,
         RootAdmissionPressure.Attempt? reserved = null) =>
-        new OperatorAdmission(_store, deduplicationWindow, pressure).AdmitAsync(command, token, reserved);
+        new OperatorAdmission(Store, deduplicationWindow, pressure).AdmitAsync(command, token, reserved);
 }

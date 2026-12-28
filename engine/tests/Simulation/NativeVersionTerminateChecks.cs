@@ -1,13 +1,14 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using PublicModel = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using PublicModel = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using WorkflowRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -34,7 +35,7 @@ internal static class NativeVersionTerminateChecks
         var bound = ContractScopes.Bind("native-version-terminate");
         var requests = new Requests("version-terminate");
         var ingress = new InMemoryIngress(store, requests, "successor",
-            (_, command) => command is Contract.Kinds.Terminate or Contract.Kinds.Delete or Contract.Kinds.Suspend);
+            (_, command) => command is ActorCore.Kinds.Terminate or ActorCore.Kinds.Delete or ActorCore.Kinds.Suspend);
         var reads = new ActorList(store, 16);
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow("root", TestWf.Parallel("parallel", null,
@@ -49,7 +50,7 @@ internal static class NativeVersionTerminateChecks
         var nextActor = new Workflow(withoutMetadata ? [new StateOnlyNative(reader)] : [reader]);
         var opened = await new WorkflowRuntime(ingress, reads).StartAsync(bound, "start", NativeExecutionModel.Start("root"));
         var reference = opened.Actor ?? throw new InvalidOperationException("The workflow start was refused.");
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         var root = store.FoundationTarget(bound.Tenant, reference.Id)!.Id;
         var terminal = new List<TurnCommit>();
         var wire = new CountingStore(store, () => { }, (batch, landed) =>
@@ -61,7 +62,7 @@ internal static class NativeVersionTerminateChecks
 
         string child;
         InstanceRow saved;
-        Contract.ActorHeader savedHeader;
+        ActorCore.ActorHeader savedHeader;
         long originalGrowth;
         await using (var first = await Own("writer", firstActor))
         {
@@ -109,7 +110,7 @@ internal static class NativeVersionTerminateChecks
         var successorActor = fallback ? new Workflow([]) : nextActor;
         var priorRevision = saved.Revision;
         var retainedHeader = savedHeader;
-        Task<Contract.Reply>? terminationReply = null;
+        Task<ActorCore.Reply>? terminationReply = null;
         if (fallback)
             await Send("ordinary", "before-terminate", "pending");
         if (kind == Kind.NativeUpgrade)
@@ -130,7 +131,7 @@ internal static class NativeVersionTerminateChecks
         if (withoutMetadata)
         {
             var selected = (await reads.GetAsync(bound, reference))!.Selection;
-            await Send("suspend", Contract.Kinds.Suspend, new Contract.OperatorCommand(selected));
+            await Send("suspend", ActorCore.Kinds.Suspend, new ActorCore.OperatorCommand(selected));
             await DriveUntil(successor, () => Row(root)!.Revision > saved.Revision);
             var suspended = Row(root)!;
             retainedHeader = (await reads.GetAsync(bound, reference))!.Header;
@@ -179,16 +180,16 @@ internal static class NativeVersionTerminateChecks
         {
             var selected = (await reads.GetAsync(bound, reference))!.Selection;
             if (withoutMetadata)
-                await Send("terminate", Contract.Kinds.Terminate, new Contract.OperatorCommand(selected));
+                await Send("terminate", ActorCore.Kinds.Terminate, new ActorCore.OperatorCommand(selected));
             else
-                terminationReply = ingress.RequestAsync(bound, target, "terminate", Contract.Kinds.Terminate,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(selected, ThenDelete: true, ExpectedTarget: reference)),
-                    null, new Contract.RequestOptions(null, now + 1_000)).AsTask();
+                terminationReply = ingress.RequestAsync(bound, target, "terminate", ActorCore.Kinds.Terminate,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected, ThenDelete: true, ExpectedTarget: reference)),
+                    null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask();
         }
         async Task Send(string id, string kind, object payload)
         {
             var result = await ingress.SendAsync(bound, target, id, kind, JsonSerializer.Serialize(payload));
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The fixture delivery '{id}' was refused: {result.Reason}.");
         }
         async Task<IScopeActivation> Own(string node, Workflow actor) =>
@@ -204,7 +205,7 @@ internal static class NativeVersionTerminateChecks
     }
 
     private static NativeState State(InstanceRow row) => JsonSerializer.Deserialize<NativeState>(row.State)!;
-    private static bool HasNativeHeader(Contract.ActorHeader header, int version, bool suspended = false)
+    private static bool HasNativeHeader(ActorCore.ActorHeader header, int version, bool suspended = false)
     {
         using var document = JsonDocument.Parse(header.TypeData);
         var value = document.RootElement;
@@ -213,7 +214,7 @@ internal static class NativeVersionTerminateChecks
             !header.Labels.ContainsKey("version");
     }
 
-    private static int HeaderBytes(Contract.ActorHeader header) => Encoding.UTF8.GetByteCount(header.TypeData) +
+    private static int HeaderBytes(ActorCore.ActorHeader header) => Encoding.UTF8.GetByteCount(header.TypeData) +
         header.Labels.Sum(pair => Encoding.UTF8.GetByteCount(pair.Key) + Encoding.UTF8.GetByteCount(pair.Value));
 
     private sealed class Replies(Requests requests) : IReplyTransport
@@ -229,8 +230,8 @@ internal static class NativeVersionTerminateChecks
         public object CreateState(PublicModel.WorkflowStart start) => model.CreateState(start);
         public object UpgradeState(string state, int fromVersion) => model.UpgradeState(state, fromVersion);
         public ValueTask TurnAsync(PublicModel.ITurn turn, CancellationToken token) => model.TurnAsync(turn, token);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => model.ExecuteJobAsync(job, token);
-        public Contract.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => model.ExecuteJobAsync(job, token);
+        public ActorCore.RestorePlan RestoreWaits(PublicModel.InstanceInfo instance, object state) => model.RestoreWaits(instance, state);
         public long TerminalGrowth(PublicModel.InstanceInfo instance, object state) => 0;
     }
 

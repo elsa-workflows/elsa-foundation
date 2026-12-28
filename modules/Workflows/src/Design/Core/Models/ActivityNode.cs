@@ -45,8 +45,7 @@ public sealed record ActivityNode(
 
     /// <summary>
     /// The per-node lost-update setting (spec 1221 FR-012): <see cref="Primitives.Models.LostUpdateMode.Fault"/> opts this
-    /// node in to strict read-modify-write. The default is omitted to preserve existing authored JSON. A node whose activity
-    /// type declares <c>Fault</c> stays <c>Fault</c>. Engineers set it through the design API; the workflow designer does
+    /// node in to strict read-modify-write. The default is omitted to preserve existing authored JSON. Engineers set it through the design API; the workflow designer does
     /// not offer it to authors (ADR 0092 decision 6).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

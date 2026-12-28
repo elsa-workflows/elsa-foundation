@@ -1,6 +1,6 @@
 using System.Reflection;
 using Elsa.AI.Persistence.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 namespace Elsa.AI.Persistence.Tests;
 

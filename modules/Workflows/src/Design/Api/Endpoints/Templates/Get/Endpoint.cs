@@ -13,7 +13,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Templates.Get;
 
 [Get("templates/{templateId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IWorkflowTemplateStore? store = null) : ApiEndpoint<GetWorkflowTemplate, WorkflowTemplateView>
+internal sealed class Endpoint(IWorkflowTemplateStore? store = null) : ApiEndpoint<GetWorkflowTemplate, WorkflowTemplateView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowTemplatesGet";
     public override async Task<WorkflowTemplateView> HandleAsync(GetWorkflowTemplate request, CancellationToken cancellationToken) =>

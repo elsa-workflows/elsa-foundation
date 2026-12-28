@@ -1,48 +1,49 @@
 using System.Data.Common;
-using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 internal sealed class ServerRootIngress(RootAdmission admission, string actorType,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeTerminate = null,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeDelete = null,
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeTerminate = null,
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeDelete = null,
     (Requests Requests, string Node, Func<long> Clock)? heldOperators = null,
-    Func<Contract.BoundScope, Contract.ActorRef, bool>? authorizeRecover = null) : Contract.IIngress
+    Func<Contract.BoundScope, ActorCore.ActorRef, bool>? authorizeRecover = null) : Contract.IIngress
 {
-    public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-        string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+    public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
     {
         try { return await SendCoreAsync(scope, target, id, kind, payload, options, cancellationToken); }
         catch (RootAdmissionRefused refusal) { return refusal.Admission; }
     }
 
-    private async ValueTask<Contract.Admission> SendCoreAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-        string? payload, Contract.AddOptions? options, CancellationToken cancellationToken)
+    private async ValueTask<ActorCore.Admission> SendCoreAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        string? payload, ActorCore.AddOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(kind);
-        if (target is Contract.Target.Event publish)
+        if (target is ActorCore.Target.Event publish)
             return await admission.PublishPublicEventAsync(scope.Tenant, publish.CorrelationKey, id, payload, options, cancellationToken);
-        if (Contract.Kinds.IsCommand(kind))
+        if (ActorCore.Kinds.IsCommand(kind))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return target is Contract.Target.Ref exact && Authorizes(scope, exact.Actor, kind)
+            return target is ActorCore.Target.Ref exact && Authorizes(scope, exact.Actor, kind)
                 ? (await OperateAsync(scope, exact.Actor, id, kind, payload, options, cancellationToken))!
-                : new(Contract.AdmissionOutcome.Refused);
+                : new(ActorCore.AdmissionOutcome.Refused);
         }
-        if (target is Contract.Target.Start start)
+        if (target is ActorCore.Target.Start start)
         {
             var spec = start.Spec;
-            if (kind != Contract.Kinds.Start || payload is not null || spec.Type != actorType || spec.Ephemeral ||
+            if (kind != ActorCore.Kinds.Start || payload is not null || spec.Type != actorType || spec.Ephemeral ||
                 !Enum.IsDefined(spec.History))
                 throw new NotSupportedException("The preview starts durable roots of its configured actor type.");
             if (!FoundationMetadataLimits.IsOutsideMessageId(id))
-                return new(Contract.AdmissionOutcome.Refused);
-            if (!StartLabels.TryEncode(spec.Labels, out var labels)) return new(Contract.AdmissionOutcome.Refused);
+                return new(ActorCore.AdmissionOutcome.Refused);
+            if (!StartLabels.TryEncode(spec.Labels, out var labels)) return new(ActorCore.AdmissionOutcome.Refused);
             try
             {
                 return (await admission.StartAsync(new(scope.Tenant, id, StartSpec.ForRoot(spec, labels))
@@ -52,10 +53,10 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             }
             catch (MetadataLimitExceeded)
             {
-                return new(Contract.AdmissionOutcome.Refused);
+                return new(ActorCore.AdmissionOutcome.Refused);
             }
         }
-        if (target is not Contract.Target.Ref direct || FoundationMetadataLimits.IsReservedKind(kind))
+        if (target is not ActorCore.Target.Ref direct || FoundationMetadataLimits.IsReservedKind(kind))
             throw new NotSupportedException("The preview supports ordinary input addressed to a root reference.");
         return (await admission.SendAsync(new(scope.Tenant, direct.Actor.Id, id, kind, payload)
         {
@@ -63,47 +64,47 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         }, cancellationToken))!;
     }
 
-    internal bool Authorizes(Contract.BoundScope scope, Contract.ActorRef actor, string kind) =>
+    internal bool Authorizes(Contract.BoundScope scope, ActorCore.ActorRef actor, string kind) =>
         FoundationRootCreator.IsGeneratedReference(actor.Id) && (kind switch
         {
-            Contract.Kinds.Terminate => authorizeTerminate,
-            Contract.Kinds.Delete => authorizeDelete,
-            Contract.Kinds.Recover => authorizeRecover,
+            ActorCore.Kinds.Terminate => authorizeTerminate,
+            ActorCore.Kinds.Delete => authorizeDelete,
+            ActorCore.Kinds.Recover => authorizeRecover,
             _ => null
         })?.Invoke(scope, actor) == true;
 
     /// <summary>Null when the caller stopped waiting before the command was admitted.</summary>
-    private async Task<Contract.Admission?> OperateAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
-        string kind, string? payload, Contract.AddOptions? options, CancellationToken token, HeldReply? reply = null)
+    private async Task<ActorCore.Admission?> OperateAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
+        string kind, string? payload, ActorCore.AddOptions? options, CancellationToken token, HeldReply? reply = null)
     {
         if (!FoundationMetadataLimits.IsOutsideMessageId(id) || payload is null || payload.Length > 2_048)
-            return new(Contract.AdmissionOutcome.Refused);
+            return new(ActorCore.AdmissionOutcome.Refused);
 
         var command = RootAdmissionWire.ReadOperatorCommand(payload);
         if (command is not { Handles: null, Reason: null } ||
-            command.Mode != Contract.RecoverMode.Resume && (kind != Contract.Kinds.Recover || command.Mode != Contract.RecoverMode.Retry) ||
-            kind == Contract.Kinds.Recover && options?.DueAt is not null)
-            return new(Contract.AdmissionOutcome.Refused);
+            command.Mode != ActorCore.RecoverMode.Resume && (kind != ActorCore.Kinds.Recover || command.Mode != ActorCore.RecoverMode.Retry) ||
+            kind == ActorCore.Kinds.Recover && options?.DueAt is not null)
+            return new(ActorCore.AdmissionOutcome.Refused);
         if (command.ExpectedTarget is { } selected && selected != actor)
-            return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch);
-        if (command.ThenDelete && (kind != Contract.Kinds.Terminate || command.ExpectedTarget != actor ||
+            return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch);
+        if (command.ThenDelete && (kind != ActorCore.Kinds.Terminate || command.ExpectedTarget != actor ||
             authorizeDelete?.Invoke(scope, actor) != true))
-            return new(Contract.AdmissionOutcome.Refused);
+            return new(ActorCore.AdmissionOutcome.Refused);
         if (command.Selection is not { Length: > 0 } selection)
-            return new(Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection);
+            return new(ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection);
         return await admission.OperateAsync(new(scope.Tenant, actor.Id, id, kind, selection)
         {
             Due = options?.DueAt, KeepFor = options?.KeepFor, ThenDelete = command.ThenDelete, Reply = reply,
-            RetryFailedDelivery = command.Mode == Contract.RecoverMode.Retry
+            RetryFailedDelivery = command.Mode == ActorCore.RecoverMode.Retry
         }, token);
     }
 
-    internal Task<Contract.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor, string id,
-        string kind, string? payload, Contract.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
+    internal Task<ActorCore.Admission?> AdmitHeldOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id,
+        string kind, string? payload, ActorCore.AddOptions? add, HeldRootRequest caller, CancellationToken token) =>
         OperateAsync(scope, actor, id, kind, payload, add, token, new(caller.Address, caller.Caller.Deadline));
 
-    public async ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-        string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+    public async ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
     {
         if (heldOperators is not { } host)
             throw new NotSupportedException("This ingress has no held operator requests.");
@@ -112,7 +113,7 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Inline || request.ReleaseBeforeCommit || request.Ambient is not null) return new(null, null, Error: "invalid operator request");
         if (add?.DueAt is not null) return new(null, null, Error: "requests cannot set a due time");
-        if (target is not Contract.Target.Ref exact || !Authorizes(scope, exact.Actor, kind))
+        if (target is not ActorCore.Target.Ref exact || !Authorizes(scope, exact.Actor, kind))
             return new(null, null, Error: "missing");
 
         long Remaining()
@@ -135,21 +136,21 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             await WaitUntilDeadlineAsync(Task.WhenAny(admissionTask, completion));
             if (completion.IsCompleted)
             {
-                admitted = admissionTask.IsCompletedSuccessfully && admissionTask.Result?.Outcome == Contract.AdmissionOutcome.Accepted;
+                admitted = admissionTask.IsCompletedSuccessfully && admissionTask.Result?.Outcome == ActorCore.AdmissionOutcome.Accepted;
                 return await PresentAsync(await completion);
             }
             if (!admissionTask.IsCompleted) return await TimeoutAsync();
 
             if (await admissionTask is not { } accepted) return await TimeoutAsync();
-            admitted = accepted.Outcome == Contract.AdmissionOutcome.Accepted;
+            admitted = accepted.Outcome == ActorCore.AdmissionOutcome.Accepted;
             if (Remaining() == 0) return await TimeoutAsync();
-            if (accepted.Outcome == Contract.AdmissionOutcome.Duplicate) return new(null, null, Error: "repeat");
-            if (accepted.Outcome == Contract.AdmissionOutcome.Refused)
+            if (accepted.Outcome == ActorCore.AdmissionOutcome.Duplicate) return new(null, null, Error: "repeat");
+            if (accepted.Outcome == ActorCore.AdmissionOutcome.Refused)
                 return new(null, null, Error: accepted.Reason switch
                 {
-                    Contract.RefusalReason.StaleSelection => "stale selection",
-                    Contract.RefusalReason.TargetMismatch => "target",
-                    Contract.RefusalReason.NodeBusy => "operator reply capacity",
+                    ActorCore.RefusalReason.StaleSelection => "stale selection",
+                    ActorCore.RefusalReason.TargetMismatch => "target",
+                    ActorCore.RefusalReason.NodeBusy => "operator reply capacity",
                     _ => "missing"
                 });
 
@@ -188,13 +189,13 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             }
         }
 
-        async ValueTask<Contract.Reply> TimeoutAsync()
+        async ValueTask<ActorCore.Reply> TimeoutAsync()
         {
             host.Requests.Timeout(open);
             return await PresentAsync(await completion);
         }
 
-        async ValueTask<Contract.Reply> PresentAsync(Reply answer)
+        async ValueTask<ActorCore.Reply> PresentAsync(Reply answer)
         {
             if (answer.Error == "timeout" && admitted)
             {
@@ -211,10 +212,10 @@ internal sealed class ServerRootIngress(RootAdmission admission, string actorTyp
             }
             if (answer.Item is CreationResult refusal)
                 return new(null, refusal.OwningOperation, Error: RefusalError(refusal.Result));
-            return new(answer.Channel, answer.Item, (Contract.ActorStatus?)answer.Status, answer.Error);
+            return new(answer.Channel, answer.Item, (ActorCore.ActorStatus?)answer.Status, answer.Error);
         }
 
-        async Task<Contract.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
+        async Task<ActorCore.ActorStatus?> ReadStatusAsync(TimeSpan allowance)
         {
             using var observation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             observation.CancelAfter(allowance);

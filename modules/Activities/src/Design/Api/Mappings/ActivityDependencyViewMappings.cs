@@ -3,7 +3,7 @@ using Elsa.Activities.Design.Core.Models;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public static class ActivityDependencyViewMappings
+internal static class ActivityDependencyViewMappings
 {
     public static ActivityDependencyPageView ToView(this ActivityDependencyPage page) => new(
         Reference(page.Root),

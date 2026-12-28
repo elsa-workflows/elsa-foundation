@@ -1,4 +1,4 @@
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -16,7 +16,6 @@ internal interface IRootDispatchHeaders
     bool SupportsChildren => false;
     Func<string, string>? ChildMessageHandle => null;
     string? ChildReference(string tenant, Elsa.Workflows.Engine.Durable.CreationAddress address) => null;
-    bool SettlesEndedMailbox { get; }
 }
 
 internal sealed partial class ActorAdapter

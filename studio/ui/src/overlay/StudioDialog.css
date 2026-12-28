@@ -35,10 +35,10 @@
   overflow: auto;
   overflow-wrap: anywhere;
   border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius-md);
-  background: var(--studio-surface);
+  border-radius: var(--studio-radius-lg);
+  background: var(--studio-surface-raised);
   color: var(--studio-text);
-  box-shadow: var(--studio-shadow-sm);
+  box-shadow: var(--studio-shadow-lg);
   padding: 20px;
 }
 
@@ -52,6 +52,16 @@
   animation: studio-dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.studio-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--studio-space-3);
+  margin: -20px -20px 2px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--studio-border);
+}
+
 .studio-dialog-title {
   margin: 0;
   overflow-wrap: anywhere;
@@ -61,16 +71,15 @@
   line-height: 1.3;
 }
 
-.studio-dialog[data-has-close] > .studio-dialog-title {
-  padding-inline-end: calc(var(--studio-control-height) + var(--studio-space-2));
-}
-
 .studio-dialog > .studio-dialog-close {
   position: absolute;
   inset-block-start: var(--studio-space-3);
   inset-inline-end: var(--studio-space-3);
-  width: var(--studio-control-height);
-  padding: 0;
+}
+
+.studio-dialog-header > .studio-dialog-close {
+  flex: none;
+  margin-inline-end: -4px;
 }
 
 .studio-dialog-message {

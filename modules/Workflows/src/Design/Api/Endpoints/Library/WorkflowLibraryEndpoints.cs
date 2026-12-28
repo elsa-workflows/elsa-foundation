@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Library;
 
 [Get("folders")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class FolderListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowFolders, WorkflowFolderPage>
+internal sealed class FolderListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowFolders, WorkflowFolderPage>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderList";
     public override async Task<WorkflowFolderPage> HandleAsync(ListWorkflowFolders request, CancellationToken cancellationToken)
@@ -30,7 +30,7 @@ public sealed class FolderListEndpoint(IWorkflowLibraryStore? store = null) : Ap
 
 [Get("folders/{folderId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class FolderGetEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<GetWorkflowFolder, WorkflowFolderDetail>
+internal sealed class FolderGetEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<GetWorkflowFolder, WorkflowFolderDetail>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderGet";
     public override async Task<WorkflowFolderDetail> HandleAsync(GetWorkflowFolder request, CancellationToken cancellationToken)
@@ -45,7 +45,7 @@ public sealed class FolderGetEndpoint(IWorkflowLibraryStore? store = null) : Api
 
 [Post("folders")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowFolder, WorkflowFolder>
+internal sealed class FolderCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowFolder, WorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderCreate";
     public override async Task<WorkflowFolder> HandleAsync(CreateWorkflowFolder request, CancellationToken cancellationToken)
@@ -59,7 +59,7 @@ public sealed class FolderCreateEndpoint(IWorkflowLibraryStore? store = null) : 
 
 [Post("folders/{folderId}/rename")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderRenameEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<RenameWorkflowFolder>
+internal sealed class FolderRenameEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<RenameWorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderRename";
     public override async Task HandleAsync(RenameWorkflowFolder request, CancellationToken cancellationToken)
@@ -73,7 +73,7 @@ public sealed class FolderRenameEndpoint(IWorkflowLibraryStore? store = null) : 
 
 [Post("folders/{folderId}/move")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderMoveEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<MoveWorkflowFolder>
+internal sealed class FolderMoveEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<MoveWorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderMove";
     public override async Task HandleAsync(MoveWorkflowFolder request, CancellationToken cancellationToken)
@@ -88,7 +88,7 @@ public sealed class FolderMoveEndpoint(IWorkflowLibraryStore? store = null) : Ap
 
 [Delete("folders/{folderId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<DeleteEmptyWorkflowFolder>
+internal sealed class FolderDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<DeleteEmptyWorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFolderDelete";
     public override async Task HandleAsync(DeleteEmptyWorkflowFolder request, CancellationToken cancellationToken)
@@ -102,7 +102,7 @@ public sealed class FolderDeleteEndpoint(IWorkflowLibraryStore? store = null) : 
 
 [Post("definitions/move")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class DefinitionFolderMoveEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<MoveWorkflowDefinitions>
+internal sealed class DefinitionFolderMoveEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<MoveWorkflowDefinitions>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryDefinitionFolderMove";
     public override Task HandleAsync(MoveWorkflowDefinitions request, CancellationToken cancellationToken) =>
@@ -111,7 +111,7 @@ public sealed class DefinitionFolderMoveEndpoint(IWorkflowLibraryStore? store = 
 
 [Get("definitions/page")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class DefinitionPageEndpoint(IWorkflowLibraryStore? store = null,
+internal sealed class DefinitionPageEndpoint(IWorkflowLibraryStore? store = null,
     IWorkflowDefinitionPublicationStateLookup? publicationStateLookup = null) : ApiEndpoint<ListWorkflowLibrary, WorkflowLibraryPageView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryDefinitionPage";
@@ -159,7 +159,7 @@ public sealed class DefinitionPageEndpoint(IWorkflowLibraryStore? store = null,
 
 [Get("definitions/{definitionId}/organization")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class OrganizationGetEndpoint(IWorkflowLibraryStore? store = null,
+internal sealed class OrganizationGetEndpoint(IWorkflowLibraryStore? store = null,
     IWorkflowDefinitionStore? definitions = null) : ApiEndpoint<GetWorkflowOrganization, WorkflowOrganizationView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryOrganizationGet";
@@ -172,7 +172,7 @@ public sealed class OrganizationGetEndpoint(IWorkflowLibraryStore? store = null,
 
 [Put("definitions/{definitionId}/organization")]
 [RequirePermission(WorkflowDesignPermissions.AssignTags)]
-public sealed class OrganizationReplaceEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ReplaceWorkflowTags, WorkflowOrganizationView>
+internal sealed class OrganizationReplaceEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ReplaceWorkflowTags, WorkflowOrganizationView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryOrganizationReplace";
     public override Task<WorkflowOrganizationView> HandleAsync(ReplaceWorkflowTags request, CancellationToken cancellationToken) =>
@@ -181,7 +181,7 @@ public sealed class OrganizationReplaceEndpoint(IWorkflowLibraryStore? store = n
 
 [Get("tags")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class TagListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowTags, WorkflowTagPageView>
+internal sealed class TagListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowTags, WorkflowTagPageView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryTagList";
     public override Task<WorkflowTagPageView> HandleAsync(ListWorkflowTags request, CancellationToken cancellationToken) =>
@@ -190,7 +190,7 @@ public sealed class TagListEndpoint(IWorkflowLibraryStore? store = null) : ApiEn
 
 [Get("tags/{tagId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class TagGetEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<GetWorkflowTag, WorkflowTag>
+internal sealed class TagGetEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<GetWorkflowTag, WorkflowTag>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryTagGet";
     public override async Task<WorkflowTag> HandleAsync(GetWorkflowTag request, CancellationToken cancellationToken) =>
@@ -200,7 +200,7 @@ public sealed class TagGetEndpoint(IWorkflowLibraryStore? store = null) : ApiEnd
 
 [Post("tags")]
 [RequirePermission(WorkflowDesignPermissions.ManageTags)]
-public sealed class TagCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowTag, WorkflowTag>
+internal sealed class TagCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowTag, WorkflowTag>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryTagCreate";
     public override Task<WorkflowTag> HandleAsync(CreateWorkflowTag request, CancellationToken cancellationToken) =>
@@ -209,7 +209,7 @@ public sealed class TagCreateEndpoint(IWorkflowLibraryStore? store = null) : Api
 
 [Put("tags/{tagId}")]
 [RequirePermission(WorkflowDesignPermissions.ManageTags)]
-public sealed class TagUpdateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SaveWorkflowTag, WorkflowTag>
+internal sealed class TagUpdateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SaveWorkflowTag, WorkflowTag>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryTagUpdate";
     public override async Task<WorkflowTag> HandleAsync(SaveWorkflowTag request, CancellationToken cancellationToken)
@@ -223,7 +223,7 @@ public sealed class TagUpdateEndpoint(IWorkflowLibraryStore? store = null) : Api
 
 [Post("tags/bulk")]
 [RequirePermission(WorkflowDesignPermissions.AssignTags)]
-public sealed class TagBulkEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<WorkflowTagBulkEdit, IReadOnlyList<WorkflowTagEditOutcome>>
+internal sealed class TagBulkEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<WorkflowTagBulkEdit, IReadOnlyList<WorkflowTagEditOutcome>>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryTagBulk";
     public override Task<IReadOnlyList<WorkflowTagEditOutcome>> HandleAsync(WorkflowTagBulkEdit request, CancellationToken cancellationToken) =>
@@ -232,7 +232,7 @@ public sealed class TagBulkEndpoint(IWorkflowLibraryStore? store = null) : ApiEn
 
 [Get("views")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class ViewListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowViews, WorkflowLibraryViewsView>
+internal sealed class ViewListEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<ListWorkflowViews, WorkflowLibraryViewsView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryViewList";
     public override Task<WorkflowLibraryViewsView> HandleAsync(ListWorkflowViews request, CancellationToken cancellationToken) =>
@@ -241,7 +241,7 @@ public sealed class ViewListEndpoint(IWorkflowLibraryStore? store = null) : ApiE
 
 [Post("views")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class ViewCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowView, WorkflowLibraryViewView>
+internal sealed class ViewCreateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<CreateWorkflowView, WorkflowLibraryViewView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryViewCreate";
     public override Task<WorkflowLibraryViewView> HandleAsync(CreateWorkflowView request, CancellationToken cancellationToken) =>
@@ -250,7 +250,7 @@ public sealed class ViewCreateEndpoint(IWorkflowLibraryStore? store = null) : Ap
 
 [Put("views/{viewId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class ViewUpdateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SaveWorkflowView, WorkflowLibraryViewView>
+internal sealed class ViewUpdateEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SaveWorkflowView, WorkflowLibraryViewView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryViewUpdate";
     public override Task<WorkflowLibraryViewView> HandleAsync(SaveWorkflowView request, CancellationToken cancellationToken) =>
@@ -259,7 +259,7 @@ public sealed class ViewUpdateEndpoint(IWorkflowLibraryStore? store = null) : Ap
 
 [Delete("views/{viewId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class ViewDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<DeleteWorkflowView>
+internal sealed class ViewDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<DeleteWorkflowView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryViewDelete";
     public override async Task HandleAsync(DeleteWorkflowView request, CancellationToken cancellationToken)
@@ -273,7 +273,7 @@ public sealed class ViewDeleteEndpoint(IWorkflowLibraryStore? store = null) : Ap
 
 [Put("definitions/{definitionId}/favorite")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class FavoritePutEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SetWorkflowFavorite>
+internal sealed class FavoritePutEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SetWorkflowFavorite>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFavoritePut";
     public override Task HandleAsync(SetWorkflowFavorite request, CancellationToken cancellationToken) =>
@@ -282,7 +282,7 @@ public sealed class FavoritePutEndpoint(IWorkflowLibraryStore? store = null) : A
 
 [Delete("definitions/{definitionId}/favorite")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class FavoriteDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SetWorkflowFavorite>
+internal sealed class FavoriteDeleteEndpoint(IWorkflowLibraryStore? store = null) : ApiEndpoint<SetWorkflowFavorite>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowLibraryFavoriteDelete";
     public override Task HandleAsync(SetWorkflowFavorite request, CancellationToken cancellationToken) =>

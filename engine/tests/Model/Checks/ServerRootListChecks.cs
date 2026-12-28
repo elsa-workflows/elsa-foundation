@@ -1,12 +1,13 @@
 using Elsa.Workflows.Engine.Actors;
 using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Actor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using PublicKinds = Elsa.Workflows.Engine.Contracts.Kinds;
+using PublicKinds = Elsa.Actors.Core.Kinds;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -18,12 +19,12 @@ internal static class ServerRootListChecks
         new Dictionary<string, string> { ["definition"] = DirectApprovalWorkflow.Definition, [NativeLabels.CorrelationId] = CorrelationId },
         Parked: false);
 
-    internal static async Task<int> RunAsync(bool inBatch, PageToken? saved)
+    internal static async Task<int> RunAsync(PageToken? saved)
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
@@ -37,7 +38,7 @@ internal static class ServerRootListChecks
             Check(empty, "Use an empty database dedicated to the actor-list fixture.");
             await ProductStore.PrepareAsync(Open, ct);
         }
-        var reads = new RootReads(store, await admission.OpenJournalCursorAsync(ct), 2);
+        var reads = store.OpenRootReads(await admission.OpenJournalCursorAsync(ct), 2);
         var foundation = new ServerFoundation(admission, reads, Actor.ActorType, (scope, _) => scope == blue);
         var api = await ProductStore.OpenReadsAsync(store, Open, ct, pageSize: 2);
 
@@ -119,7 +120,7 @@ internal static class ServerRootListChecks
         await Send(blue, unusual, "odd-labels", "unused");
         var image = (await store.ReadFirstRootAsync(blue.Tenant, unusual.Id, ct))!;
         var input = (await admission.ReadPendingDirectAsync(blue.Tenant, unusual.Id, ct)).Single();
-        var writer = new EfStore(Open, fenceInBatch: inBatch);
+        var writer = new EfStore(Open);
         await writer.PrepareOwnerAsync(ct);
         writer.BindWorkerNode();
         await writer.HeartbeatAsync("list-metadata", Defaults.Lease, ct);
@@ -149,6 +150,31 @@ internal static class ServerRootListChecks
         }
         Check((await api.ListAsync(blue, new(Labels: new Dictionary<string, string> { ["\0"] = "\uFFFD" }), cancellationToken: ct)).Items.Count == 0,
             "escaped label values cannot match a different value or a different key");
+
+        // A stale index entry must never substitute for the exact label. Use the same keys as the five approvals.
+        var definitionKey = await db.Database.SqlQuery<byte[]>($"""
+            SELECT "DefinitionKey" AS "Value" FROM "elsa_engine_actor_list"
+            WHERE "Tenant" = {blue.Tenant} AND "Reference" = {approvals[0].Id}
+            """).SingleAsync(ct);
+        var correlationKey = await db.Database.SqlQuery<byte[]>($"""
+            SELECT "CorrelationKey" AS "Value" FROM "elsa_engine_actor_list"
+            WHERE "Tenant" = {blue.Tenant} AND "Reference" = {approvals[0].Id}
+            """).SingleAsync(ct);
+        Check(await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "elsa_engine_actor_list" SET "DefinitionKey" = {definitionKey}, "CorrelationKey" = {correlationKey}
+            WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}
+            """, ct) == 1, "an unrelated actor has the same search keys as the approvals");
+        foreach (var label in query.Labels!)
+        {
+            var filter = new ActorQuery(Labels: new Dictionary<string, string> { [label.Key] = label.Value });
+            var matches = await Collect(blue, filter);
+            Check(matches.Count == approvals.Count && matches.Select(item => item.Header.Ref).ToHashSet().SetEquals(approvals),
+                $"the {label.Key} index still requires an exact label match");
+        }
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "elsa_engine_actor_list" SET "DefinitionKey" = NULL, "CorrelationKey" = NULL
+            WHERE "Tenant" = {blue.Tenant} AND "Reference" = {unusual.Id}
+            """, ct);
 
         var rollbackFilter = new ActorQuery(Labels: new Dictionary<string, string> { ["transient"] = "rollback" });
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))

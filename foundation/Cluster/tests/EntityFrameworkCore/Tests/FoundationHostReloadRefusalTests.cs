@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Elsa.Cluster.Fixtures.MigratingModule;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using static Elsa.Cluster.EntityFrameworkCore.Tests.FeedLoadedModuleHost;
 
@@ -15,7 +15,7 @@ namespace Elsa.Cluster.EntityFrameworkCore.Tests;
 /// refusal, and the same process then reloads.
 /// </summary>
 /// <remarks>
-/// The host carries and shares <c>Elsa.Persistence.EntityFramework</c> (#2151), so the module binds the host's copy and the
+/// The host carries and shares <c>Elsa.Persistence.EntityFrameworkCore</c> (#2151), so the module binds the host's copy and the
 /// feed offers none: only the module is packed. The host recognises the refusal by the interface it shares, naming no EF type.
 /// </remarks>
 [Collection(FoundationHostCollection.Name)]
@@ -65,13 +65,6 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         File.Copy(Snapshot, _file, overwrite: true);
         Assert.DoesNotContain(MigratingModule.AddedColumn, await ColumnsAsync(), StringComparer.Ordinal);
 
-        // A change to the feed makes the host reconcile and reload its shell on its own, which the pending migration refuses, and
-        // the host says so on its log, for whoever reads that instead of a response. The older package is one the host does not
-        // switch to, so the reload is all that reaches the shell.
-        File.Copy(migrating.Package(1), Path.Join(_host.PackagesDirectory, Path.GetFileName(migrating.Package(1))));
-        await HostLogsAsync($"Reloading shell '{ShellName}' after a Nuplane reconcile was refused");
-        Assert.Contains(MigratingModule.AddColor, _host.Output, StringComparison.Ordinal);
-
         await AssertRefusedThenAppliedThenReloadedAsync(runningVersion: "2.0.0 generation 1");
     }
 
@@ -91,7 +84,9 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         Assert.Equal((HttpStatusCode.OK, "1.0.0 generation 1"), await Version());
 
         File.Copy(migrating.Package(2), Path.Join(_host.PackagesDirectory, Path.GetFileName(migrating.Package(2))));
+        // The host's own reload has no response to answer: its log says what was refused.
         await HostLogsAsync($"Reloading shell '{ShellName}' after a Nuplane reconcile was refused");
+        Assert.Contains(MigratingModule.AddColor, _host.Output, StringComparison.Ordinal);
 
         await AssertRefusedThenAppliedThenReloadedAsync(runningVersion: "1.0.0 generation 1");
     }
@@ -156,7 +151,7 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         Assert.Equal((HttpStatusCode.OK, runningVersion), await Version());
 
         // The real tool, against the host's own directory: it finds the module through the host's own copy of
-        // Elsa.Persistence.EntityFramework, in that directory's output, and the package set the host last reconciled.
+        // Elsa.Persistence.EntityFrameworkCore, in that directory's output, and the package set the host last reconciled.
         await ApplyAsync();
         Assert.Contains(MigratingModule.AddedColumn, await ColumnsAsync(), StringComparer.Ordinal);
 
@@ -203,7 +198,7 @@ public sealed class FoundationHostReloadRefusalTests(FoundationHostFeed feed, Mi
         var settings = new Dictionary<string, string>
         {
             // A second feed beside the host's own `packages` one, which resolves what the package there depends on and holds
-            // nothing the host loads on its own account: the host carries EF Core and Elsa.Persistence.EntityFramework itself.
+            // nothing the host loads on its own account: the host carries EF Core and Elsa.Persistence.EntityFrameworkCore itself.
             ["Nuplane:Setup:Feeds:1:Name"] = "closure",
             ["Nuplane:Setup:Feeds:1:DirectoryPath"] = feed.ClosureDirectory,
             ["Nuplane:Capabilities:ef-provider"] = "Sqlite",

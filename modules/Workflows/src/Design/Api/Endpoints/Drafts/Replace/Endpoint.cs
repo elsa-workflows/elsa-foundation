@@ -18,7 +18,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Replace;
 
 [Put("drafts/{draftId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionDraftStore draftStore,
     IUpdateDraftCommand updateDraftCommand,
     ICredentialLiteralValidator credentialLiterals) : ApiEndpoint<ReplaceDraft, WorkflowDraftView>

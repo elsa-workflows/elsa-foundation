@@ -11,7 +11,7 @@ using Elsa.Expressions.JavaScript.Jint;
 using Elsa.Locking.FileSystem;
 using Elsa.Persistence.Core.Extensions;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Serialization.SystemText;
 using Elsa.Tasks;
 using Elsa.Workflows.Design.Validations;
@@ -20,12 +20,12 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 

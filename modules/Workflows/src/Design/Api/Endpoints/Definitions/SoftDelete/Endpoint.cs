@@ -1,9 +1,5 @@
 using Elsa.Api.AspNetCore;
-using Elsa.Events.Core.Contracts;
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Mediator.Core.Contracts;
-using Elsa.Mediator.Core.Models;
-using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Design.Api.Authorization;
 using Elsa.Workflows.Design.Api.Models;
@@ -11,6 +7,7 @@ using Elsa.Workflows.Design.Api.Projections;
 using Elsa.Workflows.Design.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
+using Elsa.Workflows.Design.Persistence.Core.Models;
 using Elsa.Workflows.Design.Persistence.Core.Services;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core;
@@ -21,7 +18,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.SoftDelete;
 
 [Delete("definitions/{definitionId}")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionStore definitionStore,
     ISaveWorkflowDefinitionCommand saveCommand,
     TimeProvider timeProvider) : ApiEndpoint<SoftDeleteDefinition>

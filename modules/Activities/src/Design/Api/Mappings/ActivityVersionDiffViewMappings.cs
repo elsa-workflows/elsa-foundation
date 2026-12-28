@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Elsa.Activities.Design.Api.Models;
 
-public static class ActivityVersionDiffViewMappings
+internal static class ActivityVersionDiffViewMappings
 {
     public static ActivityVersionDiffView ToView(this ActivityVersionDiff diff) => new(
         Identity(diff.From),

@@ -37,6 +37,22 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
   });
 }
 
+test.describe("event times", () => {
+  test.use({ locale: "en-CA", timezoneId: "UTC" });
+  for (const width of [390, 1440]) test(`a long 12-hour time stays on one line at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&timeline-entries");
+    const time = (await openRunEvents(page)).getByRole("list", { name: "Run history events", exact: true }).locator("time").first();
+    await expect(time).toHaveText(/^10:00:00\sa\.m\.$/);
+    const lines = await time.evaluate(element => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return new Set([...text.getClientRects()].map(line => line.top)).size;
+    });
+    expect(lines).toBe(1);
+  });
+});
+
 for (const width of [360, 1440]) test(`the panel of a run shows all its tab names at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 });
   await page.goto("/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&timeline-entries&run-variables&theme=light");

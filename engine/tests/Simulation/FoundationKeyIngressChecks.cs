@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -18,39 +18,39 @@ internal static class FoundationKeyIngressChecks
         var scope = ContractScopes.Bind("acme");
         var other = ContractScopes.Bind("other");
         var edge = new OrdinaryIngress(store);
-        var options = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(40));
-        var spec = new Contract.StartSpec("key-ingress", "one", "input");
-        var wrongKind = await edge.SendAsync(scope, new Contract.Target.Key("Invoice", spec), "op-1", "note", options: options);
-        var extraPayload = await edge.SendAsync(scope, new Contract.Target.Key("Invoice", spec), "op-1", Contract.Kinds.Start, "extra", options);
-        check(wrongKind.Outcome == Contract.AdmissionOutcome.Refused && extraPayload.Outcome == Contract.AdmissionOutcome.Refused &&
+        var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(40));
+        var spec = new ActorCore.StartSpec("key-ingress", "one", "input");
+        var wrongKind = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-1", "note", options: options);
+        var extraPayload = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-1", ActorCore.Kinds.Start, "extra", options);
+        check(wrongKind.Outcome == ActorCore.AdmissionOutcome.Refused && extraPayload.Outcome == ActorCore.AdmissionOutcome.Refused &&
             store.Messages.Count == 0, "a keyed root requires the ordinary Start shape and leaves no provisional creator");
-        var first = await edge.SendAsync(scope, new Contract.Target.Key("Invoice", spec), "op-1", Contract.Kinds.Start, options: options);
-        var retry = await edge.SendAsync(scope, new Contract.Target.Key("INVOICE", spec), "op-1", Contract.Kinds.Start, options: options);
-        var foreign = await edge.SendAsync(other, new Contract.Target.Key("invoice", spec), "op-1", Contract.Kinds.Start, options: options);
-        var conflict = await edge.SendAsync(scope, new Contract.Target.Key("invoice", spec with { Input = "different" }), "op-1", Contract.Kinds.Start, options: options);
-        var upper = await edge.SendAsync(scope, new Contract.Target.Key("invoice", spec), "OP-1", Contract.Kinds.Start, options: options);
+        var first = await edge.SendAsync(scope, new ActorCore.Target.Key("Invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
+        var retry = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE", spec), "op-1", ActorCore.Kinds.Start, options: options);
+        var foreign = await edge.SendAsync(other, new ActorCore.Target.Key("invoice", spec), "op-1", ActorCore.Kinds.Start, options: options);
+        var conflict = await edge.SendAsync(scope, new ActorCore.Target.Key("invoice", spec with { Input = "different" }), "op-1", ActorCore.Kinds.Start, options: options);
+        var upper = await edge.SendAsync(scope, new ActorCore.Target.Key("invoice", spec), "OP-1", ActorCore.Kinds.Start, options: options);
         var reference = first.Actor!.Value;
         var oldAddress = store.Messages.Values.Single(row => row.Message.Start?.Creation is not null &&
             store.ReferenceFor(scope.Tenant, new(row.Message.Target.Id, 1)) == reference.Id).Message.Target;
-        var equivalent = first.Outcome == Contract.AdmissionOutcome.Accepted &&
-            retry is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var same } && same == reference &&
-            foreign.Actor != reference && conflict is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null, Reason: Contract.RefusalReason.Conflict } &&
-            upper is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat };
+        var equivalent = first.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+            retry is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var same } && same == reference &&
+            foreign.Actor != reference && conflict is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null, Reason: ActorCore.RefusalReason.Conflict } &&
+            upper is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat };
         check(equivalent, "equivalent key spellings share one start receipt, with distinct tenants and exact operation tokens");
         if (!equivalent) return;
 
-        var key = new Contract.Target.Key("invoice");
+        var key = new ActorCore.Target.Key("invoice");
         var firstCommand = await edge.SendAsync(scope, key, "cmd-1", "note", "one");
-        var firstRetry = await edge.SendAsync(scope, new Contract.Target.Key("INVOICE"), "cmd-1", "note", "one");
+        var firstRetry = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "cmd-1", "note", "one");
         var second = await edge.SendAsync(scope, key, "CMD-1", "note", "two");
         var malformed = await edge.SendAsync(scope, key, "nul\0\uD800", "note", "three");
         var wire = store.Messages.Values.Where(row => row.Message.Target == oldAddress && row.Message.Kind == "note")
             .Select(row => row.Message.Id).ToArray();
-        var forgedId = await edge.SendAsync(scope, new Contract.Target.Ref(reference), wire[0], "note", "forged");
-        check(firstCommand.Actor == first.Actor && firstRetry.Outcome == Contract.AdmissionOutcome.Duplicate &&
-            second.Outcome == Contract.AdmissionOutcome.Accepted && malformed.Outcome == Contract.AdmissionOutcome.Accepted &&
+        var forgedId = await edge.SendAsync(scope, new ActorCore.Target.Ref(reference), wire[0], "note", "forged");
+        check(firstCommand.Actor == first.Actor && firstRetry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
+            second.Outcome == ActorCore.AdmissionOutcome.Accepted && malformed.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             wire.Length == 3 && wire.All(id => id.StartsWith("key/", StringComparison.Ordinal) && id.Length == 68) &&
-            forgedId.Outcome == Contract.AdmissionOutcome.Refused,
+            forgedId.Outcome == ActorCore.AdmissionOutcome.Refused,
             "keyed sends pin the exact life and keep operation code units out of stored messages");
 
         async Task<IScopeActivation> Owner(string node, int partition)
@@ -69,22 +69,22 @@ internal static class FoundationKeyIngressChecks
         check(store.AddFoundationMessage(scope.Tenant, reference.Id, "trusted-retirement", Kinds.Delete) == true,
             "the ended keyed fixture admitted its trusted retirement command");
         await Pump(owner);
-        var tooSoon = await edge.SendAsync(scope, new Contract.Target.Key("iNvOiCe", spec), "op-2", Contract.Kinds.Start, options: options);
-        check(tooSoon is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat },
+        var tooSoon = await edge.SendAsync(scope, new ActorCore.Target.Key("iNvOiCe", spec), "op-2", ActorCore.Kinds.Start, options: options);
+        check(tooSoon is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat },
             "the original key's reuse window protects the retired run");
 
         now += 41;
         await store.SweepAsync();
-        var recreated = await edge.SendAsync(scope, new Contract.Target.Key("iNvOiCe", spec), "op-2", Contract.Kinds.Start, options: options);
+        var recreated = await edge.SendAsync(scope, new ActorCore.Target.Key("iNvOiCe", spec), "op-2", ActorCore.Kinds.Start, options: options);
         now += 41;
-        var pending = await edge.SendAsync(scope, new Contract.Target.Key("INVOICE", spec), "op-3", Contract.Kinds.Start, options: options);
-        check(pending is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Repeat },
+        var pending = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE", spec), "op-3", ActorCore.Kinds.Start, options: options);
+        check(pending is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Repeat },
             "a pending successor keeps the binding after its reuse window even while the previous retirement is still visible");
         await Pump(owner);
-        var replay = await edge.SendAsync(scope, new Contract.Target.Key("INVOICE"), "cmd-1", "note", "one");
-        check(recreated is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } next } && next != reference &&
+        var replay = await edge.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "cmd-1", "note", "one");
+        check(recreated is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } next } && next != reference &&
             store.ReadFoundationActor(scope.Tenant, next.Id).Actor is { Row: { Creation: 2, State: "[\"input\"]" } row } &&
-            row.Id == oldAddress.Id && replay is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var old } && old == reference,
+            row.Id == oldAddress.Id && replay is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var old } && old == reference,
             "recreating a key keeps its original placement and an old admitted operation cannot reach the successor");
     }
 
@@ -110,14 +110,14 @@ internal static class FoundationKeyIngressChecks
             ready[index].SetResult();
             await release.Task;
             return await edge.SendAsync(scope,
-                new Contract.Target.Key(attempt.Key, new Contract.StartSpec("key-ingress", "one", attempt.Input)),
-                attempt.Operation, Contract.Kinds.Start);
+                new ActorCore.Target.Key(attempt.Key, new ActorCore.StartSpec("key-ingress", "one", attempt.Input)),
+                attempt.Operation, ActorCore.Kinds.Start);
         })).ToArray();
         await Task.WhenAll(ready.Select(arrived => arrived.Task));
         release.SetResult();
         var admissions = await Task.WhenAll(pending);
         var accepted = admissions.Select((receipt, index) => (receipt, index))
-            .Where(entry => entry.receipt.Outcome == Contract.AdmissionOutcome.Accepted).ToArray();
+            .Where(entry => entry.receipt.Outcome == ActorCore.AdmissionOutcome.Accepted).ToArray();
         var folds = equality.Equals(attempts[0].Key, attempts[1].Key);
         var expected = folds ? 1 : 2;
         var creators = store.Messages.Values.Select(row => row.Message).Where(message => message.Kind == Kinds.Start).ToArray();
@@ -135,17 +135,17 @@ internal static class FoundationKeyIngressChecks
             var matchingOperation = secondOperation == attempts[0].Operation;
             var matchingRequest = secondInput == attempts[0].Input;
             check(matchingOperation && matchingRequest
-                ? loser.Outcome == Contract.AdmissionOutcome.Duplicate && loser.Actor == winner.receipt.Actor
-                : loser is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-                  loser.Reason == (matchingOperation ? Contract.RefusalReason.Conflict : Contract.RefusalReason.Repeat),
+                ? loser.Outcome == ActorCore.AdmissionOutcome.Duplicate && loser.Actor == winner.receipt.Actor
+                : loser is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+                  loser.Reason == (matchingOperation ? ActorCore.RefusalReason.Conflict : ActorCore.RefusalReason.Repeat),
                 $"KB-1 {Label()} returns the corresponding admission for the losing request");
             if (matchingOperation && !matchingRequest)
             {
                 var rejected = attempts[1 - winner.index];
                 var edge = new InMemoryIngress(store, new Requests("key-binding-requests"), "key-binding-requests");
                 var replay = await edge.RequestAsync(scope,
-                    new Contract.Target.Key(rejected.Key, new Contract.StartSpec("key-ingress", "one", rejected.Input)),
-                    rejected.Operation, Contract.Kinds.Start, null, null, new Contract.RequestOptions(null, now + 100));
+                    new ActorCore.Target.Key(rejected.Key, new ActorCore.StartSpec("key-ingress", "one", rejected.Input)),
+                    rejected.Operation, ActorCore.Kinds.Start, null, null, new ActorCore.RequestOptions(null, now + 100));
                 check(replay.Error == "conflict",
                     "KB-1 the conflicting replay returns conflict through the public request route");
             }

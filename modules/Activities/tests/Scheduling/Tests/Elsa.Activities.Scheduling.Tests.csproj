@@ -19,7 +19,7 @@
     <ProjectReference Include="..\..\..\src\Testing\Elsa.Activities.Testing.csproj" Aliases="ActivityKit" />
     <ProjectReference Include="..\..\..\..\..\foundation\Primitives\src\Primitives\Elsa.Primitives.csproj" />
     <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
-    <ProjectReference Include="..\..\..\..\..\engine\src\Runtime\PreparedSchedules\Elsa.Workflows.Runtime.PreparedSchedules.csproj" />
+    <ProjectReference Include="../../../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
   </ItemGroup>
 
   <ItemGroup>

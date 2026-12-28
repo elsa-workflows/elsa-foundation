@@ -1,4 +1,3 @@
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Api.Models;
 
 namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Validations;
@@ -9,4 +8,4 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.Validations;
 /// violations proactively (editor gutter + publish dialog) instead of learning about them only from
 /// a promotion 409.
 /// </summary>
-public sealed record GetDraftValidations(string DraftId) : IRequest<DraftValidationsView>;
+internal sealed record GetDraftValidations(string DraftId);

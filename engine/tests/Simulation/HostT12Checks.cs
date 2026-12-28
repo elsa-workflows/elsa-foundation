@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Nodes;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -50,8 +51,8 @@ internal static class HostT12Checks
         // Both tenants queue the same operation ids; the frozen clock keeps every input from running until the end.
         foreach (var (scope, actor) in new[] { (blue, a), (green, b) })
             foreach (var id in new[] { "trial", "plain" })
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), id, "input", scope.Tenant + "/" + id, new(readyAt)))
-                    .Outcome == Contract.AdmissionOutcome.Accepted, scope.Tenant + " queued input " + id);
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), id, "input", scope.Tenant + "/" + id, new(readyAt)))
+                    .Outcome == ActorCore.AdmissionOutcome.Accepted, scope.Tenant + " queued input " + id);
         var inputs = store.Messages.Where(pair => pair.Value.Message.Kind == "input").ToArray();
         var onTrial = inputs.Where(pair => pair.Value.Message.Id.Contains("trial", StringComparison.Ordinal)).Select(pair => pair.Key).ToHashSet();
         Check(inputs.Length == 4 && onTrial.Count == 2 && inputs.Select(pair => pair.Value.Tenant).Distinct().Count() == 2 &&
@@ -148,18 +149,18 @@ internal static class HostT12Checks
             node.StartAsync(DurableHost.ForNode(node.Node, backing, new ActorAdapter(store, probe), partitions,
                 new WorkerOptions { Partitions = partitions, Lease = lease, Horizon = TimeSpan.Zero, Monotonic = () => Volatile.Read(ref now) - startTime }));
 
-        async Task<Contract.ActorRef> StartActor(Contract.BoundScope scope, int partition)
+        async Task<ActorCore.ActorRef> StartActor(Contract.BoundScope scope, int partition)
         {
             var key = Enumerable.Range(0, 16).Select(i => "root-" + i)
                 .First(candidate => InstanceRef.Spread(scope.Tenant + "_" + candidate, partitions) == partition);
-            var spec = new Contract.StartSpec(probe.Type, "t12", scope.Tenant + "/start", History: Contract.History.Full);
-            var receipt = await ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", Contract.Kinds.Start);
-            Check(receipt.Outcome == Contract.AdmissionOutcome.Accepted, scope.Tenant + " root was admitted");
+            var spec = new ActorCore.StartSpec(probe.Type, "t12", scope.Tenant + "/start", History: ActorCore.History.Full);
+            var receipt = await ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
+            Check(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted, scope.Tenant + " root was admitted");
             return receipt.Actor!.Value;
         }
 
-        InstanceRow? Checkpoint(Contract.BoundScope scope, Contract.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
-        List<string>? State(Contract.BoundScope scope, Contract.ActorRef actor) =>
+        InstanceRow? Checkpoint(Contract.BoundScope scope, ActorCore.ActorRef actor) => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor?.Row;
+        List<string>? State(Contract.BoundScope scope, ActorCore.ActorRef actor) =>
             Checkpoint(scope, actor) is { } row ? Json.Read<List<string>>(row.State) : null;
         (string? Owner, long Epoch, long Position)[] OwnershipImage() => store.Partitions.Select(row => (row.Owner, row.Epoch, row.Position)).ToArray();
         InstanceRow?[] InstanceImage() => [Checkpoint(blue, a), Checkpoint(green, b), Checkpoint(green, a), Checkpoint(blue, b)];
@@ -213,16 +214,16 @@ internal static class HostT12Checks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class Probe(Action<string> touched) : Contract.IActorType
+    private sealed class Probe(Action<string> touched) : ActorCore.IActorType
     {
         public string Type => "host-t12-probe";
-        public bool Withholds(Contract.ActorHeader header) { touched(nameof(Withholds)); return false; }
-        public long TerminalGrowth(Contract.ActorHeader header, string state) { touched(nameof(TerminalGrowth)); return 0; }
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) { touched(nameof(ProtectsDeletion)); return false; }
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) { touched(nameof(RestoreWaits)); return new([], [], []); }
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) { touched(nameof(Withholds)); return false; }
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) { touched(nameof(TerminalGrowth)); return 0; }
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) { touched(nameof(ProtectsDeletion)); return false; }
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) { touched(nameof(RestoreWaits)); return new([], [], []); }
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             touched(nameof(TurnAsync));
             var history = turn.State is null ? [] : Json.Read<List<string>>(turn.State);

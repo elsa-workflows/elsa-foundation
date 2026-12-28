@@ -2,8 +2,7 @@ namespace Elsa.Workflows.Engine.Persistence.Conformance;
 
 /// <summary>
 /// Ownership by a set of virtual partitions, each with its own fence row, epoch, position and journal. A commit
-/// over several of them fences k rows, locked in ascending partition id, and lands all or nothing. Skipped on a store
-/// without <see cref="IWorkerStore.OwnedSetsAvailable"/>.
+/// over several of them fences k rows, locked in ascending partition id, and lands all or nothing.
 /// </summary>
 internal static class OwnedSetChecks
 {
@@ -19,17 +18,13 @@ internal static class OwnedSetChecks
         new("owned sets, the K1 witness: b of {a, b, c} moves by a release while a flush over all three is held; it is refused whole, a retakes a and c with no hole and no stranded mark, and goes on", Level.Required, c => Witness(c, release: true), Partitions),
         new("owned sets: a database created at 64 partitions refuses to open at 1,024, and opens at 64", Level.Required, ReopenAtAnotherCount, 64),
         new("owned sets: a first open cut short after 40 of 64 partition rows is finished by an open at 64, and refused at 1,024", Level.Required, ReopenAfterCut, 64),
+        new("owned sets: a repeated partition in a release is harmless and any matching epoch releases it", Level.Required, RepeatedRelease, Partitions),
         new("owned sets: a release of a subset leaves the kept rows untouched", Level.Required, SubsetRelease, Partitions),
         new("owned sets: a take of a scattered set, and one poll over it", Level.Required, ScatteredTake, Partitions),
         new("owned sets: the k-row fence locks in ascending partition id", Level.Required, LockOrder, Partitions),
         new("owned sets: a retake at the held epoch bumps it and keeps the position; a released, moved or other node's row is refused and unchanged", Level.Required, Retake, Partitions),
         new("owned sets: a set take from a dead owner counts one attempt per trial row at each partition's last epoch, and nothing else", Level.Required, SetTakeDeath, Partitions),
     ];
-
-    private static void Require(Context c)
-    {
-        if (!c.S.OwnedSetsAvailable) throw new SkipException("the store fences one partition per commit");
-    }
 
     private static CommitBatch Flush(IEnumerable<PartitionFence> fences, IReadOnlyList<TurnCommit> turns, IReadOnlyList<InboxKey>? seen = null, IReadOnlyList<InboxKey>? trial = null, bool handOver = false) =>
         CommitBatch.Owned([.. fences], Context.Long, handOver, turns, seen ?? [], trial ?? []);
@@ -55,26 +50,19 @@ internal static class OwnedSetChecks
         Context.Equal("1 2 3", string.Join(" ", (await c.S.ReadJournalAsync(0, 0, 10)).Select(j => j.Position)), "journal positions");
         Context.Equal("definite", await c.Refused(() => c.S.CommitAsync(Flush([fence with { Position = 3 }], [Make.New("1/x")])).AsTask(), "a one-element flush with a turn outside its partition"),
             "outcome of a one-element flush with a turn outside its partition");
-        if (c.S.OwnedSetsAvailable)
-        {
-            // An owned store binds a mark to its message's own partition, so one outside even a one-element set is refused.
-            await c.S.AddAsync(Make.M("o1", 1));
-            Context.Equal("definite", await c.Refused(() => c.S.CommitAsync(Flush([fence with { Position = 3 }], [], seen: ["o1"])).AsTask(), "a one-element flush marking a message of another partition"),
-                "outcome of a one-element flush marking a message of another partition");
-            Context.Equal(0L, (await c.Row(1, "o1"))!.Seen, "seen mark of a message outside the one-element set");
-        }
+        // A store binds a mark to its message's own partition, so one outside even a one-element set is refused.
+        await c.S.AddAsync(Make.M("o1", 1));
+        Context.Equal("definite", await c.Refused(() => c.S.CommitAsync(Flush([fence with { Position = 3 }], [], seen: ["o1"])).AsTask(), "a one-element flush marking a message of another partition"),
+            "outcome of a one-element flush marking a message of another partition");
+        Context.Equal(0L, (await c.Row(1, "o1"))!.Seen, "seen mark of a message outside the one-element set");
         var misnamed = Flush([fence with { Position = 3 }], [Make.New("0/l")]) with { Position = 2 };
         Context.Equal("definite", await c.Refused(() => c.S.CommitAsync(misnamed).AsTask(), "an owned batch that misnames its lowest fence"), "outcome of a misnamed owned batch");
-        if (!c.S.OwnedSetsAvailable)
-            Context.Equal("definite", await c.Refused(() => c.S.CommitAsync(Flush([fence with { Position = 3 }, new(1, 1, 0)], [Make.New("0/l")])).AsTask(),
-                "a batch over two partitions on a store that fences one"), "outcome of a two-partition batch on a store that fences one");
         await c.S.ReleaseAsync([fence]);
         Context.That(await c.S.TakeAsync(0, "b", Context.Long) is not null, "b could not take the partition after a one-element release");
     }
 
     private static async Task PartialStaleness(Context c)
     {
-        Require(c);
         foreach (var p in new[] { 1, 3, 5 }) await c.S.AddAsync(Make.M($"s{p}", p));
         foreach (var p in new[] { 1, 3, 5 }) await c.S.AddAsync(Make.M($"t{p}", p));
         var a = await c.S.TakeAsync([1, 3, 5], "a", Short);
@@ -124,7 +112,6 @@ internal static class OwnedSetChecks
     /// </summary>
     private static async Task Witness(Context c, bool release)
     {
-        Require(c);
         var (pa, pb, pc) = release ? (2, 5, 7) : (1, 4, 6);
         int[] set = [pa, pb, pc];
         foreach (var p in set)
@@ -231,9 +218,19 @@ internal static class OwnedSetChecks
         Context.Equal("late", string.Join(" ", (await c.S.PollAsync(63, (await c.Take(63)).Epoch, TimeSpan.Zero, 10)).Messages.Select(m => m.Message.Id)), "partition 63 after the open at 64 finished the rows");
     }
 
+    private static async Task RepeatedRelease(Context c)
+    {
+        var old = (await c.S.TakeAsync([1, 2, 3, 4], "a", Context.Long)).Taken.ToDictionary(f => f.Partition);
+        var held = (await c.S.TakeAsync([1, 2, 3, 4], "a", Context.Long)).Taken.ToDictionary(f => f.Partition);
+        await c.S.ReleaseAsync([held[1], held[1], old[2], held[2], held[3], old[3], old[4], old[4]]);
+        var taken = await c.S.TakeAsync([1, 2, 3, 4], "b", Context.Long);
+        Context.Equal("1 2 3", string.Join(" ", Ids(taken)), "only partitions released at their current epoch");
+        foreach (var fence in taken.Taken)
+            Context.Equal(held[fence.Partition].Epoch + 1, fence.Epoch, "one epoch change on the next take");
+    }
+
     private static async Task SubsetRelease(Context c)
     {
-        Require(c);
         var a = await c.S.TakeAsync([2, 3, 4, 5], "a", Context.Long);
         Context.Equal("2 3 4 5", string.Join(" ", Ids(a)), "partitions a took");
         await c.Lands(() => c.S.CommitAsync(Flush(a.Taken, [Make.New("2/i"), Make.New("3/i"), Make.New("4/i"), Make.New("5/i")])).AsTask(), "a's first flush");
@@ -265,7 +262,6 @@ internal static class OwnedSetChecks
 
     private static async Task ScatteredTake(Context c)
     {
-        Require(c);
         // Partition 1 is taken once before, so that its epoch differs from 4's and 6's, and p1 is seen at that first epoch.
         var first = await c.Take(1, "a");
         await c.S.AddAsync(Make.M("p1", 1));
@@ -333,7 +329,6 @@ internal static class OwnedSetChecks
 
     private static async Task Retake(Context c)
     {
-        Require(c);
         await c.S.AddAsync(Make.M("t1", 1));
         var a = await c.S.TakeAsync([1, 2, 3, 4], "a", Context.Long);
         var at = a.Taken.ToDictionary(f => f.Partition);
@@ -361,7 +356,6 @@ internal static class OwnedSetChecks
 
     private static async Task SetTakeDeath(Context c)
     {
-        Require(c);
         // Partition 1 is taken once before, so that a holds 1 and 2 at different epochs; old1 is on trial at 1's first epoch.
         foreach (var (id, p) in new[] { ("old1", 1), ("t1", 1), ("t2", 2), ("s2", 2), ("o3", 3), ("d4", 4) }) await c.S.AddAsync(Make.M(id, p));
         var first = await c.Take(1, "a");
@@ -394,7 +388,6 @@ internal static class OwnedSetChecks
 
     private static async Task LockOrder(Context c)
     {
-        Require(c);
         if (c.S is not InMemoryStore store) throw new SkipException("the lock order is observable on the in-memory store only");
         var a = await c.S.TakeAsync([7, 2, 5, 0], "a", Context.Long);
         var locked = new List<int>();

@@ -1,5 +1,5 @@
 using Elsa.Cluster.Fixtures.FeedModule;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 
 [assembly: EfModule(
     FeedModule.Name,

@@ -1,8 +1,8 @@
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.SchemaFinalization;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.SchemaFinalization;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Xunit;
-using static Elsa.Persistence.EntityFramework.Tests.ContractingModule;
+using static Elsa.Persistence.EntityFrameworkCore.Tests.ContractingModule;
 
 namespace Elsa.Persistence.EntityFrameworkCore.Migrations.ProviderTests;
 

@@ -46,6 +46,11 @@ or log line the activity writes with a token is its own to keep clean.
 
 ## SDK
 
+Duende.IdentityModel builds the authorization URL and handles the authorization code,
+client credentials and refresh token exchanges. Elsa supplies its dedicated token HTTP
+client, sends client credentials in the form body and owns the PKCE verifier, callback
+state and stored grant.
+
 This package references `Elsa.Integrations.Sdk` and `AddOAuth2Connector` calls
 `AddElsaIntegrationsRuntime`. Service connections stay on `Elsa.Connections`.
 

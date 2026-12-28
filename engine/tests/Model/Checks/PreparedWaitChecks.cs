@@ -1,4 +1,4 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Server;
@@ -7,7 +7,8 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -30,7 +31,7 @@ internal static class PreparedWaitChecks
     private static readonly string Digest = new('c', 64);
     private static readonly PreparedWaitDelivery[] Deliveries = [new(Literal, "literal reply"), new(Resolved, "resolved reply", RouteSuffix), new(Alternate, null, RouteSuffix)];
 
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         var actor = new WaitActor();
@@ -49,7 +50,7 @@ internal static class PreparedWaitChecks
             await using (var hosted = new ServerHostedService(Open, Node, actor, Refused, loop, requests: requests)
             {
                 StartNode = (fault, ct) => ServerHosting.StartAsync(Open, Node, actor, Refused, loop, ct,
-                    fault, requests, fenceInBatch, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
+                    fault, requests, new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor())
             })
                 await QualifyAsync(hosted, foundation, foundation, ServerHosting.BindPreparedRootStartQualification(Open, requests, Tenant),
                     ServerHosting.BindPreparedRootStartQualification(Open, peer, Tenant), Open, token);
@@ -73,7 +74,7 @@ internal static class PreparedWaitChecks
                 }.ToString()).Options;
                 EngineDb Open() => new EngineDb(options);
                 await foundation.InstallAsync(token);
-                await using (var hosted = foundation.CreateHostedService(actor, Refused, loop, fenceInBatch,
+                await using (var hosted = foundation.CreateHostedService(actor, Refused, loop,
                     auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor()))
                     await QualifyAsync(hosted, await foundation.OpenIngressAsync(token), foundation.CreateReads(),
                         foundation.BindPreparedRootStartQualification(Tenant), foundation.BindPreparedRootStartQualification(Tenant), Open, token);
@@ -128,7 +129,7 @@ internal static class PreparedWaitChecks
                 catch (NotSupportedException) { Console.WriteLine("ok historical ambiguity refuses the entire exact cohort"); }
             }
             foreach (var ambiguous in new[] { historical, differentTemplate, historicalLiteral })
-                Require((await reads.GetAsync(Tenant, ambiguous, token))?.Header.Status == Contract.ActorStatus.Running &&
+                Require((await reads.GetAsync(Tenant, ambiguous, token))?.Header.Status == ActorCore.ActorStatus.Running &&
                     (await reads.InboxAsync(Tenant, ambiguous, cancellationToken: token)).Items.Count == 0,
                     "the refused historical cohort enqueues nothing");
             try
@@ -157,11 +158,11 @@ internal static class PreparedWaitChecks
             }
             catch (InvalidOperationException error) when (error.Message.StartsWith("The source identity", StringComparison.Ordinal))
             { Console.WriteLine("ok changed exact source input conflicts"); }
-            Require((await AwaitAsync(Tenant, literal, Contract.ActorStatus.Finished)).Header.TypeData == "literal reply" &&
-                    (await AwaitAsync(Tenant, resolved, Contract.ActorStatus.Finished)).Header.TypeData == "resolved reply",
+            Require((await AwaitAsync(Tenant, literal, ActorCore.ActorStatus.Finished)).Header.TypeData == "literal reply" &&
+                    (await AwaitAsync(Tenant, resolved, ActorCore.ActorStatus.Finished)).Header.TypeData == "resolved reply",
                 "both exact detached event inputs travel through the ordinary actor turns");
             foreach (var (scope, actor) in new[] { (Tenant, late), (Tenant, lateEmpty), (Tenant, wrongCase), (Other, foreign) })
-                Require((await reads.GetAsync(scope, actor, token))?.Header.Status == Contract.ActorStatus.Running &&
+                Require((await reads.GetAsync(scope, actor, token))?.Header.Status == ActorCore.ActorStatus.Running &&
                     (await reads.InboxAsync(scope, actor, cancellationToken: token)).Items.Count == 0,
                     "late, case-mismatched or foreign waits never enter the replay cohort");
         }
@@ -171,16 +172,16 @@ internal static class PreparedWaitChecks
             await owner.StopAsync(stop.Token);
         }
 
-        async Task<Contract.ActorRef> InstallWaitAsync(Contract.BoundScope scope, string operation, string key, string suffix = "")
+        async Task<ActorCore.ActorRef> InstallWaitAsync(Contract.BoundScope scope, string operation, string key, string suffix = "")
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(ActorType, key + "\n" + suffix)), operation, Contract.Kinds.Start, cancellationToken: token);
-            if (result is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ActorType, key + "\n" + suffix)), operation, ActorCore.Kinds.Start, cancellationToken: token);
+            if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                 throw new InvalidOperationException("Standalone wait fixture root was not admitted.");
-            _ = await AwaitAsync(scope, actor, Contract.ActorStatus.Running);
+            _ = await AwaitAsync(scope, actor, ActorCore.ActorStatus.Running);
             return actor;
         }
 
-        async Task<Contract.ActorView> AwaitAsync(Contract.BoundScope scope, Contract.ActorRef actor, Contract.ActorStatus expected)
+        async Task<Contract.ActorView> AwaitAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, ActorCore.ActorStatus expected)
         {
             while (true)
             {
@@ -212,29 +213,29 @@ internal static class PreparedWaitChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class WaitActor : Contract.IActorType
+    private sealed class WaitActor : ActorCore.IActorType
     {
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             var message = turn.Inbox.Single();
-            if (message.Kind == Contract.Kinds.Start)
+            if (message.Kind == ActorCore.Kinds.Start)
             {
                 turn.State = "{}";
                 var registration = turn.Header.TypeData.Split('\n', 2);
                 turn.Subscribe(registration[0], "wait" + registration[1]);
             }
-            else if (message is { Kind: Contract.Kinds.Event, Event.Wait: { } wait, Payload: { } payload } &&
+            else if (message is { Kind: ActorCore.Kinds.Event, Event.Wait: { } wait, Payload: { } payload } &&
                 wait.StartsWith("wait", StringComparison.Ordinal))
             {
                 turn.SetHeader(payload, turn.Header.Labels);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             else throw new InvalidOperationException("The fixture did not receive an exact wait event.");
             return ValueTask.CompletedTask;

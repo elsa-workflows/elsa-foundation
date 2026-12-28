@@ -147,7 +147,7 @@ public sealed class RetiredPersistenceFamilyGuardTests
 
         Assert.True(NamesRetiredFamily($"foundation/Persistence/src/{retired}/Elsa.Persistence.{retired}.csproj"));
         Assert.True(NamesRetiredFamily(retired));
-        Assert.False(NamesRetiredFamily("foundation/Persistence/src/EntityFramework/Elsa.Persistence.EntityFramework.csproj"));
+        Assert.False(NamesRetiredFamily("foundation/Persistence/src/EntityFrameworkCore/Elsa.Persistence.EntityFrameworkCore.csproj"));
         Assert.False(IsScannedConfigurationFile("src/Module/Store.cs"));
         Assert.False(IsScannedConfigurationFile("src/Module/README.md"));
     }

@@ -3,7 +3,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -14,7 +15,7 @@ internal static class ServerHeldDirectChecks
     private const string Receiver = "approval-receiver";
     private const string Operation = "approve";
 
-    internal static async Task<int> RunAsync(bool inBatch, bool afterDeadline)
+    internal static async Task<int> RunAsync(bool afterDeadline)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var stop = deadline.Token;
@@ -27,11 +28,11 @@ internal static class ServerHeldDirectChecks
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var scope = EmbeddedTenant.Bind(Tenant);
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var registry = new WorkflowRegistry().Add(Build());
         var started = await new WorkflowRuntime(api, api).StartAsync(scope, "start", NativeExecutionModel.Start(Definition), cancellationToken: stop);
-        Check(started.Outcome == Contract.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
+        Check(started.Outcome == ActorCore.AdmissionOutcome.Accepted, "The public workflow start must be admitted.");
         var actor = started.Actor!.Value;
         var requests = new Requests();
         var transport = new EdgeLink(requests);
@@ -126,7 +127,7 @@ internal static class ServerHeldDirectChecks
             (await api.TailAsync(scope, actor, bookmark, stop)).Items.SequenceEqual(suffix.Items),
             "The replay must add no reply or journal revision.");
         requests.Disconnect(replay);
-        Console.WriteLine($"ok held direct request {(inBatch ? "in-batch" : "checked")}: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
+        Console.WriteLine($"ok held direct request: epochs {oldEpoch}->{successor.Fences.Single().Epoch}, revision 2, {(afterDeadline ? "timeout at receiver" : "one response")}, replay Duplicate.");
         return 0;
 
         Task<long> DatabaseNow() => db.Database.SqlQueryRaw<long>("""
@@ -140,7 +141,7 @@ internal static class ServerHeldDirectChecks
                 await cold.Messages.AsNoTracking().AnyAsync(row => row.Id == pending.InboxKey.Id && row.Done && row.ReplyTo == null, stop);
         }
 
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
 
         Task<Worker> Take(EfStore source, string node, Action<TurnCommit, object?, Message?>? prepare = null) =>
             TakeAsync(source, node, registry, transport, stop, prepare);
@@ -179,8 +180,8 @@ internal static class ServerHeldDirectChecks
     {
         await source.PrepareOwnerAsync(stop);
         var actor = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
-        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode()), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
-            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes);
+        var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode(actor, null)), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
+            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
         var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
         return (new DurableHost([worker]), worker);
     }

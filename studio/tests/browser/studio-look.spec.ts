@@ -52,15 +52,49 @@ for (const mode of modes) for (const screen of ["appearance", "list", "runs", "t
   });
 }
 
-for (const mode of modes) test(`a module's plain fields are readable in ${mode} and show focus`, async ({ page }) => {
+async function resolveTokenColor(locator: ReturnType<Page["locator"]>, token: string) {
+  return locator.evaluate((element, token) => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = `var(${token})`;
+    element.append(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return expected;
+  }, token);
+}
+
+async function assertPrimaryButtonStates(page: Page) {
+  const region = page.getByRole("region", { name: "Appearance", exact: true });
+  await region.evaluate(element => {
+    element.insertAdjacentHTML("beforeend",
+      `<div data-primary-probe="" style="display:flex;gap:8px;padding:8px 0">
+        <button type="button" class="studio-button" data-variant="primary">Save changes</button>
+        <button type="button" class="studio-button" data-variant="primary" disabled>Save disabled</button>
+      </div>`);
+  });
+  const primary = region.getByRole("button", { name: "Save changes", exact: true });
+  const disabled = region.getByRole("button", { name: "Save disabled", exact: true });
+  const restToken = await resolveTokenColor(primary, "--studio-action-primary-bg");
+  const hoverToken = await resolveTokenColor(primary, "--studio-action-primary-bg-hover");
+  expect(hoverToken).not.toBe(restToken);
+  await expect(primary).toHaveCSS("background-color", restToken);
+  await expect(disabled).toHaveCSS("background-color", restToken);
+  await expect(disabled).toHaveCSS("opacity", "0.45");
+  expect(await contrastViolations(page)).toEqual([]);
+  await primary.hover();
+  await expect(primary).toHaveCSS("background-color", hoverToken);
+  expect(await contrastViolations(page)).toEqual([]);
+}
+
+for (const mode of modes) test(`a module's plain fields and primary actions are readable in ${mode} and show focus`, async ({ page }) => {
   await useMode(page, mode);
   await openScreen(page, "appearance");
   await page.getByRole("region", { name: "Appearance", exact: true }).evaluate(element => element.insertAdjacentHTML("beforeend",
     `<input aria-label="Plain input" value="Typed text"><textarea aria-label="Plain text area">Typed text</textarea>`));
-  expect(await contrastViolations(page)).toEqual([]);
+  await assertPrimaryButtonStates(page);
   await page.getByRole("combobox").focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.locator("input[type=radio]:focus")).toHaveCSS("outline-style", "solid");
+  await expect(page.locator("[role='radio']:focus")).toHaveCSS("outline-style", "solid");
 });
 
 for (const brand of ["#0f766e", "#facc15", "#111827", "#f5f5f5"]) for (const mode of modes) {
@@ -71,7 +105,8 @@ for (const brand of ["#0f766e", "#facc15", "#111827", "#f5f5f5"]) for (const mod
       await openScreen(page, screen);
       await expect(page.locator("html")).toHaveAttribute("data-studio-brand", "");
       await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
-      expect(await contrastViolations(page)).toEqual([]);
+      if (screen === "appearance") await assertPrimaryButtonStates(page);
+      else expect(await contrastViolations(page)).toEqual([]);
     }
   });
 }
@@ -98,20 +133,24 @@ test("an OS mode change keeps the selected activity and its unsaved property", a
   await expect(page.getByRole("button", { name: "1. Unsaved customer message", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("confirmations fill the button with the color of the action", async ({ page }) => {
+for (const mode of modes) test(`confirmations fill the button with the color of the action (${mode})`, async ({ page }) => {
+  await useMode(page, mode);
   await page.goto("/studio-shell.html?screen=dialogs");
-  for (const [action, token] of [["Delete workflow", "--studio-danger"], ["Publish workflow", "--studio-accent"]]) {
+  await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
+  for (const [action, token, hoverToken] of [
+    ["Delete workflow", "--studio-danger", null],
+    ["Publish workflow", "--studio-action-primary-bg", "--studio-action-primary-bg-hover"]
+  ] as const) {
     await page.getByRole("button", { name: action, exact: true }).click();
     const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true });
-    const colors = await confirm.evaluate((element, token) => {
-      const probe = document.createElement("span");
-      probe.style.backgroundColor = `var(${token})`;
-      element.append(probe);
-      const expected = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return { actual: getComputedStyle(element).backgroundColor, expected };
-    }, token);
-    expect(colors.actual).toBe(colors.expected);
+    const expected = await resolveTokenColor(confirm, token);
+    await expect(confirm).toHaveCSS("background-color", expected);
+    if (hoverToken) {
+      const expectedHover = await resolveTokenColor(confirm, hoverToken);
+      await confirm.hover();
+      await expect(confirm).toHaveCSS("background-color", expectedHover);
+      expect(await contrastViolations(page)).toEqual([]);
+    }
     await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
   }
 });
@@ -154,7 +193,7 @@ test("live logs keep their pause, details and empty state", async ({ page }) => 
   await expect(pause).toHaveAttribute("aria-pressed", "true");
   await pause.click();
   await page.getByRole("button", { name: "Close structured log details", exact: true }).click();
-  await page.getByRole("textbox", { name: "Filter by category", exact: true }).fill("empty");
+  await page.getByRole("searchbox", { name: "Filter by category", exact: true }).fill("empty");
   await expect(page.getByRole("row", { name: /Select Information structured log/ })).toHaveCount(0);
   await expect(page.getByText("No logs match these filters.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset filters", exact: true })).toBeVisible();

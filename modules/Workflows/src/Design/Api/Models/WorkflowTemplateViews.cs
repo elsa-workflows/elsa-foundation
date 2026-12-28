@@ -5,7 +5,7 @@ using Elsa.Workflows.Design.Api.Projections;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowTemplateContentView(WorkflowDefinitionStateView State,
+internal sealed record WorkflowTemplateContentView(WorkflowDefinitionStateView State,
     IReadOnlyCollection<WorkflowDefinitionLayoutRecordView>? Layout = null,
     IReadOnlyCollection<ActivityPresentationRecordView>? ActivityPresentation = null)
 {
@@ -14,7 +14,7 @@ public sealed record WorkflowTemplateContentView(WorkflowDefinitionStateView Sta
         ActivityPresentationRecord.NormalizeCollection((ActivityPresentation ?? []).Select(row => row.ToRecord())));
 }
 
-public sealed record WorkflowTemplateView(string Id, string Name, string? Description, string Revision,
+internal sealed record WorkflowTemplateView(string Id, string Name, string? Description, string Revision,
     DateTimeOffset CreatedAt, DateTimeOffset LastModifiedAt, WorkflowTemplateContentView Content)
 {
     public static WorkflowTemplateView From(WorkflowTemplate template) => new(template.Id, template.Name, template.Description,
@@ -25,8 +25,8 @@ public sealed record WorkflowTemplateView(string Id, string Name, string? Descri
             template.Content.ActivityPresentation.Select(ActivityPresentationRecordView.From).ToArray()));
 }
 
-public sealed record ListWorkflowTemplates;
-public sealed record GetWorkflowTemplate(string TemplateId);
-public sealed record SaveWorkflowTemplate(string? TemplateId, string Name, string? Description,
+internal sealed record ListWorkflowTemplates;
+internal sealed record GetWorkflowTemplate(string TemplateId);
+internal sealed record SaveWorkflowTemplate(string? TemplateId, string Name, string? Description,
     WorkflowTemplateContentView Content, string? ExpectedRevision = null, string? OperationKey = null);
-public sealed record DeleteWorkflowTemplate(string TemplateId, string ExpectedRevision, string? OperationKey = null);
+internal sealed record DeleteWorkflowTemplate(string TemplateId, string ExpectedRevision, string? OperationKey = null);

@@ -2,7 +2,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -13,14 +14,14 @@ internal static class ServerDelayPreview
 
     internal sealed record Restart(string Reference, long Epoch, long Due, string Handle, string Cursor);
 
-    internal static async Task<int> RunAsync(bool inBatch, string mode, Restart? restart, bool recall = false)
+    internal static async Task<int> RunAsync(string mode, Restart? restart, bool recall = false)
     {
         if (restart is { Epoch: <= 0 })
             throw new ArgumentOutOfRangeException(nameof(restart), "Restart requires a positive prior epoch.");
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var stop = timeout.Token;
@@ -29,7 +30,7 @@ internal static class ServerDelayPreview
             await ProductStore.PrepareAsync(Open, stop);
         }
         var scope = EmbeddedTenant.Bind("preview-delay");
-        var api = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 32),
+        var api = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 32),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType);
         var delayed = TestWf.Sequence(recall ? "slow" : "sequence", TestWf.Delay("wait", DelayMs), Wf.Set("finished-delay", "result", "continued"));
         var body = recall ? TestWf.Sequence("sequence", TestWf.Parallel("race", 1, delayed, TestWf.Node<Gate>("win")),
@@ -52,7 +53,7 @@ internal static class ServerDelayPreview
         {
             var receipt = await new WorkflowRuntime(api, api).StartAsync(scope, "one-delay", NativeExecutionModel.Start(Definition, mode),
                 cancellationToken: stop);
-            Check(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the public start must be accepted");
+            Check(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the public start must be accepted");
             var reference = receipt.Actor!.Value;
             await DriveUntil(async () => await store.ReadFirstRootAsync(scope.Tenant, reference.Id, stop) is { } current &&
                 Json.Read<NativeState>(current.State!).Waits.Values.Any(w => w.Kind == "timer"));
@@ -97,7 +98,7 @@ internal static class ServerDelayPreview
             return 0;
         }
 
-        var actor = new Contract.ActorRef(restart.Reference);
+        var actor = new ActorCore.ActorRef(restart.Reference);
         Check(epoch > restart.Epoch, "the cold owner must take a newer epoch");
         var cold = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
         var coldState = Json.Read<NativeState>(cold.State!);
@@ -132,9 +133,9 @@ internal static class ServerDelayPreview
         var observedBeforeDue = false;
         if (ready.Now < restart.Due)
         {
-            var app = await api.SendAsync(scope, new Contract.Target.Ref(actor), "ordinary-notice", NativeKinds.Timer, Json.Write(new TimerFired(saved.Key)),
+            var app = await api.SendAsync(scope, new ActorCore.Target.Ref(actor), "ordinary-notice", NativeKinds.Timer, Json.Write(new TimerFired(saved.Key)),
                 cancellationToken: stop);
-            Check(app.Outcome == Contract.AdmissionOutcome.Accepted && app.Actor == actor, "an ordinary application message can use the same kind");
+            Check(app.Outcome == ActorCore.AdmissionOutcome.Accepted && app.Actor == actor, "an ordinary application message can use the same kind");
             await DriveUntil(() => Task.FromResult(ordinary.Count == 1 || applications.Count != 0));
             var early = (await store.ReadFirstRootAsync(scope.Tenant, actor.Id, stop))!;
             if (HostClock.Now < restart.Due)
@@ -166,18 +167,18 @@ internal static class ServerDelayPreview
         Console.WriteLine($"finished {Environment.ProcessId} {actor.Id} epoch {epoch} due {restart.Due} applied {applications.Single().Now} checkpoint {finished.TerminalAt} timer 1 early-check {observedBeforeDue} already-due {ready.Now >= restart.Due}");
         return 0;
 
-        async Task<Message> SendNoticeAsync(Contract.ActorRef target, long due)
+        async Task<Message> SendNoticeAsync(ActorCore.ActorRef target, long due)
         {
-            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), "surviving-notice", NativeKinds.Timer,
+            var accepted = await api.SendAsync(scope, new ActorCore.Target.Ref(target), "surviving-notice", NativeKinds.Timer,
                 Json.Write(new TimerFired("notice")), new(DueAt: due), stop);
-            Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the ordinary notice must be accepted");
+            Check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the ordinary notice must be accepted");
             return (await admission.ReadPendingDirectAsync(scope.Tenant, target.Id, stop)).Single();
         }
 
-        async Task ApproveAsync(Contract.ActorRef target, string node)
+        async Task ApproveAsync(ActorCore.ActorRef target, string node)
         {
-            var accepted = await api.SendAsync(scope, new Contract.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
-            Check(accepted.Outcome == Contract.AdmissionOutcome.Accepted, "the public approval must be accepted");
+            var accepted = await api.SendAsync(scope, new ActorCore.Target.Ref(target), node, NativeKinds.Resume, Gate.Open(node, node), cancellationToken: stop);
+            Check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the public approval must be accepted");
         }
 
         async Task Pass()

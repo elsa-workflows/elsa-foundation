@@ -37,12 +37,12 @@ Without a resolver or a secret mask, the step faults with `hosted.secret-unavail
   host does not register, a payload that does not decrypt. A name the name validator refuses is `NotFound`, without a
   repository read. The full table is in spec 188's `contracts/runtime-secret-resolution.md`. A failed result without a
   code or with a value that has no arm (undefined, or a member added later), a success without a value, and no result
-  at all are reported as `CorruptState`, permanent. The runtime copies the classification into the fault unchanged, so
-  this mapping is what FR-003's rule rests on; the compiler does not catch a member added later, the mapping test does.
+  at all are reported as `CorruptState`, permanent. The engine puts the code's name in the fault. The compiler
+  does not catch a member added later, the mapping test does.
 - **Never the store's text.** `ResolvedSecret.Error` is dropped. The default resolver reports a fixed error for a failed
   read, but a replacement `ISecretValueResolver` can put a store's message there, which can name a connection target or
-  a credential. What `ISecretValueResolver` throws is not caught, and the fault records the exception's type and message, so a
-  replacement must never put secret or connection material in it.
+  a credential. What `ISecretValueResolver` throws is not caught; the engine drops it and faults the activity with
+  `ResolverFailed`.
 
 ## Cross-domain contributions
 

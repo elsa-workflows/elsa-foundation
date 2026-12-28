@@ -11,7 +11,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Library;
 
 [Get("folders/{folderId}/deletion-preview")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderDeletionPreviewEndpoint(IWorkflowLibraryStore? library = null,
+internal sealed class FolderDeletionPreviewEndpoint(IWorkflowLibraryStore? library = null,
     IWorkflowFolderDeletionStore? store = null) : ApiEndpoint<GetFolderDeletionPreview, FolderDeletionView>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowFolderDeletionPreview";
@@ -25,7 +25,7 @@ public sealed class FolderDeletionPreviewEndpoint(IWorkflowLibraryStore? library
 
 [Post("folders/{folderId}/delete")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class FolderDeletionEndpoint(IWorkflowLibraryStore? library = null,
+internal sealed class FolderDeletionEndpoint(IWorkflowLibraryStore? library = null,
     IWorkflowFolderDeletionStore? store = null) : ApiEndpoint<DeleteWorkflowFolder>
 {
     public override void Configure(ApiEndpointOptions options) => options.Operation = "WorkflowFolderDeletion";

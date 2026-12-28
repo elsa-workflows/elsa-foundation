@@ -1,6 +1,5 @@
 using Elsa.Api.AspNetCore;
 using Elsa.Activities.Design.Core.Services;
-using Elsa.Persistence.Core;
 using Elsa.Primitives.Diagnostics;
 using Elsa.Primitives.Exceptions;
 using Elsa.Workflows.Publishing.Api.Services;
@@ -51,6 +50,16 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
+        // An outage goes first: a refusal can carry one as its cause, and two of the shapes below answer every failure.
+        if (DatabaseFailures.IsTemporary(exception))
+        {
+            Logger(context).LogWarning(exception, "The database was unavailable or too slow for {Path}", context.Request.Path);
+            await WorkflowPublishingLegacyProblems.WriteAsync(context, WorkflowPublishingLegacyProblems.Build(context,
+                EndpointProblem.General(StatusCodes.Status503ServiceUnavailable, DatabaseOutageResponse.AdviseOnRetry(context)),
+                PublicationFailureCodes.DatabaseUnavailable));
+            return true;
+        }
+
         var metadata = context.GetEndpoint()?.Metadata;
         if (ActivityDataSelectionPublicationProblems.TryFind(exception, out var sourceRefusal))
         {
@@ -155,18 +164,6 @@ internal sealed class WorkflowPublishingFaultRenderer : IEndpointFaultRenderer
             var problem = WorkflowPublishingLegacyProblems.Build(
                 context, EndpointProblem.General(coded.Status, exception.Message), coded.Code);
             await WorkflowPublishingLegacyProblems.WriteAsync(context, problem);
-            return true;
-        }
-
-        // A request that got this answer can be sent again: publishing the version a slot serves already answers with that
-        // publication, and withdrawing from an empty slot changes nothing.
-        if (DatabaseFailures.IsTemporary(exception))
-        {
-            Logger(context).LogWarning(exception, "The database was unavailable or too slow for {Path}", context.Request.Path);
-            context.Response.Headers.RetryAfter = "1";
-            await WorkflowPublishingLegacyProblems.WriteAsync(context, WorkflowPublishingLegacyProblems.Build(context,
-                EndpointProblem.General(StatusCodes.Status503ServiceUnavailable, "The database is temporarily unavailable. Try again."),
-                PublicationFailureCodes.DatabaseUnavailable));
             return true;
         }
 

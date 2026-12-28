@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Definitions.Get;
 [Get("/design/activities/definitions/{definitionId}")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<GetReusableActivityDefinition, ReusableActivityDefinitionManagementView>
+internal sealed class Endpoint(IActivityDefinitionManagementProjectionService service) : ApiEndpoint<GetReusableActivityDefinition, ReusableActivityDefinitionManagementView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

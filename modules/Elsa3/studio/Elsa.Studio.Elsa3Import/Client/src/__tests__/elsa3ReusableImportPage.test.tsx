@@ -434,7 +434,8 @@ describe("Elsa 3 reusable import workbench", () => {
     expect(handleInput.disabled).toBe(true);
     expect(container.querySelector("section[aria-labelledby='elsa3-analysis-title']")).toBeNull();
     expect(container.querySelector<HTMLButtonElement>("button[aria-label='Back to workflow selection']")?.disabled).toBe(true);
-    expect((button(container, "Activity definitions") as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector("nav[aria-label='Breadcrumb']")).toBeNull();
+    expect(container.querySelector<HTMLButtonElement>(".studio-file-dropzone-target")?.disabled).toBe(true);
 
     // Simulate an external host invalidating the controlled field despite the UI freeze.
     handleInput.disabled = false;

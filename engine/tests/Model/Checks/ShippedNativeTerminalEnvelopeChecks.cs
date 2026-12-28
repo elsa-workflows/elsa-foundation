@@ -1,15 +1,16 @@
 using System.Reflection;
 using System.Text.Json;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -19,7 +20,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
     private const string TerminalOperation = "terminate";
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch)
+    internal static async Task<int> RunAsync(bool server)
     {
         using var timeout = new CancellationTokenSource(Lease);
         var token = timeout.Token;
@@ -54,10 +55,10 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             }
 
             var selected = await reads.GetAsync(scope, exact, token);
-            Check(selected is { Selection: not null, Header.Status: Contract.ActorStatus.Running, Header.EndedAt: null } &&
+            Check(selected is { Selection: not null, Header.Status: ActorCore.ActorStatus.Running, Header.EndedAt: null } &&
                 Version(saved) == previous.StateVersion, "the preceding owner leaves a selectable running root");
             Check(await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
-                { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
+                { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } target } && target == exact,
                 "the shipped ingress admits selected Terminate for the exact creation");
 
             await using var successor = await OwnAsync("successor", new PublicActor([next]));
@@ -65,7 +66,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
             var terminal = await reads.GetAsync(scope, exact, token);
             Check(successor.Epoch > previousEpoch && ended.Status == InstanceStatus.Cancelled &&
                 ended.TerminalRevision == ended.Revision && ended.TerminalAt > 0 &&
-                terminal is { Park: null, Selection: not null, Header.Status: Contract.ActorStatus.Cancelled } &&
+                terminal is { Park: null, Selection: not null, Header.Status: ActorCore.ActorStatus.Cancelled } &&
                 terminal.Header.EndedAt == ended.TerminalAt && terminal.Header.Ref == exact,
                 "the replacement owner stamps the exact terminal revision and time and publishes the matching terminal selection");
             var terminalState = State(ended);
@@ -80,15 +81,15 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 end.Revision == ended.Revision && journal.Count(entry => entry.Revision == ended.Revision) == 1 &&
                 await database.Messages.AsNoTracking().CountAsync(row => row.Target == ended.Actor.Id && row.Kind == Kinds.Terminate && row.Done, token) == 1 &&
                 await runtime.TerminateAsync(scope, TerminalOperation, selected!, cancellationToken: token) is
-                    { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replayedActor } && replayedActor == exact,
+                    { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } replayedActor } && replayedActor == exact,
                 $"the physical terminal content fits ({content} bytes), with one end entry and the settled operator receipt");
             return 0;
 
-            async Task<Contract.ActorRef> StartAsync(string id) =>
+            async Task<ActorCore.ActorRef> StartAsync(string id) =>
                 (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(Definition), cancellationToken: token)).Actor
                 ?? throw new InvalidOperationException($"The {id} root start was refused.");
 
-            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, Contract.ActorRef reference, int extraBytes)
+            async Task<(EfStore.RootImage Checkpoint, int Padding)> GrowAsync(Worker owner, ActorCore.ActorRef reference, int extraBytes)
             {
                 var before = await DriveAsync(owner, reference, 1);
                 var state = State(before);
@@ -117,15 +118,15 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 return (result, padding);
             }
 
-            async Task SendAsync<T>(Contract.ActorRef reference, string id, string kind, T message) =>
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
-                    Contract.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
+            async Task SendAsync<T>(ActorCore.ActorRef reference, string id, string kind, T message) =>
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), id, kind, Json.Write(message), cancellationToken: token)).Outcome ==
+                    ActorCore.AdmissionOutcome.Accepted, $"the shipped ingress admits {id} to its exact root");
 
             async Task<Worker> OwnAsync(string name, PublicActor actor)
             {
-                var store = new EfStore(open, inBatch);
+                var store = new EfStore(open);
                 await store.PrepareOwnerAsync(token);
-                var roots = store.BindWorkerNode(actor.Withholds);
+                var roots = store.BindWorkerNode(actor, null);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
                     rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
                 var observed = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
@@ -147,7 +148,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 throw new InvalidOperationException($"The {name} fixture owner did not take its partition.");
             }
 
-            async Task<EfStore.RootImage> DriveAsync(Worker owner, Contract.ActorRef reference, long revision)
+            async Task<EfStore.RootImage> DriveAsync(Worker owner, ActorCore.ActorRef reference, long revision)
             {
                 await owner.WokenAsync(null, token);
                 while (owner.Owns)
@@ -182,7 +183,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, token);
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(Open, PublicActor.ActorType,
-            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
+            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate, cancellationToken: token);
         return (Open, foundation, foundation);
     }
 
@@ -193,7 +194,7 @@ internal static class ShippedNativeTerminalEnvelopeChecks
         var options = new DbContextOptionsBuilder<EngineDb>().UseSqlite(connection).Options;
         EngineDb Open() => new EngineDb(options);
         var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(path, PublicActor.ActorType,
-            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == Contract.Kinds.Terminate, cancellationToken: token);
+            (caller, _, kind) => ReferenceEquals(caller, scope) && kind == ActorCore.Kinds.Terminate, cancellationToken: token);
         return (Open, ingress, SqliteEmbeddedHosting.CreateFoundationReads(path));
     }
 

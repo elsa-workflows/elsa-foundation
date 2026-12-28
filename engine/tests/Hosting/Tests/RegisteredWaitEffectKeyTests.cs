@@ -4,9 +4,9 @@ using Elsa.Serialization.Core;
 using Elsa.Workflows.Runtime.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.TestSupport.Compiled;
+using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 using Activities = Elsa.Activities;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 using Native = Elsa.Workflows.Engine.Model;
 
 namespace Elsa.Workflows.Engine.Hosting.Tests;
@@ -67,7 +67,7 @@ public sealed class RegisteredWaitEffectKeyTests
         Assert.Equal(2, entries.Count);
         Assert.Equal(3, resumes.Count);
         var expectedPath = missingPath ? "wrapper=replacement" : entries[1].IterationPath;
-        var expectedKey = Elsa.Workflows.Engine.Contracts.EffectKey.For(entries[1].RunId, entries[1].ActivityId, expectedPath, entries[1].Attempt);
+        var expectedKey = Elsa.Workflows.Engine.Core.EffectKey.For(entries[1].RunId, entries[1].ActivityId, expectedPath, entries[1].Attempt);
         Assert.All(resumes, resume =>
         {
             Assert.Equal(expectedPath, resume.IterationPath);

@@ -17,7 +17,7 @@ namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Sqlite.Migrati
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("Identity")
-                .HasAnnotation("ProductVersion", "10.0.8");
+                .HasAnnotation("ProductVersion", "10.0.10");
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
                 {

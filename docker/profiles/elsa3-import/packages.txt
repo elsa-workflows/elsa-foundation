@@ -41,13 +41,13 @@ Elsa.Workflows.Publishing
 Elsa.Workflows.Publishing.Api
 Elsa.Workflows.Publishing.Persistence.EntityFrameworkCore
 Elsa.Workflows.Runtime.Api
+Elsa.Workflows.Runtime.Api.JavaScript
 Elsa.Workflows.Runtime.Api.StandaloneTriggers
 Elsa.Workflows.Runtime.Hosting
 Elsa.Workflows.Runtime.Http
-Elsa.Workflows.Runtime.JavaScript
 Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore
 Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore
-Elsa.Workflows.Runtime.PreparedSchedules
+Elsa.Workflows.Runtime.StandaloneTriggers
 Elsa3.Activities.Design.Import
 Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore
 Elsa3.Activities.Design.Import.Publishing

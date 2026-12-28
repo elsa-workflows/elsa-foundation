@@ -22,22 +22,13 @@ public sealed class GetUser(
 
         try
         {
-            var root = await CreateClient()
-                .GetJsonAsync(
-                    $"users/{Uri.EscapeDataString(UserId.Trim())}",
-                    Connection,
-                    context.CancellationToken,
-                    Microsoft365Scopes.UserReadBasicAll,
-                    allowNotFound: true)
-                .ConfigureAwait(false);
-
-            if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
-                return Complete(new GraphUserLookupResult { Found = false });
-
+            var user = await CreateClient().ExecuteGraphAsync(Connection, Microsoft365Scopes.UserReadBasicAll,
+                context.CancellationToken, graph => graph.Users[UserId.Trim()].GetAsync(cancellationToken: context.CancellationToken),
+                allowNotFound: true);
             return Complete(new GraphUserLookupResult
             {
-                Found = true,
-                User = GraphPayloads.ReadUser(root)
+                Found = user is not null,
+                User = user is null ? null : GraphPayloads.ReadUser(user)
             });
         }
         catch (Microsoft365ApiException exception)

@@ -1,5 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Extensions.Logging;
@@ -26,7 +27,7 @@ internal sealed class ServerHostedService : IEngineNode
         IActorType? auxiliaryActor = null, ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null)
     {
         ArgumentNullException.ThrowIfNull(endProcess);
-        if (auxiliaryActor is not null) Elsa.Workflows.Engine.Durable.ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
+        Elsa.Workflows.Engine.Durable.ActorAdapter.RequireRootActors(actor, auxiliaryActor);
         if (requests is not null && requests.Node != node)
             throw new ArgumentException($"The held callers wait for node '{requests.Node}', and this node is '{node}'.", nameof(requests));
 

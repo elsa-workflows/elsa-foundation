@@ -720,6 +720,15 @@ test("area navigation and page search", async ({ page }, info) => {
   } else await openPage(page, "Library", "Connections");
   await expectConnectionsSettled(page);
   await capture(page, info, "completed");
+
+  const retiredPage = await searchPage(page, "Extension Builder");
+  await expect(retiredPage).toHaveCount(0);
+  await expect(page.getByText('No page matches "Extension Builder".', { exact: true })).toBeVisible();
+  await capture(page, info, "retired-extension-builder-search");
+  await page.goto("/extension-builder");
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "No Studio route is registered for /extension-builder." })).toBeVisible();
+  await capture(page, info, "retired-extension-builder-bookmark");
+
   await page.goto("/settings/appearance");
   await page.getByRole("radio", { name: /^High contrast/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", "high-contrast");

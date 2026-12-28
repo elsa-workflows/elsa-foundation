@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
 import { StudioButton } from "../forms/Button";
 import { StudioPage, StudioPageHeader, StudioResultState } from "../layout/Page";
+import { StudioStickyActionBar } from "../layout/StickyActionBar";
 import type { StudioCollectionPageProps } from "./CollectionPage";
 import { CollectionTable } from "./CollectionTable";
 import { useFocusAfterLoad } from "./useFocusAfterLoad";
@@ -18,6 +19,8 @@ export interface StudioDetailPageProps {
   /** The state of the item, beside the title. */
   status?: React.ReactNode;
   breadcrumbs?: React.ReactNode;
+  /** Optional underline tab strip rendered directly below the page header. */
+  views?: React.ReactNode;
   actions?: React.ReactNode;
   loading?: boolean;
   /** Why the last load failed, in words for the user. */
@@ -45,7 +48,7 @@ export interface StudioDetailPageProps {
  * the layout, the loading and error states, and the save bar.
  */
 export function StudioDetailPage({
-  title, description, subject, status, breadcrumbs, actions, loading = false, error, onRefresh, save, notice, children
+  title, description, subject, status, breadcrumbs, views, actions, loading = false, error, onRefresh, save, notice, children
 }: StudioDetailPageProps) {
   const titleId = useId();
   const pageRef = useFocusOnOpen();
@@ -66,6 +69,7 @@ export function StudioDetailPage({
     <StudioPageHeader title={title} titleId={titleId} headingLevel={2} description={description} breadcrumbs={breadcrumbs}
       actions={status || actions ? <>{status}{actions}</> : undefined}
       refresh={onRefresh ? { id: subject, label: `Refresh ${subject}`, onRefresh: reload, refreshing: loading, disabled: keepValues } : undefined} />
+    {views ? <div className="studio-collection-views">{views}</div> : null}
     {notice ? <div ref={noticeRef} className="studio-page-notice" tabIndex={-1}>{notice}</div> : null}
     {ready && error ? <StudioAlert tone="danger"><div className="studio-page-alert"><span>{failure}. {error}</span>{retryButton}</div></StudioAlert> : null}
     {!ready && error ? <StudioResultState tone="danger" title={failure} description={error} actions={retryButton} /> : null}
@@ -107,12 +111,24 @@ function SaveForm({ dirty, saving, error, onSave, onDiscard, loading, titleId, c
     void save();
   }}>
     <fieldset disabled={saving} onKeyUp={event => { if (event.key === "Tab") showWholeField(event.target as HTMLElement); }}>{children}</fieldset>
-    <footer ref={barRef} className="studio-save-bar">
-      {error ? <StudioAlert tone="danger">{error}</StudioAlert> : null}
-      <span role="status">{dirty ? "You have unsaved changes." : ""}</span>
-      <StudioButton aria-disabled={blocked} onClick={() => { if (!blocked) onDiscard(); }}>Discard</StudioButton>
-      <StudioButton type="submit" variant="primary" aria-disabled={blocked || loading}>{saving ? "Saving…" : "Save"}</StudioButton>
-    </footer>
+    <StudioStickyActionBar
+      as="footer"
+      barRef={barRef}
+      className="studio-save-bar"
+      visible={dirty}
+      alwaysMount
+      keepFocusableWhenDisabled
+      summary="You have unsaved changes."
+      error={error}
+      discardDisabled={blocked}
+      onDiscard={onDiscard}
+      primaryAction={{
+        label: saving ? "Saving…" : "Save",
+        type: "submit",
+        busy: saving,
+        disabled: blocked || loading
+      }}
+    />
   </form>;
 }
 

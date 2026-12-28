@@ -13,12 +13,12 @@ using MinimalEndpoints;
 
 namespace Elsa.Workflows.Design.Api.Endpoints.Templates.ValidateCandidate;
 
-public sealed record ValidateTemplateCandidate([property: JsonIgnore] string TemplateId, string ExpectedRevision, WorkflowTemplateContentView Candidate);
+internal sealed record ValidateTemplateCandidate([property: JsonIgnore] string TemplateId, string ExpectedRevision, WorkflowTemplateContentView Candidate);
 
 /// <summary>Uses the template's own replace authority and content admission; a template is not a workflow draft.</summary>
 [Post("templates/{templateId}/candidate-validation")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(ICredentialLiteralValidator credentials, IEnumerable<IActivityAuthoringCatalog> catalogs,
+internal sealed class Endpoint(ICredentialLiteralValidator credentials, IEnumerable<IActivityAuthoringCatalog> catalogs,
     IActivityStructureService structures, IActivityDefinitionLookup lookup, IWorkflowTemplateStore? store = null)
     : ApiEndpoint<ValidateTemplateCandidate, WorkflowCandidateValidationView>
 {

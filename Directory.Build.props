@@ -121,26 +121,26 @@
 
   <!--
     Public API tracking. Every library this repository packs declares its public members in PublicAPI.Shipped.txt (the
-    last release) and PublicAPI.Unshipped.txt (added since) beside its project file. PublicApiAnalyzers reports a public
+    last release) and PublicAPI.Unshipped.txt (added since) under eng/public-api/$(MSBuildProjectName)/. PublicApiAnalyzers reports a public
     member that is added or removed without its entry, so a change to the public surface is a reviewed diff.
     tools/versioning/public_api.py writes the entries. A tool or a template package has no API to compile against.
     PrivateAssets="all" keeps the analyzer out of every packed nupkg's dependencies.
 
-    RS0016 (not declared) and RS0017 (declared but gone) stay warnings until Elsa 4's first release makes the surface a
-    promise. The release's baseline puts them back in WarningsAsErrors (#4862). WarningsNotAsErrors is a local safety net
-    only: a CI step that passes -p:WarningsNotAsErrors overrides this list.
+    CI refuses a mismatch: RS0016 (not declared), RS0017 (declared but gone), RS0025 (declared twice, which hides the
+    first two), RS0036 (declared without its nullability) and RS0050 (declared as removed but still there). In a local
+    build they are warnings, so work in progress still compiles and runs.
 
     The condition reads what the project packs, never $(Configuration), so the Release and Debug restore graphs agree;
     EfCoreDependencyGuardTests admits exactly this condition.
   -->
   <ItemGroup Condition="'$(ElsaIsProductionProject)' == 'true' and '$(IsPackable)' != 'false' and '$(PackAsTool)' != 'true' and '$(PackageType)' != 'Template'">
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
-    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
-    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/public-api/$(MSBuildProjectName)/PublicAPI.Shipped.txt" Visible="false" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)eng/public-api/$(MSBuildProjectName)/PublicAPI.Unshipped.txt" Visible="false" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);RS0016;RS0017</WarningsNotAsErrors>
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;RS0025;RS0036;RS0050</WarningsAsErrors>
   </PropertyGroup>
 
   <!--

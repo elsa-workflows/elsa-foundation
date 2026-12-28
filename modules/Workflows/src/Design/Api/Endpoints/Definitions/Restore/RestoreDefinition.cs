@@ -1,7 +1,6 @@
-using System.Text.Json;
-using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Api.Models;
+using System.Text.Json;
 
 namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.Restore;
 
-public sealed record RestoreDefinition(string? OperationKey, string DefinitionId) : ICommand;
+internal sealed record RestoreDefinition(string? OperationKey, string DefinitionId);

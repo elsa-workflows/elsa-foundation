@@ -31,6 +31,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
     public async Task LoginAsync(CancellationToken cancellationToken)
     {
         using var response = await SendAsync(HttpMethod.Post, "_elsa/identity/login", new { username = "admin", password = HostConfiguration.AdminPassword }, cancellationToken);
+        if (IsFailure(response.StatusCode)) throw Unexpected("The sign-in", response.StatusCode, default);
         response.EnsureSuccessStatusCode();
 
         // The cookie is for HTTPS only, and a cookie container would keep it back. This client is behind the point where a proxy ends HTTPS.
@@ -78,7 +79,7 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
             {
                 case HttpStatusCode.OK: return (Answer.Accepted, Text(body, "workflowExecutionId"));
                 case HttpStatusCode.Conflict when Has(body, "reason", "AlreadyRunning"): return (refusal, null);
-                case { } wrong when IsRefusal(wrong): throw Unexpected("The start", wrong, body);
+                case { } wrong when IsWrong(wrong): throw Unexpected("The start", wrong, body);
             }
 
             refusal = Answer.Unknown;
@@ -91,14 +92,17 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         await TryAsync(HttpMethod.Post, EndpointBase + path, content, cancellationToken) switch
         {
             (HttpStatusCode.Accepted, _) => Answer.Accepted,
-            ({ } wrong, var body) when IsRefusal(wrong) => throw Unexpected(path, wrong, body),
+            ({ } wrong, var body) when IsWrong(wrong) => throw Unexpected(path, wrong, body),
             _ => Answer.Unknown
         };
 
     /// <summary>Asks once to cancel a run.</summary>
     /// <returns>Whether Elsa confirmed it. If not, the run has ended already, or the caller has to ask again.</returns>
-    public async Task<bool> CancelAsync(string runId, CancellationToken cancellationToken) =>
-        (await TryAsync(HttpMethod.Post, $"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken)).Status is HttpStatusCode.OK;
+    public async Task<bool> CancelAsync(string runId, CancellationToken cancellationToken)
+    {
+        var (status, body) = await TryAsync(HttpMethod.Post, $"runtime/workflows/instances/{runId}/cancel", new { }, cancellationToken);
+        return status is { } failed && IsFailure(failed) ? throw Unexpected("The cancellation", failed, body) : status is HttpStatusCode.OK;
+    }
 
     public void Dispose() => _http.Dispose();
 
@@ -126,8 +130,6 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
                 // An earlier attempt is still at work, or has just finished.
                 case HttpStatusCode.Conflict when askedBefore && Has(body, "errorCode", "slot_revision_conflict"): break;
                 case null or HttpStatusCode.ServiceUnavailable or HttpStatusCode.TooManyRequests: break;
-                // The design API answers this when the database is away for a moment.
-                case HttpStatusCode.InternalServerError when path.StartsWith("design/", StringComparison.Ordinal): break;
                 case { } wrong: throw Unexpected(path, wrong, body);
             }
 
@@ -184,8 +186,10 @@ internal sealed class ElsaClient(IReadOnlyList<ElsaHost> hosts) : IDisposable
         }
     }
 
-    /// <summary>Whether the cluster said no. "Too many requests" only asks to come back later.</summary>
-    private static bool IsRefusal(HttpStatusCode status) => (int)status is >= 400 and < 500 and not (int)HttpStatusCode.TooManyRequests;
+    /// <summary>Whether the cluster said no, or failed. During a fault it may only ask to come back later.</summary>
+    private static bool IsWrong(HttpStatusCode status) => IsFailure(status) || (int)status is >= 400 and < 500 && status is not HttpStatusCode.TooManyRequests;
+
+    private static bool IsFailure(HttpStatusCode status) => (int)status >= 500 && status is not HttpStatusCode.ServiceUnavailable;
 
     private static bool Has(JsonElement body, string property, string value) =>
         body.ValueKind is JsonValueKind.Object && body.TryGetProperty(property, out var actual) && actual.ValueEquals(value);

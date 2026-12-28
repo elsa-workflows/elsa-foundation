@@ -513,6 +513,8 @@ function ExpressionDescriptorStatus({
 }
 
 const unavailableEndpointContext = {} as StudioEndpointContext;
+const authoringContextDebounceMs = 180;
+const validationIdleDebounceMs = 900;
 
 function useExpressionToolingSnapshot(
   tooling: StudioExpressionToolingClient | undefined,
@@ -535,12 +537,16 @@ function useExpressionToolingSnapshot(
     authorizationScope: string;
     authorizationEpoch: number;
   } | undefined>(undefined);
+  const previousSourceRef = useRef<string | undefined>(undefined);
+  const hadVisibleErrorRef = useRef(false);
   const validateNowRef = useRef<() => void>(() => {});
   const validateNow = useCallback(() => validateNowRef.current(), []);
 
   useEffect(() => {
     if (!tooling || !enabled) {
       snapshotScope.current = undefined;
+      previousSourceRef.current = undefined;
+      hadVisibleErrorRef.current = false;
       validateNowRef.current = () => {};
       setAuthoringContext(undefined);
       setValidation(undefined);
@@ -553,53 +559,179 @@ function useExpressionToolingSnapshot(
       previousScope.expressionType === document.expressionType &&
       previousScope.authorizationScope === authorizationScope &&
       previousScope.authorizationEpoch === authorizationEpoch;
+    const isBlankSource = document.source.trim().length === 0;
+    const sourceChanged = sameScope && previousSourceRef.current !== document.source;
+    const hadVisibleError = sameScope && hadVisibleErrorRef.current;
     snapshotScope.current = {
       tooling, documentId: document.id, expressionType: document.expressionType, authorizationScope, authorizationEpoch
     };
+    previousSourceRef.current = document.source;
+    if (!sameScope) hadVisibleErrorRef.current = false;
     // Payloads are revision-bound; availability is not. Keep only the generic status while
     // refreshing this expression, so typing clears stale assistance without toggling its hint.
     setAuthoringContext(current => sameScope ? toolingStatusOnly(current) : undefined);
-    setValidation(current => sameScope ? toolingStatusOnly(current) : undefined);
+    if (isBlankSource) {
+      hadVisibleErrorRef.current = false;
+      setValidation(undefined);
+    } else {
+      setValidation(current => sameScope ? toolingStatusOnly(current) : undefined);
+    }
+
     const controller = new AbortController();
-    let started = false;
-    const run = () => {
-      if (started) return;
-      started = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-      void (async () => {
-      try {
-        const nextContext = await tooling.getAuthoringContext(document, workflowState, controller.signal);
-        if (controller.signal.aborted) return;
-        setAuthoringContext(nextContext);
-        if ((nextContext.state !== "ready" && nextContext.state !== "supported-empty") || !nextContext.data) {
-          setValidation(undefined);
-          return;
-        }
-        if (authorizationConfirmationRequired) onAuthorizationConfirmed();
-        if (nextContext.data.capabilities?.semanticValidation === false) {
-          setValidation(undefined);
-          return;
-        }
-        const nextValidation = await tooling.validate(document, nextContext.data, controller.signal);
-        if (!controller.signal.aborted) setValidation(nextValidation);
-      } catch {
-        if (controller.signal.aborted) return;
-        const unavailable: StudioExpressionToolingResult<never> = {
-          state: "unavailable",
-          contractVersion: 1,
-          expressionType: document.expressionType
-        };
-        setAuthoringContext(unavailable);
-        setValidation(undefined);
+    let contextPromise: Promise<StudioExpressionToolingResult<StudioExpressionAuthoringContext> | undefined> | undefined;
+    let contextTimer: number | undefined;
+    let fastValidationTimer: number | undefined;
+    let validationTimer: number | undefined;
+    let pendingErrorValidation: StudioExpressionToolingResult<StudioExpressionValidationResult> | undefined;
+    let validationStarted = false;
+    let immediateReveal = false;
+
+    const clearValidationTimers = () => {
+      if (fastValidationTimer !== undefined) {
+        window.clearTimeout(fastValidationTimer);
+        fastValidationTimer = undefined;
       }
+      if (validationTimer !== undefined) {
+        window.clearTimeout(validationTimer);
+        validationTimer = undefined;
+      }
+    };
+
+    const clearAllTimers = () => {
+      if (contextTimer !== undefined) {
+        window.clearTimeout(contextTimer);
+        contextTimer = undefined;
+      }
+      clearValidationTimers();
+    };
+
+    const ensureAuthoringContext = () => {
+      if (contextPromise) return contextPromise;
+      if (contextTimer !== undefined) {
+        window.clearTimeout(contextTimer);
+        contextTimer = undefined;
+      }
+      contextPromise = (async () => {
+        try {
+          const nextContext = await tooling.getAuthoringContext(document, workflowState, controller.signal);
+          if (controller.signal.aborted) return undefined;
+          setAuthoringContext(nextContext);
+          if ((nextContext.state !== "ready" && nextContext.state !== "supported-empty") || !nextContext.data) {
+            clearValidationTimers();
+            hadVisibleErrorRef.current = false;
+            setValidation(undefined);
+            return undefined;
+          }
+          if (authorizationConfirmationRequired) onAuthorizationConfirmed();
+          if (nextContext.data.capabilities?.semanticValidation === false) {
+            clearValidationTimers();
+            hadVisibleErrorRef.current = false;
+            setValidation(undefined);
+            return undefined;
+          }
+          return nextContext;
+        } catch {
+          if (controller.signal.aborted) return undefined;
+          clearValidationTimers();
+          const unavailable: StudioExpressionToolingResult<never> = {
+            state: "unavailable",
+            contractVersion: 1,
+            expressionType: document.expressionType
+          };
+          setAuthoringContext(unavailable);
+          hadVisibleErrorRef.current = false;
+          setValidation(undefined);
+          return undefined;
+        }
+      })();
+      return contextPromise;
+    };
+
+    const commitValidation = (nextValidation: StudioExpressionToolingResult<StudioExpressionValidationResult>) => {
+      if (controller.signal.aborted) return;
+      clearValidationTimers();
+      hadVisibleErrorRef.current = hasValidationErrorDiagnostic(nextValidation);
+      setValidation(nextValidation);
+    };
+
+    const runValidation = (revealErrorsNow: boolean) => {
+      if (isBlankSource) return;
+      if (revealErrorsNow) {
+        immediateReveal = true;
+        clearValidationTimers();
+        if (pendingErrorValidation) {
+          const ready = pendingErrorValidation;
+          pendingErrorValidation = undefined;
+          commitValidation(ready);
+          return;
+        }
+      }
+      if (validationStarted) return;
+      validationStarted = true;
+      void (async () => {
+        const nextContext = await ensureAuthoringContext();
+        if (controller.signal.aborted || !nextContext?.data) return;
+        try {
+          const nextValidation = await tooling.validate(document, nextContext.data, controller.signal);
+          if (controller.signal.aborted) return;
+          // Reward early: valid results (and non-diagnostic statuses) apply right away.
+          // Punish late: new or remaining errors surface on initial focus, on blur, or after an idle pause.
+          if (!hasValidationErrorDiagnostic(nextValidation) || immediateReveal) {
+            pendingErrorValidation = undefined;
+            commitValidation(nextValidation);
+            return;
+          }
+          pendingErrorValidation = nextValidation;
+        } catch {
+          if (controller.signal.aborted) return;
+          clearValidationTimers();
+          const unavailable: StudioExpressionToolingResult<never> = {
+            state: "unavailable",
+            contractVersion: 1,
+            expressionType: document.expressionType
+          };
+          setAuthoringContext(unavailable);
+          hadVisibleErrorRef.current = false;
+          setValidation(undefined);
+        }
       })();
     };
-    const timer = window.setTimeout(run, 180);
-    validateNowRef.current = run;
+
+    contextTimer = window.setTimeout(() => {
+      contextTimer = undefined;
+      void ensureAuthoringContext();
+    }, authoringContextDebounceMs);
+
+    if (!isBlankSource) {
+      if (!sourceChanged) {
+        validationTimer = window.setTimeout(() => {
+          validationTimer = undefined;
+          runValidation(true);
+        }, authoringContextDebounceMs);
+      } else {
+        if (hadVisibleError) {
+          fastValidationTimer = window.setTimeout(() => {
+            fastValidationTimer = undefined;
+            runValidation(false);
+          }, authoringContextDebounceMs);
+        }
+        validationTimer = window.setTimeout(() => {
+          validationTimer = undefined;
+          runValidation(true);
+        }, validationIdleDebounceMs);
+      }
+    }
+
+    const flushValidation = () => {
+      clearAllTimers();
+      if (isBlankSource) return;
+      runValidation(true);
+    };
+    validateNowRef.current = flushValidation;
 
     return () => {
-      if (validateNowRef.current === run) validateNowRef.current = () => {};
-      window.clearTimeout(timer);
+      if (validateNowRef.current === flushValidation) validateNowRef.current = () => {};
+      clearAllTimers();
       controller.abort();
     };
   }, [
@@ -614,6 +746,12 @@ function useExpressionToolingSnapshot(
   ]);
 
   return { authoringContext, validation, validateNow };
+}
+
+function hasValidationErrorDiagnostic(
+  snapshot: StudioExpressionToolingResult<StudioExpressionValidationResult> | undefined
+) {
+  return snapshot?.data?.diagnostics.some(diagnostic => diagnostic.severity === "error") ?? false;
 }
 
 function toolingStatusOnly<T>(snapshot: StudioExpressionToolingResult<T> | undefined): StudioExpressionToolingResult<T> | undefined {

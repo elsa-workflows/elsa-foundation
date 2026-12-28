@@ -1,3 +1,4 @@
+using Elsa.Activities.Design.Api.Contracts;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,7 +13,7 @@ using Elsa.Primitives.Diagnostics;
 
 namespace Elsa.Activities.Design.Api.Services;
 
-public sealed class ActivityDefinitionManagementProjectionService(
+internal sealed class ActivityDefinitionManagementProjectionService(
     IActivityDefinitionManagementProjectionStore store,
     IActivityProviderRegistry providers,
     IActivityAuthoringContextAsync context,
@@ -444,7 +445,7 @@ public sealed class ActivityDefinitionManagementProjectionService(
 
 /// <summary>The definition management projections the Design endpoints dispatch to.</summary>
 /// <remarks>Every method takes its wire contract, so the operation seam mirrors the routes one to one.</remarks>
-public interface IActivityDefinitionManagementProjectionService
+internal interface IActivityDefinitionManagementProjectionService
 {
     Task<ActivityManagementPageView<ReusableActivityDefinitionManagementView>> ListDefinitionsAsync(ListReusableActivityDefinitions request, CancellationToken cancellationToken);
     Task<ReusableActivityDefinitionManagementView> GetDefinitionAsync(GetReusableActivityDefinition request, CancellationToken cancellationToken);

@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using SQLitePCL;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -31,7 +32,7 @@ internal static class ShippedWriteBudget
             .Select(index => index.ToString("D4", CultureInfo.InvariantCulture).PadRight(ItemBytes, 'x')).ToArray();
     }
 
-    internal static async Task<int> RunAsync(bool server, bool inBatch, bool requireBudget, ForEachScenario? forEach = null)
+    internal static async Task<int> RunAsync(bool server, bool requireBudget, ForEachScenario? forEach = null)
     {
         using var timeout = new CancellationTokenSource(forEach is null ? TimeSpan.FromSeconds(90) : TimeSpan.FromMinutes(8));
         var token = timeout.Token;
@@ -103,12 +104,11 @@ internal static class ShippedWriteBudget
                 var marker = await db.StoreVersions.AsNoTracking().SingleAsync(row => row.Id == StoreVersionEntity.MarkerId, token);
                 Check(marker.Format == StoreFormat.Current,
                     "The fixture must run the shipped profile with its pressure capability.");
-                Console.WriteLine($"{(server ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, owned SQL, " +
-                    $"{(inBatch ? "in-batch" : "checked")} fence, one warm partition.");
+                Console.WriteLine($"{(server ? "PostgreSQL" : "SQLite")} shipped {marker.Format}, one warm partition.");
             }
 
-            var store = new EfStore(Open, inBatch) { AdmissionPressure = pressure };
-            Check(store.FenceInBatch == inBatch && pressure is not null, "The measurement must use the requested fence.");
+            var store = new EfStore(Open) { AdmissionPressure = pressure };
+            Check(pressure is not null, "The measurement must have the pressure of a host.");
             await store.PrepareOwnerAsync(token);
             var items = forEach?.Items();
             var definition = items is null ? Reference.WriteLines(Lines) : Wf.Workflow("for-each-budget",
@@ -118,7 +118,7 @@ internal static class ShippedWriteBudget
             var model = new NativeExecutionModel(new WorkflowRegistry().Add(definition),
                 new NativeOptions { SelfSends = true, UseStructuralJournal = true });
             var actor = new PublicActor([model]);
-            var roots = store.BindWorkerNode(actor.Withholds);
+            var roots = store.BindWorkerNode(actor, null);
             var adapter = new ActorAdapter(store.WorkerHeaders(roots), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
                 rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
             var lease = TimeSpan.FromMinutes(forEach is null ? 2 : 10);
@@ -156,7 +156,7 @@ internal static class ShippedWriteBudget
                 }
                 var baseline = Read();
                 var accepted = await runtime.StartAsync(scope, $"budget-{sample}", spec, cancellationToken: token);
-                Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "The public start was not admitted.");
+                Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "The public start was not admitted.");
                 var reference = accepted.Actor!.Value;
                 var admitted = Read();
                 await worker.WokenAsync(null, token);
@@ -235,7 +235,7 @@ internal static class ShippedWriteBudget
                 var baseline = Read();
                 var accepted = await runtime.StartAsync(scope, "for-each", NativeExecutionModel.Start(definition.Id, scenario.Mode),
                     cancellationToken: token);
-                Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "The ForEach start was not admitted.");
+                Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "The ForEach start was not admitted.");
                 var reference = accepted.Actor!.Value;
                 var admitted = Read();
                 await worker.WokenAsync(null, token);

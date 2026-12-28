@@ -4,7 +4,7 @@ using System.Data.Common;
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -49,13 +49,6 @@ internal sealed class MySqlDialect : EngineDialect
         FROM (SELECT {"{0}"} AS id, clock.now AS seen, {LeaseUntil("clock.now", lease)} AS leased FROM (SELECT {Clock} AS now) clock) AS beat
         ON DUPLICATE KEY UPDATE "SeenAt" = beat.seen,{(lease is null ? "" : """ "LeaseUntil" = beat.leased,""")} {NodeAdvertisement.Update};
         SELECT "SeenAt" AS "Value" FROM "elsa_engine_node" WHERE "Id" = {"{0}"}
-        """;
-
-    // The node has every partition that the update found, and no other of these.
-    internal override string TakePartitions(string ids, string set, string where) => $"""
-        {UpdatePartitions(ids, set, where)};
-        SELECT "Id", "Epoch", "Position", {Clock} AS "Now", "Died" FROM "elsa_engine_partition"
-        WHERE ROW_COUNT() > 0 AND "Id" IN ({ids}) AND "Owner" = {"{0}"}
         """;
 
     internal override string ForUpdate(params string[] tables) => "FOR UPDATE OF " + string.Join(", ", tables);
@@ -117,13 +110,6 @@ internal sealed class MySqlDialect : EngineDialect
     internal override string AddEventHorizon =>
         """INSERT INTO `elsa_engine_event_horizon` (`Tenant`, `Through`) VALUES ({0}, 0) ON DUPLICATE KEY UPDATE `Through` = `Through`""";
 
-    internal override string DeleteJobReceipts => """
-        DELETE job FROM `elsa_engine_worker_assignment` AS job JOIN (
-            SELECT `Tenant`, `Partition`, `Actor`, `Creation`, `Generation` FROM `elsa_engine_worker_assignment`
-            WHERE `Tenant` = {0} AND `ReceiptUntil` <= {1} ORDER BY `ReceiptUntil` LIMIT {2} FOR UPDATE SKIP LOCKED) AS due
-        USING (`Tenant`, `Partition`, `Actor`, `Creation`, `Generation`)
-        """;
-
     // MySQL compares a JSON string with text by its value.
     internal override Expression<Func<ActorListItemEntity, bool>> HasType(string name) => run => run.Type == name;
 
@@ -133,6 +119,15 @@ internal sealed class MySqlDialect : EngineDialect
         var labels = "[" + label + "]";
         return run => EngineMySqlDbContext.JsonContains(run.Labels, labels);
     }
+
+    internal override string WorkerAssignmentIndexes => """
+        SELECT INDEX_NAME AS `Name`, MAX(NON_UNIQUE) = 0 AS `Unique`,
+            GROUP_CONCAT(COALESCE(COLUMN_NAME, EXPRESSION), IF(SUB_PART IS NULL, '', CONCAT('(', SUB_PART, ')')),
+                IF(COLLATION = 'D', ' DESC', '') ORDER BY SEQ_IN_INDEX SEPARATOR ', ') AS `Columns`
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'elsa_engine_worker_assignment' AND IS_VISIBLE = 'YES'
+        GROUP BY INDEX_NAME
+        """;
 
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineMySqlDbContext(_options.For(host));
 }

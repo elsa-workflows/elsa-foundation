@@ -11,9 +11,8 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions;
 /// the built-in <c>HttpWorkflowDefinitionAuthorizer</c> need not repeat it for the same definition straight after.
 /// </summary>
 /// <remarks>
-/// <para>Only the built-in reader records it, at the end of a successful read, and only the built-in authorizer consumes
-/// it. The type and its key are internal, so a replacement reader can never produce it and a replacement authorizer never
-/// sees it. It lives in the request's own <see cref="HttpContext.Items"/>, so it cannot cross requests.</para>
+/// <para>Only the details reader records it, at the end of a successful read, and only the built-in authorizer consumes
+/// it. The type and its key are internal, so a replacement authorizer never sees it. It lives in the request's own <see cref="HttpContext.Items"/>, so it cannot cross requests.</para>
 /// <para>It is single-use: the authorizer takes it on its next decision, whichever definition that decision is for, and
 /// every new read discards the previous evidence first, so a failed read leaves none. It stands for a decision only when
 /// the same reader instance (hence the same DI scope), the same definition store, the same principal, the same definition

@@ -1,9 +1,10 @@
 using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -122,9 +123,10 @@ public sealed class ServerEngineStoreProvider(string name, Func<string, Cancella
 
         public IEngineOwner CreateOwner(EngineOwnerSettings settings)
         {
+            _host.RequireOwner(settings);
             var logger = settings.Logs.CreateLogger<ServerHostedService>();
             _pressure.Brake.LogTo(logger);
-            var workers = JobWorkers.Create(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
+            var workers = WorkflowJobRouting.CreateWorkers(settings.Jobs, _host.ScheduleActorType, MatchesScheduleAsync);
             // Each further owner is a node of its own: own name, own lease, own partitions, own request edge.
             var owners = new List<IEngineNode> { Create(_host.Node, Requests) };
             for (var index = 1; index < settings.InlineStarts.CommitOwners; index++)

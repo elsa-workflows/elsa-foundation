@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Design.Api.Projections;
 /// Explicit projections between the Workflows design entities/state and the API view models.
 /// Replaces the reflective object-mapper with plain, composed functions over the read contracts.
 /// </summary>
-public static class WorkflowViewProjections
+internal static class WorkflowViewProjections
 {
     public static WorkflowDefinitionView ToView(this IWorkflowDefinition definition) =>
         new(

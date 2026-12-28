@@ -6,7 +6,7 @@ namespace Elsa.Activities.Design.Api.Commands;
 
 // The endpoint binder reconstructs positional contracts. Separate wire envelopes carry the
 // additive field without changing existing commands' constructor/deconstructor signatures.
-public sealed record CreateReusableActivityDefinitionRequest(
+internal sealed record CreateReusableActivityDefinitionRequest(
     string Category,
     string DisplayName,
     string? Description,
@@ -20,7 +20,7 @@ public sealed record CreateReusableActivityDefinitionRequest(
         new(Category, DisplayName, Description, Provider, Contract, Layout, ActivityTypeKey) { ActivityPresentation = ActivityPresentation };
 }
 
-public sealed record CreateReusableActivityDraftBody(
+internal sealed record CreateReusableActivityDraftBody(
     [property: JsonIgnore] string DefinitionId,
     string? SourceVersionId,
     ActivityProviderManifest? Provider = null,
@@ -33,7 +33,7 @@ public sealed record CreateReusableActivityDraftBody(
         new(DefinitionId, SourceVersionId, Provider, Contract, Layout?.Records, PresentationLabel) { ActivityPresentation = ActivityPresentation };
 }
 
-public sealed record ReplaceReusableActivityDraftRequest(
+internal sealed record ReplaceReusableActivityDraftRequest(
     [property: JsonIgnore] string DraftId,
     long ExpectedRevision,
     ActivityContractView Contract,
@@ -46,7 +46,7 @@ public sealed record ReplaceReusableActivityDraftRequest(
         new(DraftId, ExpectedRevision, Contract, Provider, Layout, PresentationLabel) { ActivityPresentation = ActivityPresentation };
 }
 
-public sealed record DraftConflictCopyRequest(
+internal sealed record DraftConflictCopyRequest(
     [property: JsonIgnore] string DraftId,
     long ExpectedSourceRevision,
     ActivityContractView Contract,

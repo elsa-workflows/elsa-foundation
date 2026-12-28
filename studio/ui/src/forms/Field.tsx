@@ -35,7 +35,7 @@ type FieldProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
   className?: string;
 };
 
-/** One native control. A real legend gap also works on transparent and textured surfaces. */
+/** One native control with a clean stacked label above the control frame. */
 export const StudioFormField = forwardRef<HTMLDivElement, FieldProps & {
   children(attributes: ControlAttributes): React.ReactNode;
 }>(function StudioFormField({ label, hint, error, errorRole, meta, controlId, labelId, disabled, leading, trailing, after, className, children, ...rest }, ref) {
@@ -46,17 +46,17 @@ export const StudioFormField = forwardRef<HTMLDivElement, FieldProps & {
   const id = controlId ?? generatedId;
   const descriptionId = hint || error ? `${id}-help` : undefined;
   return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-form-field${className ? ` ${className}` : ""}`} data-invalid={Boolean(error)} data-disabled={Boolean(disabled)}>
-    <fieldset className="studio-form-control" role="presentation">
-      <legend className="studio-form-legend" data-hidden={hostAdornments?.labelHidden}>
-        <label id={labelId} htmlFor={id} className="studio-field-label">{label}</label>
-        {meta ? <>{" "}<span className="studio-field-meta">{meta}</span></> : null}
-      </legend>
+    <div className="studio-form-header" data-hidden={hostAdornments?.labelHidden || undefined}>
+      <label id={labelId} htmlFor={id} className="studio-field-label">{label}</label>
+      {meta ? <>{" "}<span className="studio-field-meta">{meta}</span></> : null}
+    </div>
+    <div className="studio-form-control">
       <div className="studio-form-body" data-leading={Boolean(leading)} data-trailing={Boolean(fieldTrailing)}>
         {leading ? <div className="studio-form-adornment">{leading}</div> : null}
         <div className="studio-form-value">{children({ id, "aria-describedby": descriptionId, "aria-invalid": error ? true : undefined, "data-studio-field-control": "", disabled })}</div>
         {fieldTrailing ? <div className="studio-form-adornment">{fieldTrailing}</div> : null}
       </div>
-    </fieldset>
+    </div>
     {descriptionId ? <small id={descriptionId} role={error ? errorRole : undefined} className={error ? "studio-field-error" : "studio-field-hint"}>{error || hint}</small> : null}
     {after}
   </div></FieldAdornments.Provider>;
@@ -147,7 +147,7 @@ export const StudioField = forwardRef<HTMLDivElement, Omit<FieldProps, "hint"> &
     </StudioFormField>;
   }
   const descriptionId = description || error ? `${generatedId}-help` : undefined;
-  return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-field-group${className ? ` ${className}` : ""}`}>
+  return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-field-group${className ? ` ${className}` : ""}`} data-invalid={Boolean(error)}>
     <fieldset className="studio-form-control" aria-labelledby={labelId ?? generatedId} aria-describedby={descriptionId}>
       <legend className="studio-form-legend" data-hidden={hostAdornments?.labelHidden}><span id={labelId ?? generatedId} className="studio-field-label">{label}</span>{meta}</legend>
       <div className="studio-form-body">

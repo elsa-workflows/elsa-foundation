@@ -6,7 +6,7 @@ namespace Elsa.Studio.Preferences.Persistence.EntityFrameworkCore;
 public sealed class StudioPreferencesPostgreSqlDbContext(DbContextOptions<StudioPreferencesPostgreSqlDbContext> options)
     : StudioPreferencesDbContext(options)
 {
-    public const string ExpectedProviderName = Elsa.Persistence.EntityFramework.EfProviderNames.PostgreSql;
+    public const string ExpectedProviderName = Elsa.Persistence.EntityFrameworkCore.EfProviderNames.PostgreSql;
 
     protected override void ConfigureProvider(ModelBuilder modelBuilder)
     {

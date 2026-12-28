@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Definitions.Get;
 
 [Get("definitions/{definitionId}")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint(IWorkflowDefinitionDetailsReader reader, IEnumerable<IWorkflowDefinitionAuthorizer> authorizers) : ApiEndpoint<GetDefinition, WorkflowDefinitionDetailsView>
+internal sealed class Endpoint(IWorkflowDefinitionDetailsReader reader, IEnumerable<IWorkflowDefinitionAuthorizer> authorizers) : ApiEndpoint<GetDefinition, WorkflowDefinitionDetailsView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

@@ -1,6 +1,6 @@
 using Elsa.Workflows.Engine.Hosting;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using CShells.AspNetCore.Features;
 using CShells.Features;
 using Elsa.Workflows.Runtime.Core.Models;
@@ -14,7 +14,7 @@ using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Api;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Durable;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

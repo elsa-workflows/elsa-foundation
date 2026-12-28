@@ -101,7 +101,7 @@ public sealed partial class ArchitectureGuardTests
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Concat(ReachableProjects(project)
                 .Where(reached => PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(reached.Name, reached.RelativePath) ||
-                                  reached.Name == "Elsa.Persistence.EntityFramework")
+                                  reached.Name == "Elsa.Persistence.EntityFrameworkCore")
                 .Select(reached => reached.Name))
             .ToArray();
 

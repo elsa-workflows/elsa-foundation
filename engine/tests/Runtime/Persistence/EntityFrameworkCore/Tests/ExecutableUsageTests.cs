@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Persistence.Core.Models;
-using Elsa.Persistence.EntityFramework.Tests;
+using Elsa.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Microsoft.EntityFrameworkCore;

@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Exceptions;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Services.Recovery;
@@ -56,8 +56,8 @@ public sealed partial class EfRuntimeArtifactScopeTests
         await first.Store.SaveAsync(Reference("source", template.TemplateId));
         await using var fresh = database.Open("tenant-a");
         var rows = await fresh.Context.ExecutableActivityTemplates.AsNoTracking().ToArrayAsync();
-        Assert.Equal(2, rows.Single(row => row.ScopeKey == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("tenant-a")).Revision);
-        Assert.Equal(1, rows.Single(row => row.ScopeKey == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("tenant-b")).Revision);
+        Assert.Equal(2, rows.Single(row => row.ScopeKey == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("tenant-a")).Revision);
+        Assert.Equal(1, rows.Single(row => row.ScopeKey == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("tenant-b")).Revision);
         Assert.NotNull(await fresh.Store.FindAsync("source")); Assert.Null(await other.Store.FindAsync("source"));
     }
 

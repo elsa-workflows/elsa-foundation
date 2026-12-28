@@ -9,7 +9,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Authoring.CompleteExpressionToolin
 
 [Post("expression-tooling/completions")]
 [RequirePermission(WorkflowDesignPermissions.Read)]
-public sealed class Endpoint : ApiEndpoint<ExpressionToolingCompletionRequest, ExpressionToolingOperationResponse<ExpressionToolingItems>>
+internal sealed class Endpoint : ApiEndpoint<ExpressionToolingCompletionRequest, ExpressionToolingOperationResponse<ExpressionToolingItems>>
 {
     public override void Configure(ApiEndpointOptions options)
     {

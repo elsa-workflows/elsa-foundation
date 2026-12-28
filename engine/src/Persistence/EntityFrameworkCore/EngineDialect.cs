@@ -2,7 +2,7 @@ using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -56,11 +56,6 @@ internal abstract partial class EngineDialect
     /// <summary>Whether a transaction failed only because of what others did at the same time, so that it can succeed when it runs again.</summary>
     internal virtual bool IsConflict(Exception error) => EfRelationalExceptionClassifier.IsUniqueConstraintViolation(error) ||
         EfRelationalExceptionClassifier.IsTransientWriteConflict(error);
-
-    /// <summary>
-    /// Deletes at most {2} of the tenant {0}'s job receipts that ended at {1} or earlier, and skips those that another host deletes.
-    /// </summary>
-    internal abstract string DeleteJobReceipts { get; }
 
     /// <summary>Gives the tenant {0} a horizon that no deleted event has reached, unless it has a horizon already.</summary>
     internal virtual string AddEventHorizon =>
@@ -128,6 +123,18 @@ internal abstract partial class EngineDialect
     /// <summary>Prepares a connection of the host for the engine's part in its transaction. Its pool gets it back as it was.</summary>
     internal virtual void Borrow(DbConnection connection) { }
 
+    /// <summary>
+    /// The query for the usable indexes of the worker assignments, as <see cref="InstalledIndex"/>. What differs from an index that EF creates
+    /// for its columns, such as another order or collation, shows in the text of the columns.
+    /// </summary>
+    internal abstract string WorkerAssignmentIndexes { get; }
+
+    /// <param name="Columns">The columns, separated by a comma and a space, and " WHERE " with the condition of a filtered index.</param>
+    internal sealed record InstalledIndex(string Name, string Columns, bool Unique);
+
+    /// <summary>Refuses a connection on which the database would not keep the store's promises, whatever the store's format is.</summary>
+    internal virtual Task RequireSafeConnectionAsync(EngineDb db, CancellationToken token) => Task.CompletedTask;
+
     /// <summary>Begins a transaction whose queries all see the store as it is at the first one.</summary>
     internal abstract ValueTask<DbTransaction> BeginSnapshotAsync(DbConnection connection, CancellationToken token);
 
@@ -162,10 +169,34 @@ internal abstract partial class EngineDialect
     internal virtual Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token) =>
         db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
 
+    /// <summary>Begins such a transaction on a store of this format, which does not change until the transaction ends.</summary>
+    internal async Task<IDbContextTransaction> BeginHoldingFormatAsync(EngineDb db, bool readOnly, CancellationToken token)
+    {
+        var transaction = await BeginAsync(db, readOnly, token);
+        try
+        {
+            await HoldFormatAsync(db, token);
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
     /// <summary>Refuses a store of another format, and keeps the format from changing until the transaction ends.</summary>
     internal abstract Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token);
 
-    /// <summary>Does so in one query, which holds the version as <paramref name="hint"/> after the table or <paramref name="ending"/> says.</summary>
+    /// <summary>The same, and finds the workflows with these <paramref name="actors"/> or <paramref name="references"/>.</summary>
+    internal virtual async Task<IReadOnlyList<WorkerRoot>> HoldFormatAndFindAsync(EngineDb db, string[] actors, string[] references, CancellationToken token)
+    {
+        await HoldFormatAsync(db, token);
+        await using var engine = Open(db);
+        return await OwnedWorkflows.FindAsync(engine, actors, references, token);
+    }
+
+    /// <summary>Holds the format in one query, which holds the version as <paramref name="hint"/> after the table or <paramref name="ending"/> says.</summary>
     protected async Task<StoreHead> HoldFormatAsync(EngineDb db, string hint, string ending, CancellationToken token)
     {
         try

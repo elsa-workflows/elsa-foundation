@@ -1,7 +1,7 @@
 using CShells.Features;
 using Elsa.Foundation.Identity.AspNetCoreIdentity.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
-using Elsa.Persistence.EntityFramework.Tooling;
+using Elsa.Persistence.EntityFrameworkCore;
+using Elsa.Persistence.EntityFrameworkCore.Tooling;
 using Elsa.Secrets.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Dashboard.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;

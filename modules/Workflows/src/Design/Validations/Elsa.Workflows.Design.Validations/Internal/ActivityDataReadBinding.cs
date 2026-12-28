@@ -56,8 +56,11 @@ internal sealed record ActivityDataReadBinding(
 
         if (argument.Value is not JsonElement { ValueKind: JsonValueKind.Object } payload ||
             !payload.TryGetProperty("language", out _) ||
-            !payload.TryGetProperty("source", out _) ||
+            !payload.TryGetProperty("source", out var source) ||
             !payload.TryGetProperty("capabilityProfile", out _))
+            yield break;
+
+        if (source.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(source.GetString()))
             yield break;
 
         var portable = ReadPortable(payload);

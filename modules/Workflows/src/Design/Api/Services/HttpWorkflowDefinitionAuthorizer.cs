@@ -12,9 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Elsa.Workflows.Design.Api.Services;
 
 /// <summary>Uses the owning API's native definition and folder decisions without reading authored workflow state.</summary>
-/// <remarks>The built-in details reader authorizes organization metadata only. A replacement reader's
-/// compatibility implementation of AuthorizeReadAsync may perform its complete read. Straight after the built-in
-/// reader's own successful read of the same definition in the same request, its
+/// <remarks>The details reader authorizes organization metadata only. Straight after the reader's own
+/// successful read of the same definition in the same request, its
 /// <see cref="WorkflowDefinitionReadEvidence"/> stands for the checks that read already made.</remarks>
 internal sealed class HttpWorkflowDefinitionAuthorizer(
     IHttpContextAccessor accessor,
@@ -51,9 +50,9 @@ internal sealed class HttpWorkflowDefinitionAuthorizer(
         var tenant = principal.FindFirst(IdentityClaimTypes.TenantId)?.Value;
         if (string.IsNullOrWhiteSpace(tenant)) return false;
         var resource = new WorkflowLibraryResource(DefinitionId: definitionId);
-        // The built-in reader's completed read of this definition, in this request and scope, for this principal and
+        // The reader's completed read of this definition, in this request and scope, for this principal and
         // tenant, already confirmed existence and its organization preflight (and, with a library store, the Read
-        // permission). Anything else, including any replacement reader, gets the complete decision below.
+        // permission). Anything else gets the complete decision below.
         // Readers are resolved only when there is evidence to check, so the complete decision keeps its order.
         var currentReaders = evidence is null ? null : readers.ToArray();
         var confirmed = currentReaders is [var evidenceReader]

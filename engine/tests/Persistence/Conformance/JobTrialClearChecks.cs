@@ -78,7 +78,6 @@ internal static class JobTrialClearChecks
     private static async Task Owned(Context c)
     {
         Supported(c);
-        if (!c.S.OwnedSetsAvailable) throw new SkipException("the store fences one partition per commit");
         var left = await c.Take(0);
         var previousRight = await c.Take(1);
         Context.Equal(left.Epoch, previousRight.Epoch, "the right ticket starts at the current left epoch");

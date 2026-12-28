@@ -1,5 +1,5 @@
 using Elsa.Workflows.Engine.SampleActors;
-using Public = Elsa.Workflows.Engine.Contracts.Kinds;
+using Public = Elsa.Actors.Core.Kinds;
 
 namespace Elsa.Workflows.Engine.Simulation;
 

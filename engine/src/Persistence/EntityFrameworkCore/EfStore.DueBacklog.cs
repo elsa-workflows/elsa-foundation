@@ -60,7 +60,7 @@ public sealed partial class EfStore
     {
         await using var db = create();
         RequireDueBacklog();
-        await using var pinned = await BeginPinnedRootOperationAsync(db, cancellationToken);
+        await using var pinned = await Database.BeginHoldingFormatAsync(db, readOnly: true, cancellationToken);
         return await db.Partitions.Where(row => row.Id == partition).Select(row => row.Backlog).SingleAsync(cancellationToken);
     }
 

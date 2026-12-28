@@ -14,6 +14,11 @@
   margin-top: calc(0px - var(--studio-content-padding-block, 0px));
 }
 
+.studio-page-header-views > .studio-view-navigation {
+  margin: var(--studio-space-1) 0 0;
+  padding-top: 0;
+}
+
 .studio-view-navigation a {
   display: inline-flex;
   align-items: center;

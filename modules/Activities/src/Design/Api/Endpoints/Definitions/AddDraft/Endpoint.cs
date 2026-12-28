@@ -2,7 +2,6 @@ using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Api.Authorization;
 using Elsa.Activities.Design.Api.Commands;
 using Elsa.Activities.Design.Api.Constants;
-using Elsa.Activities.Design.Api.Handlers;
 using Elsa.Activities.Design.Api.Models;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Api.AspNetCore;
@@ -19,7 +18,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Definitions.AddDraft;
 [Post("/design/activities/definitions/{definitionId}/drafts")]
 [RequirePermission(ActivityDesignPermissions.Manage)]
 [AuthoringProblems]
-public sealed class Endpoint(IReusableActivityAuthoringService service) : ApiEndpoint<CreateReusableActivityDraftBody, ReusableActivityDraftView>
+internal sealed class Endpoint(IReusableActivityAuthoringService service) : ApiEndpoint<CreateReusableActivityDraftBody, ReusableActivityDraftView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

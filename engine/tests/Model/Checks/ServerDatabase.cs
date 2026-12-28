@@ -1,6 +1,6 @@
 using System.Data.Common;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +41,7 @@ internal static class ServerDatabase
     };
 
     internal static bool IsPostgreSql => Name == "PostgreSql";
+    internal static bool IsMySql => Name == "MySql";
 
     internal static DbContextOptionsBuilder<TContext> UseServer<TContext>(this DbContextOptionsBuilder<TContext> options, string connection)
         where TContext : DbContext

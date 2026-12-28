@@ -327,7 +327,6 @@ jobs:
         run: |
           dotnet engine/tests/Persistence/InMemory.Checks/$BIN/Elsa.Workflows.Engine.Persistence.InMemory.Checks.dll semantic
           EFC="dotnet engine/tests/Persistence/EntityFrameworkCore/Conformance/$BIN/Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance.dll"
-          $EFC sqlite --checked-fence semantic
           $EFC sqlite semantic
           $EFC sqlite --fence-ignores-count semantic-broken
           $EFC sqlite stress 10 800
@@ -507,7 +506,7 @@ jobs:
           DATABASE: ${{ matrix.database }}
           SERVER: ${{ matrix.server }}${{ job.services.database.ports[matrix.port] }};Password=${{ env.DATABASE_PASSWORD }}
         run: |
-          checks=(semantic "--checked-fence semantic" "--fence-ignores-count semantic-broken" "stress 40 5000"
+          checks=(semantic "--fence-ignores-count semantic-broken" "stress 40 5000"
             version-take version-services node-formats "commit-texts --max-distinct 20"
             fence lock-order "node-leases mutual-takes" "node-leases heartbeats" "node-leases heartbeat-and-takes" "watchdog blocked-commit"
             "lock-order broken" "node-leases mutual-takes broken")

@@ -1,11 +1,12 @@
 using System.Text;
 using System.Text.Json;
-using Elsa.Workflows.Engine.Persistence.InMemory;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Simulation;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
-using Contract = Elsa.Workflows.Engine.Contracts;
-using Models = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
+using Models = Elsa.Workflows.Engine.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 
@@ -29,7 +30,7 @@ internal static class NativeMigrationApplyChecks
         var store = new InMemoryStore(1, () => 1_701_800_000_000);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "queued-job-migration", 32,
-            (_, kind) => kind == Contract.Kinds.Migrate);
+            (_, kind) => kind == ActorCore.Kinds.Migrate);
         var edge = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(edge, reads);
@@ -48,7 +49,7 @@ internal static class NativeMigrationApplyChecks
         // These commands are admitted after the creator and before its first turn sends the Durable continuation.
         var changed = await MigrateAsync("changed-timeout", changedPlan);
         var same = await MigrateAsync("same-timeout", samePlan);
-        check(changed.Outcome == Contract.AdmissionOutcome.Accepted && same.Outcome == Contract.AdmissionOutcome.Accepted,
+        check(changed.Outcome == ActorCore.AdmissionOutcome.Accepted && same.Outcome == ActorCore.AdmissionOutcome.Accepted,
             "both operator commands target the exact admitted Durable root before its background continuation");
         await PumpAsync(owner, until: () => Row(actor) is not null);
         var before = Row(actor)!;
@@ -66,10 +67,10 @@ internal static class NativeMigrationApplyChecks
             migrated == actor && (await reads.GetAsync(scope, actor))?.Header.Labels.GetValueOrDefault("definition") == "same-timeout",
             "keeping the queued background node's timeout allows the exact root to adopt the replacement definition");
 
-        InstanceRow? Row(Contract.ActorRef reference) => foundation.ReadCheckpoint(scope.Tenant, reference.Id);
-        PlanAnswer[] Answers(Contract.ActorRef plan) => Json.Read<PlanAnswer[]>(Row(plan)!.State);
-        ValueTask<Contract.Admission> MigrateAsync(string destination, Contract.ActorRef plan) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), destination, Contract.Kinds.Migrate,
+        InstanceRow? Row(ActorCore.ActorRef reference) => foundation.ReadCheckpoint(scope.Tenant, reference.Id);
+        PlanAnswer[] Answers(ActorCore.ActorRef plan) => Json.Read<PlanAnswer[]>(Row(plan)!.State);
+        ValueTask<ActorCore.Admission> MigrateAsync(string destination, ActorCore.ActorRef plan) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), destination, ActorCore.Kinds.Migrate,
                 Json.Write(new MigrationRequest("source", destination, plan)));
 
         static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, TestWf.Sequence("sequence",
@@ -83,7 +84,7 @@ internal static class NativeMigrationApplyChecks
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "version-hold", 32,
-            (_, kind) => kind == Contract.Kinds.Migrate);
+            (_, kind) => kind == ActorCore.Kinds.Migrate);
         var edge = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(edge, reads);
@@ -104,12 +105,12 @@ internal static class NativeMigrationApplyChecks
         now += 20_000;
         var oldModel = new OldNative(native.StateVersion - 1);
         await using var older = await ActivateAsync("version-older", new PublicWorkflow([oldModel, new PlanSink()]));
-        var target = new Contract.Target.Ref(actor);
-        await edge.SendAsync(scope, target, "wait-for-stale", Contract.Kinds.Migrate,
+        var target = new ActorCore.Target.Ref(actor);
+        await edge.SendAsync(scope, target, "wait-for-stale", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("different source", "target", stalePlan)));
-        await edge.SendAsync(scope, target, "wait-for-version", Contract.Kinds.Migrate,
+        await edge.SendAsync(scope, target, "wait-for-version", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", plan)));
-        await edge.SendAsync(scope, new Contract.Target.Ref(ended), "wait-for-ended-version", Contract.Kinds.Migrate,
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(ended), "wait-for-ended-version", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("done", "target", endedPlan)));
         await PumpAsync(older);
         var held = await reads.InboxAsync(scope, actor);
@@ -121,7 +122,7 @@ internal static class NativeMigrationApplyChecks
             (await reads.TailAsync(scope, actor)).Items.All(row => row.Entry != "\"migrate\""),
             "an older owner holds the stale-source migration ahead of the next command, without a result or marker");
         var endedHeld = (await reads.GetAsync(scope, ended))!.Header;
-        check(endedBefore.Status == Contract.ActorStatus.Finished &&
+        check(endedBefore.Status == ActorCore.ActorStatus.Finished &&
             (await reads.InboxAsync(scope, ended)).Items is [{ Id: "wait-for-ended-version", State: Contract.DeliveryState.Held }] &&
             (await reads.InboxAsync(scope, endedPlan)).Items.Count == 0 &&
             endedHeld.TypeData == endedBefore.TypeData && endedHeld.Labels.GetValueOrDefault("migration-plan") is null,
@@ -130,8 +131,8 @@ internal static class NativeMigrationApplyChecks
         now += 20_000;
         await using var latest = await ActivateAsync("version-latest", current);
         // A fresh input can release a durable Hold. It does not change the Native wait.
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "model-available", "wake");
-        await edge.SendAsync(scope, new Contract.Target.Ref(ended), "ended-model-available", "wake");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "model-available", "wake");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(ended), "ended-model-available", "wake");
         await PumpAsync(latest);
         var answers = Json.Read<PlanAnswer[]>(foundation.ReadCheckpoint(scope.Tenant, plan.Id)!.State);
         var staleAnswers = Json.Read<PlanAnswer[]>(foundation.ReadCheckpoint(scope.Tenant, stalePlan.Id)!.State);
@@ -160,7 +161,7 @@ internal static class NativeMigrationApplyChecks
         var scope = ContractScopes.Bind("acme");
         var otherScope = ContractScopes.Bind("other");
         var foundation = new InMemoryActorFixture(store, "migration-apply", 64,
-            (_, kind) => kind is Contract.Kinds.Migrate or Contract.Kinds.Suspend or Contract.Kinds.Resume);
+            (_, kind) => kind is ActorCore.Kinds.Migrate or ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume);
         var edge = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(edge, reads);
@@ -182,10 +183,10 @@ internal static class NativeMigrationApplyChecks
             throw new StoreException(Failure.Unknown, "the migration's first commit answer was lost");
         });
         var history = loseAfterLanding
-            ? mode == Modes.Balanced ? Contract.History.State : Contract.History.Minimal
-            : Contract.History.Full;
+            ? mode == Modes.Balanced ? ActorCore.History.State : ActorCore.History.Minimal
+            : ActorCore.History.Full;
         var actor = await StartAsync("workflow", NativeExecutionModel.Start(sourceDefinition, mode) with { History = history });
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         var refuse = await StartPlanAsync("refuse");
         var apply = await StartPlanAsync("apply");
         var wrong = await StartPlanAsync("wrong");
@@ -223,7 +224,7 @@ internal static class NativeMigrationApplyChecks
         await PumpAsync(owner);
         check(Answers(refuse).Length == 1, "a fresh operation ID for the last answered plan adds no second outcome");
 
-        await edge.SendAsync(scope, target, "suspend", Contract.Kinds.Suspend);
+        await edge.SendAsync(scope, target, "suspend", ActorCore.Kinds.Suspend);
         await PumpAsync(owner);
         loseMigration = true;
         await MigrateAsync("apply", "source", "target", apply);
@@ -262,14 +263,14 @@ internal static class NativeMigrationApplyChecks
         check(Answers(wrong) is [{ Actor: var atDifferentDefinition, Result.Outcome: MigrationPlanOutcome.NotAtSource }] &&
             atDifferentDefinition == actor && await BoundDefinition() == "target", "a different stale plan answers not at source");
 
-        await edge.SendAsync(scope, new Contract.Target.Event("event:ready"), "ready", "published", "yes");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("event:ready"), "ready", "published", "yes");
         await PumpAsync(successor);
-        check(Checkpoint(actor) == source && (await reads.GetAsync(scope, actor))?.Header.Status == Contract.ActorStatus.Running,
+        check(Checkpoint(actor) == source && (await reads.GetAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Running,
             "the migrated workflow remains suspended and does not consume its original event yet");
-        await edge.SendAsync(scope, target, "resume", Contract.Kinds.Resume);
+        await edge.SendAsync(scope, target, "resume", ActorCore.Kinds.Resume);
         await PumpAsync(successor);
         var finished = Json.Read<NativeState>(Checkpoint(actor));
-        check((await reads.GetAsync(scope, actor))?.Header.Status == Contract.ActorStatus.Finished &&
+        check((await reads.GetAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Finished &&
             finished.Variables["output"]?.GetValue<string>() == "target tail" &&
             finished.Results["wait"]?["Payload"]?.GetValue<string>() == "yes",
             "public resume consumes the existing wait once and executes the replacement tail");
@@ -286,19 +287,19 @@ internal static class NativeMigrationApplyChecks
         var definitionEntries = journal.Count(item => item.ValueKind == JsonValueKind.Object &&
             item.TryGetProperty("Target", out var definition) && definition.ValueKind == JsonValueKind.String &&
             definition.GetString() == "target");
-        var expectedDetail = history == Contract.History.Full ? 1 : 0;
+        var expectedDetail = history == ActorCore.History.Full ? 1 : 0;
         check(migratedEntries == 1 && activityEntries == expectedDetail && definitionEntries == expectedDetail,
             $"the {history} journal records one successful lifecycle boundary and the applicable activity detail");
 
-        async Task<Contract.ActorRef> StartAsync(string id, Models.WorkflowStart start) =>
+        async Task<ActorCore.ActorRef> StartAsync(string id, Models.WorkflowStart start) =>
             (await runtime.StartAsync(scope, id, start)).Actor ?? throw new InvalidOperationException("The witness could not start.");
-        Task<Contract.ActorRef> StartPlanAsync(string id) => StartAsync(id, new(PlanSink.Key, id));
-        Task<Contract.Admission> MigrateAsync(string id, string from, string to, Contract.ActorRef plan) =>
-            edge.SendAsync(scope, target, id, Contract.Kinds.Migrate, Json.Write(new MigrationRequest(from, to, plan))).AsTask();
-        string Checkpoint(Contract.ActorRef reference) =>
+        Task<ActorCore.ActorRef> StartPlanAsync(string id) => StartAsync(id, new(PlanSink.Key, id));
+        Task<ActorCore.Admission> MigrateAsync(string id, string from, string to, ActorCore.ActorRef plan) =>
+            edge.SendAsync(scope, target, id, ActorCore.Kinds.Migrate, Json.Write(new MigrationRequest(from, to, plan))).AsTask();
+        string Checkpoint(ActorCore.ActorRef reference) =>
             foundation.ReadCheckpoint(reference == foreign ? otherScope.Tenant : scope.Tenant, reference.Id)?.State
                 ?? throw new InvalidOperationException("The witness checkpoint is missing.");
-        PlanAnswer[] Answers(Contract.ActorRef plan) => Json.Read<PlanAnswer[]>(Checkpoint(plan));
+        PlanAnswer[] Answers(ActorCore.ActorRef plan) => Json.Read<PlanAnswer[]>(Checkpoint(plan));
         async Task<string?> BoundDefinition() => (await reads.GetAsync(scope, actor))?.Header.Labels.GetValueOrDefault("definition");
         async Task<string?> BoundSelection() => await reads.GetAsync(scope, actor) is { } view &&
             Json.Read<JsonElement>(view.Header.TypeData).TryGetProperty("ExecutableSelection", out var value) ? value.GetString() : null;
@@ -316,7 +317,7 @@ internal static class NativeMigrationApplyChecks
         var store = new InMemoryStore(1, () => 1_701_800_000_000);
         var scope = ContractScopes.Bind("acme");
         var foundation = new InMemoryActorFixture(store, "header-limit", 32,
-            (_, kind) => kind == Contract.Kinds.Migrate);
+            (_, kind) => kind == ActorCore.Kinds.Migrate);
         var edge = foundation.Ingress;
         var reads = foundation.Reads;
         var runtime = new PublicRuntime(edge, reads);
@@ -329,14 +330,14 @@ internal static class NativeMigrationApplyChecks
         var original = (await reads.GetAsync(scope, actor))!.Header.TypeData;
         // SubStatus changes from the four characters null to a two-quote JSON string.
         var fullness = new string('x', headerLimit - Encoding.UTF8.GetByteCount(original) + 2);
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await edge.SendAsync(scope, target, "fill", "set-substatus", fullness);
         await PumpAsync(owner);
         var full = (await reads.GetAsync(scope, actor))!.Header.TypeData;
         var command = Json.Write(new MigrationRequest("source", "longer-target", plan));
-        await edge.SendAsync(scope, target, "capped", Contract.Kinds.Migrate, command);
+        await edge.SendAsync(scope, target, "capped", ActorCore.Kinds.Migrate, command);
         await PumpAsync(owner);
-        await edge.SendAsync(scope, target, "capped-replay", Contract.Kinds.Migrate, command);
+        await edge.SendAsync(scope, target, "capped-replay", ActorCore.Kinds.Migrate, command);
         await PumpAsync(owner);
         var after = (await reads.GetAsync(scope, actor))!.Header;
         var answers = Json.Read<PlanAnswer[]>(foundation.ReadCheckpoint(scope.Tenant, plan.Id)!.State);
@@ -360,7 +361,7 @@ internal static class NativeMigrationApplyChecks
         }
     }
 
-    private sealed record PlanAnswer(Contract.ActorRef Actor, MigrationPlanResult Result);
+    private sealed record PlanAnswer(ActorCore.ActorRef Actor, MigrationPlanResult Result);
 
     private sealed class CappedHeaderModel : Models.IExecutionModel, Models.ISimpleModelMigration
     {
@@ -370,14 +371,14 @@ internal static class NativeMigrationApplyChecks
         public int StateVersion => 1;
         public object CreateState(Models.WorkflowStart start) => 0;
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
         public string? ValidateMigration(Models.InstanceInfo source, object state, string target) => null;
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox.Where(message => message.Kind == "set-substatus"))
-                turn.SetStatus(Contract.ActorStatus.Running, message.Payload);
+                turn.SetStatus(ActorCore.ActorStatus.Running, message.Payload);
             return ValueTask.CompletedTask;
         }
     }
@@ -389,9 +390,9 @@ internal static class NativeMigrationApplyChecks
         public int StateVersion => version;
         public object CreateState(Models.WorkflowStart start) => throw new NotSupportedException();
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
@@ -404,9 +405,9 @@ internal static class NativeMigrationApplyChecks
         public int StateVersion => 1;
         public object CreateState(Models.WorkflowStart start) => new List<PlanAnswer>();
         public object UpgradeState(string state, int fromVersion) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
+        public ActorCore.RestorePlan RestoreWaits(Models.InstanceInfo instance, object state) => new([], [], []);
         public long TerminalGrowth(Models.InstanceInfo instance, object state) => 0;
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public ValueTask TurnAsync(Models.ITurn turn, CancellationToken cancellationToken)
         {

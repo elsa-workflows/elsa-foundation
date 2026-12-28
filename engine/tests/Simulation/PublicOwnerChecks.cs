@@ -1,5 +1,6 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -20,9 +21,9 @@ internal static class PublicOwnerChecks
         Worker Host(string node, Probe actor) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Lease = TimeSpan.FromMilliseconds(lease), Monotonic = () => now - start, Flaws = flaws });
 
-        var born = await ingress.SendAsync(scope, new Contract.Target.Start(new(previous.Type, "probe")), "start", Contract.Kinds.Start);
+        var born = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(previous.Type, "probe")), "start", ActorCore.Kinds.Start);
         var life = born.Actor!.Value;
-        var target = new Contract.Target.Ref(life);
+        var target = new ActorCore.Target.Ref(life);
         var first = Host("first", previous);
         await using var firstScope = (await new DurableHost([first]).ActivateAsync(0))!;
         await Pass(firstScope);
@@ -65,7 +66,7 @@ internal static class PublicOwnerChecks
         }
     }
 
-    private sealed class Probe(string owner, bool pause) : Contract.IActorType
+    private sealed class Probe(string owner, bool pause) : ActorCore.IActorType
     {
         private readonly TaskCompletionSource _release = new();
         internal List<string> Invocations { get; } = [];
@@ -73,17 +74,17 @@ internal static class PublicOwnerChecks
         internal void Resume() => _release.SetResult();
 
         public string Type => "owner-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string? state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string? state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string? state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string? state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string? state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string? state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
 
-        public async ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public async ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
             {
-                if (input.Kind == Contract.Kinds.Start) continue;
+                if (input.Kind == ActorCore.Kinds.Start) continue;
                 Invocations.Add(input.Kind);
                 if (pause && input.Kind == "first")
                 {

@@ -7,7 +7,7 @@ namespace Elsa.Workflows.Engine.Simulation;
 /// answers them. The queue keeps every continuation on that thread and in order: an operation starts when the one before
 /// it has ended, inline. Nothing else changes: the host and its worker are the runtime's.
 /// </summary>
-public sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INodeLeaseHost
+internal sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INodeLeaseHost
 {
     // The node lease. The heartbeat runs off the turn, as the built-in runtime's own loop sends it; the node passes
     // are queued with the host's other operations.
@@ -57,7 +57,7 @@ public sealed class SerialHost(DurableHost host) : IScopeHost, IScopeCount, INod
 /// A partition its Worker holds that the runtime does not know is adopted only when the runtime never gave it up since its
 /// last activation: the Worker brought it back by itself (a pending retake). One given up is a bug, reported, not adopted.
 /// </summary>
-public sealed class GiveUps(IScopeHost inner) : IScopeHost, IScopeCount, INodeLeaseHost
+internal sealed class GiveUps(IScopeHost inner) : IScopeHost, IScopeCount, INodeLeaseHost
 {
     public TimeSpan? NodeLease => (inner as INodeLeaseHost)?.NodeLease;
     public ValueTask<ClusterView?> HeartbeatAsync(TimeSpan window, CancellationToken cancellationToken = default) =>

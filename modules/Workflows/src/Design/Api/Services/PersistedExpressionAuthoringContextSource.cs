@@ -15,7 +15,7 @@ using System.Text.Json;
 namespace Elsa.Workflows.Design.Api.Services;
 
 /// <summary>Adapts the shared data-source authority to language-specific, host-filtered expression symbols.</summary>
-public sealed class PersistedExpressionAuthoringContextSource(
+internal sealed class PersistedExpressionAuthoringContextSource(
     IEnumerable<IWorkflowDefinitionDraftStore> draftStores,
     IActivityStructureService structures,
     ScopedVariablePicker scopedVariables,

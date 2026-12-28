@@ -1,5 +1,5 @@
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -21,11 +21,11 @@ internal static class ParkJobGenerationChecks
         });
         Worker NewWorker(string node) => new(node, 0, wire, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial });
-        var edge = new InMemoryIngress(store, new Requests("job-generation"), "job-generation", (_, kind) => kind == Contract.Kinds.Recover);
+        var edge = new InMemoryIngress(store, new Requests("job-generation"), "job-generation", (_, kind) => kind == ActorCore.Kinds.Recover);
         var first = NewWorker("before-Park");
         await using var original = (await new DurableHost([first]).ActivateAsync(0))!;
-        var created = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", Contract.Kinds.Start);
-        var target = new Contract.Target.Ref(created.Actor!.Value);
+        var created = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(created.Actor!.Value);
         var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
         await Pump(original);
         var creation = Row().Creation;
@@ -87,7 +87,7 @@ internal static class ParkJobGenerationChecks
         async Task Open(string operation, long? earlierThan = null)
         {
             var selected = store.SealFoundationSelection(scope.Tenant, store.FoundationTurnHeader(Row()));
-            await edge.SendAsync(scope, target, operation, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected)));
+            await edge.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selected)));
             // Model an operator whose independent allocation precedes the still-pending ticket.
             if (earlierThan is { } sequence) store.Messages.Values.Single(r => r.Message.Id == operation).Seq = sequence - 1;
             latestPlan = null;
@@ -108,7 +108,7 @@ internal static class ParkJobGenerationChecks
         }
     }
 
-    private sealed class Probe(Func<bool> recoveryOpen) : Contract.IActorType
+    private sealed class Probe(Func<bool> recoveryOpen) : ActorCore.IActorType
     {
         internal const string Key = "shared";
         public TaskCompletionSource First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -117,26 +117,26 @@ internal static class ParkJobGenerationChecks
         public List<string> Results { get; } = [];
         public bool EnteredInRecovery { get; private set; }
         public string Type => "same-key-job";
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) =>
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) =>
             new([], [new(Key, state == "first applied" ? "second" : "first")], []);
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             EnteredInRecovery |= recoveryOpen();
             Args.Enqueue(job.Arguments);
             await (job.Arguments == "first" ? First : Second).Task.WaitAsync(cancellationToken);
             return job.Arguments;
         }
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start) turn.StartJob(Key, "first");
+                if (message.Kind == ActorCore.Kinds.Start) turn.StartJob(Key, "first");
                 if (message.Kind == "fault") throw new InvalidOperationException("Park the running job.");
-                if (message.Kind != Contract.Kinds.JobFinished) continue;
-                var result = Json.Read<Contract.JobFinished>(message.Payload!);
+                if (message.Kind != ActorCore.Kinds.JobFinished) continue;
+                var result = Json.Read<ActorCore.JobFinished>(message.Payload!);
                 var value = Json.Read<string>(result.Result!);
                 Results.Add(value);
                 turn.State = value + " applied";

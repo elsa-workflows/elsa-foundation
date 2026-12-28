@@ -446,16 +446,26 @@ internal sealed class RegisteredLeafInvocation
         foreach (var (key, reference) in secrets)
         {
             var property = properties[key];
-            if (services.GetService<IRuntimeSecretResolver>() is not { } resolver || mask is null)
+            if (mask is null)
                 return Fault(SecretUnavailableCode,
-                    mask is null
-                        ? $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input."
-                        : $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
-            if (tenant is null)
-                return Fault(SecretNotAdmittedCode,
-                    $"{type.Name}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");
-            var resolution = await resolver.ResolveAsync(new RuntimeSecretResolutionRequest(tenant,
-                new Elsa.Workflows.Runtime.Core.Models.RuntimeSecretReference(reference.Name, reference.TypeName, reference.Scope)), cancellationToken);
+                    $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret mask, so the secret could leak into a fault. Compose one, or unbind the input.");
+            RuntimeSecretResolution resolution;
+            try
+            {
+                if (services.GetService<IRuntimeSecretResolver>() is not { } resolver)
+                    return Fault(SecretUnavailableCode,
+                        $"{type.Name}'s credential input '{key}' takes a secret, and this host composes no secret store. Compose one, or unbind the input.");
+                if (tenant is null)
+                    return Fault(SecretNotAdmittedCode,
+                        $"{type.Name}'s credential input '{key}' takes a secret of this host, and this run does not belong to the host's tenant, so the secret is not resolved.");
+                resolution = await resolver.ResolveAsync(new RuntimeSecretResolutionRequest(tenant,
+                    new Elsa.Workflows.Runtime.Core.Models.RuntimeSecretReference(reference.Name, reference.TypeName, reference.Scope)), cancellationToken);
+            }
+            // What a resolver throws, also while it is constructed, can quote the store's private detail, so none of it is passed on.
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                resolution = RuntimeSecretResolution.Failure("ResolverFailed", isRetryable: false);
+            }
             if (!resolution.Succeeded || resolution.Value is not { } value)
                 return Fault(SecretUnresolvedCode, $"{type.Name}'s credential input '{key}' was not resolved: {resolution.FailureCode}.");
             mask.Register(invocation, reference.Name, value);

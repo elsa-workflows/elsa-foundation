@@ -90,13 +90,13 @@ public sealed class ConnectionsApiTests
     }
 
     [Fact]
-    public async Task Update_MapsACredentialWriteFailureTo500WithoutLeakingTheStoreFailure()
+    public async Task Update_MapsACredentialWriteFailureTo500WithoutLeakingTheStoreFailure_AlsoWhenTheDatabaseIsAway()
     {
         var body = await UpdateFailingWithAsync(name => new ConnectionCredentialWriteException(
             name,
             ["token"],
             $"Connection '{name}' credential(s) 'token' were not written. Its other changes were saved.",
-            new IOException("Connection refused by db-host-1")));
+            new TimeoutException("No answer from db-host-1")));
 
         Assert.Contains("token", body);
         Assert.DoesNotContain("db-host-1", body);

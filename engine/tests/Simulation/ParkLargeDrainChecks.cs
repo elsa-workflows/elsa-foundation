@@ -1,6 +1,6 @@
 using System.Globalization;
-using Elsa.Workflows.Engine.Persistence.InMemory;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
+using ActorCore = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -30,7 +30,7 @@ internal static class ParkLargeDrainChecks
         var probe = new Probe(lateDirect ? latePayload : null);
         var scope = ContractScopes.Bind("large-park-drain");
         var ingress = new InMemoryIngress(store, new Requests("large-park-drain"), "large-park-drain",
-            (_, kind) => kind == Contract.Kinds.Recover);
+            (_, kind) => kind == ActorCore.Kinds.Recover);
         var pages = 0;
         var totalRows = 0;
         var maxRows = 0;
@@ -67,14 +67,14 @@ internal static class ParkLargeDrainChecks
         probe.Recipient = recipient;
         foreach (var sender in senders) probe.NextBySender.Add(sender, 0);
         await Step();
-        var target = new Contract.Target.Ref(recipient);
+        var target = new ActorCore.Target.Ref(recipient);
         await ingress.SendAsync(scope, target, "park", "fault");
         for (var pass = 0; pass < 6; pass++) await Step();
 
         for (var batch = 0; batch < arrivalsPerSender / Burst; batch++)
         {
             foreach (var sender in senders)
-                await ingress.SendAsync(scope, new Contract.Target.Ref(sender),
+                await ingress.SendAsync(scope, new ActorCore.Target.Ref(sender),
                     $"burst-{sender.Id}-{batch}", "emit");
             for (var pass = 0; pass < 3; pass++) await Step();
         }
@@ -84,8 +84,8 @@ internal static class ParkLargeDrainChecks
         check(staged, $"{caseId} the indefinite Park keeps {kept} deliveries from two actors before recovery");
         if (!staged) return;
 
-        var operation = await ingress.SendAsync(scope, target, "resume", Contract.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked.Selection)));
+        var operation = await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
+            Json.Write(new ActorCore.OperatorCommand(parked.Selection)));
         var address = store.FoundationTarget(scope.Tenant, recipient.Id)!.Id;
         if (lateDirect)
         {
@@ -95,15 +95,15 @@ internal static class ParkLargeDrainChecks
             if (!firstPageLanded) return;
             probe.RecoveryOpen = () => store.Instances[address].ParkRecovery is not null;
             requestedLateSend = true;
-            var late = await ingress.SendAsync(scope, new Contract.Target.Ref(senders[0]), "late-send", "emit-one");
-            check(late.Outcome == Contract.AdmissionOutcome.Accepted, "M3-4 the original sender accepts another send turn");
+            var late = await ingress.SendAsync(scope, new ActorCore.Target.Ref(senders[0]), "late-send", "emit-one");
+            check(late.Outcome == ActorCore.AdmissionOutcome.Accepted, "M3-4 the original sender accepts another send turn");
         }
         var passes = 0;
         while (passes++ < 4 * expected / MaxPageRows + 32 && maxRows <= MaxPageRows && maxBytes <= MaxPageBytes && worker.Owns &&
             (probe.Delivered < expected || store.Instances[address].ParkRecovery is not null))
             await Step();
 
-        check(operation.Outcome == Contract.AdmissionOutcome.Accepted && maxRows is > 0 and <= MaxPageRows &&
+        check(operation.Outcome == ActorCore.AdmissionOutcome.Accepted && maxRows is > 0 and <= MaxPageRows &&
             maxBytes <= MaxPageBytes && totalRows == keptExpected + 1,
             $"{caseId} every page fits both bounds ({pages} pages; largest {maxRows} rows and {maxBytes} charged bytes)");
         check(store.Instances[address] is { Status: InstanceStatus.Running, ParkRecovery: null } &&
@@ -118,9 +118,9 @@ internal static class ParkLargeDrainChecks
                 $"M3-4 the late direct send lands while the sender still has kept rows and is offered only after Complete " +
                 $"(landed with suffix {lateLandedWithSuffix}; offered during recovery {probe.LateOfferedDuringRecovery})");
 
-        async Task<Contract.ActorRef> Birth(string name)
+        async Task<ActorCore.ActorRef> Birth(string name)
         {
-            var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, name)), name, Contract.Kinds.Start);
+            var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
             return started.Actor ?? throw new InvalidOperationException($"The fixture could not admit {name}.");
         }
 
@@ -138,17 +138,17 @@ internal static class ParkLargeDrainChecks
         }
     }
 
-    private sealed class Probe(string? latePayload) : Contract.IActorType
+    private sealed class Probe(string? latePayload) : ActorCore.IActorType
     {
         public string Type => "large-park-drain";
-        internal Contract.ActorRef Recipient { get; set; }
-        internal Dictionary<Contract.ActorRef, int> NextBySender { get; } = [];
+        internal ActorCore.ActorRef Recipient { get; set; }
+        internal Dictionary<ActorCore.ActorRef, int> NextBySender { get; } = [];
         internal bool InOrder { get; private set; } = true;
         internal int Delivered { get; private set; }
         internal Func<bool>? RecoveryOpen { get; set; }
         internal bool LateOfferedDuringRecovery { get; private set; }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
                 switch (input)
@@ -177,10 +177,10 @@ internal static class ParkLargeDrainChecks
             return ValueTask.CompletedTask;
         }
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => new((object?)null);
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => new((object?)null);
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

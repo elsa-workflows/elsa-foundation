@@ -169,8 +169,8 @@
 .studio-anchored-popover.studio-overflow-menu-popover {
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius-md);
-  background: var(--studio-surface);
-  box-shadow: var(--studio-shadow-sm);
+  background: var(--studio-surface-raised);
+  box-shadow: var(--studio-shadow-md);
 }
 
 .studio-add-option-menu,
@@ -321,8 +321,8 @@
 }
 
 .studio-reveal-switch[aria-checked="true"] {
-  background: var(--studio-accent);
-  border-color: var(--studio-accent);
+  background: var(--studio-action-primary-bg);
+  border-color: var(--studio-action-primary-bg);
 }
 
 .studio-reveal-switch-thumb {
@@ -338,6 +338,7 @@
 }
 
 .studio-reveal-switch[aria-checked="true"] .studio-reveal-switch-thumb {
+  background: var(--studio-action-primary-fg);
   transform: translateX(16px);
 }
 
@@ -379,11 +380,11 @@
 .studio-peer-view-switch {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  padding: 1px;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--studio-border);
   border-radius: var(--studio-radius);
-  background: var(--studio-surface);
+  background: var(--studio-surface-sunken);
 }
 
 .studio-expression-toggle {
@@ -400,22 +401,66 @@
 .studio-peer-view-switch button {
   min-height: 22px;
   margin: 0;
-  padding: 0 6px;
-  border: 0;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--studio-radius-sm);
   background: transparent;
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition: background var(--studio-transition), color var(--studio-transition), border-color var(--studio-transition);
+}
+
+.studio-expression-toggle button:hover:not(:disabled),
+.studio-peer-view-switch button:hover:not(:disabled) {
+  color: var(--studio-text);
 }
 
 .studio-expression-toggle button.active,
 .studio-expression-toggle button[aria-selected="true"],
 .studio-peer-view-switch button.active,
 .studio-peer-view-switch button[aria-selected="true"] {
+  border-color: var(--studio-border);
+  background: var(--studio-surface-raised);
+  color: var(--studio-text);
+  font-weight: 600;
+  box-shadow: var(--studio-shadow-sm);
+}
+
+html[data-theme-appearance="high-contrast"] :is(.studio-expression-toggle, .studio-peer-view-switch:not([data-variant="underline"])) button[aria-selected="true"] {
+  border-color: var(--studio-accent);
   background: var(--studio-accent-soft);
-  color: var(--studio-accent);
+  color: var(--studio-text);
+}
+
+.studio-peer-view-switch[data-variant="underline"] {
+  display: flex;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--studio-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.studio-peer-view-switch[data-variant="underline"] button {
+  min-height: var(--studio-control-height);
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.studio-peer-view-switch[data-variant="underline"] button.active,
+.studio-peer-view-switch[data-variant="underline"] button[aria-selected="true"] {
+  border-bottom-color: var(--studio-accent);
+  background: transparent;
+  color: var(--studio-text);
+  box-shadow: none;
 }
 
 .studio-disclosure-fixture {
@@ -574,15 +619,25 @@
 }
 
 .studio-split-button > .studio-split-button-primary {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  border-inline-end-width: 0;
   white-space: nowrap;
 }
 
 .studio-split-button > .studio-split-button-trigger {
   min-width: 28px;
   padding-inline: 5px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-inline-start: 1px solid var(--studio-border);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.studio-split-button > button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme-appearance="high-contrast"] .studio-split-button > .studio-split-button-trigger {
+  border-inline-start-color: currentColor;
 }

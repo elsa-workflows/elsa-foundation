@@ -1,6 +1,7 @@
 using Elsa.Agent.Api.Sources;
 using Elsa.Agent.Core;
 using Elsa.Persistence.Core;
+using Elsa.Primitives.Exceptions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
@@ -82,7 +83,11 @@ internal sealed class AgentApiFaultRenderer : IEndpointFaultRenderer
 {
     public async ValueTask<bool> TryWriteAsync(HttpContext context, Exception exception)
     {
-        if (exception is Elsa.Primitives.Exceptions.SchemaWriteRefusedException refusal)
+        // The shared answer says that the database is away.
+        if (DatabaseFailures.IsTemporary(exception))
+            return false;
+
+        if (exception is SchemaWriteRefusedException refusal)
         {
             // Preserve the framework's actionable schema/dormancy metadata and stable refusal code.
             await new Elsa.Api.AspNetCore.ElsaFallbackEndpointProblemWriter().WriteAsync(context, Elsa.Api.AspNetCore.SchemaWriteRefusalProblem.For(refusal));

@@ -1,0 +1,23 @@
+#nullable enable
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.<Clone>$() -> Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource!
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.Deconstruct(out string? DefinitionId, out string? FolderId) -> void
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.DefinitionId.get -> string?
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.DefinitionId.init -> void
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.Equals(Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource? other) -> bool
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.FolderId.get -> string?
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.FolderId.init -> void
+Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.WorkflowLibraryResource(string? DefinitionId = null, string? FolderId = null) -> void
+Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature
+Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature.WorkflowOrganizationEnabled.get -> bool
+Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature.WorkflowOrganizationEnabled.set -> void
+Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature.WorkflowsDesignApiFeature() -> void
+MinimalEndpoints.Generated.ElsaWorkflowsDesignApiEndpoints
+override Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.Equals(object? obj) -> bool
+override Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.GetHashCode() -> int
+override Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.ToString() -> string!
+static Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.operator !=(Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource? left, Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource? right) -> bool
+static Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource.operator ==(Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource? left, Elsa.Workflows.Design.Api.Models.WorkflowLibraryResource? right) -> bool
+static MinimalEndpoints.Generated.ElsaWorkflowsDesignApiEndpoints.Map(this MinimalEndpoints.EndpointGroup! group, string? routePrefix = null) -> MinimalEndpoints.EndpointGroup!
+virtual Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature.ConfigureServices(Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+virtual Elsa.Workflows.Design.Api.WorkflowsDesignApiFeature.MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, Microsoft.Extensions.Hosting.IHostEnvironment? environment) -> void

@@ -4,7 +4,7 @@ namespace Elsa.Persistence.Schema.SchemaFinalization;
 /// One EF module's finalization gate in one container, as a reader that references no EF Core sees it: what
 /// the gate last observed of each family it guards, and a way to have it read again. The shared dormancy check's source
 /// reads a container's gates through this, so it finds the gate of a module that Nuplane loaded with
-/// a private copy of <c>Elsa.Persistence.EntityFramework</c> as surely as one compiled into the host (#2143).
+/// a private copy of <c>Elsa.Persistence.EntityFrameworkCore</c> as surely as one compiled into the host (#2143).
 /// </summary>
 /// <remarks>
 /// Implemented by <c>EfSchemaModuleGate</c>, which is the only implementation: a gate is registered by the module's own

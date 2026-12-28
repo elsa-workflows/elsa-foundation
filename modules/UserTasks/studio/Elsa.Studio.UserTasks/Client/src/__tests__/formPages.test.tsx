@@ -165,7 +165,7 @@ describe("the form editor", () => {
     expect(server.post).not.toHaveBeenCalled();
     await enter(field("Name")!, "Purchase approval");
     await vi.waitFor(() => expect(requests("draft")).toMatchObject([{ revision: 0, form: { name: "Purchase approval" } }]), 3000);
-    await vi.waitFor(() => expect(container.querySelector("header")!.textContent).toContain("DraftVersion 1 is liveSaved"));
+    await vi.waitFor(() => expect(container.querySelector("header")!.textContent).toContain("Draft·Version 1 is live·Saved"));
   });
 
   it("saves an edit that is made during a save on top of that save", async () => {

@@ -5,7 +5,8 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Partitions;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
@@ -65,7 +66,7 @@ public static partial class ServerHosting
     /// and exact actor reference. Held commands require the matching reply edge and a store that supports operator replies.
     /// </summary>
     public static Task<ServerFoundation> OpenFoundationWithOperatorsAsync(Func<EngineDb> create, string actorType,
-        Func<Contract.BoundScope, Contract.ActorRef, string, bool> authorizeOperator, ServerDirectRequests? requests = null,
+        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool> authorizeOperator, ServerDirectRequests? requests = null,
         TimeSpan? deduplicationWindow = null, int pageSize = 64, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(authorizeOperator);
@@ -74,7 +75,7 @@ public static partial class ServerHosting
 
     private static async Task<ServerFoundation> OpenFoundationCoreAsync(Func<EngineDb> create, string actorType,
         ServerDirectRequests? requests, TimeSpan? deduplicationWindow, int pageSize, CancellationToken cancellationToken,
-        Func<Contract.BoundScope, Contract.ActorRef, string, bool>? authorizeOperator)
+        Func<Contract.BoundScope, ActorCore.ActorRef, string, bool>? authorizeOperator)
     {
         ArgumentNullException.ThrowIfNull(create);
         RootAdmission.RequireActorType(actorType);
@@ -87,7 +88,7 @@ public static partial class ServerHosting
         var pressure = requests?.Pressure ?? await EfStore.OpenStandaloneServerPressureAsync(create, cancellationToken);
         var admission = new RootAdmission(create, window, pressure: pressure, wake: requests?.Wake);
         var store = new EfStore(create);
-        return new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
+        return new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(cancellationToken), pageSize),
             actorType, directRequests: requests, authorizeExactOperator: authorizeOperator);
     }
 
@@ -130,7 +131,7 @@ public static partial class ServerHosting
     /// The held callers this node answers, required on a store with held replies (<c>ReplyProtocol</c>) and refused on any
     /// other: <see cref="ServerFoundation.Requests"/> of a Foundation opened with this node as its reply node.
     /// </param>
-    internal static Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
+    internal static Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, ActorCore.IActorType actor,
         Action<string> endProcess, LoopOptions? options = null, CancellationToken cancellationToken = default,
         Action<Exception>? onFault = null, ServerDirectRequests? requests = null)
     {
@@ -140,10 +141,10 @@ public static partial class ServerHosting
     }
 
     // The node with the transport its owner answers held callers through (a check may observe it on the way).
-    internal static async Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, Contract.IActorType actor,
+    internal static async Task<RuntimeNode> StartAsync(Func<EngineDb> create, string node, ActorCore.IActorType actor,
         Action<string> endProcess, LoopOptions? options, CancellationToken cancellationToken,
-        Action<Exception>? onFault, IReplyTransport? replies, bool fenceInBatch = true,
-        Contract.IActorType? auxiliaryActor = null,
+        Action<Exception>? onFault, IReplyTransport? replies,
+        ActorCore.IActorType? auxiliaryActor = null,
         ProtectChildBirthsAsync? protectChildBirths = null, InlineRootRequests? inlineStarts = null, ServerDirectRequests? localRequests = null,
         QualifiedWorkerResults? workerResults = null, JobWorkers? jobWorkers = null)
     {
@@ -158,7 +159,7 @@ public static partial class ServerHosting
         requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
             throw new ArgumentException("The local reply registry must belong to the owner node.", nameof(replies));
-        if (auxiliaryActor is not null) ActorAdapter.RequireAuxiliaryActor(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
 
         options ??= new LoopOptions();
         var millisecond = TimeSpan.FromMilliseconds(1);
@@ -176,21 +177,21 @@ public static partial class ServerHosting
             if (replies is null)
                 throw new NotSupportedException("A node needs the reply transport that held callers wait on.");
             partitions = await publicEvents.VerifyOwnerAsync(auxiliaryActor?.Type, cancellationToken, new(actor.Type));
-            if (db.Database.IsNpgsql() && requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
+            if (requestEdge?.ProtectsRootStarts == true) wakeConnection = db.Database.GetConnectionString();
         }
 
         var pressure = requestEdge?.Pressure;
-        var store = new EfStore(create, fenceInBatch: fenceInBatch)
+        var store = new EfStore(create)
             { AdmissionPressure = pressure, ProtectChildBirths = protectChildBirths, SharesWorkerJobOrigin = jobWorkers?.CarriesWorkForItsStarter };
         await store.PrepareOwnerAsync(cancellationToken);
         if (inlineStarts is not null) await inlineStarts.PrepareAsync(store, cancellationToken);
-        var scope = store.BindWorkerNode(ActorAdapter.RootWithholding(actor, auxiliaryActor));
+        var scope = store.BindWorkerNode(actor, auxiliaryActor);
         await store.PrimeAdmissionPressureAsync(cancellationToken);
         var watchdog = new Watchdog(Defaults.Lease, endProcess);
         var watched = watchdog.Watch(store);
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
-            rootHeldReplies: true, rootTerminalOutputLimit: EfStore.RootContentBytes, auxiliaryActor: auxiliaryActor,
+            rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
             local: requestEdge is not null ? (requestEdge.Pending, node) : null);
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.

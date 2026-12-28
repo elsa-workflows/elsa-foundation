@@ -10,7 +10,7 @@ using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCo
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 /// <summary>SQLite has one writer at a time, so that every row a transaction reads is held.</summary>
-internal sealed class SqliteDialect : EngineDialect
+internal sealed partial class SqliteDialect : EngineDialect
 {
     internal static readonly SqliteDialect Instance = new();
 
@@ -37,8 +37,6 @@ internal sealed class SqliteDialect : EngineDialect
 
     internal override bool CanLimitPerRow => false;
 
-    internal override bool IsServer => false;
-
     internal override CommitDialect Commit { get; } = new SqliteCommitDialect();
 
     internal override Failure? Classify(Exception error) => (error as SqliteException)?.SqliteErrorCode switch
@@ -48,10 +46,6 @@ internal sealed class SqliteDialect : EngineDialect
         19 => Failure.Definite, // SQLITE_CONSTRAINT
         _ => Failure.Unknown
     };
-
-    // SQLite allows at most 1,000 conditions in a chain of ORs, and a store can have more partitions.
-    internal override string IsOneOf(string first, string second, IEnumerable<(int First, long Second)> pairs) =>
-        $"({first}, {second}) IN (VALUES {string.Join(", ", pairs.Select(pair => FormattableString.Invariant($"({pair.First}, {pair.Second})")))})";
 
     protected override string SelectHeld(string table, string where, RowHold hold) => $"SELECT * FROM {table} WHERE {where}";
 
@@ -63,7 +57,7 @@ internal sealed class SqliteDialect : EngineDialect
         new(((SqliteConnection)connection).BeginTransaction(deferred: true));
 
     internal override async Task<long> ReadSnapshotTimeAsync(EngineDb db, bool keepPlans, CancellationToken token) =>
-        (await ReadSqliteHeadAsync(db, token)).Now;
+        (await ReadHeadAsync(db, token)).Now;
 
     internal override async Task<IDbContextTransaction> BeginAsync(EngineDb db, bool readOnly, CancellationToken token)
     {
@@ -78,16 +72,14 @@ internal sealed class SqliteDialect : EngineDialect
     internal override Task<StoreHead> HoldFormatAsync(EngineDb db, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return ReadSqliteHeadAsync(db, token);
+        return ReadHeadAsync(db, token);
     }
 
     internal override Task LockKeysAsync(EngineDb db, string[] keys, CancellationToken token) => Task.CompletedTask;
 
-    // The expiry index selects the page, and rowid seeks delete its rows.
-    internal override string DeleteJobReceipts => """
-        DELETE FROM "elsa_engine_worker_assignment" NOT INDEXED WHERE "Tenant"={0} AND "ReceiptUntil"<={1}
-        AND rowid IN (SELECT rowid FROM "elsa_engine_worker_assignment"
-        WHERE "Tenant"={0} AND "ReceiptUntil"<={1} ORDER BY "ReceiptUntil" LIMIT {2})
+    internal override string WorkerAssignmentIndexes => """
+        SELECT name AS "Name", sql LIKE 'CREATE UNIQUE %' AS "Unique", substr(sql, instr(sql, '" (') + 2) AS "Columns"
+        FROM main.sqlite_schema WHERE type = 'index' AND tbl_name = 'elsa_engine_worker_assignment' AND sql IS NOT NULL
         """;
 
     protected override EngineDbContext Create(DbContextOptions<EngineDb> host) => new EngineSqliteDbContext(_options.For(host));

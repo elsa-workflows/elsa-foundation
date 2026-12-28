@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRightLeft, Copy, Files, History, Info, Pencil, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Copy, Files, History, Info, Pencil, Play, Workflow } from "lucide-react";
 import {
   copyText, StatusChip, StudioAlert, StudioButton, StudioEditorPage, StudioResultState, StudioShellBreadcrumbs,
   type OverflowMenuItem, type StudioEditorIssue, type StudioEditorSaveState
@@ -1101,6 +1101,7 @@ function LoadedActivityDefinitionDraftEditor({ agentWorkspace, context, initialD
       history={documentEditable ? { canUndo: canStepBack && history.canUndo, canRedo: canStepBack && history.canRedo, onUndo: history.undo, onRedo: history.redo } : undefined}
       secondaryAction={mayTestRun ? {
         label: "Test run",
+        icon: <Play size={14} aria-hidden="true" />,
         busyLabel: "Opening…",
         busy: checkingPublishedTestRunAvailability,
         disabledReason: finishFirst ?? (!draftIsActive && !testRunSourceVersion ? "There is no version to test." : undefined),

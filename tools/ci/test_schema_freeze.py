@@ -69,7 +69,7 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(is_migration("hosts/tests/Cli/Fixtures/Widgets/Migrations/20261226000000_Initial.cs"))
 
     def test_other_code_does_not_count(self):
-        self.assertFalse(is_migration("foundation/Persistence/src/EntityFramework/EfModuleMigrator.cs"))
+        self.assertFalse(is_migration("foundation/Persistence/src/EntityFrameworkCore/EfModuleMigrator.cs"))
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Design.Api.Services;
 /// Forces construction of the provider registry during shell startup so duplicate keys fail composition
 /// before the first options request.
 /// </summary>
-public sealed class ValidateActivityInputOptionsProvidersStartupTask : IStartupTask
+internal sealed class ValidateActivityInputOptionsProvidersStartupTask : IStartupTask
 {
     public ValidateActivityInputOptionsProvidersStartupTask(IActivityInputOptionsProviderResolver _)
     {

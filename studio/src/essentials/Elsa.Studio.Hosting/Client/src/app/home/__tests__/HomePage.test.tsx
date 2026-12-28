@@ -498,6 +498,38 @@ describe("HomePage", () => {
     expect(shown.container.textContent).toContain("Create a workflow");
     flushSync(() => shown.root.unmount());
   });
+
+  it("drives widget auto-refresh polling through StudioRefreshControl", async () => {
+    const api = stubApi();
+    let calls = 0;
+    const load = vi.fn(async () => ({ count: ++calls }));
+    api.dashboardWidgets.add(widget({
+      id: "polling-widget",
+      title: "Polling widget",
+      load,
+      component: ({ snapshot }) => <span>Load {(snapshot as { count?: number } | undefined)?.count ?? 0}</span>
+    }));
+    seedHomeLayout(api, ["polling-widget"]);
+    const { container, root } = render(api);
+    await waitUntil(() => container.textContent?.includes("Load 1") === true);
+
+    const intervalTrigger = container.querySelector<HTMLButtonElement>(".studio-refresh-trigger")!;
+    expect(intervalTrigger).not.toBeNull();
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("5 minutes");
+    flushSync(() => intervalTrigger.click());
+    const oneMinute = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+      .find(item => item.textContent?.includes("1 minute"))!;
+    expect(oneMinute).toBeDefined();
+    flushSync(() => oneMinute.click());
+    expect(container.querySelector(".studio-refresh-interval")?.textContent).toBe("1 minute");
+    await waitUntil(() => container.textContent?.includes("Load 2") === true);
+
+    const mainRefresh = container.querySelector<HTMLButtonElement>(".studio-refresh-main")!;
+    flushSync(() => mainRefresh.click());
+    await waitUntil(() => container.textContent?.includes("Load 3") === true);
+    expect(load).toHaveBeenCalledTimes(3);
+    flushSync(() => root.unmount());
+  });
 });
 
 function render(api: ReturnType<typeof stubApi>) {

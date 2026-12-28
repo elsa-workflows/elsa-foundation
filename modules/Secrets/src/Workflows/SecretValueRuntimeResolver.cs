@@ -10,22 +10,21 @@ namespace Elsa.Secrets.Workflows;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Passed through unchanged.</b> The tenant is the one the runtime hands over, the execution partition read at
-/// activation, and the reference's name, type name and scope reach the Secrets module as authored. Nothing here chooses a
-/// tenant or a default.
+/// <b>Passed through unchanged.</b> The tenant is the one the engine hands over, and the reference's name, type
+/// name and scope reach the Secrets module as authored. Nothing here chooses a tenant or a default.
 /// </para>
 /// <para>
 /// <b>Classified here.</b> The failure codes belong to the Secrets module, so this bridge owns their meaning for a
 /// workflow: <see cref="SecretResolutionFailureCode.StoreUnavailable"/> is transient and every other code is permanent.
-/// The runtime copies the classification into the fault unchanged. A failed result that names no code or an undefined
+/// The engine puts the code's name in the fault. A failed result that names no code or an undefined
 /// one, a success that carries no value, and no result at all break the Secrets resolver's own result shape and are
 /// reported as <see cref="SecretResolutionFailureCode.CorruptState"/>, permanent.
 /// </para>
 /// <para>
 /// <b>Never the store's text.</b> Only the code name crosses into the runtime. This bridge never reads
 /// <see cref="ResolvedSecret.Error"/>, whatever a resolver implementation puts there: a replacement
-/// <see cref="ISecretValueResolver"/> could still put store-private detail, such as a connection target, in it. What the Secrets resolver throws is not caught here: activation drops it and
-/// reports <c>ResolverFailed</c>.
+/// <see cref="ISecretValueResolver"/> could still put store-private detail, such as a connection target, in it. What the
+/// Secrets resolver throws is not caught here: the engine drops it and reports <c>ResolverFailed</c>.
 /// </para>
 /// </remarks>
 public sealed class SecretValueRuntimeResolver(ISecretValueResolver secretValueResolver) : IRuntimeSecretResolver

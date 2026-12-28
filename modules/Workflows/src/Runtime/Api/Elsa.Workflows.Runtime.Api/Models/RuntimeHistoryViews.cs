@@ -11,7 +11,7 @@ public sealed record RuntimeHistoryPageView(RuntimeHistoryCoverageView Coverage,
 /// <summary>One retained event with the coverage of the history it was read from.</summary>
 public sealed record RuntimeHistoryEventDetailsView(RuntimeHistoryCoverageView Coverage, RuntimeHistoryEventView Event, DateTimeOffset ReadAt);
 
-/// <summary>One committed activity observation. Events of the same commit share its ID and are ordered by their ordinal.</summary>
+/// <summary>One committed observation. Events of the same commit share its ID and are ordered by their ordinal. An event of the run itself names no activity.</summary>
 public sealed record RuntimeHistoryEventView(string HistoryEventId, string WorkflowExecutionId, long Sequence, string Name,
-    DateTimeOffset OccurredAt, DateTimeOffset RecordedAt, string ActivityExecutionId, string ExecutableNodeId,
+    DateTimeOffset OccurredAt, DateTimeOffset RecordedAt, string? ActivityExecutionId, string? ExecutableNodeId,
     string? ParentActivityExecutionId, string CommitId, int CommitOrdinal, IReadOnlyDictionary<string, string> Metadata);

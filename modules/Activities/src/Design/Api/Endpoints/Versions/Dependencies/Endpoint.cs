@@ -11,7 +11,7 @@ namespace Elsa.Activities.Design.Api.Endpoints.Versions.Dependencies;
 [Get("/design/activities/versions/{versionId}/dependencies")]
 [RequirePermission(ActivityDesignPermissions.Read)]
 [AuthoringProblems]
-public sealed class Endpoint(IActivityDependencyReader service) : ApiEndpoint<GetActivityDependencies, ActivityDependencyPageView>
+internal sealed class Endpoint(IActivityDependencyReader service) : ApiEndpoint<GetActivityDependencies, ActivityDependencyPageView>
 {
     public override void Configure(ApiEndpointOptions options)
     {

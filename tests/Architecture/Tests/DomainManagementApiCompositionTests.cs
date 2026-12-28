@@ -6,10 +6,6 @@ using CShells.FastEndpoints.Features;
 using CShells.Features;
 using CShells.Lifecycle;
 using Elsa.Activities.Design.Api;
-using Elsa.Activities.Design.Api.Authorization;
-using Elsa.Activities.Design.Api.Models;
-using Elsa.Activities.Design.Api.Requests;
-using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Graph.Design;
 using Elsa.Api.AspNetCore;
@@ -32,12 +28,13 @@ using Elsa.Studio.Preferences.Core;
 using Elsa.Workflows.Design.Api;
 using Elsa.Workflows.Design.Core.Contracts;
 using Elsa.Workflows.Design.Core.Services;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Hosting;
+using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Runtime.Api;
-using Elsa.Workflows.Engine.Serving;
-using Elsa.Workflows.Engine.Hosting;
-using Elsa.Workflows.Engine.Contracts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -373,8 +370,8 @@ public sealed class DomainManagementApiCompositionTests
                 [
                     new Claim(IdentityClaimTypes.Normalized, "v1"),
                     new Claim(IdentityClaimTypes.TenantId, "tenant-a"),
-                    new Claim(IdentityClaimTypes.Permission, ActivityDesignPermissions.Read),
-                    new Claim(IdentityClaimTypes.Permission, HttpContextActivityDesignAuthorizationContext.AuthorPermission)
+                    new Claim(IdentityClaimTypes.Permission, "activities/design:read"),
+                    new Claim(IdentityClaimTypes.Permission, "activities/design:author")
                 ],
                 "test"));
             await next(context);
@@ -407,15 +404,15 @@ public sealed class DomainManagementApiCompositionTests
         var response = await client.GetAsync("/design/activities/authoring-capabilities");
         var responseBody = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, $"Authoring capabilities returned {(int)response.StatusCode}: {responseBody}");
-        var capabilities = JsonSerializer.Deserialize<ActivityAuthoringCapabilitiesView>(responseBody, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var capabilities = JsonDocument.Parse(responseBody);
 
-        Assert.NotNull(capabilities);
-        var provider = Assert.Single(capabilities.Providers);
-        Assert.Equal("elsa.activity-graph", provider.ProviderKey);
-        Assert.Equal("Activity Graph", provider.DisplayName);
-        Assert.Equal(["1", "2"], provider.ManifestSchemas.Select(x => x.SchemaVersion).Order(StringComparer.Ordinal));
-        Assert.All(provider.ManifestSchemas, schema => Assert.True(schema.IsAuthorable));
-        Assert.Empty(provider.RequiredOutcomes);
+        var provider = Assert.Single(capabilities.RootElement.GetProperty("providers").EnumerateArray());
+        Assert.Equal("elsa.activity-graph", provider.GetProperty("providerKey").GetString());
+        Assert.Equal("Activity Graph", provider.GetProperty("displayName").GetString());
+        var schemas = provider.GetProperty("manifestSchemas").EnumerateArray().ToArray();
+        Assert.Equal(["1", "2"], schemas.Select(schema => schema.GetProperty("schemaVersion").GetString()).Order(StringComparer.Ordinal));
+        Assert.All(schemas, schema => Assert.True(schema.GetProperty("isAuthorable").GetBoolean()));
+        Assert.Empty(provider.GetProperty("requiredOutcomes").EnumerateArray());
     }
 
     private static IReadOnlyCollection<string> StockServerFeatureNames()
@@ -523,8 +520,8 @@ public sealed class DomainManagementApiCompositionTests
             var app = builder.Build();
             // Every first-party management owner is now an explicit Minimal API mapper.
             ApiCapabilitiesApi.MapApiCapabilitiesApi(app);
-            ActivitiesDesignApi.MapActivitiesDesignApi(app);
-            WorkflowsDesignApi.MapWorkflowsDesignApi(app);
+            new ActivitiesDesignApiFeature().MapEndpoints(app, app.Environment);
+            new WorkflowsDesignApiFeature().MapEndpoints(app, app.Environment);
             WorkflowsPublishingApi.MapWorkflowsPublishingApi(app);
             runtimeApi.MapEndpoints(app, app.Environment);
             StructuredLogsApi.MapStructuredLogsApi(app);
@@ -589,17 +586,8 @@ public sealed class DomainManagementApiCompositionTests
         {
             if (request.GetType().Assembly == typeof(ExpressionsApiFeature).Assembly)
                 return await HandleWithRegisteredHandler(request, cancellationToken);
-            if (request is GetActivityAuthoringCapabilities authoringCapabilities)
-            {
-                var handler = services.GetRequiredService<
-                    IRequestHandler<GetActivityAuthoringCapabilities, ActivityAuthoringCapabilitiesView>>();
-                return (T)(object)await handler.Handle(authoringCapabilities, cancellationToken);
-            }
-
             object response = typeof(T) switch
             {
-                var type when type == typeof(ActivityAuthoringCatalogView) => new ActivityAuthoringCatalogView([]),
-                var type when type == typeof(ActivityAvailabilityDiagnostics) => new ActivityAvailabilityDiagnostics([], []),
                 var type when type == typeof(PublishedWorkflowView) => new PublishedWorkflowView(
                     "publication-1", "definition-1", "version-1", "version-1", "artifact-1", "default",
                     PublicationStatusView.Active, "reference-1", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,

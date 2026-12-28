@@ -170,7 +170,7 @@ internal static class RuntimeArtifactsProviderSmoke
             Assert.Equal(["reference-a", "reference-b"], new[] { firstAcrossPage.Items[0].SourceReferenceId, secondAcrossPage.Items[0].SourceReferenceId }.Order(StringComparer.Ordinal));
 
             await executable.SaveAsync(Executable("rollback-existing"));
-            var coordination = await context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode("rollback-existing"));
+            var coordination = await context.WorkflowExecutableCoordinations.SingleAsync(x => x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode("rollback-existing"));
             context.WorkflowExecutableCoordinations.Remove(coordination);
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
@@ -305,13 +305,13 @@ internal static class RuntimeArtifactsProviderSmoke
         var artifactRow = await verificationContext.WorkflowExecutables
             .AsNoTracking()
             .SingleAsync(x =>
-                x.ScopeKey == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(scope) &&
-                x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(candidate.Identity.ArtifactId));
+                x.ScopeKey == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(scope) &&
+                x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(candidate.Identity.ArtifactId));
         var coordinationRow = await verificationContext.WorkflowExecutableCoordinations
             .AsNoTracking()
             .SingleAsync(x =>
-                x.ScopeKey == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(scope) &&
-                x.ArtifactId == Elsa.Persistence.EntityFramework.EfRelationalIdentity.Encode(candidate.Identity.ArtifactId));
+                x.ScopeKey == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(scope) &&
+                x.ArtifactId == Elsa.Persistence.EntityFrameworkCore.EfRelationalIdentity.Encode(candidate.Identity.ArtifactId));
         Assert.Equal(artifactRow.IncarnationId, coordinationRow.IncarnationId);
     }
 

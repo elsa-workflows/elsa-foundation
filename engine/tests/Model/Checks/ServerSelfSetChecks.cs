@@ -5,14 +5,14 @@ namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerSelfSetChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = timeout.Token;
-        var store = new EfStore(Open, fenceInBatch: inBatch);
+        var store = new EfStore(Open);
         await ProductStore.PrepareAsync(Open, stop, 2);
         var ingress = new RootAdmission(Open, TimeSpan.FromHours(1));
         await store.PrepareOwnerAsync(stop);

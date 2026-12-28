@@ -2,6 +2,7 @@
 """Writes the PublicAPI files of every packed library, from what PublicApiAnalyzers reports.
 
   python3 tools/versioning/public_api.py                 records what changed since the last release in PublicAPI.Unshipped.txt
+  python3 tools/versioning/public_api.py --check         verifies the central baseline inventory without compiling
   python3 tools/versioning/public_api.py --ship          then moves it to PublicAPI.Shipped.txt: the baseline of a release
   python3 tools/versioning/public_api.py <project>...    only these projects, which may be new
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[2]
+BASELINES = ROOT / "eng/public-api"
 HEADER = "#nullable enable"
 SHIPPED = "PublicAPI.Shipped.txt"
 UNSHIPPED = "PublicAPI.Unshipped.txt"
@@ -24,11 +26,39 @@ MISSING_MEMBER = "RS0017"
 ERROR_LOG = "obj/public-api.sarif"
 
 
+def baseline(project: Path) -> Path:
+    return BASELINES / project.stem
+
+
 def tracking_projects() -> list[Path]:
-    found = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", f"*/{UNSHIPPED}"],
-        cwd=ROOT, check=True, capture_output=True, text=True)
-    return [project for line in found.stdout.splitlines() for project in (ROOT / line).parent.glob("*.csproj")]
+    """Use the actual compiler inputs so missing files cannot remove a library from discovery."""
+    result = subprocess.run(
+        ["dotnet", "msbuild", "tools/versioning/PublicApi.proj", "-p:Configuration=Release",
+         "-getTargetResult:ListApiProjects"], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True)
+    owners = {}
+    for item in json.loads(result.stdout)["TargetResults"]["ListApiProjects"]["Items"]:
+        project = Path(item["Identity"])
+        previous = owners.setdefault(project.stem.casefold(), project)
+        if previous != project:
+            sys.exit(f"Public API baseline shared by {previous} and {project}")
+        expected = sorted(baseline(project) / name for name in (SHIPPED, UNSHIPPED))
+        if sorted(map(Path, item["Baselines"].split(";"))) != expected:
+            sys.exit(f"{project} must include the PublicAPI pair from {baseline(project)}")
+    if not owners:
+        sys.exit("No projects with PublicApiAnalyzers found")
+    return sorted(owners.values())
+
+
+def check_inventory(projects: list[Path]) -> None:
+    expected = {baseline(project) / name for project in projects for name in (SHIPPED, UNSHIPPED)}
+    actual = set(BASELINES.rglob("PublicAPI.*.txt"))
+    errors = [f"Missing {path.relative_to(ROOT)}" for path in sorted(expected - actual)]
+    errors += [f"Orphaned {path.relative_to(ROOT)}" for path in sorted(actual - expected)]
+    for project in projects:
+        for path in project.parent.glob("PublicAPI.*.txt"):
+            errors.append(f"Unexpected project-local baseline {path.relative_to(ROOT)}")
+    if errors:
+        sys.exit("\n".join(errors))
 
 
 def read_entries(path: Path) -> set[str]:
@@ -36,7 +66,7 @@ def read_entries(path: Path) -> set[str]:
 
 
 def write_entries(path: Path, entries: set[str]) -> None:
-    path.write_text("\n".join([HEADER, *sorted(entries)]) + "\n", encoding="utf-8", newline="\n")
+    path.write_bytes(("\n".join([HEADER, *sorted(entries)]) + "\n").encode("utf-8"))
 
 
 def build(projects: list[Path]) -> None:
@@ -56,9 +86,10 @@ def build(projects: list[Path]) -> None:
             cwd=ROOT, check=True)
 
 
-def update(folder: Path) -> None:
+def update(project: Path) -> None:
     """Applies the differences the build reported to the project's PublicAPI.Unshipped.txt."""
-    log = json.loads((folder / ERROR_LOG).read_text(encoding="utf-8-sig"))
+    folder = baseline(project)
+    log = json.loads((project.parent / ERROR_LOG).read_text(encoding="utf-8-sig"))
     entries = read_entries(folder / UNSHIPPED)
     for result in (result for run in log["runs"] for result in run["results"]):
         if result["ruleId"] not in (UNDECLARED_MEMBER, MISSING_MEMBER):
@@ -83,26 +114,46 @@ def ship(folder: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--ship", action="store_true", help="write the baseline of a release")
-    parser.add_argument("projects", nargs="*", type=Path, help="project files; every project with PublicAPI files by default")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ship", action="store_true", help="write the baseline of a release")
+    mode.add_argument("--check", action="store_true", help="verify the complete inventory without modifying files")
+    parser.add_argument("projects", nargs="*", type=Path, help="project files; all tracked libraries by default")
     arguments = parser.parse_args()
 
-    projects = [project.resolve() for project in arguments.projects] or tracking_projects()
+    tracked = tracking_projects()
+    if arguments.check:
+        if arguments.projects:
+            parser.error("--check always checks the complete inventory")
+        check_inventory(tracked)
+        print(f"Verified the PublicAPI files of {len(tracked)} projects.")
+        return 0
+
+    projects = [project.resolve() for project in arguments.projects] or tracked
     for project in projects:
-        for name in (SHIPPED, UNSHIPPED):
-            if not (project.parent / name).exists():
-                write_entries(project.parent / name, set())
+        if project not in tracked:
+            parser.error(f"{project} does not track public APIs")
+        folder = baseline(project)
+        if folder.exists() and not all((folder / name).is_file() for name in (SHIPPED, UNSHIPPED)):
+            parser.error(f"Incomplete baseline in {folder}. Restore the missing file before updating.")
+    if arguments.ship:
+        check_inventory(tracked)
+    for project in projects:
+        folder = baseline(project)
+        if not folder.exists():
+            folder.mkdir(parents=True)
+            for name in (SHIPPED, UNSHIPPED):
+                write_entries(folder / name, set())
         # The build reports every removed member again, so one that came back loses its mark. Writing the file also makes
         # the compiler run, and so report, when nothing else changed.
-        unshipped = read_entries(project.parent / UNSHIPPED)
-        write_entries(project.parent / UNSHIPPED, {entry for entry in unshipped if not entry.startswith(REMOVED)})
+        unshipped = read_entries(folder / UNSHIPPED)
+        write_entries(folder / UNSHIPPED, {entry for entry in unshipped if not entry.startswith(REMOVED)})
 
     build(projects)
 
     for project in projects:
-        update(project.parent)
+        update(project)
         if arguments.ship:
-            ship(project.parent)
+            ship(baseline(project))
     print(f"Updated the PublicAPI files of {len(projects)} projects.")
     return 0
 

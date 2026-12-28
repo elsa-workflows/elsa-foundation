@@ -12,7 +12,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -22,7 +23,7 @@ internal static class ServerHttpPreview
     private const string Operation = "approval";
     private const int ClockSampleLimitMs = 25;
 
-    internal static async Task<int> RunAsync(bool inBatch, string schedule)
+    internal static async Task<int> RunAsync(string schedule)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var stop = deadline.Token;
@@ -37,13 +38,13 @@ internal static class ServerHttpPreview
         EngineDb Open() => ProductStore.OpenServer(options);
         await using var db = Open();
         Require(await ServerDatabase.IsEmptyAsync(db, stop), "The HTTP preview needs a fresh database.");
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         var store = Store();
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
         await ProductStore.PrepareAsync(Open, stop);
         var tenant = EmbeddedTenant.Bind("approval");
         var receiver = new ServerDirectRequests(admission, store, Receiver);
-        var preview = new ServerFoundation(admission, new(store, await admission.OpenJournalCursorAsync(stop), 16),
+        var preview = new ServerFoundation(admission, store.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 16),
             Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType, directRequests: receiver);
         Contract.IIngress ingress = preview;
         var registry = new WorkflowRegistry().Add(ServerHeldDirectChecks.Build());
@@ -54,8 +55,8 @@ internal static class ServerHttpPreview
         var foreign = await admission.AdmitAsync("other", "foreign-order",
             new(foreignStart.Type, foreignStart.TypeData, foreignStart.Input, History: (History)foreignStart.History),
             cancellationToken: stop);
-        var foreignActor = new Contract.ActorRef(foreign.Reference);
-        var actor = start is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } admitted }
+        var foreignActor = new ActorCore.ActorRef(foreign.Reference);
+        var actor = start is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } admitted }
             ? admitted : throw new InvalidOperationException("The Native order must be admitted.");
         var first = await ServerHeldDirectChecks.TakeAsync(store, "first-http-owner", registry, transport, stop);
         var firstEpoch = first.Fences.Single().Epoch;
@@ -88,9 +89,9 @@ internal static class ServerHttpPreview
                 (await admission.ReadPendingDirectAsync("other", foreignActor.Id, stop)).Count == 0,
                 "A request for another tenant's live reference must leave both workflow inboxes empty.");
 
-            var expired = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
+            var expired = await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(actor), Operation, NativeKinds.Resume,
                 null, null, new(null, await admission.ReadTimeAsync(stop) - 1), stop);
-            Require(expired is { Error: "timeout", Status: Contract.ActorStatus.Running } && (await PendingAsync()).Count == 0,
+            Require(expired is { Error: "timeout", Status: ActorCore.ActorStatus.Running } && (await PendingAsync()).Count == 0,
                 "An already-expired public request must report the running actor without admitting input.");
 
             if (schedule == "slow-body") await CheckSlowBodyAsync();
@@ -167,12 +168,12 @@ internal static class ServerHttpPreview
             transport.Count == originalCarriers && (await preview.TailAsync(tenant, actor, before, stop)).Items.SequenceEqual(suffix.Items),
             "A duplicate operation must leave the journal unchanged and cannot attach to an earlier reply.");
 
-        var replayStatus = await ingress.RequestAsync(tenant, new Contract.Target.Ref(actor), Operation, NativeKinds.Resume,
+        var replayStatus = await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(actor), Operation, NativeKinds.Resume,
             "changed", null, new(null, await admission.ReadTimeAsync(stop) + 250), stop);
-        Require(replayStatus is { Error: "timeout", Status: Contract.ActorStatus.Finished },
+        Require(replayStatus is { Error: "timeout", Status: ActorCore.ActorStatus.Finished },
             "The public contract must include the finished status when a duplicate times out.");
         var outcome = disconnect ? "disconnected" : late ? "504" : "202 approved";
-        Console.WriteLine($"ok HTTP {(inBatch ? "in-batch" : "checked")} {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
+        Console.WriteLine($"ok HTTP {schedule}: epoch {firstEpoch}->{epoch}, one revision, HTTP {outcome}, replay 504, other tenant 404.");
         return 0;
 
         Task<HttpResponseMessage> PostAsync(string path, string approver, int ms, CancellationToken? clientToken = null) =>
@@ -226,7 +227,7 @@ internal static class ServerHttpPreview
             return accepted;
         }
 
-        async Task<EfStore.RootImage> DriveAsync(Worker worker, EfStore source, Contract.ActorRef reference, string targetTenant, long revision)
+        async Task<EfStore.RootImage> DriveAsync(Worker worker, EfStore source, ActorCore.ActorRef reference, string targetTenant, long revision)
         {
             for (var pass = 0; pass < 20; pass++)
             {
@@ -240,7 +241,7 @@ internal static class ServerHttpPreview
             throw new InvalidOperationException($"No committed checkpoint at revision {revision}.");
         }
 
-        async Task<IResult> DispatchAsync(HttpContext context, Contract.ActorRef reference)
+        async Task<IResult> DispatchAsync(HttpContext context, ActorCore.ActorRef reference)
         {
             if (!int.TryParse(context.Request.Query["wait"], out var wait) || wait is < 1 or > 15_000)
                 return Results.BadRequest();
@@ -249,7 +250,7 @@ internal static class ServerHttpPreview
             var routeDeadline = databaseTime + (long)Stopwatch.GetElapsedTime(clockObservedAt, enteredAt).TotalMilliseconds + wait;
             return await ServeAsync(context, wait, ReadAndDispatchAsync, stop, () => disconnected.TrySetResult());
 
-            async Task<Contract.Reply> ReadAndDispatchAsync(CancellationToken token)
+            async Task<ActorCore.Reply> ReadAndDispatchAsync(CancellationToken token)
             {
                 if (clockDelay && reference == actor && !observedDeadline.Task.IsCompleted)
                 {
@@ -269,7 +270,7 @@ internal static class ServerHttpPreview
 
                 token.ThrowIfCancellationRequested();
                 var payload = Gate.Open("approve", approver);
-                return await ingress.RequestAsync(tenant, new Contract.Target.Ref(reference), Operation, NativeKinds.Resume,
+                return await ingress.RequestAsync(tenant, new ActorCore.Target.Ref(reference), Operation, NativeKinds.Resume,
                     payload, null, new(null, routeDeadline), token);
             }
         }
@@ -296,13 +297,13 @@ internal static class ServerHttpPreview
     }
 
     internal static async Task<IResult> ServeAsync(HttpContext context, int wait,
-        Func<CancellationToken, Task<Contract.Reply>> dispatch, CancellationToken stop, Action? onDisconnect = null)
+        Func<CancellationToken, Task<ActorCore.Reply>> dispatch, CancellationToken stop, Action? onDisconnect = null)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stop);
         budget.CancelAfter(wait);
         var token = budget.Token;
         var handling = dispatch(token);
-        Contract.Reply reply;
+        ActorCore.Reply reply;
         try { reply = await handling.WaitAsync(token); }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -326,7 +327,7 @@ internal static class ServerHttpPreview
             { Error: null, Channel: "response", Item: JsonNode response } when Values.To<Elsa.Workflows.Engine.Model.HttpResponse>(response) is { } output =>
                 Results.Text(output.Body is JsonValue text && output.ContentType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
                     text.TryGetValue<string>(out var value) ? value : output.Body?.ToJsonString(), output.ContentType, statusCode: output.StatusCode),
-            { Error: null, Status: not Contract.ActorStatus.Faulted, Item: null } => Results.NoContent(),
+            { Error: null, Status: not ActorCore.ActorStatus.Faulted, Item: null } => Results.NoContent(),
             _ => Results.StatusCode(500)
         };
 

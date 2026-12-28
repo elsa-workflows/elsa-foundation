@@ -7,8 +7,8 @@ using static Elsa.Workflows.Design.Tests.Infrastructure.CredentialLiteralTestSup
 namespace Elsa.Workflows.Design.Tests.Unit.CredentialLiteral;
 
 /// <summary>
-/// The credential-literal rule at the five Design API callers that take incoming state (draft save through Definitions/Add,
-/// Drafts/Replace and Definitions/Update, then Versions/Add and Definitions/Submit), over the real EF store: a literal on
+/// The credential-literal rule at the four Design API callers that take incoming state (draft save through Definitions/Add and
+/// Drafts/Replace, then Versions/Add and Definitions/Submit), over the real EF store: a literal on
 /// a credential input is refused before the command runs, so no row is written and no stored state holds the literal;
 /// a secret reference, an empty literal and a literal on a sensitive input that is not a credential are stored. A literal
 /// on an activity the catalog does not hold cannot be judged and is stored (the residual), which publish
@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Design.Tests.Unit.CredentialLiteral;
 public sealed class CredentialLiteralStorageTests(CredentialLiteralStorageTests.SeededHost fixture)
     : IClassFixture<CredentialLiteralStorageTests.SeededHost>
 {
-    public static TheoryData<string> EntryPoints => new() { "DefinitionsAdd", "DraftsReplace", "DefinitionsUpdate", "VersionsAdd", "DefinitionsSubmit" };
+    public static TheoryData<string> EntryPoints => new() { "DefinitionsAdd", "DraftsReplace", "VersionsAdd", "DefinitionsSubmit" };
 
     public static TheoryData<string, string> AcceptedBindings
     {
@@ -84,7 +84,6 @@ public sealed class CredentialLiteralStorageTests(CredentialLiteralStorageTests.
     {
         "DefinitionsAdd" => Host.AddDefinitionAsync(state),
         "DraftsReplace" => Host.ReplaceDraftAsync(fixture.DraftId, state),
-        "DefinitionsUpdate" => Host.UpdateDefinitionAsync(fixture.DefinitionId, state),
         "VersionsAdd" => Host.AddVersionAsync(fixture.DefinitionId, state),
         "DefinitionsSubmit" => Host.SubmitAsync(state),
         _ => throw new ArgumentOutOfRangeException(nameof(entryPoint), entryPoint, null)

@@ -1,5 +1,6 @@
 using JobWorkerSettings = Elsa.Workflows.Engine.Durable.JobWorkerSettings;
-using Elsa.Workflows.Engine.Contracts;
+using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics.CodeAnalysis;
@@ -10,7 +11,10 @@ namespace Elsa.Workflows.Engine.Actors;
 /// A place where the engine can keep its state. A host selects one by <see cref="Name"/>. A provider brings its own settings,
 /// such as a connection string, when it is registered.
 /// </summary>
-/// <remarks>The store that a provider creates is experimental in Elsa 4.0 (<see cref="IEngineStore"/>).</remarks>
+/// <remarks>
+/// The store that a provider creates is experimental in Elsa 4.0 (<see cref="IEngineStore"/>). A provider can only be
+/// written in this repository for now: a store also needs types that are internal to the engine.
+/// </remarks>
 public interface IEngineStoreProvider
 {
     /// <summary>The name that selects this provider. Case and surrounding spaces are ignored.</summary>
@@ -29,7 +33,25 @@ public interface IEngineStoreProvider
 /// How many starts one tenant may send this host per second, and separately how many messages. All owners of the host share it.
 /// </param>
 public sealed record EngineStoreHost(string Node, string ActorType, string ScheduleActorType, BoundScope? PublisherScope,
-    int TenantRequestsPerSecond);
+    int TenantRequestsPerSecond)
+{
+    internal void RequireOwner(EngineOwnerSettings settings)
+    {
+        // JobWorkers routes by schedule key even on a host that does not start a schedule actor.
+        if (ActorType == ScheduleActorType)
+            throw new ArgumentException("The primary and schedule actor keys must be distinct.", nameof(ScheduleActorType));
+        Durable.ActorAdapter.RequireRootActors(settings.Actor, settings.Schedule);
+        if (settings.Actor.Type != ActorType)
+            throw new ArgumentException("The primary actor must match the store's configured actor type.", nameof(settings));
+        if (settings.InlineStarts.ActorType != ActorType)
+            throw new ArgumentException("Inline starts must target the store's configured actor type.", nameof(settings));
+        if (settings.Schedule is not { } schedule) return;
+        if (schedule.Type != ScheduleActorType)
+            throw new ArgumentException("The schedule actor must match the store's configured schedule type.", nameof(settings));
+        if (schedule is IActorContributions)
+            throw new NotSupportedException("The schedule actor has no workflow contribution bindings.");
+    }
+}
 
 /// <summary>
 /// One engine store as a host uses it. Call <see cref="InstallAsync"/> before every other operation except <see cref="PrepareAsync"/>.

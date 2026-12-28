@@ -2,7 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Elsa.Workflows.Engine.Durable;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -15,9 +16,9 @@ internal static class RootAdmissionWire
         AllowDuplicateProperties = false
     };
 
-    internal static Contract.OperatorCommand? ReadOperatorCommand(string payload)
+    internal static ActorCore.OperatorCommand? ReadOperatorCommand(string payload)
     {
-        try { return JsonSerializer.Deserialize<Contract.OperatorCommand>(payload, OperatorJson); }
+        try { return JsonSerializer.Deserialize<ActorCore.OperatorCommand>(payload, OperatorJson); }
         catch (JsonException) { return null; }
     }
 

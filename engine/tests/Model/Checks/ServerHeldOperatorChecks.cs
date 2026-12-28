@@ -6,20 +6,21 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class ServerHeldOperatorChecks
 {
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open, fenceInBatch: inBatch);
+        EfStore Store(Func<EngineDb>? open = null) => new(open ?? Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -27,7 +28,7 @@ internal static class ServerHeldOperatorChecks
         var cold = Store();
         await ProductStore.PrepareAsync(Open, stop);
         var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
-        var reads = new RootReads(cold, await admission.OpenJournalCursorAsync(stop), 8);
+        var reads = cold.OpenRootReads(await admission.OpenJournalCursorAsync(stop), 8);
         var tenant = EmbeddedTenant.Bind("held-operator");
         var requests = new Requests();
         var (databaseTime, observedAt) = await ServerHttpPreview.SampleClockAsync(admission, delayedSample: true, stop);
@@ -58,8 +59,8 @@ internal static class ServerHeldOperatorChecks
         var actorType = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()),
             run => run.Ref == keep)]);
         long oldEpoch;
-        Task<Contract.Reply> removal;
-        Task<Contract.Reply> kept;
+        Task<ActorCore.Reply> removal;
+        Task<ActorCore.Reply> kept;
         await using (var owner = await Own("original"))
         {
             var ready = (await Drive(owner, remove, InstanceStatus.Running))!;
@@ -78,7 +79,7 @@ internal static class ServerHeldOperatorChecks
             removal = Call(selection, "remove", now + 15_000).AsTask();
             var pending = await ReadPending(remove);
             Check((await reads.InboxAsync(tenant, remove, cancellationToken: stop)).Items is
-                [{ Id: "remove", Kind: Contract.Kinds.Terminate, State: Contract.DeliveryState.Pending, Sender: null }],
+                [{ Id: "remove", Kind: ActorCore.Kinds.Terminate, State: Contract.DeliveryState.Pending, Sender: null }],
                 "held operator inspection reports only the pending operation's public metadata");
             var registration = ReplyTo.Parse(pending.ReplyTo!).Request;
             Remember(pending);
@@ -96,7 +97,7 @@ internal static class ServerHeldOperatorChecks
         }
 
         var prepared = 0;
-        Task<Contract.Reply> rolledBack;
+        Task<ActorCore.Reply> rolledBack;
         var retirement = new RetirementRead();
         var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("successor", (turn, _, _) =>
@@ -119,7 +120,7 @@ internal static class ServerHeldOperatorChecks
                 "the original callers receive the distinct committed results once");
 
             var keptView = (await reads.GetAsync(tenant, keep, stop))!;
-            var protectedCall = Call(keptView, "delete-protected", arrival + 15_000, kind: Contract.Kinds.Delete).AsTask();
+            var protectedCall = Call(keptView, "delete-protected", arrival + 15_000, kind: ActorCore.Kinds.Delete).AsTask();
             var protectedInput = await ReadPending(keep);
             Remember(protectedInput);
             while (transport.Attempts < 3) await Next(owner);
@@ -129,7 +130,7 @@ internal static class ServerHeldOperatorChecks
             var expires = (await reads.GetAsync(tenant, expire, stop))!;
             var elapsed = Call(expires, "timeout", await admission.ReadTimeAsync(stop) + 900).AsTask();
             var expiredInput = await ReadPending(expire);
-            Check(await elapsed is { Error: "timeout", Status: Contract.ActorStatus.Running } && requests.All.Count == 0 && transport.Attempts == 3,
+            Check(await elapsed is { Error: "timeout", Status: ActorCore.ActorStatus.Running } && requests.All.Count == 0 && transport.Attempts == 3,
                 "the waiting edge releases the caller at the deadline before the actor takes the command");
             while (!await IsCommitted(expiredInput)) await Next(owner);
             Check(transport.Attempts == 3 && await reads.GetAsync(tenant, expire, stop) is null,
@@ -155,11 +156,11 @@ internal static class ServerHeldOperatorChecks
             Remember(await ReadPending(plain));
             await Deliver(owner, 5);
             Check(await termination is { Channel: "response", Item: "terminated" } &&
-                await reads.GetAsync(tenant, plain, stop) is { Header.Status: Contract.ActorStatus.Cancelled },
+                await reads.GetAsync(tenant, plain, stop) is { Header.Status: ActorCore.ActorStatus.Cancelled },
                 "plain held Terminate reports the landed Cancelled checkpoint");
 
             var ended = (await reads.GetAsync(tenant, plain, stop))!;
-            var deletion = Call(ended, "delete", Clock() + 15_000, kind: Contract.Kinds.Delete).AsTask();
+            var deletion = Call(ended, "delete", Clock() + 15_000, kind: ActorCore.Kinds.Delete).AsTask();
             Remember(await ReadPending(plain), revision: 3);
             await Deliver(owner, 6);
             Check(await deletion is { Channel: "response", Item: "deleted" } && await reads.GetAsync(tenant, plain, stop) is null,
@@ -270,7 +271,7 @@ internal static class ServerHeldOperatorChecks
             try
             {
                 await markerWritten.Task.WaitAsync(stop);
-                Check(await crossingReply.WaitAsync(stop) is { Error: "timeout", Status: Contract.ActorStatus.Running } &&
+                Check(await crossingReply.WaitAsync(stop) is { Error: "timeout", Status: ActorCore.ActorStatus.Running } &&
                     !applying.IsCompleted, "the timeout reads the committed Running status while a terminal write is still uncommitted");
             }
             finally { finish.TrySetResult(); }
@@ -280,7 +281,7 @@ internal static class ServerHeldOperatorChecks
         }
 
         var mismatchedSelection = (await reads.GetAsync(tenant, keep, stop))!;
-        var mismatched = Call(mismatchedSelection, "mismatched", Clock() + 15_000, kind: Contract.Kinds.Delete).AsTask();
+        var mismatched = Call(mismatchedSelection, "mismatched", Clock() + 15_000, kind: ActorCore.Kinds.Delete).AsTask();
         var original = await ReadPending(keep);
         Remember(original);
         var alternate = requests.OpenBound("alternate", Clock() + 15_000, tenant.Tenant, null);
@@ -329,7 +330,7 @@ internal static class ServerHeldOperatorChecks
             };
             var lastA = Call(limitedSelection, "last-a", Clock() + 4_000, edge: limitEdge).AsTask();
             await slotUnderLock.Task.WaitAsync(stop);
-            Task<Contract.Reply> lastB;
+            Task<ActorCore.Reply> lastB;
             try
             {
                 await using var db = Open();
@@ -360,9 +361,9 @@ internal static class ServerHeldOperatorChecks
                     "the final held slot leaves exactly one competing occurrence and its receipt under the birth lock");
             }
             var duplicate = await Call(limitedSelection, "reserved-0", Clock() + 10_000);
-            var oneWay = await ingress.SendAsync(tenant, new Contract.Target.Ref(limited), "one-way", Contract.Kinds.Terminate,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(limitedSelection.Selection)), cancellationToken: stop);
-            Check(duplicate.Error == "repeat" && oneWay.Outcome == Contract.AdmissionOutcome.Accepted,
+            var oneWay = await ingress.SendAsync(tenant, new ActorCore.Target.Ref(limited), "one-way", ActorCore.Kinds.Terminate,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(limitedSelection.Selection)), cancellationToken: stop);
+            Check(duplicate.Error == "repeat" && oneWay.Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "held capacity preserves the original receipt and leaves one-way operator admission available");
         }
         return 0;
@@ -387,7 +388,7 @@ internal static class ServerHeldOperatorChecks
                 throw new InvalidOperationException("The transport did not deliver the expected committed operator replies.");
         }
 
-        async Task ForceRollback(Worker owner, Contract.ActorRef actor, Message input, Task<Contract.Reply> result)
+        async Task ForceRollback(Worker owner, ActorCore.ActorRef actor, Message input, Task<ActorCore.Reply> result)
         {
             var epoch = owner.Epoch;
             try
@@ -396,7 +397,7 @@ internal static class ServerHeldOperatorChecks
                 while (owner.Owns) await Next(owner);
                 Check(!result.IsCompleted && transport.Attempts == 3 &&
                     (await admission.ReadDueRootOperatorAsync(tenant.Tenant, actor.Id, stop)) == input &&
-                    (await reads.GetAsync(tenant, actor, stop)) is { Header.Status: Contract.ActorStatus.Running },
+                    (await reads.GetAsync(tenant, actor, stop)) is { Header.Status: ActorCore.ActorStatus.Running },
                     "a failed fenced retirement emits no reply and preserves the admitted registration");
             }
             finally
@@ -406,14 +407,14 @@ internal static class ServerHeldOperatorChecks
             }
         }
 
-        ValueTask<Contract.Reply> Call(Contract.ActorView selected, string operation, long due,
-            bool early = false, string kind = Contract.Kinds.Terminate, bool thenDelete = true, Contract.IIngress? edge = null) =>
-            (edge ?? ingress).RequestAsync(tenant, new Contract.Target.Ref(selected.Header.Ref), operation, kind,
-                JsonSerializer.Serialize(new Contract.OperatorCommand(selected.Selection,
-                    ThenDelete: thenDelete && kind == Contract.Kinds.Terminate, ExpectedTarget: selected.Header.Ref)),
+        ValueTask<ActorCore.Reply> Call(Contract.ActorView selected, string operation, long due,
+            bool early = false, string kind = ActorCore.Kinds.Terminate, bool thenDelete = true, Contract.IIngress? edge = null) =>
+            (edge ?? ingress).RequestAsync(tenant, new ActorCore.Target.Ref(selected.Header.Ref), operation, kind,
+                JsonSerializer.Serialize(new ActorCore.OperatorCommand(selected.Selection,
+                    ThenDelete: thenDelete && kind == ActorCore.Kinds.Terminate, ExpectedTarget: selected.Header.Ref)),
                 null, new(null, due, early), stop);
 
-        async Task<Contract.ActorRef> Start(string id) =>
+        async Task<ActorCore.ActorRef> Start(string id) =>
             (await runtime.StartAsync(tenant, id, NativeExecutionModel.Start("wait"), cancellationToken: stop)).Actor!.Value;
 
         async Task<Worker> Own(string node, Action<TurnCommit, object?, Message?>? prepared = null, Func<EngineDb>? open = null)
@@ -432,7 +433,7 @@ internal static class ServerHeldOperatorChecks
             await worker.RunAsync(stop);
         }
 
-        async Task<EfStore.RootImage?> Drive(Worker worker, Contract.ActorRef actor, InstanceStatus status)
+        async Task<EfStore.RootImage?> Drive(Worker worker, ActorCore.ActorRef actor, InstanceStatus status)
         {
             while (true)
             {
@@ -441,7 +442,7 @@ internal static class ServerHeldOperatorChecks
             }
         }
 
-        async Task<Message> ReadPending(Contract.ActorRef actor)
+        async Task<Message> ReadPending(ActorCore.ActorRef actor)
         {
             while (true)
             {

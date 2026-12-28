@@ -1,18 +1,19 @@
 using System.Text.Json;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using EventPublicationEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.EventPublicationEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static partial class EngineAuthoredEventChecks
 {
-    internal static async Task<int> RunPagedEventPublicationAsync(string provider, bool inBatch, bool physicalPages = false, bool authored = false, bool parkPublication = false,
+    internal static async Task<int> RunPagedEventPublicationAsync(string provider, bool physicalPages = false, bool authored = false, bool parkPublication = false,
         bool replaceOwner = false)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -24,16 +25,16 @@ internal static partial class EngineAuthoredEventChecks
         {
             var path = Path.Combine(directory.FullName, "store.db");
             var (open, ingress, reads, owner, events, restart) = await OpenAsync(model, provider,
-                path, inBatch, token, eventStarts: authored,
+                path, token, eventStarts: authored,
                 authorizeOperator: parkPublication ? (_, _, _) => true : null);
             await using var initialOwner = owner;
-            var actors = new List<Contract.ActorRef>();
+            var actors = new List<ActorCore.ActorRef>();
             for (var index = 0; index < 3; index++)
             {
                 var id = $"waiter-{index}";
-                var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "waiter", id)),
-                    id, Contract.Kinds.Start, cancellationToken: token);
-                if (start is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+                var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "waiter", id)),
+                    id, ActorCore.Kinds.Start, cancellationToken: token);
+                if (start is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                     throw new InvalidOperationException($"The recipient did not start ({start.Outcome}, {start.Reason}).");
                 actors.Add(actor);
             }
@@ -53,17 +54,17 @@ internal static partial class EngineAuthoredEventChecks
                         "the exact authored start authority was registered before publishing");
                 }
             }
-            Contract.ActorRef? parkedAuthor = null;
+            ActorCore.ActorRef? parkedAuthor = null;
             if (parkPublication)
             {
-                var acceptedAuthor = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "park-author")),
-                    "park-author", Contract.Kinds.Start, cancellationToken: token);
+                var acceptedAuthor = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "park-author")),
+                    "park-author", ActorCore.Kinds.Start, cancellationToken: token);
                 parkedAuthor = acceptedAuthor.Actor ?? throw new InvalidOperationException("The Park author was refused.");
-                await UntilAsync(async () => (await reads.GetAsync(scope, parkedAuthor.Value, token))?.Header.Status == Contract.ActorStatus.Running);
+                await UntilAsync(async () => (await reads.GetAsync(scope, parkedAuthor.Value, token))?.Header.Status == ActorCore.ActorStatus.Running);
             }
             await initialOwner.DisposeAsync();
 
-            var target = new Contract.Target.Event(PagedEventActor.Key);
+            var target = new ActorCore.Target.Event(PagedEventActor.Key);
             var publicationId = "large-publication";
             if (physicalPages)
             {
@@ -103,10 +104,10 @@ internal static partial class EngineAuthoredEventChecks
                 var keptInbox = await parkInbox.ReadParkInboxAsync(scope, author, selection, cancellationToken: token);
                 Check(keptInbox?.Items is [{ Kind: "Event publication", State: Contract.DeliveryState.Consumed, Attempts: 3 }],
                     "the exact Park inbox identifies the kept Event publication and its exhausted attempt count");
-                var recover = JsonSerializer.Serialize(new Contract.OperatorCommand(selection, ExpectedTarget: author));
-                var received = await ingress.SendAsync(scope, new Contract.Target.Ref(author), "recover-publication",
-                    Contract.Kinds.Recover, recover, cancellationToken: token);
-                Check(received.Outcome == Contract.AdmissionOutcome.Accepted, "the author accepts its exact Park selection");
+                var recover = JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection, ExpectedTarget: author));
+                var received = await ingress.SendAsync(scope, new ActorCore.Target.Ref(author), "recover-publication",
+                    ActorCore.Kinds.Recover, recover, cancellationToken: token);
+                Check(received.Outcome == ActorCore.AdmissionOutcome.Accepted, "the author accepts its exact Park selection");
                 await UntilAsync(DeliveredAsync);
                 await using var completed = open();
                 var deliveryCount = await completed.Database.SqlQuery<int>($"""
@@ -122,9 +123,9 @@ internal static partial class EngineAuthoredEventChecks
 
             if (authored)
             {
-                var queued = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "publisher")),
-                    "publisher", Contract.Kinds.Start, cancellationToken: token);
-                if (queued is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } publisher })
+                var queued = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "publisher")),
+                    "publisher", ActorCore.Kinds.Start, cancellationToken: token);
+                if (queued is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } publisher })
                     throw new InvalidOperationException("The authored publisher was refused.");
                 await using var restarted = await restart(token);
                 await UntilAsync(async () =>
@@ -133,7 +134,7 @@ internal static partial class EngineAuthoredEventChecks
                         throw new InvalidOperationException("The SQLite publication owner reported a fault.", fault);
                     var view = await reads.GetAsync(scope, publisher, token);
                     if (view?.Park is not null) throw new InvalidOperationException(view.Header.Fault);
-                    if (view?.Header.Status != Contract.ActorStatus.Finished) return false;
+                    if (view?.Header.Status != ActorCore.ActorStatus.Finished) return false;
                     publicationId = view.Header.TypeData;
                     return true;
                 });
@@ -146,7 +147,7 @@ internal static partial class EngineAuthoredEventChecks
                         SELECT d."Status" AS "Value" FROM "elsa_engine_event_dispatch" d
                         JOIN "elsa_engine_event_publication" p ON p."Occurrence" = d."Occurrence"
                         WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)} AND p."ReceiptUntil" IS NULL
-                        """).SingleAsync(token) == (int)Contract.PublicationStatus.Matched;
+                        """).SingleAsync(token) == (int)ActorCore.PublicationStatus.Matched;
                 });
                 var protectedStarts = (await events!.List(scope, null, token)).ToList();
                 if (protectedStarts is [var firstTarget]) protectedStarts.AddRange(await events.List(scope, firstTarget.Id, token));
@@ -157,16 +158,16 @@ internal static partial class EngineAuthoredEventChecks
                 return 0;
             }
 
-            var options = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
+            var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
             var accepted = await ingress.SendAsync(scope, target, publicationId, "ignored", PagedEventActor.Payload, options, token);
-            Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending },
+            Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending },
                 $"a one-way event with a payload above the page budget is durably accepted while its owner is stopped ({accepted.Outcome}, {accepted.Reason})");
             var replay = await ingress.SendAsync(scope, target, publicationId, "also ignored", "replacement", options, token);
-            Check(replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication == accepted.Publication,
+            Check(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Publication == accepted.Publication,
                 "a duplicate before matching sees the original pending publication");
 
             var interrupted = replaceOwner
-                ? await InterruptPagedEventOwnerAsync(provider, inBatch, path, open, scope.Tenant, publicationId, token)
+                ? await InterruptPagedEventOwnerAsync(provider, path, open, scope.Tenant, publicationId, token)
                 : null;
             await using var resumed = await restart(token);
             await UntilAsync(async () =>
@@ -178,7 +179,7 @@ internal static partial class EngineAuthoredEventChecks
             if (interrupted is not null)
                 await VerifyPagedEventOwnerReplacementAsync(open, scope.Tenant, publicationId, interrupted, actors.Count, token);
             var settled = await ingress.SendAsync(scope, target, publicationId, "ignored", null, options, token);
-            Check(settled is { Outcome: Contract.AdmissionOutcome.Duplicate, Publication.Status: Contract.PublicationStatus.Matched } &&
+            Check(settled is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Publication.Status: ActorCore.PublicationStatus.Matched } &&
                 settled.Publication.Incarnation == accepted.Publication!.Incarnation,
                 "every large delivery lands and the durable receipt settles with its original incarnation");
             return 0;
@@ -189,7 +190,7 @@ internal static partial class EngineAuthoredEventChecks
                 {
                     var view = await reads.GetAsync(scope, actor, token);
                     if (view?.Park is not null) throw new InvalidOperationException(view.Header.Fault);
-                    if (view?.Header.Status != Contract.ActorStatus.Finished) return false;
+                    if (view?.Header.Status != ActorCore.ActorStatus.Finished) return false;
                     if (view.Header.TypeData != publicationId) throw new InvalidOperationException("The recipient saw a different publication.");
                 }
                 return true;
@@ -219,7 +220,7 @@ internal static partial class EngineAuthoredEventChecks
             await using var engine = EngineDialect.For(db).Open(db);
             RootPublicEventPublications.Add(engine, tenant, qualified, eventId, occurrence, incarnation, occurrence, PagedEventActor.Payload, now, keepUntil, keepUntil);
             engine.Add(ticket.NewDispatch());
-            await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+            await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
             await tx.CommitAsync(token);
         }
         RootPublicEventTicket decoded;
@@ -273,7 +274,7 @@ internal static partial class EngineAuthoredEventChecks
             var status = await db.Database.SqlQuery<int>($"""
                 SELECT "Status" AS "Value" FROM "elsa_engine_event_dispatch" WHERE "Occurrence" = {occurrence}
                 """).SingleAsync(token);
-            Check(status == (int)Contract.PublicationStatus.Matched && (await ReadTicketAsync(db)).Done,
+            Check(status == (int)ActorCore.PublicationStatus.Matched && (await ReadTicketAsync(db)).Done,
                 "the publication records Matched and settles its ticket with the final delivery");
         }
 
@@ -314,7 +315,7 @@ internal static partial class EngineAuthoredEventChecks
     }
 
     private static async Task<(string EventId, SubscriptionPosition Cursor)> SeedExhaustedPublicationAsync(
-        Func<EngineDb> open, string tenant, Contract.ActorRef author, CancellationToken token)
+        Func<EngineDb> open, string tenant, ActorCore.ActorRef author, CancellationToken token)
     {
         // Seed one already committed page and an exhausted next trial. The actual hosted owner must Park and Recover this state.
         await using var db = open();
@@ -340,7 +341,7 @@ internal static partial class EngineAuthoredEventChecks
         var publication = RootPublicEventPublications.Add(engine, tenant, key, material.Id, ticket.Occurrence, ticket.Incarnation, ticket.Occurrence,
             material.Payload, now, receiptUntil: null, until);
         var dispatch = engine.Add(ticket.NewDispatch()).Entity;
-        await RootEventAdmission.SendAsync(db, engine, [ticket.NewMessage()], token);
+        await DeliveryStore.SendAsync(db, engine, [ticket.NewMessage()], token);
         await RootEventAdmission.DeliverPageAsync(db, engine, publication, dispatch, token);
         if (dispatch is not { LiveThroughActor: { } actor, LiveThroughWait: { } wait, LiveComplete: false })
             throw new InvalidOperationException("Fixture could not preserve the first committed page.");
@@ -351,24 +352,24 @@ internal static partial class EngineAuthoredEventChecks
         return (material.Id, new(actor, wait));
     }
 
-    private sealed class PagedEventActor : Contract.IActorType
+    private sealed class PagedEventActor : ActorCore.IActorType
     {
         internal const string Key = "event:wide";
         internal static string Payload { get; } = new('"', 9 * 1024 * 1024);
         public string Type => "paged-event-probe";
-        public bool Withholds(Contract.ActorHeader header) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var message in turn.Inbox)
             {
-                if (message.Kind == Contract.Kinds.Start)
+                if (message.Kind == ActorCore.Kinds.Start)
                 {
                     if (turn.Header.TypeData == "publisher")
                     {
                         var eventId = turn.Publish(Key, Payload, TimeSpan.FromMinutes(5));
                         turn.SetHeader(eventId, turn.Header.Labels);
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.End(ActorCore.ActorStatus.Finished);
                     }
                     else if (turn.Header.TypeData == "waiter") turn.Subscribe(Key, "wide-wait");
                 }
@@ -376,14 +377,14 @@ internal static partial class EngineAuthoredEventChecks
                 if (published.Key != Key || published.Wait != "wide-wait" || message.Payload != Payload)
                     throw new InvalidOperationException("The event did not preserve the wait and payload.");
                 turn.SetHeader(published.Id, turn.Header.Labels);
-                turn.End(Contract.ActorStatus.Finished);
+                turn.End(ActorCore.ActorStatus.Finished);
             }
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => new([], [], []);
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => new([], [], []);
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
     }
 }

@@ -16,7 +16,7 @@ using Elsa.Expressions;
 using Elsa.Locking.Core;
 using Elsa.Mediator;
 using Elsa.Mediator.Core.Contracts;
-using Elsa.Modularity.EntityFramework.Extensions;
+using Elsa.Modularity.EntityFrameworkCore.Extensions;
 using Elsa.Primitives.Hosting;
 using Elsa.Primitives.Models;
 using Elsa.Serialization.Core;

@@ -1,14 +1,15 @@
 using System.Data.Common;
 using System.Diagnostics;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
-using static Elsa.Workflows.Engine.TestSupport.NativeTerminalFixture;
+using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -18,13 +19,13 @@ internal static class ServerRootRetentionChecks
     private const string Done = "done";
     private const string Wait = "wait";
 
-    internal static async Task<int> RunAsync(bool inBatch)
+    internal static async Task<int> RunAsync()
     {
         var connection = ServerDatabase.Connection;
         var beforeLock = new BeforeLock();
         var options = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(beforeLock).Options;
         EngineDb Open() => ProductStore.OpenServer(options);
-        EfStore Store() => new(Open, fenceInBatch: inBatch);
+        EfStore Store() => new(Open);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(1));
         var stop = deadline.Token;
         await using (var db = Open())
@@ -39,7 +40,7 @@ internal static class ServerRootRetentionChecks
         var registry = new WorkflowRegistry()
             .Add(Wf.Workflow(Done, TestWf.Sequence("done")))
             .Add(Wf.Workflow(Wait, TestWf.Node<Gate>("receive")));
-        Contract.ActorRef? protectedRun = null;
+        ActorCore.ActorRef? protectedRun = null;
         var actor = new PublicActor([new ReceiptModel(new NativeExecutionModel(registry, new NativeOptions()), run => run.Ref == protectedRun)]);
         var policies = (Contract.IActorRetentionPolicies)new ServerFoundation(
             new RootAdmission(Open, TimeSpan.FromHours(1)), reads, PublicActor.ActorType);
@@ -53,7 +54,7 @@ internal static class ServerRootRetentionChecks
         protectedRun = await StartAsync(blue, "protected", Wait);
         await DriveAsync(blue, protectedRun.Value, InstanceStatus.Running);
         Check((await runtime.TerminateAsync(blue, "cancel-protected", (await reads.GetAsync(blue, protectedRun.Value, stop))!, cancellationToken: stop))
-            .Outcome == Contract.AdmissionOutcome.Accepted, "the run with an unanswered receipt is cancelled");
+            .Outcome == ActorCore.AdmissionOutcome.Accepted, "the run with an unanswered receipt is cancelled");
         await DriveAsync(blue, protectedRun.Value, InstanceStatus.Cancelled);
 
         Check(await sweeps.SweepAsync() is (0, 0, 1), "a sweep without a policy keeps every run");
@@ -65,8 +66,8 @@ internal static class ServerRootRetentionChecks
         Check(await reads.GetAsync(blue, expired, stop) is null && await reads.GetAsync(blue, protectedRun.Value, stop) is not null &&
             await reads.GetAsync(blue, running, stop) is not null && await reads.GetAsync(red, otherTenant, stop) is not null,
             "the protected run, the running run and the other tenant's run stay readable");
-        Check((await ingress.SendAsync(blue, new Contract.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
-            Contract.AdmissionOutcome.Refused, "a deleted run accepts no message");
+        Check((await ingress.SendAsync(blue, new ActorCore.Target.Ref(expired), "late", "signal", cancellationToken: stop)).Outcome ==
+            ActorCore.AdmissionOutcome.Refused, "a deleted run accepts no message");
         await sweeps.CheckExpiryAsync(cold, expired);
         // The owner still remembers the run it finished last.
         var remembered = await EndAsync(blue, "remembered");
@@ -77,7 +78,7 @@ internal static class ServerRootRetentionChecks
         await sweeps.CheckScheduledAsync(cold, scheduled);
 
         await sweeps.CheckLeftoversAsync(await EndAsync(blue, "leftovers"));
-        var many = new List<Contract.ActorRef>();
+        var many = new List<ActorCore.ActorRef>();
         for (var number = 0; number < 9; number++) many.Add(await EndAsync(blue, $"many-{number}"));
         await sweeps.CheckTwoHostsAsync(many);
 
@@ -101,9 +102,9 @@ internal static class ServerRootRetentionChecks
         beforeLock.Run = async () =>
         {
             var view = (await reads.GetAsync(blue, held, stop))!;
-            var admitted = await ingress.SendAsync(blue, new Contract.Target.Ref(held), "delete", Contract.Kinds.Delete,
-                Elsa.Workflows.Engine.Durable.Json.Write(new Contract.OperatorCommand(view.Selection)), cancellationToken: stop);
-            Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
+            var admitted = await ingress.SendAsync(blue, new ActorCore.Target.Ref(held), "delete", ActorCore.Kinds.Delete,
+                Elsa.Workflows.Engine.Durable.Json.Write(new ActorCore.OperatorCommand(view.Selection)), cancellationToken: stop);
+            Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "a command is admitted while the sweep looks at its run");
         };
         Check(await sweeps.SweepAsync() is { Deleted: 0 } && beforeLock.Run is null, "the sweep leaves the run to the command");
         await using (var db = Open())
@@ -163,10 +164,10 @@ internal static class ServerRootRetentionChecks
             Check((await policies.TryApplyRetentionPolicyAsync(blue, revision, windows, long.MaxValue, cancellationToken: stop)).Outcome ==
                 Contract.ActorRetentionPolicyChangeOutcome.Applied, "the store records the tenant's retention policy");
 
-        async Task<Contract.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
+        async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope scope, string id, string definition) =>
             (await runtime.StartAsync(scope, id, NativeExecutionModel.Start(definition), cancellationToken: stop)).Actor!.Value;
 
-        async Task<Contract.ActorRef> EndAsync(Contract.BoundScope scope, string id)
+        async Task<ActorCore.ActorRef> EndAsync(Contract.BoundScope scope, string id)
         {
             var run = await StartAsync(scope, id, Done);
             await DriveAsync(scope, run, InstanceStatus.Finished);
@@ -187,7 +188,7 @@ internal static class ServerRootRetentionChecks
             await owner.RunAsync(stop);
         }
 
-        async Task DriveAsync(Contract.BoundScope scope, Contract.ActorRef target, InstanceStatus status)
+        async Task DriveAsync(Contract.BoundScope scope, ActorCore.ActorRef target, InstanceStatus status)
         {
             while (await cold.ReadFirstRootAsync(scope.Tenant, target.Id, stop) is not { } image || image.Status != status) await NextAsync();
         }

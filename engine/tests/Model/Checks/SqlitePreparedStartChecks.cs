@@ -1,12 +1,13 @@
 using System.Data.Common;
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -14,7 +15,7 @@ internal static class SqlitePreparedStartChecks
 {
     private const string ActorType = "held-root-material-fixture";
 
-    internal static async Task<int> RunAsync(bool fenceInBatch)
+    internal static async Task<int> RunAsync()
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -42,10 +43,10 @@ internal static class SqlitePreparedStartChecks
             await CheckDeadlineAfterEnqueueAsync(path, foundation, scope, token);
             var ingress = await foundation.OpenIngressAsync(token);
             var oneWay = foundation.BindProtectedRootStarts(scope);
-            var oneWaySpec = new Contract.StartSpec(ActorType, "one-way");
+            var oneWaySpec = new ActorCore.StartSpec(ActorType, "one-way");
             const string oneWayOperation = "protected-one-way";
-            var ordinary = await ingress.SendAsync(scope, new Contract.Target.Start(oneWaySpec), oneWayOperation,
-                Contract.Kinds.Start, cancellationToken: token);
+            var ordinary = await ingress.SendAsync(scope, new ActorCore.Target.Start(oneWaySpec), oneWayOperation,
+                ActorCore.Kinds.Start, cancellationToken: token);
             var pending = oneWay.StartAsync(oneWayOperation, oneWaySpec, token).AsTask();
             if (await Task.WhenAny(pending, oneWayPrepared.Task).WaitAsync(token) == pending)
                 throw new InvalidOperationException("The one-way call completed before material protection.");
@@ -56,11 +57,12 @@ internal static class SqlitePreparedStartChecks
                 "a committed preparation alone provides no positive birth proof");
             allowOneWay.SetResult();
             var accepted = await pending;
-            Require(ordinary is { Outcome: Contract.AdmissionOutcome.Accepted } && ordinary.Actor != oneWayOffer.Actor &&
-                    accepted is { Outcome: Contract.AdmissionOutcome.Accepted } && accepted.Actor == oneWayOffer.Actor &&
+            Require(ordinary is { Outcome: ActorCore.AdmissionOutcome.Accepted } && ordinary.Actor != oneWayOffer.Actor &&
+                    accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted } && accepted.Actor == oneWayOffer.Actor &&
                     await HasOneWayCreatorAsync(path, oneWayOffer, token) &&
                     await foundation.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "one-way start returns its own durable creator without a held reply or a running owner");
+            await CheckDeliveryAsync(path, scope, oneWayOffer, token);
             await using (var proof = Open(path))
             {
                 var wrongDigest = await PreparedBirthProofWitness.DifferentDigestAsync(proof, scope, oneWayOffer, token);
@@ -70,13 +72,13 @@ internal static class SqlitePreparedStartChecks
                     "positive birth proof requires the signed fingerprint, actor and tenant of the accepted birth");
             }
             Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec, token) is
-                    { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: { } replay } && replay == oneWayOffer.Actor,
+                    { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } replay } && replay == oneWayOffer.Actor,
                 "one-way duplicate returns its exact durable receipt without repinning");
             Require(await oneWay.StartAsync(oneWayOperation, oneWaySpec with { TypeData = "one-way-changed" }, token) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict, Actor: null },
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict, Actor: null },
                 "a one-way repeat that would start something else is a conflict, never the first birth");
             Require(await oneWay.StartAsync("one-way-wrong-type", oneWaySpec with { Type = "other-model" }, token) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null }, "one-way start is bound to the configured actor type");
             Require(calls == 1, "the one-way receipt and wrong-type refusal make no additional protection offers");
             await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
                 { DataSource = path, Pooling = false }.ToString()))
@@ -97,19 +99,19 @@ internal static class SqlitePreparedStartChecks
                     Console.WriteLine("ok one-way caller cancellation remains cancellation under SQLite contention");
                 }
                 Require(await contended.WaitAsync(ProtectedStartRules.OneWayBudget + TimeSpan.FromSeconds(4), token) is
-                        { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
+                        { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: { }, Actor: null } &&
                         Volatile.Read(ref calls) == 1,
                     "the one-way budget bounds contended SQLite BEGIN IMMEDIATE retries before preparation");
             }
 
             // Birth labels: the executable label lands on the birth row, and the presence read sees a birth not yet turned.
-            var labelled = new Dictionary<string, Contract.ActorRef>();
+            var labelled = new Dictionary<string, ActorCore.ActorRef>();
             foreach (var kind in new[] { "finish", "wait", "park" })
             {
-                var spec = new Contract.StartSpec(ActorType, "labelled-" + kind,
+                var spec = new ActorCore.StartSpec(ActorType, "labelled-" + kind,
                     Labels: new Dictionary<string, string> { ["definition"] = "labelled", ["executable"] = "exe-" + kind });
                 var birth = await oneWay.StartAsync("labelled-" + kind, spec, token);
-                Require(birth is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"a labelled one-way start is admitted ({kind})");
+                Require(birth is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"a labelled one-way start is admitted ({kind})");
                 labelled.Add(kind, birth.Actor!.Value);
             }
             Require(preparedPresence == true,
@@ -122,19 +124,18 @@ internal static class SqlitePreparedStartChecks
                 "a labelled birth records its executable, and a birth that has not turned is present in its own tenant only");
             Require(await oneWay.StartAsync("labelled-finish", new(ActorType, "labelled-finish", Labels: new Dictionary<string, string>
                         { ["definition"] = "labelled", ["executable"] = "exe-other" }), token) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.Conflict },
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.Conflict },
                 "a repeat with other birth labels is a conflict: the labels are part of the creation fingerprint");
             // The birth row keeps the executable in a column for names, which a longer value would overflow on PostgreSQL.
-            ValueTask<Contract.Admission> StartWithExecutable(int length) => oneWay.StartAsync($"executable-{length}", new(ActorType, "labelled-finish",
+            ValueTask<ActorCore.Admission> StartWithExecutable(int length) => oneWay.StartAsync($"executable-{length}", new(ActorType, "labelled-finish",
                 Labels: new Dictionary<string, string> { ["executable"] = new('e', length) }), token);
-            Require(await StartWithExecutable(256) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                    await StartWithExecutable(257) is { Outcome: Contract.AdmissionOutcome.Refused },
+            Require(await StartWithExecutable(256) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                    await StartWithExecutable(257) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                 "an executable label takes at most 256 bytes");
             Require(!Json.Write(new StartSpec("model", "definition")).Contains("Labels", StringComparison.Ordinal),
                 "a label-free start serializes as before, so its creation fingerprint is unchanged");
 
-            await using var owner = foundation.CreateHostedService(new TerminalActor(), reason => throw new InvalidOperationException(reason),
-                fenceInBatch: fenceInBatch, auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
+            await using var owner = foundation.CreateHostedService(new TerminalActor(), reason => throw new InvalidOperationException(reason), auxiliaryActor: new Elsa.Workflows.Engine.Model.WorkflowActors.ScheduleActor());
             await owner.StartAsync(token);
 
             var request = CallAsync("same-operation", "workflow", 20_000);
@@ -157,7 +158,7 @@ internal static class SqlitePreparedStartChecks
 
             var refusalReply = await CallAsync("refused-operation", "refuse", 10_000);
             var second = await refused.Task.WaitAsync(token);
-            Require(refusalReply.RefusalReason == Contract.RefusalReason.TargetMismatch &&
+            Require(refusalReply.RefusalReason == ActorCore.RefusalReason.TargetMismatch &&
                     await foundation.ConfirmPreparedStartAsync(scope, second.Actor, second.Issuance, token) == RootStartProof.PreparationDisarmed &&
                     !await foundation.Proofs(scope).HasStartedAsync(second.Actor, second.Issuance, token),
                 "a definitive protection refusal disarms the exact preparation without an actor birth");
@@ -166,8 +167,8 @@ internal static class SqlitePreparedStartChecks
             if (await Task.WhenAny(competing, waitingToLose.Task).WaitAsync(token) == competing)
                 throw new InvalidOperationException("The competing request did not enter protection.");
             var loser = await waitingToLose.Task;
-            Require((await ingress.SendAsync(scope, new Contract.Target.Start(new(ActorType, "winner")),
-                        "competing-operation", Contract.Kinds.Start, cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+            Require((await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ActorType, "winner")),
+                        "competing-operation", ActorCore.Kinds.Start, cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "ordinary ingress can win the operation while the protected caller waits");
             lose.SetResult();
             Require(await competing is { Error: "timeout", RefusalReason: null } &&
@@ -186,7 +187,7 @@ internal static class SqlitePreparedStartChecks
                 "pruning durably disarms an expired preparation before reporting absence");
 
             var oneWayTerminal = await foundation.CreateReads().GetAsync(scope, oneWayOffer.Actor, token);
-            Require(oneWayTerminal is { Header.Status: Contract.ActorStatus.Finished } &&
+            Require(oneWayTerminal is { Header.Status: ActorCore.ActorStatus.Finished } &&
                     await foundation.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
                 "the one-way creator finishes on the owner and remains protected until retirement");
             await using (var proof = Open(path))
@@ -199,14 +200,14 @@ internal static class SqlitePreparedStartChecks
             {
                 Contract.ActorView? view;
                 while ((view = await reads.GetAsync(scope, root, token)) is null ||
-                       kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != Contract.ActorStatus.Finished)
+                       kind == "park" && view.Park is null || kind == "finish" && view.Header.Status != ActorCore.ActorStatus.Finished)
                     await Task.Delay(25, token);
                 views.Add(kind, view);
             }
             Require(views.Values.All(view => view.Header.Labels.Count == 2 && view.Header.Labels["definition"] == "labelled") &&
                     views.All(pair => pair.Value.Header.Labels["executable"] == "exe-" + pair.Key) &&
-                    views["wait"].Header.Status == Contract.ActorStatus.Running &&
-                    views["park"] is { Header.Status: Contract.ActorStatus.Faulted, Park: not null },
+                    views["wait"].Header.Status == ActorCore.ActorStatus.Running &&
+                    views["park"] is { Header.Status: ActorCore.ActorStatus.Faulted, Park: not null },
                 "the first header carries the birth labels, a creator park included");
             foreach (var kind in labelled.Keys)
                 Require(await foundation.Proofs(scope).HasLiveExecutableAsync("exe-" + kind, token) == true,
@@ -272,11 +273,11 @@ internal static class SqlitePreparedStartChecks
                 return true;
             }
 
-            async Task<Contract.Reply> CallAsync(string operation, string definition, int milliseconds)
+            async Task<ActorCore.Reply> CallAsync(string operation, string definition, int milliseconds)
             {
                 var deadline = await foundation.ReadClockAsync(token) + milliseconds;
-                return await ingress.RequestAsync(scope, new Contract.Target.Start(new(ActorType, definition)), operation,
-                    Contract.Kinds.Start, null, null, new(null, deadline), token);
+                return await ingress.RequestAsync(scope, new ActorCore.Target.Start(new(ActorType, definition)), operation,
+                    ActorCore.Kinds.Start, null, null, new(null, deadline), token);
             }
         }
         finally { folder.Delete(recursive: true); }
@@ -307,6 +308,27 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
     }
 
+    private static async Task CheckDeliveryAsync(string path, Contract.BoundScope scope, PendingRootStart offer, CancellationToken token)
+    {
+        await using var db = Open(path);
+        var key = (await StoreIssuer.ReadAsync(db, token)).Key;
+        var birth = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
+            ?? throw new InvalidOperationException("The protected start did not issue a valid identity.");
+        var wake = new OwnerWake();
+        var signal = new InProcessWakeSignal();
+        var partitions = new List<int>();
+        signal.Listen(actor => partitions.Add(actor.Partition));
+        wake.Attach(signal);
+        var delivery = new DeliveryStore(() => Open(path), wake);
+        var messages = new MessageAdmission(delivery, TimeSpan.FromHours(1), pressure: null);
+        var message = new DirectMessage(scope.Tenant, offer.Actor.Id, "before-first-turn", "follow-up", null);
+        Require(await messages.AdmitAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await messages.AdmitAsync(message, token) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
+                partitions.SequenceEqual([birth.Partition]) &&
+                await db.Messages.CountAsync(row => row.Target == birth.Actor && row.Kind == message.Kind, token) == 1,
+            "delivery to a protected birth before its first turn writes one message and wakes its owner once across retry");
+    }
+
     private static async Task CheckDeadlineAfterEnqueueAsync(string path, SqliteEmbeddedFoundation foundation, Contract.BoundScope scope,
         CancellationToken token)
     {
@@ -316,11 +338,16 @@ internal static class SqlitePreparedStartChecks
             .UseSqlite(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString())
             .AddInterceptors(pause).Options;
         EngineDb Open() => new EngineDb(options);
-        var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
+        var wake = new OwnerWake();
+        var signal = new InProcessWakeSignal();
+        var woken = false;
+        signal.Listen(_ => woken = true);
+        wake.Attach(signal);
+        var admission = new RootAdmission(Open, TimeSpan.FromHours(1), wake: wake);
         var caller = new Requests().OpenBound("deadline-during-enqueue", deadline, scope.Tenant, null);
         var request = new HeldRootRequest(scope.Tenant, "prepared-start-owner", caller, ReleaseBeforeCommit: false, KeepFor: null);
         PendingRootStart? offered = null;
-        var starts = new ProtectedRootAdmission(admission.Store, TimeSpan.FromHours(1), pressure: null);
+        var starts = new ProtectedRootAdmission(admission.ProtectedStarts, TimeSpan.FromHours(1), pressure: null);
         var result = await starts.AdmitAsync(new(request.Tenant, caller.Id, new StartSpec(ActorType, "deadline"),
             Reply: new(request.Address, deadline)), (start, _) => { offered = start; return ValueTask.FromResult(true); }, token, token);
         var offer = offered ?? throw new InvalidOperationException("The deadline witness did not issue a protection offer.");
@@ -336,6 +363,7 @@ internal static class SqlitePreparedStartChecks
             """).SingleAsync(token);
         Require(result is null && pause.Reached && rolledBack,
             "a protected held start crossing the SQLite deadline after enqueue rolls back the birth, receipt, creator and stage consumption");
+        Require(!woken, "a rolled back creator does not wake the owner");
         Require(await foundation.ConfirmPreparedStartAsync(scope, offer.Actor, offer.Issuance, token) == RootStartProof.PreparationDisarmed,
             "the expired preparation can subsequently be disarmed and durably proved absent");
     }
@@ -365,16 +393,16 @@ internal static class SqlitePreparedStartChecks
         Console.WriteLine("ok " + description);
     }
 
-    private sealed class TerminalActor : Contract.IActorType
+    private sealed class TerminalActor : ActorCore.IActorType
     {
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state) => throw new NotSupportedException();
-        public ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken token) => throw new NotSupportedException();
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state) => throw new NotSupportedException();
+        public ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken token) => throw new NotSupportedException();
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken token)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken token)
         {
             if (turn.Header.TypeData == "labelled-park") throw new InvalidOperationException("The labelled root parks at birth.");
             if (turn.Header.TypeData == "labelled-wait")
@@ -384,7 +412,7 @@ internal static class SqlitePreparedStartChecks
             }
             turn.State = "\"started\"";
             turn.Emit(Request.Response, "started");
-            turn.End(Contract.ActorStatus.Finished);
+            turn.End(ActorCore.ActorStatus.Finished);
             return ValueTask.CompletedTask;
         }
     }

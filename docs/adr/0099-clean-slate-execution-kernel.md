@@ -440,9 +440,8 @@ that had them.
 | 0091 JSON data integrity (PR #3408), 0092 variable lifecycle (PR #4316), both open | Check when they land | Layer 3 value semantics; each must commit with the turn and keep to opaque state |
 
 The remaining ADRs on main (0002, 0003, 0021–0026, 0034, 0036, 0037, 0044, 0050, 0051, 0066–0068, 0070, 0071, 0081–0083,
-0085 and the EB series) concern authoring, expressions, Studio, APIs, identity, packaging, the agent harness or the
-Extension Builder; none describes the runtime core or its persistence. ADRs 0030, 0041, 0042, 0065, 0069 and 0072 are
-already superseded.
+0085) concern authoring, expressions, Studio, APIs, identity, packaging or the agent harness. ADRs 0030, 0041, 0042,
+0065, 0069 and 0072 are already superseded.
 
 **ADR 0049's parts.** Release 1's only alteration is migration; the rest of 0049's alterations wait for their own design.
 

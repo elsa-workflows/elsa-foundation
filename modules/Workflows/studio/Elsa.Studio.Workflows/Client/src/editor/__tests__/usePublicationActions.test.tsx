@@ -10,7 +10,7 @@ import { usePublicationActions } from "../usePublicationActions";
 import type { WorkflowPublicationStatus } from "../workflowPublicationStatus";
 
 const context = { baseUrl: "https://server.example", http: {} } as unknown as StudioEndpointContext;
-const live = (slotName: string) => ({ slotName, versionId: "version-3", version: "3.0.0", revision: 7 });
+const live = (slotName: string) => ({ slotName, versionId: "version-3", artifactId: "artifact-id", sourceReferenceId: "reference-id", version: "3.0.0", revision: 7 });
 const confirm = vi.fn();
 const notify = vi.fn();
 const setError = vi.fn();

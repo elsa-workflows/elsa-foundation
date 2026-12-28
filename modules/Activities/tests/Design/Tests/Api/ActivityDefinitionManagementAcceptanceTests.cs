@@ -7,7 +7,6 @@ using Elsa.Activities.Design.Persistence.Core.Contracts;
 using Elsa.Activities.Design.Persistence.Core.Entities;
 using Elsa.Activities.Design.Persistence.Core.Stores;
 using Elsa.Activities.Design.Tests.Fixtures;
-using Elsa.Mediator.Core.Contracts;
 using Xunit;
 
 namespace Elsa.Activities.Design.Tests.Api;
@@ -32,9 +31,6 @@ public sealed class ActivityDefinitionManagementAcceptanceTests
         Assert.Equal(
             "{\"items\":[\"definition-1\"],\"count\":1,\"totalCount\":3,\"hasMore\":true,\"continuation\":\"next-page\",\"snapshot\":{\"snapshotId\":\"snapshot-7\",\"asOf\":\"2026-07-17T10:00:00+00:00\"}}",
             json);
-        Assert.IsAssignableFrom<IRequest<ActivityManagementPageView<ReusableActivityDefinitionManagementView>>>(new ListReusableActivityDefinitions());
-        Assert.IsAssignableFrom<IRequest<ActivityManagementPageView<ReusableActivityDraftManagementView>>>(new ListReusableActivityDrafts("definition-1"));
-        Assert.IsAssignableFrom<IRequest<ActivityManagementPageView<ReusableActivityVersionManagementView>>>(new ListReusableActivityVersions("definition-1"));
     }
 
     [Fact]

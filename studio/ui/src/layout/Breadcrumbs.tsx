@@ -38,12 +38,12 @@ export function StudioBreadcrumbs({ items, current, renderLink, className, ...pr
 export const StudioShellBreadcrumbTarget = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
- * Render route navigation in the active shell header, or inline in standalone hosts. The shell shows only the
- * pages above this one, because the page's own title already names it.
+ * Renders route breadcrumbs inline inside `StudioPageHeader` / `StudioEditorPage` by default,
+ * or portals into a custom host outlet when `StudioShellBreadcrumbTarget` is explicitly supplied.
  */
 export function StudioShellBreadcrumbs(props: StudioBreadcrumbsProps) {
   const target = useContext(StudioShellBreadcrumbTarget);
   if (target === null) return null;
-  if (target === undefined) return <StudioBreadcrumbs {...props} />;
+  if (target === undefined) return props.items.length > 0 || props.current != null ? <StudioBreadcrumbs {...props} /> : null;
   return props.items.length > 0 ? createPortal(<StudioBreadcrumbs {...props} current={undefined} />, target) : null;
 }

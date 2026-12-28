@@ -81,21 +81,29 @@ describe("Activity Definitions experience", () => {
       { collectionTools: [{ id: "example-tool", label: "Example tool", path: "/example-tool" }] }
     );
     await waitForText(rendered.container, "No designed activities yet");
-    const createActivity = buttonByText(rendered.container, "New activity definition");
-    expect(createActivity.getAttribute("aria-label") ?? createActivity.textContent).toContain("New activity definition");
+    expect(rendered.container.querySelector("main")).toBeNull();
+    expect(rendered.container.querySelector("footer[aria-label='Activity Definition pagination']")).toBeNull();
+
+    const headerActions = rendered.container.querySelector(".studio-page-actions")!;
+    const toolsTrigger = headerActions.querySelector<HTMLButtonElement>('button[aria-label="Tools"]')!;
+    const createActivity = headerActions.querySelector<HTMLButtonElement>('button[data-variant="primary"]')!;
+    expect(Boolean(toolsTrigger.compareDocumentPosition(createActivity) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(createActivity.textContent).toContain("New activity definition");
+    expect(createActivity.querySelector("svg")).not.toBeNull();
+
     click(createActivity);
     await waitFor(() => expect(rendered.container.querySelector('[role="dialog"] h2')?.textContent).toBe("New activity definition"));
     click(rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Close dialog"]')!);
     expect(buttonByText(rendered.container, "Browse built-in activities")).toBeTruthy();
 
-    const tools = rendered.container.querySelector<HTMLDetailsElement>(".ad-tools-disclosure")!;
-    expect(tools.open).toBe(false);
-    tools.open = true;
-
-    click(buttonByText(rendered.container, "Example tool"));
+    expect(toolsTrigger.getAttribute("aria-expanded")).toBe("false");
+    click(toolsTrigger);
+    const toolsMenu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Tools"]')!;
+    click(buttonByText(toolsMenu, "Example tool"));
 
     expect(navigateToStudioPath).toHaveBeenCalledWith("/example-tool");
-    click(buttonByText(rendered.container, "Upgrade an activity"));
+    click(toolsTrigger);
+    click(buttonByText(document.querySelector<HTMLElement>('[role="menu"][aria-label="Tools"]')!, "Upgrade an activity"));
     expect(navigateToStudioPath).toHaveBeenCalledWith("/workflows/activity-definitions/upgrades");
     await rendered.unmount();
   });
@@ -155,10 +163,11 @@ describe("Activity Definitions experience", () => {
   it("keeps only the built-in action when there are no contributed Tools", async () => {
     const rendered = renderPage(async url => url === "/capabilities" ? capabilities() : page([]));
     await waitForText(rendered.container, "No designed activities yet");
-    const tools = rendered.container.querySelector<HTMLDetailsElement>(".ad-tools-disclosure")!;
-    tools.open = true;
+    const toolsTrigger = rendered.container.querySelector<HTMLButtonElement>('button[aria-label="Tools"]')!;
+    click(toolsTrigger);
 
-    expect([...tools.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Upgrade an activity"]);
+    const toolsMenu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Tools"]')!;
+    expect([...toolsMenu.querySelectorAll("[role='menuitem']")].map(button => button.textContent?.trim())).toEqual(["Upgrade an activity"]);
     await rendered.unmount();
   });
 
@@ -172,12 +181,12 @@ describe("Activity Definitions experience", () => {
     });
     const rendered = renderPage(getJson);
 
-    await waitForText(rendered.container, "Loading Activity Definitions");
+    await waitForText(rendered.container, "Loading activity definitions");
     resolveCollection(page([]));
     await waitForText(rendered.container, "No designed activities yet");
 
     change(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")!, "missing");
-    await waitForText(rendered.container, "No Activity Definitions match");
+    await waitForText(rendered.container, "No activity definitions match your search");
     await waitFor(() => expect(getJson.mock.calls.some(([url]) => String(url).includes("search=missing") && String(url).includes("authority=Design"))).toBe(true));
     await rendered.unmount();
   });
@@ -212,16 +221,17 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "No designed activities yet");
     click(buttonByText(rendered.container, "Built-in"));
     await waitForText(rendered.container, "Send Http Request");
-    const activityCell = rendered.container.querySelector<HTMLElement>("[data-label='Activity']")!;
-    const row = rendered.container.querySelector<HTMLElement>(".ad-collection-row")!;
+    const row = rendered.container.querySelector<HTMLElement>("tbody tr[role='row']")!;
+    const cells = [...row.querySelectorAll<HTMLElement>("td[role='cell']")];
+    const activityCell = cells[0]!;
     expect(activityCell.querySelector("strong")?.textContent).toBe("Send Http Request");
     expect([...activityCell.querySelectorAll("small")].some(element => element.textContent === clr)).toBe(false);
     expect(row.title).toContain(`Activity Type Key: ${clr}`);
-    const stateCell = rendered.container.querySelector<HTMLElement>("[data-label='State']")!;
+    const stateCell = cells[1]!;
     expect(stateCell.textContent).toContain("Published");
     expect(stateCell.textContent).not.toContain("Draft");
     // MinValue updated timestamp renders as an em-dash rather than "01/01/1".
-    const updatedCell = rendered.container.querySelector<HTMLElement>("[data-label='Updated']")!;
+    const updatedCell = cells[3]!;
     expect(updatedCell.textContent).toBe("—");
     await rendered.unmount();
   });
@@ -244,7 +254,7 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "Invoice evaluator");
 
     await waitFor(() => expect(rendered.container.querySelector("[role='columnheader']:last-child")?.textContent).toBe("Actions"));
-    const row = rendered.container.querySelector<HTMLElement>(".ad-collection-row")!;
+    const row = rendered.container.querySelector<HTMLElement>("tbody tr[role='row']")!;
     const trigger = row.querySelector<HTMLButtonElement>('button[aria-label="Actions for Invoice evaluator"]')!;
     click(trigger);
     expect(new URLSearchParams(window.location.search).has("definition")).toBe(false);
@@ -538,7 +548,7 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "Invoice evaluator");
     click(buttonByText(rendered.container, "Built-in"));
     await waitForText(rendered.container, "Built-in evaluator");
-    const builtInRow = rendered.container.querySelector<HTMLElement>(".ad-collection-row")!;
+    const builtInRow = rendered.container.querySelector<HTMLElement>("tbody tr[role='row']")!;
     click(builtInRow.querySelector<HTMLButtonElement>(".studio-overflow-menu-trigger")!);
     const builtInMenu = document.querySelector<HTMLElement>("[role='menu']")!;
     expect([...builtInMenu.querySelectorAll("[role='menuitem']")].map(item => item.textContent?.trim())).toEqual(["Version history", "Usage"]);
@@ -587,8 +597,8 @@ describe("Activity Definitions experience", () => {
     const rendered = renderPage(getJson);
 
     try {
-      await waitFor(() => expect(rendered.container.querySelectorAll(".ad-collection-row")).toHaveLength(2));
-      const [primaryRow, duplicateRow] = [...rendered.container.querySelectorAll<HTMLElement>(".ad-collection-row")];
+      await waitFor(() => expect(rendered.container.querySelectorAll("tbody tr[role='row']")).toHaveLength(2));
+      const [primaryRow, duplicateRow] = [...rendered.container.querySelectorAll<HTMLElement>("tbody tr[role='row']")];
       expect(primaryRow.querySelector(".studio-copyable-identifier__value")?.getAttribute("aria-label")).toBe(`Definition ID: ${exactId}`);
       expect(duplicateRow.querySelector(".studio-copyable-identifier__value")?.getAttribute("aria-label")).toBe("Definition ID: activity-definition-duplicate-name");
 
@@ -828,7 +838,7 @@ describe("Activity Definitions experience", () => {
     expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("second origin");
     expect(controlByLabel<HTMLSelectElement>(rendered.container, "Provider").value).toBe("visual-graph");
     expect(controlByLabel<HTMLSelectElement>(rendered.container, "Rows per page").value).toBe("50");
-    expect(rendered.container.querySelector(".studio-filter-group button[aria-pressed='true']")?.textContent).toBe("Built-in");
+    expect(rendered.container.querySelector("[role='tablist'] [role='tab'][aria-selected='true']")?.textContent).toBe("Built-in");
 
     window.history.replaceState(firstOrigin, "", "/workflows/activity-definitions");
     window.dispatchEvent(new PopStateEvent("popstate"));
@@ -837,7 +847,7 @@ describe("Activity Definitions experience", () => {
     expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("first origin");
     expect(controlByLabel<HTMLSelectElement>(rendered.container, "Provider").value).toBe("");
     expect(controlByLabel<HTMLSelectElement>(rendered.container, "Rows per page").value).toBe("25");
-    expect(rendered.container.querySelector(".studio-filter-group button[aria-pressed='true']")?.textContent).toBe("Designed");
+    expect(rendered.container.querySelector("[role='tablist'] [role='tab'][aria-selected='true']")?.textContent).toBe("Designed");
     await rendered.unmount();
   }, 15000);
 
@@ -982,11 +992,11 @@ describe("Activity Definitions experience", () => {
     expect(remounted.container.textContent).toContain("scope changed");
     expect(remounted.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("invoice");
     expect(controlByLabel<HTMLSelectElement>(remounted.container, "Provider").value).toBe("visual-graph");
-    expect(controlByLabel<HTMLSelectElement>(remounted.container, "Rows per page").value).toBe("10");
     await waitFor(() => expect(getJson.mock.calls.slice(requestStart).map(([url]) => String(url)).filter(url => url.startsWith("/design/activities/definitions?") && !url.includes("cursor=unmounted-auth-cursor")).some(url => url.includes("search=invoice") && url.includes("providerKey=visual-graph") && url.includes("limit=10"))).toBe(true));
 
     resolveAuthorized(page([definition({ displayName: "Authorized after remount" })]));
     await waitFor(() => expect(`${remounted.container.textContent} ${getJson.mock.calls.slice(requestStart).map(([url]) => String(url)).join(" | ")}`).toContain("Authorized after remount"));
+    expect(controlByLabel<HTMLSelectElement>(remounted.container, "Rows per page").value).toBe("10");
     await remounted.unmount();
   }, 20000);
 
@@ -1011,7 +1021,7 @@ describe("Activity Definitions experience", () => {
     const nextEntry = renderPage(getJson, queryClient, "/workflows/activity-definitions", undefined, [], undefined, undefined, { baseUrl });
     await waitFor(() => expect(getJson.mock.calls.length).toBeGreaterThan(requestStart));
     expect(nextEntry.container.textContent).not.toContain("Cached old-authority row");
-    expect(nextEntry.container.textContent).toContain("Loading Activity Definitions");
+    expect(nextEntry.container.textContent).toContain("Loading activity definitions");
 
     resolveAuthorized(page([definition({ displayName: "Authorized new-entry row" })]));
     await waitForText(nextEntry.container, "Authorized new-entry row");
@@ -1059,13 +1069,13 @@ describe("Activity Definitions experience", () => {
     expect(rendered.container.textContent).toContain("scope changed");
     expect(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")?.value).toBe("invoice");
     expect(controlByLabel<HTMLSelectElement>(rendered.container, "Provider").value).toBe("visual-graph");
-    expect(controlByLabel<HTMLSelectElement>(rendered.container, "Rows per page").value).toBe("10");
     const newScopeRequests = getJson.mock.calls.map(([url]) => String(url)).filter(url => url.startsWith("/design/activities/definitions?") && !url.includes("cursor=scope-cursor-2"));
     expect(newScopeRequests.some(url => url.includes("search=invoice") && url.includes("providerKey=visual-graph") && url.includes("limit=10") && !url.includes("authority="))).toBe(true);
     expect(queryClient.getQueriesData({ queryKey: activityDesignKeys.definitionCollections }).every(([, value]) => (value as { items?: unknown[] } | undefined)?.items?.length === 0)).toBe(true);
 
     resolveAuthorized(page([definition({ displayName: "Authorized after scope change" })]));
     await waitForText(rendered.container, "Authorized after scope change");
+    expect(controlByLabel<HTMLSelectElement>(rendered.container, "Rows per page").value).toBe("10");
     await rendered.unmount();
   }, 20000);
 
@@ -1896,8 +1906,8 @@ describe("Activity Definitions experience", () => {
     await waitForText(rendered.container, "Invoice evaluator");
     const collectionUrls = () => getJson.mock.calls.map(([url]) => String(url)).filter(url => url.includes("/definitions?"));
     await waitFor(() => expect(collectionUrls().some(url => url.includes("authority=Design"))).toBe(true));
-    const views = rendered.container.querySelector<HTMLElement>("[role='group'][aria-label='Activity definition collection']")!;
-    expect(views.querySelector("button[aria-pressed='true']")?.textContent).toBe("Designed");
+    const views = rendered.container.querySelector<HTMLElement>("[role='tablist']")!;
+    expect(views.querySelector("[role='tab'][aria-selected='true']")?.textContent).toBe("Designed");
 
     click(buttonByText(rendered.container, "Built-in"));
     await waitFor(() => expect(collectionUrls().some(url => url.includes("authority=ProviderSource"))).toBe(true));
@@ -1905,10 +1915,6 @@ describe("Activity Definitions experience", () => {
     await waitFor(() => expect(collectionUrls().some(url => !url.includes("authority="))).toBe(true));
     click(buttonByText(rendered.container, "Designed"));
     await waitFor(() => expect(collectionUrls().filter(url => url.includes("authority=Design")).length).toBeGreaterThan(1));
-
-    const advancedFilters = rendered.container.querySelector<HTMLDetailsElement>(".ad-advanced-filters")!;
-    expect(advancedFilters.open).toBe(false);
-    advancedFilters.open = true;
 
     change(rendered.container.querySelector<HTMLInputElement>("input[placeholder='Name, type key, or category']")!, "invoice");
     change(controlByLabel<HTMLSelectElement>(rendered.container, "Provider"), "visual-graph");

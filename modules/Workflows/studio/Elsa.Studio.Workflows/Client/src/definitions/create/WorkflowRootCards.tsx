@@ -1,3 +1,5 @@
+import { GitBranch, ListOrdered } from "lucide-react";
+import { StudioChoiceCardGroup, type StudioChoiceCardOption } from "@elsa-workflows/studio-ui";
 import type { ActivityCatalogItem } from "../../workflow-model/workflowTypes";
 import { findCompositionActivity, getCompositionKind, getCreateRootActivity } from "../../editor/editorHelpers";
 import { createWorkflowRootOptions, type CreateWorkflowKind } from "../../editor/editorTypes";
@@ -14,6 +16,10 @@ function RootOptionBody({ label, hint }: { label: string; hint: string }) {
   );
 }
 
+function rootIcon(kind: CreateWorkflowKind) {
+  return kind === "flowchart" ? <GitBranch size={15} /> : <ListOrdered size={15} />;
+}
+
 // Radio-group variant used inside the Create Workflow dialog (one root activity is selected).
 export function WorkflowRootRadioCards({ catalog, value, onChange, availabilityKnown = true }: {
   catalog: ActivityCatalogItem[];
@@ -21,33 +27,40 @@ export function WorkflowRootRadioCards({ catalog, value, onChange, availabilityK
   onChange(value: string): void;
   availabilityKnown?: boolean;
 }) {
-  const options = catalog.filter(activity => activity.available !== false && activity.authoringTemplate);
+  const available = catalog.filter(activity => activity.available !== false && activity.authoringTemplate);
   const selected = getCreateRootActivity(value, catalog);
+  const selectedKind = selected ? getCompositionKind(selected) : "";
+  const activityByKind = new Map<CreateWorkflowKind, ActivityCatalogItem>();
+
+  const choiceOptions: StudioChoiceCardOption<CreateWorkflowKind>[] = createWorkflowRootOptions.map(option => {
+    const activity = findCompositionActivity(available, option.value);
+    if (activity) activityByKind.set(option.value, activity);
+    const reason = availabilityKnown ? getRootAvailabilityReason(catalog, option.value, option.label) : undefined;
+    return {
+      value: option.value,
+      title: option.label,
+      icon: rootIcon(option.value),
+      disabled: !availabilityKnown || !activity,
+      description: reason ? (
+        <>
+          <span>{option.hint}</span>
+          <span className="wf-root-card-unavailable"> {reason}</span>
+        </>
+      ) : option.hint
+    };
+  });
+
   return (
-    <div className="wf-root-cards" role="radiogroup" aria-label="Root activity">
-      {createWorkflowRootOptions.map(option => {
-        const activity = findCompositionActivity(options, option.value);
-        const reason = availabilityKnown ? getRootAvailabilityReason(catalog, option.value, option.label) : undefined;
-        const checked = Boolean(activity && selected?.activityVersionId === activity.activityVersionId);
-        const reasonId = `wf-root-availability-${option.value}`;
-        return (
-          <label key={option.value} className="wf-root-card" data-checked={checked || undefined} aria-disabled={!availabilityKnown || !activity || undefined}>
-            <input
-              type="radio"
-              name="wf-root-kind"
-              aria-label={option.label}
-              value={activity?.activityVersionId ?? ""}
-              checked={checked}
-              disabled={!availabilityKnown || !activity}
-              aria-describedby={reason ? reasonId : undefined}
-              onChange={() => activity && onChange(activity.activityVersionId)}
-            />
-            <RootOptionBody label={option.label} hint={option.hint} />
-            {reason ? <span className="wf-root-card-unavailable" id={reasonId}>{reason}</span> : null}
-          </label>
-        );
-      })}
-    </div>
+    <StudioChoiceCardGroup
+      label="Root activity"
+      value={selectedKind as CreateWorkflowKind}
+      options={choiceOptions}
+      columns={2}
+      onChange={kind => {
+        const activity = activityByKind.get(kind);
+        if (activity) onChange(activity.activityVersionId);
+      }}
+    />
   );
 }
 

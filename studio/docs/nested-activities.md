@@ -4,7 +4,7 @@ Ordinary nested activities declare their child shape on the activity class. The 
 
 ## Declare the structure
 
-Put `[ActivityStructure]` on the activity class and add one `[ActivityChildSlot]` per slot. Both attributes live in `Elsa.Activities` (package `Elsa.Activities.Contracts`). `[ActivityStructure]` names the structure kind and its schema version. Its optional `Mode` (default `generic`) selects the designer for the children, and `SupportsScopedVariables` says whether the structure opens a variable scope.
+Put `[ActivityStructure]` on the activity class and add one `[ActivityChildSlot]` per slot. Both attributes live in `Elsa.Activities` (package `Elsa.Activities.Core`). `[ActivityStructure]` names the structure kind and its schema version. Its optional `Mode` (default `generic`) selects the designer for the children, and `SupportsScopedVariables` says whether the structure opens a variable scope.
 
 ## Declare fixed slots
 

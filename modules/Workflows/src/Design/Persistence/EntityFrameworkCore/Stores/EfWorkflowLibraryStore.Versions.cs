@@ -1,5 +1,5 @@
 using System.Linq.Expressions;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Design.Persistence.Core.Entities;
 using Elsa.Workflows.Design.Persistence.Core.Models;
 using Microsoft.EntityFrameworkCore;

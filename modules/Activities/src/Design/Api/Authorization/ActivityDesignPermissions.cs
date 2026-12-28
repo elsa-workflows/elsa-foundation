@@ -1,7 +1,7 @@
 namespace Elsa.Activities.Design.Api.Authorization;
 
 /// <summary>Catalog keys owned by the Activities Design API.</summary>
-public static class ActivityDesignPermissions
+internal static class ActivityDesignPermissions
 {
     public const string Read = "activities/design:read";
     public const string Manage = "activities/design:manage";

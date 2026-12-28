@@ -94,6 +94,6 @@ reconciliation feature's handler.
 ## Cross-references
 
 - Reconciliation lifecycle + the source contract: [`Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md`](../Elsa.Activities.Design.Reconciliation/EXTENSION_POINTS.md).
-- Activity classes, `AddActivity` and the registry: `Elsa.Activities.Contracts`.
+- Activity classes, `AddActivity` and the registry: `Elsa.Activities.Core`.
 - Repo-wide index: [`../../../../../../EXTENSION_POINTS.md`](../../../../../../EXTENSION_POINTS.md).
 - Constitutional basis: §2.6.1 (DI-source), §E2.8 (author semver).

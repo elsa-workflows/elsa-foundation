@@ -43,7 +43,7 @@ public sealed class ActivitiesDesignAuthorizationIntegrationTests
 
         Assert.Equal(expected, response.StatusCode);
         if (expected != HttpStatusCode.OK)
-            Assert.Equal(0, host.Observations.RequestSenderCalls);
+            Assert.Equal(0, host.Observations.ReadCalls);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class ActivitiesDesignAuthorizationIntegrationTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Contains(ActivityDesignPermissions.Manage, host.Observations.EvaluatedPermissions, StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(0, host.Observations.CommandSenderCalls);
+        Assert.Equal(0, host.Observations.WriteCalls);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ActivitiesDesignAuthorizationIntegrationTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.True(host.Observations.ResourceCalls > 0);
-        Assert.Equal(0, host.Observations.CommandSenderCalls);
+        Assert.Equal(0, host.Observations.WriteCalls);
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class ActivitiesDesignAuthorizationIntegrationTests
 
         Assert.True(host.Observations.EvaluatedPermissions.Count > 0);
         Assert.True(host.Observations.LastEvaluatorCancellation.CanBeCanceled);
-        Assert.Equal(0, host.Observations.RequestSenderCalls);
+        Assert.Equal(0, host.Observations.ReadCalls);
     }
 
     internal static HttpRequestMessage Request(string path, string? identity)

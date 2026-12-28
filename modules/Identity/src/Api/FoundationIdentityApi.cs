@@ -6,6 +6,7 @@ using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Core.Ownership;
 using Elsa.Foundation.Identity.Api.Constants;
 using Elsa.Foundation.Identity.Api.Models;
+using Elsa.Primitives.Exceptions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -372,7 +373,7 @@ public static class FoundationIdentityApi
             result = await context.RequestServices.GetRequiredService<ITokenService>()
                 .RefreshAsync(new TokenRefreshRequest(request.RefreshToken), context.RequestAborted);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception) when (!DatabaseFailures.IsTemporary(exception))
         {
             await Results.Unauthorized().ExecuteAsync(context);
             return;

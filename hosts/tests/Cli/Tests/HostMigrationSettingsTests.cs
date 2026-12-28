@@ -1,5 +1,5 @@
 using System.Reflection;
-using Elsa.Persistence.EntityFramework;
+using Elsa.Persistence.EntityFrameworkCore;
 using Xunit;
 
 namespace Elsa.Cli.Tests;

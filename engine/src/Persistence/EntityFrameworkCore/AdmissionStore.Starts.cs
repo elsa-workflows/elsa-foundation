@@ -84,5 +84,5 @@ internal sealed partial class AdmissionStore
 
     /// <summary>Puts a message in an inbox, together with what else changed in the transaction.</summary>
     private static Task SendAsync(StoreTransaction store, StoredMessage message, CancellationToken token) =>
-        RootEventAdmission.SendAsync(store.Db, store.Engine, [message], token);
+        DeliveryStore.SendAsync(store.Db, store.Engine, [message], token);
 }

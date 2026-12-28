@@ -1,5 +1,7 @@
 import React, { useCallback, useId, useLayoutEffect, useRef } from "react";
 
+export type StudioTabsVariant = "underline" | "segmented";
+
 export interface StudioTabItem {
   id: string;
   label: string;
@@ -92,7 +94,8 @@ export function StudioTabs({
   ariaLabel,
   baseId: providedBaseId,
   className,
-  compact = false
+  compact = false,
+  variant = "underline"
 }: {
   tabs: StudioTabItem[];
   activeTab: string;
@@ -103,6 +106,8 @@ export function StudioTabs({
   className?: string;
   /** Render a single-line, horizontally scrollable tab row and reveal its selected tab. */
   compact?: boolean;
+  /** Standard tab visual presentation: underline (default) or segmented control. */
+  variant?: StudioTabsVariant;
 }) {
   const generatedBaseId = useId();
   const baseId = providedBaseId ?? generatedBaseId;
@@ -131,7 +136,7 @@ export function StudioTabs({
   }, [activeTab, compact, tabs.length]);
 
   return (
-    <div ref={tablistRef} className={["studio-tabs", compact ? "studio-tabs--compact" : "", className].filter(Boolean).join(" ")} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+    <div ref={tablistRef} className={["studio-tabs", compact ? "studio-tabs--compact" : "", className].filter(Boolean).join(" ")} data-variant={variant} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
       {tabs.map((tab, index) => {
         const isActive = tab.id === activeTab;
         const tabId = tabElementIds(baseId, index).tabId;

@@ -43,8 +43,11 @@ it.each([false, true])("selects and submits Sequence when Flowchart is missing o
   const name = document.querySelector<HTMLInputElement>('[aria-label="Display name"]') ?? document.querySelector<HTMLInputElement>("input");
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   flushSync(() => { setValue.call(name, "Reusable sequence"); name!.dispatchEvent(new Event("input", { bubbles: true })); });
-  expect(document.querySelector<HTMLInputElement>('[aria-label="Sequence"]')?.checked).toBe(true);
-  expect(document.querySelector<HTMLInputElement>('[aria-label="Flowchart"]')?.disabled).toBe(true);
+  const rootRadio = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Root activity"] [role="radio"]')]
+    .find(radio => document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent === label);
+  expect(rootRadio("Sequence")?.getAttribute("aria-checked")).toBe("true");
+  expect(rootRadio("Flowchart")?.getAttribute("aria-checked")).toBe("false");
+  expect(rootRadio("Flowchart")?.disabled).toBe(true);
   const create = [...document.querySelectorAll("button")].find(button => button.textContent === "Create")!;
   await vi.waitFor(() => expect(create.disabled).toBe(false));
   flushSync(() => create.click());

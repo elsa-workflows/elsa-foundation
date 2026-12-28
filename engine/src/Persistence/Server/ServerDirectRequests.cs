@@ -2,14 +2,15 @@ using System.Collections.Concurrent;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Actors;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Persistence.Server;
 
 /// <summary>
 /// The receiving edge of held requests on a store with held replies (<c>ReplyProtocol</c>): it holds each caller
 /// until the owner answers, or until the request's deadline by database time. A request starts a root
-/// (<see cref="Contract.Target.Start"/>) or sends to an exact root reference (<see cref="Contract.Target.Ref"/>). It is
+/// (<see cref="ActorCore.Target.Start"/>) or sends to an exact root reference (<see cref="ActorCore.Target.Ref"/>). It is
 /// also the <see cref="IReplyTransport"/> its node's owner answers through when the owner runs in this process
 /// (<see cref="ServerHosting.StartAsync"/>, its <c>replies</c>).
 /// </summary>
@@ -51,7 +52,7 @@ public sealed class ServerDirectRequests : IReplyTransport
     /// <summary>The database time, in milliseconds, that a request's deadline is measured against.</summary>
     public ValueTask<long> ReadClockAsync(CancellationToken cancellationToken = default) => admission.ReadTimeAsync(cancellationToken);
 
-    internal async Task<Contract.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, Contract.ActorRef actor, string exclusiveKey,
+    internal async Task<ActorCore.ActorRef?> ClaimExclusiveKeyAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string exclusiveKey,
         CancellationToken token) =>
         await admission.ClaimExclusiveKeyAsync(scope.Tenant, actor.Id, exclusiveKey, token) is { } holder ? new(holder) : null;
 
@@ -141,15 +142,15 @@ public sealed class ServerDirectRequests : IReplyTransport
         set => edge.ReplyClock = value;
     }
 
-    internal ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target,
-        string id, string kind, string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken stop) =>
+    internal ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target,
+        string id, string kind, string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken stop) =>
         edge.RequestAsync(scope, target, id, kind, payload, add, request, stop);
 
-    internal ValueTask<Contract.Reply> RequestOperatorAsync(Contract.BoundScope scope, Contract.ActorRef actor,
-        string id, Contract.AddOptions? add, Contract.RequestOptions request,
-        Func<HeldRootRequest, CancellationToken, Task<Contract.Admission?>> admit, CancellationToken token) =>
+    internal ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor,
+        string id, ActorCore.AddOptions? add, ActorCore.RequestOptions request,
+        Func<HeldRootRequest, CancellationToken, Task<ActorCore.Admission?>> admit, CancellationToken token) =>
         edge.RequestOperatorAsync(scope, id, request, add?.KeepFor, admit,
-            async ct => (Contract.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
+            async ct => (ActorCore.ActorStatus?)(await _store.ReadFirstRootAsync(scope.Tenant, actor.Id, ct))?.Status, token);
 
     private sealed class Admission(RootAdmission admission, EfStore store, ProtectRootStartAsync? protectRootStart) : IHeldRootAdmission
     {
@@ -173,7 +174,7 @@ public sealed class ServerDirectRequests : IReplyTransport
             CancellationToken token) => DirectMessage.FromRequest(request, reference, kind, payload) is { } message
             ? (await admission.SendAsync(message, token)).ForCaller() : HeldRootAdmission.Refused;
 
-        public async ValueTask<Contract.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
-            (Contract.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
+        public async ValueTask<ActorCore.ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token) =>
+            (ActorCore.ActorStatus?)(await store.ReadFirstRootAsync(tenant, reference, token))?.Status;
     }
 }

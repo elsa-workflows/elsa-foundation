@@ -138,4 +138,14 @@ describe("StudioDetailPage", () => {
     update({ children: <StudioPageSection title="Response">Approved</StudioPageSection> });
     expect(document.activeElement).toBe(host.querySelector(".studio-detail-sections"));
   });
+
+  it("renders views below the page header", () => {
+    const { host } = render({
+      views: <div role="tablist" aria-label="Host"><button type="button" role="tab" aria-selected="true">Studio</button></div>,
+      children: section
+    });
+    const header = host.querySelector(".studio-page-header")!;
+    const views = host.querySelector('[role="tablist"]')!;
+    expect(header.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

@@ -17,7 +17,7 @@ namespace Elsa.Workflows.Design.Api.Endpoints.Drafts.ValidateCandidate;
 
 [Post("drafts/{draftId}/candidate-validation")]
 [RequirePermission(WorkflowDesignPermissions.Manage)]
-public sealed class Endpoint(
+internal sealed class Endpoint(
     IWorkflowDefinitionDraftStore drafts,
     IWorkflowDefinitionStore definitions,
     IEnumerable<IWorkflowDefinitionAuthorizer> authorizers,

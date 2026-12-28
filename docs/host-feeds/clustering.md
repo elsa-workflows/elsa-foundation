@@ -121,7 +121,7 @@ closure whenever it carries the membership module, on the connection the command
   missing, a cluster of one. Pending versions then keep the plain "waits for every counted member" line, since nothing was
   read to name anyone. A host whose tooling predates this reading prints `members: cluster membership not reported by this
   host's tooling`, which says nothing about whether it runs alone.
-- With `--skew-allowance` the command needs a host whose `Elsa.Persistence.EntityFramework` is the release beside it; an
+- With `--skew-allowance` the command needs a host whose `Elsa.Persistence.EntityFrameworkCore` is the release beside it; an
   older host's tooling lists no members and judges no liveness, so the option is simply not sent to it.
 
 The running host reports the same blockers itself: a feature that needs the pending version answers `409` with

@@ -6,8 +6,9 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.TestSupport" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Testing" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Hosting.Tests" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SelectionFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
@@ -17,7 +18,7 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Api" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Contracts/Elsa.Workflows.Engine.Contracts.csproj" />
+    <ProjectReference Include="../Core/Elsa.Workflows.Engine.Core.csproj" />
     <ProjectReference Include="../Runtime/Graph/Elsa.Workflows.Runtime.Graph.csproj" />
   </ItemGroup>
   <ItemGroup>

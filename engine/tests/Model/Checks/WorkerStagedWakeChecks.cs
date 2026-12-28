@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Actors.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -179,7 +179,6 @@ internal static partial class WorkerStagedWakeChecks
         public bool KeepsPrivateParkInputs => false;
         public bool RecoversPark => false;
         public bool RefusesParkedOperators => false;
-        public bool SettlesEndedMailbox => false;
         public (string Tenant, string Reference) Creator(Message creator) => throw Unexpected();
         public FoundationDispatchHeader Checkpoint(InstanceRow row) => throw Unexpected();
     }

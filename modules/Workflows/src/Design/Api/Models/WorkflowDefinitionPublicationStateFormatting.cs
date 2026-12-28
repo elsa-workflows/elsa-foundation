@@ -4,7 +4,7 @@ using Elsa.Workflows.Design.Persistence.Core.Models;
 namespace Elsa.Workflows.Design.Api.Models;
 
 /// <summary>Wire strings for <see cref="WorkflowDefinitionView.PublicationState"/>.</summary>
-public static class WorkflowDefinitionPublicationStateFormatting
+internal static class WorkflowDefinitionPublicationStateFormatting
 {
     public const string Draft = "draft";
     public const string Published = "published";

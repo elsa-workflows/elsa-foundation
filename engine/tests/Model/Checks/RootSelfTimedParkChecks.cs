@@ -1,15 +1,16 @@
-using Elsa.Workflows.Engine.TestSupport;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using ActorCore = Elsa.Actors.Core;
+using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 internal static class RootSelfTimedParkChecks
 {
-    internal static async Task<int> RunAsync(bool server, bool fenceInBatch, bool rearm = false, bool retryFailed = false)
+    internal static async Task<int> RunAsync(bool server, bool rearm = false, bool retryFailed = false)
     {
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var token = budget.Token;
@@ -27,7 +28,7 @@ internal static class RootSelfTimedParkChecks
 
             var eventHost = new RootPublicEventHost(Probe.ActorType);
             EngineDb Open() => new EngineDb(options.Options, eventHost);
-            var store = new EfStore(Open, fenceInBatch);
+            var store = new EfStore(Open);
             await using var db = Open();
             var scope = EmbeddedTenant.Bind("mixed-park");
             var admission = new RootAdmission(Open, TimeSpan.FromMinutes(1));
@@ -41,9 +42,9 @@ internal static class RootSelfTimedParkChecks
             var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), probe, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync);
             var reads = server ? await ProductStore.OpenReadsAsync(store, Open, token)
-                : new RootReads(store, FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
+                : store.OpenRootReads(FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token)), 8);
             var spec = new StartSpec(Probe.ActorType, "{}");
-            var root = server ? new Contract.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
+            var root = server ? new ActorCore.ActorRef((await admission.AdmitAsync(scope.Tenant, "start", spec, cancellationToken: token)).Reference)
                 : (await sqlite.StartAsync(scope.Tenant, "start", spec, null, null, token)).Actor!.Value;
 
             EfStore.RootImage parked;
@@ -55,19 +56,19 @@ internal static class RootSelfTimedParkChecks
                 var starting = await DriveAsync(owner, row => row.Status == InstanceStatus.Running && probe.Invocations == 1);
                 if (rearm)
                 {
-                    var recipes = DurableKeyJson.Read<Contract.TimerSpec[]>(starting.State);
+                    var recipes = DurableKeyJson.Read<ActorCore.TimerSpec[]>(starting.State);
                     var origin = CreationProtocol.Origin(starting.Actor.Id, 1);
                     originals = (await TimersAsync(starting.Actor.Id)).Where(row => recipes.Skip(3)
                         .Any(recipe => row.Id == origin + "#" + recipe.Id)).ToArray();
                     Check(originals.Length == 2, "the committed checkpoint retains both timers' original recipes");
-                    Check(await SendAsync("drop", "drop", null, null) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    Check(await SendAsync("drop", "drop", null, null) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                         "the fixture admits a turn that recalls two timers but retains their waits");
                     await DriveAsync(owner, row => row.Revision > starting.Revision);
                     var foreign = CreationProtocol.Origin(starting.Actor.Id + "-foreign", 1);
                     probe.ForeignTimer = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, foreign, 1, 0, recipes[3].Due);
                 }
                 parked = await DriveAsync(owner, row => row.Status == InstanceStatus.Faulted);
-                Check(await SendAsync("outside", "outside", null, null) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Check(await SendAsync("outside", "outside", null, null) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the parked root accepts a direct arrival beside its private timer");
                 parked = await DriveAsync(owner, row => row.Status == InstanceStatus.Faulted && row.Revision >= parked.Revision + 2);
                 before = await TimersAsync(parked.Actor.Id);
@@ -91,10 +92,10 @@ internal static class RootSelfTimedParkChecks
                 var poison = before.Single(timer => timer.KeptBy == (short)ParkKeepReason.Consumed);
                 Check(await ((Contract.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, root, selection, token),
                     "the stopped and reopened store offers Retry for the one consumed timer");
-                Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                Check(await RecoverAsync("stale", selection + "x", retry: true) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                     "a modified Park selection cannot authorize retry");
                 probe.RepairPoison = true;
-                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the exact Retry is admitted by the new owner");
                 var running = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
                 var outsideKeep = await db.Database.SqlQuery<long>($"""
@@ -112,8 +113,8 @@ internal static class RootSelfTimedParkChecks
                 await DriveAsync(successor, _ => probe.PoisonCalls == 2 && probe.Arrivals.Count == 2 && probe.Invocations == 2);
                 Check(probe.Arrivals.ToHashSet(StringComparer.Ordinal).SetEquals(["arrival", "outside"]),
                     "the repaired timer runs once and both independent arrivals are delivered");
-                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
-                      await RecoverAsync("late-retry", selection, retry: true) is { Outcome: Contract.AdmissionOutcome.Refused },
+                Check(await RecoverAsync("retry", selection, retry: true) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
+                      await RecoverAsync("late-retry", selection, retry: true) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                     "an exact duplicate and a new command with the stale mark leave the root unchanged");
                 await successor.ReleaseAsync(token);
                 await using var reopened = await OwnAsync("final");
@@ -124,7 +125,7 @@ internal static class RootSelfTimedParkChecks
                 return 0;
             }
             probe.ChangeRecipe = true;
-            Check(await RecoverAsync("mismatched", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await RecoverAsync("mismatched", selection) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the provider admits a Recover command before the owner compares the restored recipe");
             var refused = await DriveAsync(successor, row => row.Revision > parked.Revision);
             Check(refused.Status == InstanceStatus.Faulted && refused.ParkAt == parked.ParkAt &&
@@ -132,7 +133,7 @@ internal static class RootSelfTimedParkChecks
                   (await store.ReadJournalOfAsync(0, parked.Actor.Id, 0, token))[^1].Entries.Contains("\"Reason\":\"plan\"", StringComparison.Ordinal),
                 "an invalid recipe leaves every timer envelope, the Park and the job registration intact");
             probe.ChangeRecipe = false;
-            Check(await RecoverAsync("recover", selection) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await RecoverAsync("recover", selection) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the same Park accepts a fresh exact Recover");
             var recovered = await DriveAsync(successor, row => row.Status == InstanceStatus.Running);
             var released = await TimersAsync(parked.Actor.Id);
@@ -160,18 +161,18 @@ internal static class RootSelfTimedParkChecks
                 "the successor delivers the mixed arrivals and one timed result, and recalls the remaining timer");
             return 0;
 
-            async ValueTask<Contract.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
+            async ValueTask<ActorCore.Admission> SendAsync(string id, string kind, string? payload, string? selected, bool retry = false)
             {
-                var options = retry ? new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(30)) : null;
+                var options = retry ? new ActorCore.AddOptions(KeepFor: TimeSpan.FromSeconds(30)) : null;
                 if (server)
-                    return await ingress.SendAsync(scope, new Contract.Target.Ref(root), id, kind, payload, options, token);
+                    return await ingress.SendAsync(scope, new ActorCore.Target.Ref(root), id, kind, payload, options, token);
                 return selected is null ? await sqlite.SendAsync(scope.Tenant, root, id, kind, payload, null, null, token)
                     : await sqlite.OperateAsync(scope.Tenant, root, id, kind, selected, null, options?.KeepFor, token, retryFailedDelivery: retry);
             }
 
-            ValueTask<Contract.Admission> RecoverAsync(string id, string selected, bool retry = false) =>
-                SendAsync(id, Contract.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selected,
-                    Mode: retry ? Contract.RecoverMode.Retry : Contract.RecoverMode.Resume)), selected, retry);
+            ValueTask<ActorCore.Admission> RecoverAsync(string id, string selected, bool retry = false) =>
+                SendAsync(id, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selected,
+                    Mode: retry ? ActorCore.RecoverMode.Retry : ActorCore.RecoverMode.Resume)), selected, retry);
 
             Task<PhysicalTimer[]> TimersAsync(string actor) => db.Database.SqlQuery<PhysicalTimer>($"""
                 SELECT "Id", "Seq", "Due", "Done", "KeptBy"
@@ -206,7 +207,7 @@ internal static class RootSelfTimedParkChecks
 
     private sealed record PhysicalTimer(string Id, long Seq, long Due, bool Done, short? KeptBy);
 
-    private sealed class Probe(bool rearm) : Contract.IActorType
+    private sealed class Probe(bool rearm) : ActorCore.IActorType
     {
         internal const string ActorType = "self-timed-park";
         private const string ExactPayload = "with null\0 and unmatched \ud800";
@@ -220,13 +221,13 @@ internal static class RootSelfTimedParkChecks
         internal int Results { get; private set; }
         internal int Invocations => _invocations;
         public string Type => ActorType;
-        public bool Withholds(Contract.ActorHeader header) => false;
-        public long TerminalGrowth(Contract.ActorHeader header, string state) => 0;
-        public bool ProtectsDeletion(Contract.ActorHeader header, string state, long now) => false;
+        public bool Withholds(ActorCore.ActorHeader header) => false;
+        public long TerminalGrowth(ActorCore.ActorHeader header, string state) => 0;
+        public bool ProtectsDeletion(ActorCore.ActorHeader header, string state, long now) => false;
 
-        public Contract.RestorePlan RestoreWaits(Contract.ActorHeader header, string state)
+        public ActorCore.RestorePlan RestoreWaits(ActorCore.ActorHeader header, string state)
         {
-            var timers = DurableKeyJson.Read<Contract.TimerSpec[]>(state);
+            var timers = DurableKeyJson.Read<ActorCore.TimerSpec[]>(state);
             if (ChangeRecipe)
             {
                 if (ForeignTimer is { } foreign) timers[3] = timers[3] with { Id = foreign };
@@ -235,21 +236,21 @@ internal static class RootSelfTimedParkChecks
             return new(timers, [new("work", null)], []);
         }
 
-        public async ValueTask<object?> ExecuteJobAsync(Contract.IJob job, CancellationToken cancellationToken)
+        public async ValueTask<object?> ExecuteJobAsync(ActorCore.IJob job, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _invocations);
             await Release.Task.WaitAsync(cancellationToken);
             return "result";
         }
 
-        public ValueTask TurnAsync(Contract.IActorTurn turn, CancellationToken cancellationToken)
+        public ValueTask TurnAsync(ActorCore.IActorTurn turn, CancellationToken cancellationToken)
         {
             foreach (var input in turn.Inbox)
                 switch (input.Kind)
                 {
-                    case Contract.Kinds.Start:
+                    case ActorCore.Kinds.Start:
                         turn.StartJob("work", timeout: TimeSpan.FromSeconds(20));
-                        var timers = new List<Contract.TimerSpec>
+                        var timers = new List<ActorCore.TimerSpec>
                         {
                             Timer("poison", 2500), Timer("arrival", 4000), Timer("future", 30_000)
                         };
@@ -257,7 +258,7 @@ internal static class RootSelfTimedParkChecks
                         turn.State = DurableKeyJson.Write(timers);
                         break;
                     case "drop":
-                        foreach (var timer in DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!).Skip(3)) turn.Recall(timer.Id);
+                        foreach (var timer in DurableKeyJson.Read<ActorCore.TimerSpec[]>(turn.State!).Skip(3)) turn.Recall(timer.Id);
                         break;
                     case "poison":
                         PoisonCalls++;
@@ -273,15 +274,15 @@ internal static class RootSelfTimedParkChecks
                     case "outside":
                         Arrivals.Add(input.Kind);
                         break;
-                    case Contract.Kinds.JobFinished:
+                    case ActorCore.Kinds.JobFinished:
                         Results++;
-                        turn.Recall(DurableKeyJson.Read<Contract.TimerSpec[]>(turn.State!)[2].Id);
-                        turn.End(Contract.ActorStatus.Finished);
+                        turn.Recall(DurableKeyJson.Read<ActorCore.TimerSpec[]>(turn.State!)[2].Id);
+                        turn.End(ActorCore.ActorStatus.Finished);
                         break;
                 }
             return ValueTask.CompletedTask;
 
-            Contract.TimerSpec Timer(string kind, long delay)
+            ActorCore.TimerSpec Timer(string kind, long delay)
             {
                 var due = turn.Now + delay;
                 return new(turn.Send(turn.Header.Ref, kind, ExactPayload, due), kind, ExactPayload, due);

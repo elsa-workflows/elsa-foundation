@@ -6,7 +6,7 @@ using Elsa.Workflows.Design.Core.Models;
 
 namespace Elsa.Workflows.Design.Api.Models;
 
-public sealed record WorkflowDefinitionStateView(
+internal sealed record WorkflowDefinitionStateView(
     IEnumerable<VariableDefinition>? Variables = null,
     ActivityNode? RootActivity = null,
     [property: JsonConverter(typeof(AuthoredWorkflowMemberListJsonConverter<InputDefinition>))]

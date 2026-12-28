@@ -11,7 +11,7 @@ namespace Elsa.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The dependency is <c>Elsa.Persistence.EntityFramework</c>, which both fixture hosts carry as a project
+/// The dependency is <c>Elsa.Persistence.EntityFrameworkCore</c>, which both fixture hosts carry as a project
 /// reference, declared host-provided under the <c>Elsa.</c> prefix — the shape a real host gives its own
 /// packages. Its version is read out of the copied host's deps file rather than written down, because it is
 /// this repository's build version and the assertion is that Nuplane's message names exactly that.
@@ -27,7 +27,7 @@ public sealed class HostVersionRestoreCliTests : IDisposable
 {
     private const string Module = "Acme.Widgets";
     private const string Version = "1.4.2";
-    private const string HostPackage = "Elsa.Persistence.EntityFramework";
+    private const string HostPackage = "Elsa.Persistence.EntityFrameworkCore";
     private const string UnsatisfiableRange = "[999.0.0, )";
     private const string ElsaDeclaredHostProvided = """[ "Elsa." ]""";
 

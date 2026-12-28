@@ -607,7 +607,11 @@ describe("Activity Definition authoring", () => {
     click(buttonByText(rendered.container, "New activity definition"));
     await waitForText(rendered.container, "Graph composition");
     expect(rendered.container.querySelector("select[name='provider']")).toBeNull();
-    await waitFor(() => expect(rendered.container.querySelector<HTMLInputElement>("input[name='wf-root-kind'][value='flowchart-v1']")?.checked).toBe(true));
+    await waitFor(() => {
+      const flowchart = [...rendered.container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Root activity"] [role="radio"]')]
+        .find(radio => document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent === "Flowchart");
+      expect(flowchart?.getAttribute("aria-checked")).toBe("true");
+    });
 
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Invoice evaluator");
     change(rendered.container.querySelector<HTMLInputElement>("input[name='category']")!, "Finance");
@@ -836,7 +840,11 @@ describe("Activity Definition authoring", () => {
     await waitForText(rendered.container, "No designed activities yet");
     click(buttonByText(rendered.container, "New activity definition"));
     await waitForText(rendered.container, "Graph composition");
-    await waitFor(() => expect(rendered.container.querySelector<HTMLInputElement>("input[name='wf-root-kind'][value='flowchart-v1']")?.checked).toBe(true));
+    await waitFor(() => {
+      const flowchart = [...rendered.container.querySelectorAll<HTMLButtonElement>('[role="radiogroup"][aria-label="Root activity"] [role="radio"]')]
+        .find(radio => document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent === "Flowchart");
+      expect(flowchart?.getAttribute("aria-checked")).toBe("true");
+    });
     change(rendered.container.querySelector<HTMLInputElement>("input[name='displayName']")!, "Generated identity");
     const key = rendered.container.querySelector<HTMLInputElement>("input[name='activityTypeKey']")!;
     expect(key.value).toBe("elsa.user.generated-identity");

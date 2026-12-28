@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
-using Contract = Elsa.Workflows.Engine.Contracts;
+using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -273,7 +273,6 @@ internal static class QualifiedInlineRootCoreChecks
         public bool RecoversPark => false;
         public bool TakesLiveEventWaits => true;
         public bool RefusesParkedOperators => false;
-        public bool SettlesEndedMailbox => true;
 
         public (string Tenant, string Reference) Creator(Message creator) => creator.FoundationRootBinding is { } binding
             ? (binding.Tenant, binding.Reference) : throw new InvalidOperationException("Missing qualified creator.");
