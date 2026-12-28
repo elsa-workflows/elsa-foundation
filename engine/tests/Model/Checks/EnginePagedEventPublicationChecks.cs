@@ -49,7 +49,7 @@ internal static partial class EngineAuthoredEventChecks
                     var id = $"protected-{index}";
                     var registration = new EventStartRegistration("start", PagedEventActor.Key, id, "source-" + id,
                         "artifact-" + id, "exact-selection-" + id, new(model.Type, id));
-                    Check(await events.Apply(scope, id, 1, [registration], token) == EventRegistrationResult.Applied,
+                    Check(await events.For(scope).ApplyAsync(id, 1, [registration], token) == EventRegistrationResult.Applied,
                         "the exact authored start authority was registered before publishing");
                 }
             }
@@ -148,8 +148,7 @@ internal static partial class EngineAuthoredEventChecks
                         WHERE p."Tenant" = {scope.Tenant} AND p."EventId" = {DurableKeyJson.Write(publicationId)} AND p."ReceiptUntil" IS NULL
                         """).SingleAsync(token) == (int)ActorCore.PublicationStatus.Matched;
                 });
-                var protectedStarts = (await events!.List(scope, null, token)).ToList();
-                if (protectedStarts is [var firstTarget]) protectedStarts.AddRange(await events.List(scope, firstTarget.Id, token));
+                var protectedStarts = await events!.For(scope).ListPendingAsync(token);
                 Check(protectedStarts.Count == 2 && protectedStarts.All(hit => hit.EventId == publicationId &&
                     hit.Registration.ActivationId == hit.Slot && hit.Registration.SourceReferenceId == "source-" + hit.Slot &&
                     hit.Payload == PagedEventActor.Payload),

@@ -18,8 +18,7 @@ namespace Elsa.Workflows.Engine.Hosting;
 
 /// <summary>Reconciles committed Runtime publication generations and their provider-selected starts.</summary>
 internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, TriggerScope scope, BoundScope actors,
-    EngineHostCapabilities capabilities, WorkflowActivationStrategies strategies, Func<IEventStartAdmissions> bind, TimeProvider clock, ILogger<EngineEventPublicationRelay> logger,
-    bool retainsReceipts = false, bool orderedScan = false)
+    EngineHostCapabilities capabilities, WorkflowActivationStrategies strategies, Func<IEventStartAdmissions> bind, TimeProvider clock, ILogger<EngineEventPublicationRelay> logger)
     : IEngineEventPublicationRegistration
 {
     private const int RuntimePageSize = 16;
@@ -28,7 +27,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
     private readonly Scan _apply = new();
     private readonly Scan _drain = new();
     private readonly Scan _targets = new();
-    private string? _targetAfter;
 
     private sealed class Scan
     {
@@ -37,8 +35,6 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
 
         internal void Reset() => (Through, After) = (null, 0);
     }
-
-    public bool SupportsDurableMode => retainsReceipts;
 
     public void Validate(EngineServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
         IReadOnlyList<WorkflowTriggerBinding> claims)
@@ -155,7 +151,7 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
                 await VisitOrderedPageAsync(_drain, ct => ReadRuntimeTailAsync(runtimeScopes, ct),
                     (after, through, ct) => ReadRuntimePageAsync(runtimeScopes, true, after, through, ct),
                     item => item.Ordinal, (item, ct) => ReleaseDrainedAsync(runtimeScopes, item.Publication, ct), token);
-                if (retainsReceipts) await MaintainAsync(async ct => { await bind().PruneSettledAsync(ct); }, token);
+                await MaintainAsync(async ct => { await bind().PruneSettledAsync(ct); }, token);
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -169,21 +165,9 @@ internal sealed class EngineEventPublicationRelay(IServiceScopeFactory scopes, T
                 return Task.CompletedTask;
             }, stopping);
             if (provider is null) return;
-            if (orderedScan)
-            {
-                var scan = (IOrderedEventStartAdmissions)provider;
-                await VisitOrderedPageAsync(_targets, scan.ReadPendingTailAsync,
-                    (after, through, ct) => scan.ReadPendingPageAsync(after, through, RuntimePageSize, ct),
-                    item => item.Ordinal, (item, ct) => AdmitAsync(runtimeScopes, provider, item.Target, protection, ct), stopping);
-                return;
-            }
-
-            IReadOnlyList<EventStartTarget>? targets = null;
-            await MaintainAsync(async ct => targets = await provider.ListAsync(_targetAfter, ct), stopping);
-            if (targets is null) return;
-            if (targets.Count == 0) _targetAfter = null;
-            await VisitPageAsync(targets, (target, ct) => AdmitAsync(runtimeScopes, provider, target, protection, ct),
-                target => _targetAfter = target.Id, stopping);
+            await VisitOrderedPageAsync(_targets, provider.ReadPendingTailAsync,
+                (after, through, ct) => provider.ReadPendingPageAsync(after, through, RuntimePageSize, ct),
+                item => item.Ordinal, (item, ct) => AdmitAsync(runtimeScopes, provider, item.Target, protection, ct), stopping);
         }
     }
 

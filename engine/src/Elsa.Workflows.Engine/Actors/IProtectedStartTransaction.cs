@@ -3,20 +3,8 @@ using Elsa.Workflows.Engine.Durable;
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>One open transaction on starts that a host protects before they are admitted.</summary>
-internal interface IProtectedStartTransaction : IRootStartTransaction
+internal interface IProtectedStartTransaction : IRootStartTransaction, IEventStartTransaction
 {
-    /// <summary>
-    /// The root that the Event target already started, or null when it still waits. Refuses a target that is unknown or asks for
-    /// another start. With <paramref name="settling"/> it also keeps others from settling the target until the transaction ends.
-    /// </summary>
-    Task<string?> FindEventStartedAsync(string tenant, string target, StartSpec start, bool settling, CancellationToken token);
-
-    /// <summary>Records that the prepared root settled the Event target.</summary>
-    Task SettleEventAsync(string tenant, string target, StartSpec start, PreparedRootStart prepared, CancellationToken token);
-
-    /// <summary>Removes the Event target, so that it never starts a root.</summary>
-    Task DropEventAsync(string tenant, string target, CancellationToken token);
-
     /// <summary>Records a preparation, so that cleanup keeps the executable it selects.</summary>
     Task RecordPreparationAsync(PreparedRootStart prepared, string? executable, CancellationToken token);
 

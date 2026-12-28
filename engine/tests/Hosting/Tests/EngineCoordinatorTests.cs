@@ -244,7 +244,6 @@ public sealed class EngineCoordinatorTests
 
     private sealed class EventPublicationsWithoutDatabase : IEngineEventPublicationRegistration
     {
-        public bool SupportsDurableMode => false;
         public void Validate(EngineServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
             IReadOnlyList<WorkflowTriggerBinding> claims) { }
         public ValueTask<RuntimeEventPublication?> ReadAsync(string slotId, long revision, CancellationToken cancellationToken) => throw new TimeoutException();

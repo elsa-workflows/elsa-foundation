@@ -101,13 +101,15 @@ public abstract class ProvidedStore : IAsyncDisposable
 }
 
 /// <summary>What a host gets from its store to take deliveries and to run the workflows that get them.</summary>
-/// <param name="Deliveries">Takes starts, messages, operator commands and schedules.</param>
+/// <param name="Deliveries">Takes starts, messages, operator commands, schedules and events.</param>
 /// <param name="Owner">Runs the workflows.</param>
 /// <param name="Adapt">Puts the code of a workflow and of a schedule behind the owner.</param>
 internal sealed record DeliverySide(IDeliveryStore Deliveries, IWorkerStore Owner, Func<ActorCore.IActorType, ActorCore.IActorType, ActorAdapter> Adapt)
 {
     internal const string Workflow = "workflow";
     internal const string Schedule = "schedule";
+    /// <summary>The tenant whose events the host hands on to another system.</summary>
+    internal const string OutboxTenant = "acme";
 }
 
 /// <summary>Counts the store's round trips. <see cref="Read"/> says what was counted since <see cref="Reset"/>.</summary>

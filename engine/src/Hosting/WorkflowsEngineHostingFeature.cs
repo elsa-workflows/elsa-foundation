@@ -337,7 +337,7 @@ public class WorkflowsEngineHostingFeature : IShellFeature, IPostConfigureShellS
         services.AddSingleton(sp => new EngineEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(),
             new(persistenceScope, tenant.Tenant), tenant, sp.GetRequiredService<EngineServing>().Capabilities,
             sp.GetRequiredService<WorkflowActivationStrategies>(), () => storage.BindEventStarts(tenant), sp.GetService<TimeProvider>() ?? TimeProvider.System,
-            sp.GetRequiredService<ILogger<EngineEventPublicationRelay>>(), retainsReceipts: true, orderedScan: true));
+            sp.GetRequiredService<ILogger<EngineEventPublicationRelay>>()));
         services.AddSingleton<IEngineEventPublicationRegistration>(sp => sp.GetRequiredService<EngineEventPublicationRelay>());
         services.AddEfMigrateOptions();
         services.AddSingleton(sp =>

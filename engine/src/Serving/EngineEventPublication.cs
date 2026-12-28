@@ -6,7 +6,6 @@ namespace Elsa.Workflows.Engine.Serving;
 
 internal interface IEngineEventPublicationRegistration
 {
-    bool SupportsDurableMode { get; }
     void Validate(EngineServingPlan plan, WorkflowExecutableIdentity identity, WorkflowExecutableSourceReference reference, long revision,
         IReadOnlyList<WorkflowTriggerBinding> claims);
 
@@ -17,7 +16,7 @@ internal interface IEngineEventPublicationRegistration
 internal static class EngineEventClaims
 {
     internal static WorkflowTriggerBinding[] Create(EngineServingPlan plan, WorkflowExecutableIdentity identity, string activationId,
-        DateTimeOffset createdAt, PersistenceMode? mode, IReadOnlyDictionary<string, TriggerStart> starts) => plan.Served is null
+        DateTimeOffset createdAt, PersistenceMode mode, IReadOnlyDictionary<string, TriggerStart> starts) => plan.Served is null
         ? []
         : starts.Select(start =>
         {

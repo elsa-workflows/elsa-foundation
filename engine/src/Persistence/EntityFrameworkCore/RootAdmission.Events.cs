@@ -23,46 +23,7 @@ internal sealed partial class RootAdmission
         IReadOnlyList<PreparedWaitDelivery> deliveries, bool allowNew, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null) =>
         Events.DeliverPreparedWaitsAsync(scope, operation, sourceDigest, deliveries, allowNew, token, reserved);
 
-    /// <summary>The events that workflows of <paramref name="scope"/> published for the host to pass on.</summary>
-    internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) => new BoundAuthoredStandaloneEventOutbox(
-        (after, token) => _background.RunAsync((store, ct) => RootAuthoredStandaloneEvents.ReadAsync(store.Db, scope, after, ct), token, readOnly: true),
-        (occurrence, fingerprint, token) => _background.RunAsync((store, ct) =>
-            RootAuthoredStandaloneEvents.AcknowledgeAsync(store.Db, scope, occurrence, fingerprint, ct), token));
+    internal IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) => new EventStartAdmission(Store, scope, pressure);
 
-    internal Task<EventRegistrationResult> ApplyEventStartsAsync(string tenant, string slot, long revision,
-        IReadOnlyList<EventStartRegistration> registrations, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ApplyAsync(store, tenant, slot, revision, registrations, ct), token);
-
-    internal Task<IReadOnlyList<EventStartTarget>> ListEventStartsAsync(string tenant, string? after, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ListAsync(store, tenant, after, ct), token, readOnly: true);
-
-    internal Task<long> ReadEventStartTailAsync(string tenant, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ReadPendingTailAsync(store, tenant, ct), token, readOnly: true);
-
-    internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(string tenant, long after, long through, int limit, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ReadPendingPageAsync(store, tenant, after, through, limit, ct), token, readOnly: true);
-
-    internal Task<(EventStartTarget? Pending, string? Settled)> ReadEventStartAsync(string tenant, string target, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ReadWorkAsync(store, tenant, target, ct), token, readOnly: true);
-
-    internal Task<ActorCore.Admission> AdmitEventStartAsync(string tenant, string target, Func<EventStartTarget, ActorCore.StartSpec> start,
-        ProtectRootStartAsync protect, CancellationToken caller) => new ProtectedRootAdmission(Store, deduplicationWindow, pressure)
-        .AdmitEventAsync(tenant, target, start, token => ReadEventStartAsync(tenant, target, token), protect, caller);
-
-    internal Task<bool> ConfirmEventStartRegistrationDrainedAsync(string tenant, string slot, long revision, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.ConfirmDrainedAsync(store, tenant, slot, revision, ct), token, readOnly: true);
-
-    internal Task<int> PruneSettledEventStartsAsync(string tenant, CancellationToken token) =>
-        Store.RunAsync((store, ct) => RootEventStarts.PruneSettledAsync(store, tenant, ct), token);
-}
-
-internal sealed class BoundAuthoredStandaloneEventOutbox(
-    Func<AuthoredStandaloneEventCursor?, CancellationToken, Task<IReadOnlyList<AuthoredStandaloneEvent>>> read,
-    Func<string, string, CancellationToken, Task<bool>> acknowledge) : IAuthoredStandaloneEventOutbox
-{
-    public ValueTask<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(AuthoredStandaloneEventCursor? after = null,
-        CancellationToken cancellationToken = default) => new(read(after, cancellationToken));
-
-    public ValueTask<bool> AcknowledgeAsync(string occurrence, string transferFingerprint, CancellationToken cancellationToken = default) =>
-        new(acknowledge(occurrence, transferFingerprint, cancellationToken));
+    internal IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope) => new EventOutbox(_background, scope);
 }

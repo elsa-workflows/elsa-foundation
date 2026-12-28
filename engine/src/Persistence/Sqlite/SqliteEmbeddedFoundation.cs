@@ -34,7 +34,10 @@ public sealed partial class SqliteEmbeddedFoundation
         return new(databasePath, node, actorType, protectRootStart, publisherScope, tenantRequestsPerSecond);
     }
 
-    internal SqliteEmbeddedHosting.SqliteDirectRequests EventStarts => requests.Value;
+    internal SqliteEmbeddedHosting.SqliteDirectRequests Requests => requests.Value;
+
+    /// <summary>Binds trusted Event registration and relay to the selected file and tenant.</summary>
+    public IEventStartAdmissions BindEventStarts(ActorCore.BoundScope scope) => requests.Value.BindEventStarts(scope);
 
     /// <summary>Binds a reader and acknowledgement edge to the installed ordinary publisher scope.</summary>
     public IAuthoredStandaloneEventOutbox BindAuthoredStandaloneEvents(ActorCore.BoundScope scope)

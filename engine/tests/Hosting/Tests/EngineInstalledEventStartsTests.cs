@@ -1,6 +1,7 @@
 using Elsa.Actors.Hosting;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Locking.Core;
+using Elsa.Workflows.Engine.Testing;
 using Elsa.Workflows.Engine.Serving;
 using System.Net;
 using System.Net.Http.Json;
@@ -642,7 +643,7 @@ public sealed class EngineInstalledEventStartsTests
                         Assert.True((await PublishAsync(services, emitter, 0, null)).Succeeded);
                     await ExecuteAsync(firstApp, producer);
                     var port = firstApp.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant);
-                    await UntilAsync(async () => (await port.ListAsync(null, token)) is
+                    await UntilAsync(async () => (await port.ListPendingAsync(token)) is
                         [{ Revision: var revision, Registration: { ArtifactId: "subscriber-flowchart", Mode: "Durable" } }] &&
                         revision == original.Slot.Revision);
                     await using var read = await services.CreateAsyncScopeAsync(Persistence);
@@ -693,8 +694,7 @@ public sealed class EngineInstalledEventStartsTests
                             .FindAsync(original.Publication.PublicationId, token);
                         Assert.Equal(PublicationStatus.Retired, old!.Status);
                     }
-                    var pendingStarts = Assert.IsAssignableFrom<IOrderedEventStartAdmissions>(
-                        restarted.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant));
+                    var pendingStarts = restarted.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant);
                     var firstTail = await pendingStarts.ReadPendingTailAsync(token);
                     var olderTarget = Assert.Single(await pendingStarts.ReadPendingPageAsync(0, firstTail, 1, token));
                     Assert.Equal(first.Identity.ArtifactId, olderTarget.Target.Registration.ArtifactId);
@@ -1200,7 +1200,7 @@ public sealed class EngineInstalledEventStartsTests
 
                     await SendAsync(events, "event:changed", "wrong", "wrong");
                     await MatchedAsync("wrong");
-                    Assert.Empty(await starts.ListAsync(null, token));
+                    Assert.Empty(await starts.ListPendingAsync(token));
                     foreach (var waiter in waiters)
                         Assert.Empty(await OutputsAsync(runs, waiter));
 
@@ -1211,7 +1211,7 @@ public sealed class EngineInstalledEventStartsTests
                         await UntilAsync(async () => (await OutputsAsync(runs, waiter)).Length == 1);
                         Assert.Equal(["A"], await OutputsAsync(runs, waiter));
                     }
-                    var targets = await starts.ListAsync(null, token);
+                    var targets = await starts.ListPendingAsync(token);
                     Assert.Equal(2, targets.Count);
                     Assert.All(targets, item => Assert.Equal("a", item.EventId));
                     firstTargets = targets.Select(item => item.Id).Order(StringComparer.Ordinal).ToArray();
@@ -1221,10 +1221,10 @@ public sealed class EngineInstalledEventStartsTests
                 {
                     await SendAsync(events, key, "a", "ignored replay");
                     await MatchedAsync("a");
-                    Assert.Equal(firstTargets, (await starts.ListAsync(null, token)).Select(item => item.Id).Order(StringComparer.Ordinal));
+                    Assert.Equal(firstTargets, (await starts.ListPendingAsync(token)).Select(item => item.Id).Order(StringComparer.Ordinal));
                     await SendAsync(events, key, "b", "B");
                     await MatchedAsync("b");
-                    var targets = await starts.ListAsync(null, token);
+                    var targets = await starts.ListPendingAsync(token);
                     Assert.Equal(4, targets.Count);
                     Assert.Equal(["a", "a", "b", "b"], targets.Select(item => item.EventId).Order(StringComparer.Ordinal));
                     gate.Hold = false;
@@ -1242,7 +1242,7 @@ public sealed class EngineInstalledEventStartsTests
                     }
                     foreach (var waiter in waiters)
                         Assert.Equal(["A"], await OutputsAsync(runs, waiter));
-                    Assert.Empty(await starts.ListAsync(null, token));
+                    Assert.Empty(await starts.ListPendingAsync(token));
                 });
 
                 // The public admission is available after preparation, before any partition owner or relay starts.
@@ -1256,7 +1256,7 @@ public sealed class EngineInstalledEventStartsTests
                     Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: true));
                     Assert.Equal(2, await ReadCountAsync(frozenEventId, matched: false));
                     var starts = pending.Services.GetRequiredService<EngineShellStorage>().BindEventStarts(Tenant);
-                    Assert.Empty(await starts.ListAsync(null, token));
+                    Assert.Empty(await starts.ListPendingAsync(token));
                     foreach (var subscriber in subscribers)
                     {
                         var slot = slots[subscriber.Identity.DefinitionId];
@@ -1287,7 +1287,7 @@ public sealed class EngineInstalledEventStartsTests
                     await MatchedAsync(frozenEventId);
                     await MatchedAsync("foreign");
                     Assert.Equal(0, await ReadCountAsync(frozenEventId, matched: false));
-                    var targets = await starts.ListAsync(null, token);
+                    var targets = await starts.ListPendingAsync(token);
                     Assert.Equal(2, targets.Count);
                     Assert.All(targets, target => Assert.Equal(frozenEventId, target.EventId));
                     gate.Hold = false;
@@ -1308,7 +1308,7 @@ public sealed class EngineInstalledEventStartsTests
                         Assert.True(await starts.ConfirmDrainedAsync(slot.SlotId, slot.Revision, token));
                     }
                     foreach (var waiter in waiters) Assert.Equal(["A"], await OutputsAsync(runs, waiter));
-                    Assert.Empty(await starts.ListAsync(null, token));
+                    Assert.Empty(await starts.ListPendingAsync(token));
                 });
 
                 async Task InHostAsync(bool initialize, Func<WebApplication, IServiceScopeFactory, IEventStartAdmissions, EngineRuns,
@@ -1439,8 +1439,7 @@ public sealed class EngineInstalledEventStartsTests
                         return new EngineEventPublicationRelay(sp.GetRequiredService<IServiceScopeFactory>(), Scope,
                             Tenant, sp.GetRequiredService<EngineServing>().Capabilities, sp.GetRequiredService<WorkflowActivationStrategies>(),
                             () => new PausableAdmissions(storage.BindEventStarts(Tenant), gate),
-                            TimeProvider.System, sp.GetRequiredService<ILogger<EngineEventPublicationRelay>>(), retainsReceipts: true,
-                            orderedScan: true);
+                            TimeProvider.System, sp.GetRequiredService<ILogger<EngineEventPublicationRelay>>());
                     }));
                 }
                 var engine = new WorkflowsEngineFeature();
@@ -1664,7 +1663,7 @@ public sealed class EngineInstalledEventStartsTests
             throw new NotSupportedException();
     }
 
-    private sealed class PausableAdmissions(IEventStartAdmissions inner, RelayGate gate) : IOrderedEventStartAdmissions
+    private sealed class PausableAdmissions(IEventStartAdmissions inner, RelayGate gate) : IEventStartAdmissions
     {
         public async Task<EventRegistrationResult> ApplyAsync(string slot, long revision, IReadOnlyList<EventStartRegistration> items, CancellationToken token)
         {
@@ -1694,12 +1693,10 @@ public sealed class EngineInstalledEventStartsTests
             return result;
         }
 
-        public Task<IReadOnlyList<EventStartTarget>> ListAsync(string? after, CancellationToken token) => inner.ListAsync(after, token);
-
-        public Task<long> ReadPendingTailAsync(CancellationToken token) => ((IOrderedEventStartAdmissions)inner).ReadPendingTailAsync(token);
+        public Task<long> ReadPendingTailAsync(CancellationToken token) => inner.ReadPendingTailAsync(token);
 
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken token) =>
-            ((IOrderedEventStartAdmissions)inner).ReadPendingPageAsync(after, through, limit, token);
+            inner.ReadPendingPageAsync(after, through, limit, token);
 
         public async Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect,
             CancellationToken token)
