@@ -45,7 +45,7 @@ internal static class MigrationPlanDispatchChecks
         var ended = await reads.GetAsync(scope, old, stop);
         Require(ended is { Header.Status: ActorCore.ActorStatus.Finished, Selection: not null },
             "The old selected life supplies a qualified end selection.");
-        await SendAsync(old, "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(ended!.Selection!)));
+        await SendAsync(old, "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(ended!.Selection!)));
         await PumpAsync();
         now += 45;
         await store.SweepAsync(stop);
@@ -56,9 +56,9 @@ internal static class MigrationPlanDispatchChecks
 
         var oversized = Json.Write(new MigrationRequest("source",
             new string('x', InMemoryActorFixture.MessageContentLimit + 1), plan));
-        var tooLarge = await edge.SendAsync(scope, new Contract.Target.Ref(first), "oversized-migration",
+        var tooLarge = await edge.SendAsync(scope, new ActorCore.Target.Ref(first), "oversized-migration",
             ActorCore.Kinds.Migrate, oversized, cancellationToken: stop);
-        Require(tooLarge is { Outcome: Contract.AdmissionOutcome.Refused, Reason: null } &&
+        Require(tooLarge is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: null } &&
             (await reads.InboxAsync(scope, first, cancellationToken: stop)).Items.Count == 0 &&
             (await planState.ReadPendingAsync(scope, plan, stop))?.Number == 1,
             "A payload above the admission limit is a refusal for a live target and leaves the batch pending.");
@@ -76,7 +76,7 @@ internal static class MigrationPlanDispatchChecks
         try { await dispatcher.DispatchAsync(scope, plan, stop); }
         catch (UnknownAdmissionException) { lost = true; }
         Require(lost && planState.Acknowledgments.Count == 0 && ingress.Calls.Count == 2 &&
-            ingress.Calls.All(call => call.Outcome == Contract.AdmissionOutcome.Accepted),
+            ingress.Calls.All(call => call.Outcome == ActorCore.AdmissionOutcome.Accepted),
             "A lost admission answer does not acknowledge the batch.");
         var attempts = ingress.Calls.ToArray();
         await PumpAsync();
@@ -92,8 +92,8 @@ internal static class MigrationPlanDispatchChecks
             ingress.Calls[2].Target == old, "A fresh runner retries the committed exact refs with the same operation IDs.");
         var repeated = await resumed.DispatchAsync(scope, plan, stop);
         Require(repeated == dispatch && resumedState.Acknowledgments is
-            [{ Plan: var firstPlan, Id: var firstAck, Outcome: Contract.AdmissionOutcome.Accepted },
-             { Plan: var repeatedPlan, Id: var repeatedAck, Outcome: Contract.AdmissionOutcome.Duplicate }] &&
+            [{ Plan: var firstPlan, Id: var firstAck, Outcome: ActorCore.AdmissionOutcome.Accepted },
+             { Plan: var repeatedPlan, Id: var repeatedAck, Outcome: ActorCore.AdmissionOutcome.Duplicate }] &&
             firstPlan == plan && repeatedPlan == plan && firstAck == repeatedAck &&
             (await resumedState.ReadPendingAsync(scope, plan, stop))?.Number == 1,
             "An acknowledgment admitted before the plan commits is deduplicated on exact replay.");
@@ -164,15 +164,15 @@ internal static class MigrationPlanDispatchChecks
         async Task<ActorCore.ActorRef> StartAsync(string id, string definition, string? key = null)
         {
             var spec = new ActorCore.StartSpec(fixture.Type, Json.Write(new FixtureHeader(definition)));
-            var result = await edge.SendAsync(scope, key is null ? new Contract.Target.Start(spec) : new Contract.Target.Key(key, spec),
+            var result = await edge.SendAsync(scope, key is null ? new ActorCore.Target.Start(spec) : new ActorCore.Target.Key(key, spec),
                 id, ActorCore.Kinds.Start, options: new(KeepFor: TimeSpan.FromMilliseconds(40)), cancellationToken: stop);
             return result.Actor ?? throw new InvalidOperationException($"The start for {id} did not bind an actor.");
         }
 
         async Task SendAsync(ActorCore.ActorRef actor, string id, string kind, string? body = null)
         {
-            var admission = await edge.SendAsync(scope, new Contract.Target.Ref(actor), id, kind, body, cancellationToken: stop);
-            if (admission.Outcome != Contract.AdmissionOutcome.Accepted)
+            var admission = await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind, body, cancellationToken: stop);
+            if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"Expected accepted {kind}, found {admission.Outcome} ({admission.Reason}).");
         }
 
@@ -196,7 +196,7 @@ internal static class MigrationPlanDispatchChecks
 
     private sealed class WitnessPlanState(Contract.IActorReads reads, Contract.IIngress ingress) : IMigrationDispatchState
     {
-        public List<(ActorCore.ActorRef Plan, string Id, Contract.AdmissionOutcome Outcome)> Acknowledgments { get; } = [];
+        public List<(ActorCore.ActorRef Plan, string Id, ActorCore.AdmissionOutcome Outcome)> Acknowledgments { get; } = [];
 
         public async ValueTask<MigrationDispatchBatch?> ReadPendingAsync(Contract.BoundScope scope, ActorCore.ActorRef plan, CancellationToken stop)
         {
@@ -207,8 +207,8 @@ internal static class MigrationPlanDispatchChecks
         public async ValueTask AcknowledgeAsync(Contract.BoundScope scope, ActorCore.ActorRef plan, long batch, string operationId, CancellationToken stop)
         {
             // The closed fixture supplies all plan control inputs. The product host must authorize them.
-            var sent = await ingress.SendAsync(scope, new Contract.Target.Ref(plan), operationId, "dispatched", Json.Write(batch), cancellationToken: stop);
-            if (sent.Actor != plan || sent.Outcome is not (Contract.AdmissionOutcome.Accepted or Contract.AdmissionOutcome.Duplicate))
+            var sent = await ingress.SendAsync(scope, new ActorCore.Target.Ref(plan), operationId, "dispatched", Json.Write(batch), cancellationToken: stop);
+            if (sent.Actor != plan || sent.Outcome is not (ActorCore.AdmissionOutcome.Accepted or ActorCore.AdmissionOutcome.Duplicate))
                 throw new InvalidOperationException("The fixture did not admit the acknowledgment for the selected plan.");
             Acknowledgments.Add((plan, operationId, sent.Outcome));
         }
@@ -218,17 +218,17 @@ internal static class MigrationPlanDispatchChecks
 
     private sealed class WitnessIngress(Contract.IIngress inner) : Contract.IIngress
     {
-        internal List<(ActorCore.ActorRef Target, string Id, Contract.AdmissionOutcome Outcome)> Calls { get; } = [];
+        internal List<(ActorCore.ActorRef Target, string Id, ActorCore.AdmissionOutcome Outcome)> Calls { get; } = [];
         internal ActorCore.ActorRef? LoseReplyFor { get; set; }
 
-        public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var result = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
-            if (kind == ActorCore.Kinds.Migrate && target is Contract.Target.Ref exact)
+            if (kind == ActorCore.Kinds.Migrate && target is ActorCore.Target.Ref exact)
             {
                 Calls.Add((exact.Actor, id, result.Outcome));
-                if (exact.Actor == LoseReplyFor && result.Outcome == Contract.AdmissionOutcome.Accepted)
+                if (exact.Actor == LoseReplyFor && result.Outcome == ActorCore.AdmissionOutcome.Accepted)
                 {
                     LoseReplyFor = null;
                     throw new UnknownAdmissionException();
@@ -237,8 +237,8 @@ internal static class MigrationPlanDispatchChecks
             return result;
         }
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload,
-            Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+            ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }
 

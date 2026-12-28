@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -54,7 +53,7 @@ internal sealed partial class ActorAdapter
         }
     }
 
-    private class ActorTurn : ActorCore.IActorTurn, Contract.IRetainedRootResponseTurn
+    private class ActorTurn : ActorCore.IActorTurn, ActorCore.IRetainedRootResponseTurn
     {
         private readonly Elsa.Workflows.Engine.Durable.InMemoryStore? _inMemory;
         private readonly IRootDispatchHeaders? _roots;
@@ -118,7 +117,7 @@ internal sealed partial class ActorAdapter
         public object? Memory { get; set; }
         public object? Ambient { get; }
 
-        void Contract.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
+        void ActorCore.IRetainedRootResponseTurn.RetainFirstResponse(string key, string? payload)
         {
             if (_roots is null || _row is not { Parent: null, FoundationInlineBirth: null })
                 throw new NotSupportedException("Retained responses require a persisted root.");

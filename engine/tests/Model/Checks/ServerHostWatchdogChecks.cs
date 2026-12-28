@@ -52,9 +52,9 @@ internal static class ServerHostWatchdogChecks
         var ingress = new ServerRootIngress(new(() => Open(data), TimeSpan.FromHours(1)), actor.Type);
         var reads = await ProductStore.OpenReadsAsync(store, () => Open(data), stop);
         var scope = EmbeddedTenant.Bind("preview-host");
-        var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "fixture")),
+        var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "fixture")),
             "start-external", ActorCore.Kinds.Start, cancellationToken: stop);
-        if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } root })
+        if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } root })
             throw new InvalidOperationException("The public start must succeed before launching the host.");
 
         using var unblocked = new ManualResetEventSlim(initialState: true);

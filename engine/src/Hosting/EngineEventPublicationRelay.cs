@@ -6,6 +6,7 @@ using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Engine.Serving.ActivationStrategies;
+using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;

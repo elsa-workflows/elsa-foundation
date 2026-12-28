@@ -19,7 +19,7 @@ internal static class FoundationJobDeadlineChecks
         Action? afterCutoff = null;
 
         async Task<ActorCore.ActorRef> Start(string name) =>
-            (await edge.SendAsync(scope, new Contract.Target.Start(new("timed-job", "ready", name)), name, ActorCore.Kinds.Start)).Actor!.Value;
+            (await edge.SendAsync(scope, new ActorCore.Target.Start(new("timed-job", "ready", name)), name, ActorCore.Kinds.Start)).Actor!.Value;
 
         async Task<IScopeActivation> Owner(string node)
         {
@@ -55,11 +55,11 @@ internal static class FoundationJobDeadlineChecks
         var jobOwner = (Worker)owner;
         var cancelledRow = Row(cancelled);
         var oldDriver = jobOwner.JobCompletion(cancelledRow.Id, "job", cancelledRow.Creation);
-        await edge.SendAsync(scope, new Contract.Target.Ref(cancelled), "cancel", "cancel-job");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(cancelled), "cancel", "cancel-job");
         await Pump(owner);
         check(model.Attempts["cancelled"].Cancelled && Timers(cancelled) == 0,
             "cancelling a job recalls its durable deadline and signals its driver");
-        await edge.SendAsync(scope, new Contract.Target.Ref(cancelled), "restart", "restart-job", "restart");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(cancelled), "restart", "restart-job", "restart");
         await Pump(owner);
         var newDriver = jobOwner.JobCompletion(cancelledRow.Id, "job", cancelledRow.Creation);
         model.Attempts["cancelled"].Finish("old");
@@ -71,7 +71,7 @@ internal static class FoundationJobDeadlineChecks
             "the old attempt cannot publish into a restarted job with the same key");
 
         store.AddFoundationMessage(scope.Tenant, expires.Id, "suspend", Kinds.Suspend);
-        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "suspend", ActorCore.Kinds.Suspend);
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(suspended), "suspend", ActorCore.Kinds.Suspend);
         await Pump(owner);
         now = initial + 99;
         model.Attempts["suspended-success"].Finish("timely while suspended");
@@ -86,7 +86,7 @@ internal static class FoundationJobDeadlineChecks
             !model.Attempts.ContainsKey("must-not-enter") &&
             !store.Messages.ContainsKey(InboxKey.Ticket(stagedRow.Id, "job", stagedRow.Creation)),
             "cancelling a staged same-key replacement retracts its ticket and timer in the predecessor's result turn");
-        await edge.SendAsync(scope, new Contract.Target.Ref(staged), "restart-after-staged", "restart-job", "reused after staged");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(staged), "restart-after-staged", "restart-job", "reused after staged");
         await Pump(owner);
         if (model.Attempts.TryGetValue("reused after staged", out var reused))
         {
@@ -102,9 +102,9 @@ internal static class FoundationJobDeadlineChecks
             "foundation settles a timely result while suspension still withholds it from the actor");
         model.Attempts["held-success"].Finish("held-success");
         await ((Worker)owner).JobCompletion(Row(held).Id, "job", Row(held).Creation)!.WaitAsync(TimeSpan.FromSeconds(2));
-        await edge.SendAsync(scope, new Contract.Target.Ref(ended), "end", "end");
-        await edge.SendAsync(scope, new Contract.Target.Ref(replaces), "replacement", ActorCore.Kinds.Migrate,
-            options: new Contract.AddOptions(DueAt: initial + 100));
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(ended), "end", "end");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(replaces), "replacement", ActorCore.Kinds.Migrate,
+            options: new ActorCore.AddOptions(DueAt: initial + 100));
         await Pump(owner);
         check(Results(held).Count == 0 && Timers(held) == 0 && store.HasFoundationJobResult(Row(held).Id, Row(held).Creation, "job"),
             "holding a timely success preserves its durable result and recalls its deadline");
@@ -146,8 +146,8 @@ internal static class FoundationJobDeadlineChecks
         now = initial + 200;
         var entries = model.Entries;
         await using var successor = await Owner("job-successor");
-        await edge.SendAsync(scope, new Contract.Target.Ref(held), "release", "release");
-        await edge.SendAsync(scope, new Contract.Target.Ref(suspended), "resume", ActorCore.Kinds.Resume);
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(held), "release", "release");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(suspended), "resume", ActorCore.Kinds.Resume);
         await Pump(successor);
         model.Attempts["moves"].Finish("late from former owner");
         check(Results(moves).SequenceEqual(["timeout"]) && Timers(moves) == 0 && model.Entries == entries,

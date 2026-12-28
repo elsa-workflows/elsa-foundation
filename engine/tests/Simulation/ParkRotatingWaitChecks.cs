@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -28,8 +27,8 @@ internal static class ParkRotatingWaitChecks
         var owner = await Activate();
         try
         {
-            var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(model.Type, "")), "birth", ActorCore.Kinds.Start);
-            var target = new Contract.Target.Ref(birth.Actor!.Value);
+            var birth = await edge.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "")), "birth", ActorCore.Kinds.Start);
+            var target = new ActorCore.Target.Ref(birth.Actor!.Value);
             var id = store.FoundationTarget(scope.Tenant, target.Actor.Id)!.Id;
             await Until(() => store.Instances.GetValueOrDefault(id)?.Status == InstanceStatus.Faulted, "initial timer fault");
             var initialPark = store.FoundationTurnHeader(Row()).Park!;
@@ -47,7 +46,7 @@ internal static class ParkRotatingWaitChecks
                 if (k == 0) handles.Add(Handle(advance));
                 handles.Add(Handle(failing));
                 var trip = await edge.SendAsync(scope, target, $"trip-{k}", "interrupt");
-                Require(trip.Outcome == Contract.AdmissionOutcome.Accepted, "interrupt admitted");
+                Require(trip.Outcome == ActorCore.AdmissionOutcome.Accepted, "interrupt admitted");
                 await Until(() => store.Messages.Values.Any(r => r.Message.Id == $"trip-{k}" && r.KeptBy == ParkKeepReason.Arrived),
                     "interrupt retained");
                 await Open($"rotate-{k}", failing);
@@ -88,8 +87,8 @@ internal static class ParkRotatingWaitChecks
             {
                 var selection = store.SealFoundationSelection(scope.Tenant, store.FoundationTurnHeader(Row()));
                 var admit = await edge.SendAsync(scope, target, operation, ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(selection)));
-                Require(admit.Outcome == Contract.AdmissionOutcome.Accepted, "Resume admitted");
+                    Json.Write(new ActorCore.OperatorCommand(selection)));
+                Require(admit.Outcome == ActorCore.AdmissionOutcome.Accepted, "Resume admitted");
                 await Until(() => Row().ParkRecovery?.Operation == operation, $"Open {operation}");
                 var row = Row();
                 var bytes = row.ParkTimerDispositions is null ? [] : Convert.FromBase64String(row.ParkTimerDispositions);

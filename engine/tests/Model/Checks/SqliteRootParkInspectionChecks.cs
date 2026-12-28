@@ -32,10 +32,10 @@ internal static partial class SqliteHostLifetimeChecks
             var other = ContractScopes.Bind("sqlite-park-inspection-other");
             var ingress = await SqliteEmbeddedHosting.OpenFoundationAsync(file, ParkKind, cancellationToken: token);
             var reads = SqliteEmbeddedHosting.CreateFoundationReads(file, pageSize: 1);
-            var start = new Contract.Target.Start(new(ParkKind, "inspect"));
+            var start = new ActorCore.Target.Start(new(ParkKind, "inspect"));
             var actor = (await ingress.SendAsync(scope, start, "actor", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var sibling = (await ingress.SendAsync(scope, start, "sibling", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
-            var target = new Contract.Target.Ref(actor);
+            var target = new ActorCore.Target.Ref(actor);
             await using var db = OpenDb(file);
             var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
             var probe = new ParkOpeningActor();
@@ -57,11 +57,11 @@ internal static partial class SqliteHostLifetimeChecks
                 await observation.ClockSampled.Task.WaitAsync(token);
                 var later = HostClock.Now + 60_000;
                 Require(await ingress.SendAsync(scope, target, "poison", "fail", "\"poison\"", cancellationToken: token) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, "the inspection fixture admits its faulting input");
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the inspection fixture admits its faulting input");
                 await probe.FaultEntered.Task.WaitAsync(token);
                 // This later input is admitted before the fault turn lands and remains pending at the Park.
                 Require(await ingress.SendAsync(scope, target, "later", "continue", options: new(DueAt: later), cancellationToken: token) is
-                    { Outcome: Contract.AdmissionOutcome.Accepted }, "the inspection fixture admits a scheduled input beside the fault");
+                    { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the inspection fixture admits a scheduled input beside the fault");
                 probe.ReleaseFault.TrySetResult();
                 await WaitForRootAsync(raw, scope.Tenant, actor, 2, token);
                 park = (await reads.GetAsync(scope, actor, token))!;

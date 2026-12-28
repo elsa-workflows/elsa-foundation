@@ -3,7 +3,6 @@ using System.Text.Json;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
@@ -112,11 +111,11 @@ internal static class NativeTerminalEnvelopeChecks
             Boundary.ExcessByte => 1,
             _ => 0
         });
-        var growing = await ingress.SendAsync(scope, new Contract.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
+        var growing = await ingress.SendAsync(scope, new ActorCore.Target.Ref(reference), "grow", ReceiptModel.Grow, padding.ToString(CultureInfo.InvariantCulture));
         await DriveUntil(successor, () => Row(candidateId)!.Revision > beforeGrowth.Revision);
         var afterGrowth = Row(candidateId)!;
         var growthView = await reads.GetAsync(scope, reference);
-        Report(growing.Outcome == Contract.AdmissionOutcome.Accepted &&
+        Report(growing.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             (oversize ? afterGrowth.State == beforeGrowth.State && growthView?.Park is not null &&
                     afterGrowth.Fault?.Contains("too large to store", StringComparison.Ordinal) == true
                 : afterGrowth.Status == InstanceStatus.Running && afterGrowth.CustomHandles == oldHandles &&
@@ -128,11 +127,11 @@ internal static class NativeTerminalEnvelopeChecks
 
         var target = thenDelete ? reference : parent;
         var view = await reads.GetAsync(scope, target) ?? throw new InvalidOperationException("The terminate target is missing.");
-        var command = new Contract.OperatorCommand(view.Selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? target : null);
-        var deliveryTarget = new Contract.Target.Ref(target);
+        var command = new ActorCore.OperatorCommand(view.Selection, ThenDelete: thenDelete, ExpectedTarget: thenDelete ? target : null);
+        var deliveryTarget = new ActorCore.Target.Ref(target);
         var payload = JsonSerializer.Serialize(command);
         var reply = thenDelete ? ingress.RequestAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload,
-            null, new Contract.RequestOptions(null, now + 1_000)).AsTask() : null;
+            null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask() : null;
         var end = reply is null ? await ingress.SendAsync(scope, deliveryTarget, "terminate", ActorCore.Kinds.Terminate, payload) : null;
         await DriveUntil(successor, () => Row(grandchild)?.Status == InstanceStatus.Cancelled);
         var kept = reply is not null &&
@@ -149,7 +148,7 @@ internal static class NativeTerminalEnvelopeChecks
         var parentCreation = Row(parentId)!.Creation;
         Console.WriteLine($"{name} A {finished?.Status}/{finished?.Revision}, G {childRow?.Status}, " +
             $"cascade commits {cascading.Length}, parent notices {noticeTurns.Length}");
-        Report((thenDelete ? kept : end?.Outcome == Contract.AdmissionOutcome.Accepted) &&
+        Report((thenDelete ? kept : end?.Outcome == ActorCore.AdmissionOutcome.Accepted) &&
             finished is { Retired: false } && finished.Status == expectedStatus &&
             cascading is [var cascade] && cascade.Row is { } cascadeRow &&
             cascade.Expected == afterGrowth.Revision && cascadeRow.Status == expectedStatus &&
@@ -195,8 +194,8 @@ internal static class NativeTerminalEnvelopeChecks
         }
         async Task Publish(string id)
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Event("event:" + id), id, "published");
-            if (result.Outcome != Contract.AdmissionOutcome.Accepted)
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Event("event:" + id), id, "published");
+            if (result.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The Native gate '{id}' was not accepted.");
         }
     }

@@ -108,7 +108,7 @@ public static partial class SqliteEmbeddedHosting
         internal Task<IReadOnlyList<EventStartScanItem>> ReadEventStartPageAsync(Contract.BoundScope scope, long after, long through, int limit,
             CancellationToken token) => admission.ReadEventStartPageAsync(scope.Tenant, after, through, limit, token);
 
-        internal Task<Contract.Admission> AdmitEventStartAsync(Contract.BoundScope scope, string target,
+        internal Task<ActorCore.Admission> AdmitEventStartAsync(Contract.BoundScope scope, string target,
             Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
             admission.AdmitEventStartAsync(scope.Tenant, target, start, protect, token);
 
@@ -130,12 +130,12 @@ public static partial class SqliteEmbeddedHosting
 
         void IReplyTransport.Send(string destination, Reply reply) => edge.Send(destination, reply);
 
-        internal ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind, string? payload,
-            Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken token) =>
+        internal ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind, string? payload,
+            ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken token) =>
             DuringLocalOwnershipAsync(() => edge.RequestAsync(scope, target, id, kind, payload, add, request, token), token);
 
-        internal ValueTask<Contract.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id, string kind,
-            Contract.OperatorCommand command, TimeSpan? keepFor, Contract.RequestOptions request, CancellationToken token) =>
+        internal ValueTask<ActorCore.Reply> RequestOperatorAsync(Contract.BoundScope scope, ActorCore.ActorRef actor, string id, string kind,
+            ActorCore.OperatorCommand command, TimeSpan? keepFor, ActorCore.RequestOptions request, CancellationToken token) =>
             DuringLocalOwnershipAsync(() => edge.RequestOperatorAsync(scope, id, request, keepFor,
                 (caller, ct) => admission.OperateAsync(actor, kind, command, caller, ct),
                 ct => ReadOperatorStatusAsync(scope.Tenant, actor.Id, ct), token), token);
@@ -165,7 +165,7 @@ public static partial class SqliteEmbeddedHosting
         internal IDisposable AcquireReplyLease(CancellationToken cancellationToken = default) =>
             AcquireFile(path, this, cancellationToken);
 
-        private async ValueTask<Contract.Reply> DuringLocalOwnershipAsync(Func<ValueTask<Contract.Reply>> request, CancellationToken token)
+        private async ValueTask<ActorCore.Reply> DuringLocalOwnershipAsync(Func<ValueTask<ActorCore.Reply>> request, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             using (AcquireReplyLease(token)) token.ThrowIfCancellationRequested();
@@ -232,11 +232,11 @@ public static partial class SqliteEmbeddedHosting
 
             // SQLite's bounded synchronous commands may keep running briefly after cancellation. Await
             // the worker so the linked token stays registered and a landed COMMIT can still be reported.
-            internal Task<Contract.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect,
+            internal Task<ActorCore.Admission?> StartProtectedAsync(ProtectedStart start, ProtectRootStartAsync protect,
                 CancellationToken token, CancellationToken caller) =>
                 Task.Run(() => ProtectedStarts.AdmitAsync(start, protect, token, caller, WakeStartedActor), token);
 
-            internal Task<Contract.Admission> AdmitEventStartAsync(string tenant, string target,
+            internal Task<ActorCore.Admission> AdmitEventStartAsync(string tenant, string target,
                 Func<EventStartTarget, ActorCore.StartSpec> start, ProtectRootStartAsync protect, CancellationToken token) =>
                 Task.Run(() => ProtectedStarts.AdmitEventAsync(tenant, target, start, ct => ReadEventStartAsync(tenant, target, ct),
                     protect, token, WakeStartedActor), token);
@@ -337,7 +337,7 @@ public static partial class SqliteEmbeddedHosting
                     admission.SendAsync(message, ct, attempt), token)).ForCaller();
             }
 
-            internal Task<Contract.Admission?> OperateAsync(ActorCore.ActorRef actor, string kind, Contract.OperatorCommand command,
+            internal Task<ActorCore.Admission?> OperateAsync(ActorCore.ActorRef actor, string kind, ActorCore.OperatorCommand command,
                 HeldRootRequest request, CancellationToken token) =>
                 WriteAsync(request.Tenant, RootAdmissionPressure.Operator(kind), (admission, attempt, ct) =>
                     admission.OperateAsync(new(request.Tenant, actor.Id, request.Caller.Id, kind, command.Selection)

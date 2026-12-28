@@ -25,7 +25,7 @@ public sealed partial class SqliteEmbeddedFoundation
         public Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken) =>
             requests.ReadEventStartPageAsync(scope, after, through, limit, cancellationToken);
 
-        public Task<Contract.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
+        public Task<ActorCore.Admission> AdmitAsync(string target, Func<EventStartTarget, ActorCore.StartSpec> start,
             ProtectRootStartAsync protect, CancellationToken cancellationToken) =>
             requests.AdmitEventStartAsync(scope, target, start, protect, cancellationToken);
 

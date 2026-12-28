@@ -28,18 +28,18 @@ internal static partial class EngineAuthoredEventChecks
             var (open, ingress, reads, owner, _, restart) = await OpenAsync(model, provider, path, token);
             await using var owned = owner;
             CheckDirectNullHeaders();
-            var target = new Contract.Target.Event(key);
-            var options = new Contract.AddOptions(KeepFor: TimeSpan.FromMinutes(10));
+            var target = new ActorCore.Target.Event(key);
+            var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(10));
 
             var live = await StartAsync("live-waiter", "one live waiter");
             await SubscribedAsync(key, "live");
             var invalid = await ingress.SendAsync(scope, target, "~reserved", "ignored", "refused", options, token);
             var outside = await ingress.SendAsync(scope, target, "event\0id", ActorCore.Kinds.Recover, "outside payload", options, token);
             var replay = await ingress.SendAsync(scope, target, "event\0id", "different kind", "retry content", options, token);
-            Check(invalid is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.InvalidEventId } &&
-                outside is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending } &&
+            Check(invalid is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.InvalidEventId } &&
+                outside is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending } &&
                 outside.Publication is { CorrelationKey: key, EventId: "event\0id" } &&
-                replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication?.Incarnation == outside.Publication.Incarnation,
+                replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Publication?.Incarnation == outside.Publication.Incarnation,
                 "outside send ignores kind, refuses a reserved id and returns the original incarnation and receipt on replay");
             await MatchedAsync(open, token);
             await VerifyDeliveryAsync(live, "one live waiter", "live", "outside payload", "event\0id", key);
@@ -51,7 +51,7 @@ internal static partial class EngineAuthoredEventChecks
             var second = await StartAsync("live-waiter", "second live waiter");
             await SubscribedAsync(key, "live");
             var recreated = await ingress.SendAsync(scope, target, "event\0id", "ignored", "second incarnation", options, token);
-            Check(recreated is { Outcome: Contract.AdmissionOutcome.Accepted, Publication: not null } &&
+            Check(recreated is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication: not null } &&
                 recreated.Publication.Incarnation != outside.Publication!.Incarnation, "an id can be used again once its receipt has expired");
             await MatchedAsync(open, token);
             await VerifyDeliveryAsync(second, "second live waiter", "live", "second incarnation", "event\0id", key);
@@ -67,7 +67,7 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT "Payload" IS NULL AND "KeepUntil" IS NULL AND "ReceiptUntil" IS NOT NULL AS "Value"
                     FROM "elsa_engine_event_publication" WHERE "EventId" = {DurableKeyJson.Write("held")}
                     """).SingleAsync(token);
-                Check(held is { Status: ActorCore.ActorStatus.Finished, Error: null } && heldReplay.Outcome == Contract.AdmissionOutcome.Duplicate && receiptOnly,
+                Check(held is { Status: ActorCore.ActorStatus.Finished, Error: null } && heldReplay.Outcome == ActorCore.AdmissionOutcome.Duplicate && receiptOnly,
                     "an event whose sender waits for the answer leaves only a receipt, which refuses the same id later");
             }
 
@@ -78,7 +78,7 @@ internal static partial class EngineAuthoredEventChecks
                 await using var db = open();
                 return await db.Subscriptions.CountAsync(row => row.Key == fanoutKey, token) == recipients.Length;
             });
-            var fanout = ingress.RequestAsync(scope, new Contract.Target.Event(PublicEventActor.FanoutKey), "fanout", "ignored", "fanout payload", null,
+            var fanout = ingress.RequestAsync(scope, new ActorCore.Target.Event(PublicEventActor.FanoutKey), "fanout", "ignored", "fanout payload", null,
                 new(null, await ReplyClockAsync(open, token) + 12_000), token).AsTask();
             try
             {
@@ -90,11 +90,11 @@ internal static partial class EngineAuthoredEventChecks
             Check(await fanout is { Channel: "fanout", Error: null } answer && answer.Item?.ToString() == "fanout payload",
                 "the caller gets the answer of the second recipient");
 
-            var unmatched = new Contract.Target.Event("unmatched");
+            var unmatched = new ActorCore.Target.Event("unmatched");
             var missing = await ingress.RequestAsync(scope, unmatched, "unmatched", ActorCore.Kinds.Event, "discarded", null,
                 new(null, await ReplyClockAsync(open, token) + 6000), token);
             var afterMissing = await ingress.SendAsync(scope, unmatched, "unmatched", "ignored", "accepted later", cancellationToken: token);
-            Check(missing.Error == "no waiter" && afterMissing is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(missing.Error == "no waiter" && afterMissing is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "an unmatched held Event leaves no publication receipt");
 
             var keeper = await StartAsync("keeper", "cold subscription actor");
@@ -102,30 +102,30 @@ internal static partial class EngineAuthoredEventChecks
             await StopOwnerAsync(owner);
 
             const string quietKey = "quiet";
-            var quiet = new Contract.Target.Event(quietKey);
-            var quietOptions = new Contract.AddOptions(KeepFor: TimeSpan.FromSeconds(1));
+            var quiet = new ActorCore.Target.Event(quietKey);
+            var quietOptions = new ActorCore.AddOptions(KeepFor: TimeSpan.FromSeconds(1));
             var unrepresentable = await ingress.SendAsync(scope, quiet, "too-large-after-encoding", "ignored",
                 new string('\0', 3 * 1024 * 1024), quietOptions, token);
-            Check(unrepresentable is { Outcome: Contract.AdmissionOutcome.Refused, Publication: null },
+            Check(unrepresentable is { Outcome: ActorCore.AdmissionOutcome.Refused, Publication: null },
                 "acceptance without a waiter still checks the encoded delivery limit");
             var kept = await ingress.SendAsync(scope, quiet, "retained", "ignored", "kept payload", quietOptions, token);
-            Check(kept is { Outcome: Contract.AdmissionOutcome.Accepted, Publication: not null } &&
+            Check(kept is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication: not null } &&
                 await ReadAsync(quietKey) is { Payload: "kept payload" } waiting && waiting.ReceiptUntil > waiting.KeepUntil,
                 "an event with no waiter commits a payload and a receipt with their own deadlines while the owner is stopped");
 
             const string rawKey = "mostly-quotes";
             var raw = new string('"', 9 * 1024 * 1024);
-            var rawEvent = await ingress.SendAsync(scope, new Contract.Target.Event(rawKey), rawKey, "ignored", raw, options, token);
-            Check(rawEvent.Outcome == Contract.AdmissionOutcome.Accepted && await ReadAsync(rawKey) is { PayloadEscaped: false } text && text.Payload == raw,
+            var rawEvent = await ingress.SendAsync(scope, new ActorCore.Target.Event(rawKey), rawKey, "ignored", raw, options, token);
+            Check(rawEvent.Outcome == ActorCore.AdmissionOutcome.Accepted && await ReadAsync(rawKey) is { PayloadEscaped: false } text && text.Payload == raw,
                 "a payload that is legal text is retained as it is, so 9 MiB of quotes fits the budget");
 
             const string keeperKey = "retained-for-actor";
             const string coldPayload = "cold kept item\0\ud800";
-            var beforeSubscribe = await ingress.SendAsync(scope, new Contract.Target.Event(keeperKey), "before-subscribe", "ignored", coldPayload,
+            var beforeSubscribe = await ingress.SendAsync(scope, new ActorCore.Target.Event(keeperKey), "before-subscribe", "ignored", coldPayload,
                 new(KeepFor: TimeSpan.FromMinutes(1)), token);
-            var arm = await ingress.SendAsync(scope, new Contract.Target.Ref(keeper), "arm-keep", "arm-keep", keeperKey,
+            var arm = await ingress.SendAsync(scope, new ActorCore.Target.Ref(keeper), "arm-keep", "arm-keep", keeperKey,
                 cancellationToken: token);
-            Check(beforeSubscribe.Outcome == Contract.AdmissionOutcome.Accepted && arm.Outcome == Contract.AdmissionOutcome.Accepted &&
+            Check(beforeSubscribe.Outcome == ActorCore.AdmissionOutcome.Accepted && arm.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 await ReadAsync(keeperKey) is { PayloadEscaped: true } escaped && escaped.Payload == DurableKeyJson.Write(coldPayload),
                 "a NUL and an unpaired surrogate are retained in the reversible envelope");
             await using var successor = await restart(token);
@@ -143,7 +143,7 @@ internal static partial class EngineAuthoredEventChecks
 
             await UntilAsync(async () => await ReadAsync(quietKey) is { Payload: null, KeepUntil: null });
             var quietReplay = await ingress.SendAsync(scope, quiet, "retained", "ignored", "ignored", quietOptions, token);
-            Check(quietReplay.Outcome == Contract.AdmissionOutcome.Duplicate && quietReplay.Publication?.Incarnation == kept.Publication.Incarnation,
+            Check(quietReplay.Outcome == ActorCore.AdmissionOutcome.Duplicate && quietReplay.Publication?.Incarnation == kept.Publication.Incarnation,
                 "cleanup drops the expired payload and preserves the exact replay receipt");
             await using (var db = open())
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -156,7 +156,7 @@ internal static partial class EngineAuthoredEventChecks
             await CheckPublicationClockAsync();
             await ReinstallAsync();
             var afterReinstall = await ingress.SendAsync(scope, target, "event\0id", "ignored", "ignored", cancellationToken: token);
-            Check(afterReinstall.Outcome == Contract.AdmissionOutcome.Duplicate && afterReinstall.Publication?.Incarnation == recreated.Publication.Incarnation,
+            Check(afterReinstall.Outcome == ActorCore.AdmissionOutcome.Duplicate && afterReinstall.Publication?.Incarnation == recreated.Publication.Incarnation,
                 "reinstalling a complete public Event store preserves the exact publication receipt");
             return 0;
 
@@ -180,7 +180,7 @@ internal static partial class EngineAuthoredEventChecks
                 Check(olderPayload, "superseding a receipt leaves its independent retained payload intact");
 
                 // The owner stopped before it matched this one, so it still waits for its match step.
-                var pending = new Contract.Target.Event("pending");
+                var pending = new ActorCore.Target.Event("pending");
                 await transaction.RollbackAsync(token);
                 await ingress.SendAsync(scope, pending, "pending", "ignored", "pending payload", options, token);
                 await using var sweep = await db.Database.BeginTransactionAsync(token);
@@ -219,9 +219,9 @@ internal static partial class EngineAuthoredEventChecks
             async Task<ActorCore.ActorRef> StartAsync(string role, string operation)
             {
                 var spec = new ActorCore.StartSpec(model.Type, role, operation);
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(spec), operation, ActorCore.Kinds.Start,
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(spec), operation, ActorCore.Kinds.Start,
                     cancellationToken: token);
-                return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor } ? actor :
+                return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor } ? actor :
                     throw new InvalidOperationException($"Fixture actor start was refused: {result}");
             }
 

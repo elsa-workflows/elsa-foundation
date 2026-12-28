@@ -84,8 +84,8 @@ internal static partial class ContractActorWorkload
         await driver.Pass(12);
         Require(speculative is [var lost, var replayed] && lost != replayed &&
             await driver.Reads.GetAsync(scope, lost) is null &&
-            (await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(lost), "stale", "add", Json.Write(new Add("stale"))))
-                .Outcome == Contract.AdmissionOutcome.Refused,
+            (await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(lost), "stale", "add", Json.Write(new Add("stale"))))
+                .Outcome == ActorCore.AdmissionOutcome.Refused,
             "an aborted creator's reference became routable after replay");
 
         var first = (await Entries<FirstForward>(driver, scope, counter, nameof(FirstForward.Receiver))).Single();
@@ -110,7 +110,7 @@ internal static partial class ContractActorWorkload
         async Task<ActorCore.ActorRef> Start(string key)
         {
             var accepted = await runtime.StartAsync(scope, "start", new Models.WorkflowStart("counter", "c"), key);
-            Require(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, $"start {key} was refused");
+            Require(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, $"start {key} was refused");
             return accepted.Actor!.Value;
         }
 
@@ -119,10 +119,10 @@ internal static partial class ContractActorWorkload
 
         async Task Send(ActorCore.ActorRef to, string token, string kind, string payload)
         {
-            var target = new Contract.Target.Ref(to);
+            var target = new ActorCore.Target.Ref(to);
             var first = await driver.Ingress.SendAsync(scope, target, token, kind, payload);
             var retry = await driver.Ingress.SendAsync(scope, target, token, kind, payload);
-            Require(first.Outcome == Contract.AdmissionOutcome.Accepted && retry.Outcome == Contract.AdmissionOutcome.Duplicate,
+            Require(first.Outcome == ActorCore.AdmissionOutcome.Accepted && retry.Outcome == ActorCore.AdmissionOutcome.Duplicate,
                 $"admission did not deduplicate {token}");
         }
 

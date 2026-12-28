@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -43,7 +42,7 @@ internal static class RetirementCascadeChecks
             new WorkerOptions { Monotonic = () => 0 });
         var worker = NewWorker();
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "parent")), "parent", ActorCore.Kinds.Start);
         var parent = started.Actor!.Value;
         await Step(parent);
         var child = await Spawn(parent, "spawn-child");
@@ -105,12 +104,12 @@ internal static class RetirementCascadeChecks
         }
 
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
-        var operation = Json.Write(new Contract.OperatorCommand(selection));
+        var operation = Json.Write(new ActorCore.OperatorCommand(selection));
         var delete = await Send(child, "delete-child", ActorCore.Kinds.Delete, operation);
         var terminate = await Send(child, "terminate-child", ActorCore.Kinds.Terminate, operation);
         await Step(child);
         var marker = store.Instances[finished.Id];
-        check(delete.Outcome == Contract.AdmissionOutcome.Accepted && terminate.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(delete.Outcome == ActorCore.AdmissionOutcome.Accepted && terminate.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             marker is { Retired: true, HeldCascade: { } } && marker.Parent == Row(parent).Id &&
             marker.ParentCreation == Row(parent).Creation &&
             obligation.Count == total && marker.HeldCascade.Children.SequenceEqual(obligation) &&
@@ -178,8 +177,8 @@ internal static class RetirementCascadeChecks
             return next;
         }
 
-        ValueTask<Contract.Admission> Send(ActorCore.ActorRef to, string id, string kind, string? payload = null) =>
-            ingress.SendAsync(scope, new Contract.Target.Ref(to), id, kind, payload);
+        ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef to, string id, string kind, string? payload = null) =>
+            ingress.SendAsync(scope, new ActorCore.Target.Ref(to), id, kind, payload);
 
         InstanceRow Row(ActorCore.ActorRef actor) => store.Instances[store.FoundationTarget(scope.Tenant, actor.Id)!.Id];
 

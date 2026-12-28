@@ -174,8 +174,8 @@ internal static class PreparedWaitChecks
 
         async Task<ActorCore.ActorRef> InstallWaitAsync(Contract.BoundScope scope, string operation, string key, string suffix = "")
         {
-            var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(ActorType, key + "\n" + suffix)), operation, ActorCore.Kinds.Start, cancellationToken: token);
-            if (result is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+            var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(ActorType, key + "\n" + suffix)), operation, ActorCore.Kinds.Start, cancellationToken: token);
+            if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                 throw new InvalidOperationException("Standalone wait fixture root was not admitted.");
             _ = await AwaitAsync(scope, actor, ActorCore.ActorStatus.Running);
             return actor;

@@ -173,7 +173,7 @@ internal static partial class ContractActorWorkload
             "the root must encounter an already running recovered trial");
         var selection = await View(root);
         var authorized = await runtime.TerminateAsync(scope, "end-tree", selection);
-        Require(authorized.Outcome == Contract.AdmissionOutcome.Accepted, "public root terminate was refused");
+        Require(authorized.Outcome == ActorCore.AdmissionOutcome.Accepted, "public root terminate was refused");
         await driver.Pass(20);
         Require(retrying.Any(attempt => attempt.Token.IsCancellationRequested) &&
             retrying.All(attempt => !attempt.Result.Task.IsCompleted) && clears == 0 &&
@@ -234,21 +234,21 @@ internal static partial class ContractActorWorkload
         async Task<ActorCore.ActorRef> Begin(string key, string model, object? input = null)
         {
             var accepted = await runtime.StartAsync(scope, $"start-{key}", new(model, model, input is null ? null : Json.Write(input)), key);
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted && accepted.Actor is not null, $"public creator {key} was refused");
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && accepted.Actor is not null, $"public creator {key} was refused");
             return accepted.Actor!.Value;
         }
 
         async Task Input(ActorCore.ActorRef actor, string id, string kind, string? payload = null)
         {
-            var accepted = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(actor), id, kind,
+            var accepted = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), id, kind,
                 payload is null ? null : Json.Write(payload));
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, $"public input {id} was refused");
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"public input {id} was refused");
         }
 
         async Task Event(string id)
         {
-            var accepted = await driver.Ingress.SendAsync(scope, new Contract.Target.Event(treeEvent), id, ActorCore.Kinds.Event);
-            Require(accepted.Outcome == Contract.AdmissionOutcome.Accepted, $"public event {id} was refused");
+            var accepted = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Event(treeEvent), id, ActorCore.Kinds.Event);
+            Require(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted, $"public event {id} was refused");
         }
 
         async Task<Contract.ActorView> View(ActorCore.ActorRef actor) =>

@@ -50,8 +50,8 @@ internal static class JobResultSizeChecks
             new WorkerOptions { Monotonic = () => 0, Flaws = flaws });
         var scope = ContractScopes.Bind("sizes");
         Contract.IIngress edge = new InMemoryIngress(store, requests, "job-result-size", (selected, _) => selected == scope);
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "running", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "running", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump();
         var row = store.Instances.Values.Single();
@@ -59,7 +59,7 @@ internal static class JobResultSizeChecks
         if (suspended)
         {
             var suspend = await edge.SendAsync(scope, target, "suspend", ActorCore.Kinds.Suspend);
-            check(suspend.Outcome == Contract.AdmissionOutcome.Accepted, "the operator suspend is admitted");
+            check(suspend.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator suspend is admitted");
             await Pump();
         }
         var finished = worker.JobCompletion(row.Id, Key, row.Creation)!;
@@ -74,7 +74,7 @@ internal static class JobResultSizeChecks
                 Encoding.UTF8.GetByteCount(result.Message.Payload!) <= PayloadLimit && actor.Completions == 0,
                 "a bounded authenticated result is stored without entering the suspended actor");
             var resume = await edge.SendAsync(scope, target, "resume", ActorCore.Kinds.Resume);
-            check(resume.Outcome == Contract.AdmissionOutcome.Accepted, "the operator resume is admitted");
+            check(resume.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator resume is admitted");
             await Pump();
         }
         check(actor.Entries == 1 && actor.Completions == 1 && actor.Observed == (tooLarge ? Oversized : "original") &&

@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -63,8 +62,8 @@ internal static class NativeDetachedHandleChecks
         check(creators.Count == 1 && store.Instances.GetValueOrDefault(creators[0].Message.Target.Id)?.Status == InstanceStatus.Finished &&
             !store.Messages.ContainsKey(creators[0].Message.InboxKey),
             "the successor consumes the pending creator and the detached child finishes independently");
-        var resumed = await ingress.SendAsync(scope, new Contract.Target.Event("event:advance"), "advance", "published", "yes");
-        check(resumed.Outcome == Contract.AdmissionOutcome.Accepted, "the retained parent wait accepts its next input after takeover");
+        var resumed = await ingress.SendAsync(scope, new ActorCore.Target.Event("event:advance"), "advance", "published", "yes");
+        check(resumed.Outcome == ActorCore.AdmissionOutcome.Accepted, "the retained parent wait accepts its next input after takeover");
         await Drive(successor);
         var detached = creators.Where(creator => creator.Message.Start?.Parent is null).ToArray();
         var boundChildren = creators.Where(creator => creator.Message.Start?.Parent == address).ToArray();
@@ -86,7 +85,7 @@ internal static class NativeDetachedHandleChecks
         if (selected is null) throw new InvalidOperationException("The parent never landed.");
         var terminate = await runtime.TerminateAsync(scope, "terminate", selected);
         await Drive(successor);
-        check(terminate.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(terminate.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 store.Instances[address].Status == InstanceStatus.Cancelled &&
                 boundChildren.Length == 1 && store.Instances.GetValueOrDefault(boundChildren[0].Message.Target.Id)?.Status == InstanceStatus.Cancelled &&
                 detached.Length == 2 && detached.All(creator => store.Instances[creator.Message.Target.Id].Status == InstanceStatus.Finished),

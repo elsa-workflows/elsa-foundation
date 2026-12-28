@@ -9,7 +9,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using WorkerAssignmentEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.WorkerAssignmentEntity;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
@@ -148,7 +147,7 @@ internal static class WorkerReceiptCleanupChecks
                     .BindProtectedRootStarts(scope);
             var startSpec = new ActorCore.StartSpec(Kind, "initial", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync("receipt-expiry", startSpec, token);
-            Check(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
+            Check(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the root is admitted by the protected start path");
             var reference = admission!.Actor!.Value.Id;
             await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
             var queued = (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Single();
@@ -223,7 +222,7 @@ internal static class WorkerReceiptCleanupChecks
             async Task CheckEnteredRecoveryAsync()
             {
                 var next = await starts.StartAsync("entered-loss", startSpec, token);
-                Check(next is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
+                Check(next is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "a second protected root is admitted");
                 var target = next!.Actor!.Value;
                 actor.Recovery = target;
                 await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, token)).Jobs.Length == 1, token);
@@ -275,7 +274,7 @@ internal static class WorkerReceiptCleanupChecks
                 {
                     Labels = new Dictionary<string, string> { ["executable"] = Kind, ["report-during-renewal"] = "true" }
                 }, caseToken);
-                Check(reportRoot is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null },
+                Check(reportRoot is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null },
                     "the report-during-renewal root is admitted");
                 var reportReference = reportRoot!.Actor!.Value.Id;
                 await DriveAsync(async () => (await jobs.ReadQueuedWorkerJobsAsync(new(Tenant, JobPool.Default), 0, null, 24, caseToken)).Jobs

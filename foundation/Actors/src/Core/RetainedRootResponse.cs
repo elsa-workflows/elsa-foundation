@@ -1,4 +1,4 @@
-namespace Elsa.Workflows.Engine.Core;
+namespace Elsa.Actors.Core;
 
 /// <summary>Stages the first response of a qualified root in the same transaction as its turn.</summary>
 /// <remarks>The opaque key selects a host-owned response channel. The retained response survives

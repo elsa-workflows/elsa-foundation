@@ -51,8 +51,8 @@ internal static class HostT12Checks
         // Both tenants queue the same operation ids; the frozen clock keeps every input from running until the end.
         foreach (var (scope, actor) in new[] { (blue, a), (green, b) })
             foreach (var id in new[] { "trial", "plain" })
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), id, "input", scope.Tenant + "/" + id, new(readyAt)))
-                    .Outcome == Contract.AdmissionOutcome.Accepted, scope.Tenant + " queued input " + id);
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), id, "input", scope.Tenant + "/" + id, new(readyAt)))
+                    .Outcome == ActorCore.AdmissionOutcome.Accepted, scope.Tenant + " queued input " + id);
         var inputs = store.Messages.Where(pair => pair.Value.Message.Kind == "input").ToArray();
         var onTrial = inputs.Where(pair => pair.Value.Message.Id.Contains("trial", StringComparison.Ordinal)).Select(pair => pair.Key).ToHashSet();
         Check(inputs.Length == 4 && onTrial.Count == 2 && inputs.Select(pair => pair.Value.Tenant).Distinct().Count() == 2 &&
@@ -154,8 +154,8 @@ internal static class HostT12Checks
             var key = Enumerable.Range(0, 16).Select(i => "root-" + i)
                 .First(candidate => InstanceRef.Spread(scope.Tenant + "_" + candidate, partitions) == partition);
             var spec = new ActorCore.StartSpec(probe.Type, "t12", scope.Tenant + "/start", History: ActorCore.History.Full);
-            var receipt = await ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
-            Check(receipt.Outcome == Contract.AdmissionOutcome.Accepted, scope.Tenant + " root was admitted");
+            var receipt = await ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
+            Check(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted, scope.Tenant + " root was admitted");
             return receipt.Actor!.Value;
         }
 

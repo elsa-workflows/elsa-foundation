@@ -73,6 +73,34 @@ Elsa.Actors.Core.ActorStatus.Cancelled = 3 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Faulted = 2 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Finished = 1 -> Elsa.Actors.Core.ActorStatus
 Elsa.Actors.Core.ActorStatus.Running = 0 -> Elsa.Actors.Core.ActorStatus
+Elsa.Actors.Core.AddOptions
+Elsa.Actors.Core.AddOptions.<Clone>$() -> Elsa.Actors.Core.AddOptions!
+Elsa.Actors.Core.AddOptions.AddOptions(long? DueAt = null, System.TimeSpan? KeepFor = null) -> void
+Elsa.Actors.Core.AddOptions.Deconstruct(out long? DueAt, out System.TimeSpan? KeepFor) -> void
+Elsa.Actors.Core.AddOptions.DueAt.get -> long?
+Elsa.Actors.Core.AddOptions.DueAt.init -> void
+Elsa.Actors.Core.AddOptions.Equals(Elsa.Actors.Core.AddOptions? other) -> bool
+Elsa.Actors.Core.AddOptions.KeepFor.get -> System.TimeSpan?
+Elsa.Actors.Core.AddOptions.KeepFor.init -> void
+Elsa.Actors.Core.Admission
+Elsa.Actors.Core.Admission.<Clone>$() -> Elsa.Actors.Core.Admission!
+Elsa.Actors.Core.Admission.Actor.get -> Elsa.Actors.Core.ActorRef?
+Elsa.Actors.Core.Admission.Actor.init -> void
+Elsa.Actors.Core.Admission.Admission(Elsa.Actors.Core.AdmissionOutcome Outcome, Elsa.Actors.Core.ActorRef? Actor = null, Elsa.Actors.Core.RefusalReason? Reason = null, System.TimeSpan? RetryAfter = null) -> void
+Elsa.Actors.Core.Admission.Deconstruct(out Elsa.Actors.Core.AdmissionOutcome Outcome, out Elsa.Actors.Core.ActorRef? Actor, out Elsa.Actors.Core.RefusalReason? Reason, out System.TimeSpan? RetryAfter) -> void
+Elsa.Actors.Core.Admission.Equals(Elsa.Actors.Core.Admission? other) -> bool
+Elsa.Actors.Core.Admission.Outcome.get -> Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.Admission.Outcome.init -> void
+Elsa.Actors.Core.Admission.Publication.get -> Elsa.Actors.Core.PublicationReceipt?
+Elsa.Actors.Core.Admission.Publication.init -> void
+Elsa.Actors.Core.Admission.Reason.get -> Elsa.Actors.Core.RefusalReason?
+Elsa.Actors.Core.Admission.Reason.init -> void
+Elsa.Actors.Core.Admission.RetryAfter.get -> System.TimeSpan?
+Elsa.Actors.Core.Admission.RetryAfter.init -> void
+Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.AdmissionOutcome.Accepted = 0 -> Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.AdmissionOutcome.Duplicate = 1 -> Elsa.Actors.Core.AdmissionOutcome
+Elsa.Actors.Core.AdmissionOutcome.Refused = 2 -> Elsa.Actors.Core.AdmissionOutcome
 Elsa.Actors.Core.ChildFinished
 Elsa.Actors.Core.ChildFinished.<Clone>$() -> Elsa.Actors.Core.ChildFinished!
 Elsa.Actors.Core.ChildFinished.Child.get -> Elsa.Actors.Core.ActorRef
@@ -158,6 +186,8 @@ Elsa.Actors.Core.IJob.Deadline.get -> long?
 Elsa.Actors.Core.IJob.FailedAttempts.get -> int
 Elsa.Actors.Core.IJob.Key.get -> string!
 Elsa.Actors.Core.IJob.Tenant.get -> string?
+Elsa.Actors.Core.IRetainedRootResponseTurn
+Elsa.Actors.Core.IRetainedRootResponseTurn.RetainFirstResponse(string! key, string? payload) -> void
 Elsa.Actors.Core.JobFinished
 Elsa.Actors.Core.JobFinished.<Clone>$() -> Elsa.Actors.Core.JobFinished!
 Elsa.Actors.Core.JobFinished.Deconstruct(out string! Key, out string? Result, out string? Error) -> void
@@ -201,9 +231,90 @@ Elsa.Actors.Core.Message.Sender.init -> void
 Elsa.Actors.Core.MetadataLimitExceeded
 Elsa.Actors.Core.MetadataLimitExceeded.LimitBytes.get -> int
 Elsa.Actors.Core.MetadataLimitExceeded.MetadataLimitExceeded(string? parameter, int limitBytes) -> void
+Elsa.Actors.Core.OperatorCommand
+Elsa.Actors.Core.OperatorCommand.<Clone>$() -> Elsa.Actors.Core.OperatorCommand!
+Elsa.Actors.Core.OperatorCommand.Deconstruct(out string? Selection, out Elsa.Actors.Core.RecoverMode Mode, out System.Collections.Generic.IReadOnlyList<string!>? Handles, out string? Reason, out bool ThenDelete, out Elsa.Actors.Core.ActorRef? ExpectedTarget) -> void
+Elsa.Actors.Core.OperatorCommand.Equals(Elsa.Actors.Core.OperatorCommand? other) -> bool
+Elsa.Actors.Core.OperatorCommand.ExpectedTarget.get -> Elsa.Actors.Core.ActorRef?
+Elsa.Actors.Core.OperatorCommand.ExpectedTarget.init -> void
+Elsa.Actors.Core.OperatorCommand.Handles.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Elsa.Actors.Core.OperatorCommand.Handles.init -> void
+Elsa.Actors.Core.OperatorCommand.Mode.get -> Elsa.Actors.Core.RecoverMode
+Elsa.Actors.Core.OperatorCommand.Mode.init -> void
+Elsa.Actors.Core.OperatorCommand.OperatorCommand(string? Selection, Elsa.Actors.Core.RecoverMode Mode = Elsa.Actors.Core.RecoverMode.Resume, System.Collections.Generic.IReadOnlyList<string!>? Handles = null, string? Reason = null, bool ThenDelete = false, Elsa.Actors.Core.ActorRef? ExpectedTarget = null) -> void
+Elsa.Actors.Core.OperatorCommand.Reason.get -> string?
+Elsa.Actors.Core.OperatorCommand.Reason.init -> void
+Elsa.Actors.Core.OperatorCommand.Selection.get -> string?
+Elsa.Actors.Core.OperatorCommand.Selection.init -> void
+Elsa.Actors.Core.OperatorCommand.ThenDelete.get -> bool
+Elsa.Actors.Core.OperatorCommand.ThenDelete.init -> void
 Elsa.Actors.Core.Placement
 Elsa.Actors.Core.Placement.Spread = 1 -> Elsa.Actors.Core.Placement
 Elsa.Actors.Core.Placement.WithParent = 0 -> Elsa.Actors.Core.Placement
+Elsa.Actors.Core.PublicationReceipt
+Elsa.Actors.Core.PublicationReceipt.<Clone>$() -> Elsa.Actors.Core.PublicationReceipt!
+Elsa.Actors.Core.PublicationReceipt.CorrelationKey.get -> string!
+Elsa.Actors.Core.PublicationReceipt.CorrelationKey.init -> void
+Elsa.Actors.Core.PublicationReceipt.Deconstruct(out string! CorrelationKey, out string! EventId, out System.Guid Incarnation, out Elsa.Actors.Core.PublicationStatus Status) -> void
+Elsa.Actors.Core.PublicationReceipt.Equals(Elsa.Actors.Core.PublicationReceipt? other) -> bool
+Elsa.Actors.Core.PublicationReceipt.EventId.get -> string!
+Elsa.Actors.Core.PublicationReceipt.EventId.init -> void
+Elsa.Actors.Core.PublicationReceipt.Incarnation.get -> System.Guid
+Elsa.Actors.Core.PublicationReceipt.Incarnation.init -> void
+Elsa.Actors.Core.PublicationReceipt.PublicationReceipt(string! CorrelationKey, string! EventId, System.Guid Incarnation, Elsa.Actors.Core.PublicationStatus Status) -> void
+Elsa.Actors.Core.PublicationReceipt.Status.get -> Elsa.Actors.Core.PublicationStatus
+Elsa.Actors.Core.PublicationReceipt.Status.init -> void
+Elsa.Actors.Core.PublicationStatus
+Elsa.Actors.Core.PublicationStatus.DeadLettered = 2 -> Elsa.Actors.Core.PublicationStatus
+Elsa.Actors.Core.PublicationStatus.Matched = 1 -> Elsa.Actors.Core.PublicationStatus
+Elsa.Actors.Core.PublicationStatus.Pending = 0 -> Elsa.Actors.Core.PublicationStatus
+Elsa.Actors.Core.RecoverMode
+Elsa.Actors.Core.RecoverMode.Resume = 0 -> Elsa.Actors.Core.RecoverMode
+Elsa.Actors.Core.RecoverMode.Retry = 1 -> Elsa.Actors.Core.RecoverMode
+Elsa.Actors.Core.RecoverMode.RetryAll = 2 -> Elsa.Actors.Core.RecoverMode
+Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.AlreadyRunning = 9 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.Conflict = 7 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.InboxFull = 2 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.InvalidEventId = 3 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.NodeBusy = 1 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.ObligationOutstanding = 6 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.RateLimited = 0 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.Repeat = 4 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.StaleSelection = 5 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.RefusalReason.TargetMismatch = 8 -> Elsa.Actors.Core.RefusalReason
+Elsa.Actors.Core.Reply
+Elsa.Actors.Core.Reply.<Clone>$() -> Elsa.Actors.Core.Reply!
+Elsa.Actors.Core.Reply.Actor.get -> Elsa.Actors.Core.ActorRef?
+Elsa.Actors.Core.Reply.Actor.init -> void
+Elsa.Actors.Core.Reply.Channel.get -> string?
+Elsa.Actors.Core.Reply.Channel.init -> void
+Elsa.Actors.Core.Reply.Deconstruct(out string? Channel, out object? Item, out Elsa.Actors.Core.ActorStatus? Status, out string? Error) -> void
+Elsa.Actors.Core.Reply.Equals(Elsa.Actors.Core.Reply? other) -> bool
+Elsa.Actors.Core.Reply.Error.get -> string?
+Elsa.Actors.Core.Reply.Error.init -> void
+Elsa.Actors.Core.Reply.Item.get -> object?
+Elsa.Actors.Core.Reply.Item.init -> void
+Elsa.Actors.Core.Reply.RefusalReason.get -> Elsa.Actors.Core.RefusalReason?
+Elsa.Actors.Core.Reply.RefusalReason.init -> void
+Elsa.Actors.Core.Reply.Reply(string? Channel, object? Item, Elsa.Actors.Core.ActorStatus? Status = null, string? Error = null) -> void
+Elsa.Actors.Core.Reply.RetryAfter.get -> System.TimeSpan?
+Elsa.Actors.Core.Reply.RetryAfter.init -> void
+Elsa.Actors.Core.Reply.Status.get -> Elsa.Actors.Core.ActorStatus?
+Elsa.Actors.Core.Reply.Status.init -> void
+Elsa.Actors.Core.RequestOptions
+Elsa.Actors.Core.RequestOptions.<Clone>$() -> Elsa.Actors.Core.RequestOptions!
+Elsa.Actors.Core.RequestOptions.Ambient.get -> object?
+Elsa.Actors.Core.RequestOptions.Ambient.init -> void
+Elsa.Actors.Core.RequestOptions.Deadline.get -> long
+Elsa.Actors.Core.RequestOptions.Deadline.init -> void
+Elsa.Actors.Core.RequestOptions.Deconstruct(out object? Ambient, out long Deadline, out bool ReleaseBeforeCommit, out bool Inline) -> void
+Elsa.Actors.Core.RequestOptions.Equals(Elsa.Actors.Core.RequestOptions? other) -> bool
+Elsa.Actors.Core.RequestOptions.Inline.get -> bool
+Elsa.Actors.Core.RequestOptions.Inline.init -> void
+Elsa.Actors.Core.RequestOptions.ReleaseBeforeCommit.get -> bool
+Elsa.Actors.Core.RequestOptions.ReleaseBeforeCommit.init -> void
+Elsa.Actors.Core.RequestOptions.RequestOptions(object? Ambient, long Deadline, bool ReleaseBeforeCommit = false, bool Inline = false) -> void
 Elsa.Actors.Core.RestorePlan
 Elsa.Actors.Core.RestorePlan.<Clone>$() -> Elsa.Actors.Core.RestorePlan!
 Elsa.Actors.Core.RestorePlan.Deconstruct(out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.TimerSpec!>! Timers, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.JobSpec!>! Jobs, out System.Collections.Generic.IReadOnlyList<Elsa.Actors.Core.SubscriptionSpec!>! Subscriptions) -> void
@@ -256,6 +367,22 @@ Elsa.Actors.Core.SubscriptionSpec.Key.init -> void
 Elsa.Actors.Core.SubscriptionSpec.SubscriptionSpec(string! Key, string! Wait, bool Keep) -> void
 Elsa.Actors.Core.SubscriptionSpec.Wait.get -> string!
 Elsa.Actors.Core.SubscriptionSpec.Wait.init -> void
+Elsa.Actors.Core.Target
+Elsa.Actors.Core.Target.Event
+Elsa.Actors.Core.Target.Event.CorrelationKey.get -> string!
+Elsa.Actors.Core.Target.Event.Event(string! correlationKey) -> void
+Elsa.Actors.Core.Target.Event.SingleWait.get -> bool
+Elsa.Actors.Core.Target.Event.SingleWait.init -> void
+Elsa.Actors.Core.Target.Key
+Elsa.Actors.Core.Target.Key.CallerKey.get -> string!
+Elsa.Actors.Core.Target.Key.Key(string! callerKey, Elsa.Actors.Core.StartSpec? spec = null) -> void
+Elsa.Actors.Core.Target.Key.Spec.get -> Elsa.Actors.Core.StartSpec?
+Elsa.Actors.Core.Target.Ref
+Elsa.Actors.Core.Target.Ref.Actor.get -> Elsa.Actors.Core.ActorRef
+Elsa.Actors.Core.Target.Ref.Ref(Elsa.Actors.Core.ActorRef actor) -> void
+Elsa.Actors.Core.Target.Start
+Elsa.Actors.Core.Target.Start.Spec.get -> Elsa.Actors.Core.StartSpec!
+Elsa.Actors.Core.Target.Start.Start(Elsa.Actors.Core.StartSpec! spec) -> void
 Elsa.Actors.Core.TimerSpec
 Elsa.Actors.Core.TimerSpec.<Clone>$() -> Elsa.Actors.Core.TimerSpec!
 Elsa.Actors.Core.TimerSpec.Deconstruct(out string! Id, out string! Kind, out string? Payload, out long Due) -> void
@@ -288,6 +415,12 @@ override Elsa.Actors.Core.ActorJournalRow.GetHashCode() -> int
 override Elsa.Actors.Core.ActorRef.GetHashCode() -> int
 override Elsa.Actors.Core.ActorRef.ToString() -> string!
 override Elsa.Actors.Core.ActorStartSettings.GetHashCode() -> int
+override Elsa.Actors.Core.AddOptions.Equals(object? obj) -> bool
+override Elsa.Actors.Core.AddOptions.GetHashCode() -> int
+override Elsa.Actors.Core.AddOptions.ToString() -> string!
+override Elsa.Actors.Core.Admission.Equals(object? obj) -> bool
+override Elsa.Actors.Core.Admission.GetHashCode() -> int
+override Elsa.Actors.Core.Admission.ToString() -> string!
 override Elsa.Actors.Core.ChildFinished.Equals(object? obj) -> bool
 override Elsa.Actors.Core.ChildFinished.GetHashCode() -> int
 override Elsa.Actors.Core.ChildFinished.ToString() -> string!
@@ -303,6 +436,18 @@ override Elsa.Actors.Core.JobSpec.ToString() -> string!
 override Elsa.Actors.Core.Message.Equals(object? obj) -> bool
 override Elsa.Actors.Core.Message.GetHashCode() -> int
 override Elsa.Actors.Core.Message.ToString() -> string!
+override Elsa.Actors.Core.OperatorCommand.Equals(object? obj) -> bool
+override Elsa.Actors.Core.OperatorCommand.GetHashCode() -> int
+override Elsa.Actors.Core.OperatorCommand.ToString() -> string!
+override Elsa.Actors.Core.PublicationReceipt.Equals(object? obj) -> bool
+override Elsa.Actors.Core.PublicationReceipt.GetHashCode() -> int
+override Elsa.Actors.Core.PublicationReceipt.ToString() -> string!
+override Elsa.Actors.Core.Reply.Equals(object? obj) -> bool
+override Elsa.Actors.Core.Reply.GetHashCode() -> int
+override Elsa.Actors.Core.Reply.ToString() -> string!
+override Elsa.Actors.Core.RequestOptions.Equals(object? obj) -> bool
+override Elsa.Actors.Core.RequestOptions.GetHashCode() -> int
+override Elsa.Actors.Core.RequestOptions.ToString() -> string!
 override Elsa.Actors.Core.RestorePlan.Equals(object? obj) -> bool
 override Elsa.Actors.Core.RestorePlan.GetHashCode() -> int
 override Elsa.Actors.Core.RestorePlan.ToString() -> string!
@@ -328,6 +473,10 @@ static Elsa.Actors.Core.ActorRef.operator !=(Elsa.Actors.Core.ActorRef left, Els
 static Elsa.Actors.Core.ActorRef.operator ==(Elsa.Actors.Core.ActorRef left, Elsa.Actors.Core.ActorRef right) -> bool
 static Elsa.Actors.Core.ActorStartSettings.operator !=(Elsa.Actors.Core.ActorStartSettings left, Elsa.Actors.Core.ActorStartSettings right) -> bool
 static Elsa.Actors.Core.ActorStartSettings.operator ==(Elsa.Actors.Core.ActorStartSettings left, Elsa.Actors.Core.ActorStartSettings right) -> bool
+static Elsa.Actors.Core.AddOptions.operator !=(Elsa.Actors.Core.AddOptions? left, Elsa.Actors.Core.AddOptions? right) -> bool
+static Elsa.Actors.Core.AddOptions.operator ==(Elsa.Actors.Core.AddOptions? left, Elsa.Actors.Core.AddOptions? right) -> bool
+static Elsa.Actors.Core.Admission.operator !=(Elsa.Actors.Core.Admission? left, Elsa.Actors.Core.Admission? right) -> bool
+static Elsa.Actors.Core.Admission.operator ==(Elsa.Actors.Core.Admission? left, Elsa.Actors.Core.Admission? right) -> bool
 static Elsa.Actors.Core.ChildFinished.operator !=(Elsa.Actors.Core.ChildFinished? left, Elsa.Actors.Core.ChildFinished? right) -> bool
 static Elsa.Actors.Core.ChildFinished.operator ==(Elsa.Actors.Core.ChildFinished? left, Elsa.Actors.Core.ChildFinished? right) -> bool
 static Elsa.Actors.Core.EventDelivered.operator !=(Elsa.Actors.Core.EventDelivered? left, Elsa.Actors.Core.EventDelivered? right) -> bool
@@ -339,6 +488,14 @@ static Elsa.Actors.Core.JobSpec.operator ==(Elsa.Actors.Core.JobSpec? left, Elsa
 static Elsa.Actors.Core.Kinds.IsCommand(string! kind) -> bool
 static Elsa.Actors.Core.Message.operator !=(Elsa.Actors.Core.Message? left, Elsa.Actors.Core.Message? right) -> bool
 static Elsa.Actors.Core.Message.operator ==(Elsa.Actors.Core.Message? left, Elsa.Actors.Core.Message? right) -> bool
+static Elsa.Actors.Core.OperatorCommand.operator !=(Elsa.Actors.Core.OperatorCommand? left, Elsa.Actors.Core.OperatorCommand? right) -> bool
+static Elsa.Actors.Core.OperatorCommand.operator ==(Elsa.Actors.Core.OperatorCommand? left, Elsa.Actors.Core.OperatorCommand? right) -> bool
+static Elsa.Actors.Core.PublicationReceipt.operator !=(Elsa.Actors.Core.PublicationReceipt? left, Elsa.Actors.Core.PublicationReceipt? right) -> bool
+static Elsa.Actors.Core.PublicationReceipt.operator ==(Elsa.Actors.Core.PublicationReceipt? left, Elsa.Actors.Core.PublicationReceipt? right) -> bool
+static Elsa.Actors.Core.Reply.operator !=(Elsa.Actors.Core.Reply? left, Elsa.Actors.Core.Reply? right) -> bool
+static Elsa.Actors.Core.Reply.operator ==(Elsa.Actors.Core.Reply? left, Elsa.Actors.Core.Reply? right) -> bool
+static Elsa.Actors.Core.RequestOptions.operator !=(Elsa.Actors.Core.RequestOptions? left, Elsa.Actors.Core.RequestOptions? right) -> bool
+static Elsa.Actors.Core.RequestOptions.operator ==(Elsa.Actors.Core.RequestOptions? left, Elsa.Actors.Core.RequestOptions? right) -> bool
 static Elsa.Actors.Core.RestorePlan.operator !=(Elsa.Actors.Core.RestorePlan? left, Elsa.Actors.Core.RestorePlan? right) -> bool
 static Elsa.Actors.Core.RestorePlan.operator ==(Elsa.Actors.Core.RestorePlan? left, Elsa.Actors.Core.RestorePlan? right) -> bool
 static Elsa.Actors.Core.RetryableJobFailure.operator !=(Elsa.Actors.Core.RetryableJobFailure? left, Elsa.Actors.Core.RetryableJobFailure? right) -> bool

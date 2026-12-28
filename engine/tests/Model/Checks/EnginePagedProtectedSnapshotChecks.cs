@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -33,9 +32,9 @@ internal static partial class EngineAuthoredEventChecks
                 "the first exact protected authority is installed before publishing");
             await initial.DisposeAsync();
 
-            var admitted = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "publisher")),
+            var admitted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "publisher")),
                 "publisher", ActorCore.Kinds.Start, cancellationToken: token);
-            if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } publisher })
+            if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } publisher })
                 throw new InvalidOperationException("The protected snapshot author was refused.");
 
             var produced = await InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: true, async () =>
@@ -72,7 +71,7 @@ internal static partial class EngineAuthoredEventChecks
                         WHERE d."Occurrence" = {produced.Occurrence} AND p."Tenant" = {scope.Tenant}
                             AND p."EventId" = {DurableKeyJson.Write(produced.EventId)}
                             AND p."Incarnation" = {produced.Incarnation.ToString("N")}
-                            AND d."Ticket" = {produced.Id} AND d."Status" = {(int)Contract.PublicationStatus.Matched}) AS "Value"
+                            AND d."Ticket" = {produced.Id} AND d."Status" = {(int)ActorCore.PublicationStatus.Matched}) AS "Value"
                     """).SingleAsync(token);
             }, replacement);
             var targets = await events.List(scope, null, token);
@@ -92,7 +91,7 @@ internal static partial class EngineAuthoredEventChecks
                     pinCalls++;
                     return ValueTask.FromResult(true);
                 }, token);
-            if (result is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } consumer })
+            if (result is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } consumer })
                 throw new InvalidOperationException($"The protected v1 target was refused ({result.Outcome}, {result.Reason}).");
             await UntilAsync(async () =>
                 (await reads.GetAsync(scope, consumer, token)) is { Header.Status: ActorCore.ActorStatus.Finished, Header.TypeData: "v1", Park: null },

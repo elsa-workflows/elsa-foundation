@@ -68,8 +68,8 @@ internal static class QualifiedParkedWorkerResultChecks
             if (scenario == "broken-result") return await CheckBrokenResultAsync();
             var before = await SnapshotAsync(a, b);
 
-            var poison = await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "park-actor", "poison", cancellationToken: token);
-            Check(poison.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary unrelated input is accepted and induces Park");
+            var poison = await first.Ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "park-actor", "poison", cancellationToken: token);
+            Check(poison.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary unrelated input is accepted and induces Park");
             await UntilAsync(first.Node, async () => await RootAsync() is { ParkAt: not null });
             var parked = await SnapshotAsync(a, b);
             Check(parked.Root is { Status: InstanceStatus.Faulted, ParkAt: not null } &&
@@ -207,10 +207,10 @@ internal static class QualifiedParkedWorkerResultChecks
 
             var view = await next.Reads.GetAsync(scope, target, token);
             Check(view is { Park: not null, Selection: not null }, "public reads offer an exact Park selection after cold reopen");
-            var command = new Contract.OperatorCommand(view!.Selection, Mode: Contract.RecoverMode.Resume, ExpectedTarget: target);
-            var recovery = await next.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-once", ActorCore.Kinds.Recover, Json.Write(command),
+            var command = new ActorCore.OperatorCommand(view!.Selection, Mode: ActorCore.RecoverMode.Resume, ExpectedTarget: target);
+            var recovery = await next.Ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "resume-once", ActorCore.Kinds.Recover, Json.Write(command),
                 cancellationToken: token);
-            Check(recovery.Outcome == Contract.AdmissionOutcome.Accepted, "authorized Resume targets the exact parked actor");
+            Check(recovery.Outcome == ActorCore.AdmissionOutcome.Accepted, "authorized Resume targets the exact parked actor");
             await UntilAsync(next.Node, async () => await RootAsync() is { Status: InstanceStatus.Running, State: { } state } &&
                 Json.Read<State>(state).Applied is not null);
             var applied = await SnapshotAsync(a, b);
@@ -272,8 +272,8 @@ internal static class QualifiedParkedWorkerResultChecks
                 Check(SamePark(broken, saved) && saved.Rows is [{ Generation: 0, Kind: Kinds.JobFinished }] && firstActor.Applications == 0, "the saved result waits for the Park to end");
 
                 var selection = (await first.Reads.GetAsync(scope, target, token))!.Selection;
-                await first.Ingress.SendAsync(scope, new Contract.Target.Ref(target), "resume-broken", ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(selection, Mode: Contract.RecoverMode.Resume, ExpectedTarget: target)), cancellationToken: token);
+                await first.Ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "resume-broken", ActorCore.Kinds.Recover,
+                    Json.Write(new ActorCore.OperatorCommand(selection, Mode: ActorCore.RecoverMode.Resume, ExpectedTarget: target)), cancellationToken: token);
                 await UntilAsync(first.Node, async () => await RootAsync() is { State: { } state } && Json.Read<State>(state).Applied is not null);
                 var recovered = await SnapshotAsync(a, b);
                 Describe("recovered", recovered);

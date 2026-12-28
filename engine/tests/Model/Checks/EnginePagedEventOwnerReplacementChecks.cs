@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -36,7 +35,7 @@ internal static partial class EngineAuthoredEventChecks
         InterruptPagedEventOwnerAtAsync(provider, path, afterProducer: false, async () =>
         {
             var snapshot = await ReadReplacementStateAsync(open, tenant, publicationId, token);
-            Check(snapshot.Page is { Owner: PagedFirstOwner, Status: (int)Contract.PublicationStatus.Pending, Done: false,
+            Check(snapshot.Page is { Owner: PagedFirstOwner, Status: (int)ActorCore.PublicationStatus.Pending, Done: false,
                       LiveComplete: false, CursorWait: "wide-wait", Attempts: 0, Trial: 0 } &&
                 snapshot.Deliveries is [var first] && snapshot.Receipts.SetEquals([first.Id]) &&
                 snapshot.Page.CursorInstance == first.Target && snapshot.Page.Sequence == first.Sequence + 1,
@@ -76,7 +75,7 @@ internal static partial class EngineAuthoredEventChecks
     {
         var settled = await ReadReplacementStateAsync(open, tenant, publicationId, token);
         var first = interrupted.Deliveries.Single();
-        Check(settled.Page is { Status: (int)Contract.PublicationStatus.Matched, Done: true, LiveComplete: true,
+        Check(settled.Page is { Status: (int)ActorCore.PublicationStatus.Matched, Done: true, LiveComplete: true,
                   CursorWait: "wide-wait", Attempts: 0, Trial: 0 } &&
             settled.Page.Owner is not null && settled.Page.Owner != interrupted.Page.Owner && settled.Page.Epoch > interrupted.Page.Epoch &&
             settled.Page.Occurrence == interrupted.Page.Occurrence && settled.Page.Ticket == interrupted.Page.Ticket,

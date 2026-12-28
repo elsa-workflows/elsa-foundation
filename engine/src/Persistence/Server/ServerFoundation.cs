@@ -40,21 +40,21 @@ public sealed class ServerFoundation : Contract.IIngress, Contract.IActorReads, 
             authorizeRecover: (scope, actor) => authorizeExactOperator?.Invoke(scope, actor, ActorCore.Kinds.Recover) == true);
     }
 
-    public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-        string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+    public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(kind);
         if ((kind is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume || kind == ActorCore.Kinds.Terminate && payload is null) &&
-            target is not Contract.Target.Event)
+            target is not ActorCore.Target.Event)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (target is not Contract.Target.Ref exact || payload is not null || !FoundationMetadataLimits.IsOutsideMessageId(id) ||
+            if (target is not ActorCore.Target.Ref exact || payload is not null || !FoundationMetadataLimits.IsOutsideMessageId(id) ||
                 !FoundationRootCreator.IsGeneratedReference(exact.Actor.Id) ||
                 (authorizeExactOperator?.Invoke(scope, exact.Actor, kind) ?? authorizeOperator?.Invoke(scope, kind)) != true)
-                return new(Contract.AdmissionOutcome.Refused);
+                return new(ActorCore.AdmissionOutcome.Refused);
             try
             {
                 // Suspend and Resume take no selection. A Terminate without one is refused.
@@ -131,24 +131,24 @@ public sealed class ServerFoundation : Contract.IIngress, Contract.IActorReads, 
         Contract.PageToken? from = null, CancellationToken cancellationToken = default) =>
         reads.TailAsync(scope, actor, from, cancellationToken);
 
-    public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-        string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+    public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+        string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
     {
-        if (directRequests is null || target is not (Contract.Target.Ref or Contract.Target.Start or Contract.Target.Event))
+        if (directRequests is null || target is not (ActorCore.Target.Ref or ActorCore.Target.Start or ActorCore.Target.Event))
             throw new NotSupportedException("This preview holds requests only with a reply-capable store and its direct requests.");
         // Classify operator commands only when addressed to an exact reference.
-        if (target is not Contract.Target.Ref exact || authorizeExactOperator is null || !ActorCore.Kinds.IsCommand(kind))
+        if (target is not ActorCore.Target.Ref exact || authorizeExactOperator is null || !ActorCore.Kinds.IsCommand(kind))
             return directRequests.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
 
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Inline || request.ReleaseBeforeCommit || request.Ambient is not null)
-            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "invalid operator request"));
+            return ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "invalid operator request"));
         if (add?.DueAt is not null)
-            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "requests cannot set a due time"));
+            return ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "requests cannot set a due time"));
         if (kind == ActorCore.Kinds.Recover || !ingress.Authorizes(scope, exact.Actor, kind))
-            return ValueTask.FromResult(new Contract.Reply(null, null, Error: "missing"));
+            return ValueTask.FromResult(new ActorCore.Reply(null, null, Error: "missing"));
 
         return directRequests.RequestOperatorAsync(scope, exact.Actor, id, add, request,
             (caller, token) => ingress.AdmitHeldOperatorAsync(scope, exact.Actor, id, kind, payload, add, caller, token), cancellationToken);

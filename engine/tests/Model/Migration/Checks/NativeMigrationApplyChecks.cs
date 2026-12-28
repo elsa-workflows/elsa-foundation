@@ -49,7 +49,7 @@ internal static class NativeMigrationApplyChecks
         // These commands are admitted after the creator and before its first turn sends the Durable continuation.
         var changed = await MigrateAsync("changed-timeout", changedPlan);
         var same = await MigrateAsync("same-timeout", samePlan);
-        check(changed.Outcome == Contract.AdmissionOutcome.Accepted && same.Outcome == Contract.AdmissionOutcome.Accepted,
+        check(changed.Outcome == ActorCore.AdmissionOutcome.Accepted && same.Outcome == ActorCore.AdmissionOutcome.Accepted,
             "both operator commands target the exact admitted Durable root before its background continuation");
         await PumpAsync(owner, until: () => Row(actor) is not null);
         var before = Row(actor)!;
@@ -69,8 +69,8 @@ internal static class NativeMigrationApplyChecks
 
         InstanceRow? Row(ActorCore.ActorRef reference) => foundation.ReadCheckpoint(scope.Tenant, reference.Id);
         PlanAnswer[] Answers(ActorCore.ActorRef plan) => Json.Read<PlanAnswer[]>(Row(plan)!.State);
-        ValueTask<Contract.Admission> MigrateAsync(string destination, ActorCore.ActorRef plan) =>
-            edge.SendAsync(scope, new Contract.Target.Ref(actor), destination, ActorCore.Kinds.Migrate,
+        ValueTask<ActorCore.Admission> MigrateAsync(string destination, ActorCore.ActorRef plan) =>
+            edge.SendAsync(scope, new ActorCore.Target.Ref(actor), destination, ActorCore.Kinds.Migrate,
                 Json.Write(new MigrationRequest("source", destination, plan)));
 
         static Workflow DefinitionWithJob(string id, TimeSpan timeout) => Wf.Workflow(id, TestWf.Sequence("sequence",
@@ -105,12 +105,12 @@ internal static class NativeMigrationApplyChecks
         now += 20_000;
         var oldModel = new OldNative(native.StateVersion - 1);
         await using var older = await ActivateAsync("version-older", new PublicWorkflow([oldModel, new PlanSink()]));
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await edge.SendAsync(scope, target, "wait-for-stale", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("different source", "target", stalePlan)));
         await edge.SendAsync(scope, target, "wait-for-version", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("source", "target", plan)));
-        await edge.SendAsync(scope, new Contract.Target.Ref(ended), "wait-for-ended-version", ActorCore.Kinds.Migrate,
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(ended), "wait-for-ended-version", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest("done", "target", endedPlan)));
         await PumpAsync(older);
         var held = await reads.InboxAsync(scope, actor);
@@ -131,8 +131,8 @@ internal static class NativeMigrationApplyChecks
         now += 20_000;
         await using var latest = await ActivateAsync("version-latest", current);
         // A fresh input can release a durable Hold. It does not change the Native wait.
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "model-available", "wake");
-        await edge.SendAsync(scope, new Contract.Target.Ref(ended), "ended-model-available", "wake");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "model-available", "wake");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(ended), "ended-model-available", "wake");
         await PumpAsync(latest);
         var answers = Json.Read<PlanAnswer[]>(foundation.ReadCheckpoint(scope.Tenant, plan.Id)!.State);
         var staleAnswers = Json.Read<PlanAnswer[]>(foundation.ReadCheckpoint(scope.Tenant, stalePlan.Id)!.State);
@@ -186,7 +186,7 @@ internal static class NativeMigrationApplyChecks
             ? mode == Modes.Balanced ? ActorCore.History.State : ActorCore.History.Minimal
             : ActorCore.History.Full;
         var actor = await StartAsync("workflow", NativeExecutionModel.Start(sourceDefinition, mode) with { History = history });
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         var refuse = await StartPlanAsync("refuse");
         var apply = await StartPlanAsync("apply");
         var wrong = await StartPlanAsync("wrong");
@@ -263,7 +263,7 @@ internal static class NativeMigrationApplyChecks
         check(Answers(wrong) is [{ Actor: var atDifferentDefinition, Result.Outcome: MigrationPlanOutcome.NotAtSource }] &&
             atDifferentDefinition == actor && await BoundDefinition() == "target", "a different stale plan answers not at source");
 
-        await edge.SendAsync(scope, new Contract.Target.Event("event:ready"), "ready", "published", "yes");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("event:ready"), "ready", "published", "yes");
         await PumpAsync(successor);
         check(Checkpoint(actor) == source && (await reads.GetAsync(scope, actor))?.Header.Status == ActorCore.ActorStatus.Running,
             "the migrated workflow remains suspended and does not consume its original event yet");
@@ -294,7 +294,7 @@ internal static class NativeMigrationApplyChecks
         async Task<ActorCore.ActorRef> StartAsync(string id, Models.WorkflowStart start) =>
             (await runtime.StartAsync(scope, id, start)).Actor ?? throw new InvalidOperationException("The witness could not start.");
         Task<ActorCore.ActorRef> StartPlanAsync(string id) => StartAsync(id, new(PlanSink.Key, id));
-        Task<Contract.Admission> MigrateAsync(string id, string from, string to, ActorCore.ActorRef plan) =>
+        Task<ActorCore.Admission> MigrateAsync(string id, string from, string to, ActorCore.ActorRef plan) =>
             edge.SendAsync(scope, target, id, ActorCore.Kinds.Migrate, Json.Write(new MigrationRequest(from, to, plan))).AsTask();
         string Checkpoint(ActorCore.ActorRef reference) =>
             foundation.ReadCheckpoint(reference == foreign ? otherScope.Tenant : scope.Tenant, reference.Id)?.State
@@ -330,7 +330,7 @@ internal static class NativeMigrationApplyChecks
         var original = (await reads.GetAsync(scope, actor))!.Header.TypeData;
         // SubStatus changes from the four characters null to a two-quote JSON string.
         var fullness = new string('x', headerLimit - Encoding.UTF8.GetByteCount(original) + 2);
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await edge.SendAsync(scope, target, "fill", "set-substatus", fullness);
         await PumpAsync(owner);
         var full = (await reads.GetAsync(scope, actor))!.Header.TypeData;

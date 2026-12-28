@@ -49,16 +49,16 @@ internal static class HostDrainChecks
             (scope, kind) => (scope == blue || scope == green) && kind == ActorCore.Kinds.Resume);
         foreach (var (scope, actor) in new[] { (blue, a), (green, b) })
         {
-            Check((await operators.SendAsync(scope, new Contract.Target.Ref(actor), "resume", ActorCore.Kinds.Resume))
-                .Outcome == Contract.AdmissionOutcome.Accepted, "tenant operator command was admitted");
+            Check((await operators.SendAsync(scope, new ActorCore.Target.Ref(actor), "resume", ActorCore.Kinds.Resume))
+                .Outcome == ActorCore.AdmissionOutcome.Accepted, "tenant operator command was admitted");
         }
         await WaitFor(() => Checkpoint(blue, a)?.Revision == 2 && Checkpoint(green, b)?.Revision == 2,
             "both tenant operator commands committed on the first node");
 
         foreach (var (scope, actor) in new[] { (blue, a), (green, b) })
         {
-            Check((await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "input", "input", scope.Tenant + "/input",
-                new(readyAt))).Outcome == Contract.AdmissionOutcome.Accepted, "each tenant queued the same operation id");
+            Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "input", "input", scope.Tenant + "/input",
+                new(readyAt))).Outcome == ActorCore.AdmissionOutcome.Accepted, "each tenant queued the same operation id");
         }
 
         // Set the in-flight trial cut with the store's fenced mark. The frozen clock keeps the rows out of the owner loop.
@@ -116,8 +116,8 @@ internal static class HostDrainChecks
 
         async Task DrainDuringPass()
         {
-            Check((await ingress.SendAsync(blue, new Contract.Target.Ref(a), "hold", "hold", heldPayload))
-                .Outcome == Contract.AdmissionOutcome.Accepted, "the owner received an input for the held pass");
+            Check((await ingress.SendAsync(blue, new ActorCore.Target.Ref(a), "hold", "hold", heldPayload))
+                .Outcome == ActorCore.AdmissionOutcome.Accepted, "the owner received an input for the held pass");
             using var disconnect = new CancellationTokenSource();
             Task stopping;
             try
@@ -152,8 +152,8 @@ internal static class HostDrainChecks
             var key = Enumerable.Range(0, partitions).Select(i => "root-" + i)
                 .First(candidate => InstanceRef.Spread(scope.Tenant + "_" + candidate, partitions) == partition);
             var spec = new ActorCore.StartSpec(probe.Type, "drain", scope.Tenant + "/start", History: ActorCore.History.Full);
-            var receipt = await ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
-            Check(receipt.Outcome == Contract.AdmissionOutcome.Accepted, "tenant root was admitted");
+            var receipt = await ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
+            Check(receipt.Outcome == ActorCore.AdmissionOutcome.Accepted, "tenant root was admitted");
             return receipt.Actor!.Value;
         }
 

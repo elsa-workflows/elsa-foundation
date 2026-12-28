@@ -11,7 +11,7 @@ internal enum ReplyRelease { BeforeCommit, AfterCommit, WriteFree, EphemeralWrit
 
 internal enum InlineRootDisposition { WriteFree, Committed, Refused, OwnershipLost }
 internal readonly record struct InlineRootResult(InlineRootDisposition Disposition, InstanceStatus? Status = null,
-    Elsa.Workflows.Engine.Core.RefusalReason? RefusalReason = null);
+    Elsa.Actors.Core.RefusalReason? RefusalReason = null);
 
 internal sealed record WorkerOptions
 {

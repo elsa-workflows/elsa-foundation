@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using SQLitePCL;
+using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 
@@ -155,7 +156,7 @@ internal static class ShippedWriteBudget
                 }
                 var baseline = Read();
                 var accepted = await runtime.StartAsync(scope, $"budget-{sample}", spec, cancellationToken: token);
-                Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "The public start was not admitted.");
+                Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "The public start was not admitted.");
                 var reference = accepted.Actor!.Value;
                 var admitted = Read();
                 await worker.WokenAsync(null, token);
@@ -234,7 +235,7 @@ internal static class ShippedWriteBudget
                 var baseline = Read();
                 var accepted = await runtime.StartAsync(scope, "for-each", NativeExecutionModel.Start(definition.Id, scenario.Mode),
                     cancellationToken: token);
-                Check(accepted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "The ForEach start was not admitted.");
+                Check(accepted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "The ForEach start was not admitted.");
                 var reference = accepted.Actor!.Value;
                 var admitted = Read();
                 await worker.WokenAsync(null, token);

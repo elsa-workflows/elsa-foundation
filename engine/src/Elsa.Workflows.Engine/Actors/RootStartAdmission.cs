@@ -1,7 +1,6 @@
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -37,7 +36,7 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
     /// Admits the start. Null when its caller stopped waiting first; nothing is started then. <paramref name="reserved"/> is an attempt
     /// that the caller of this method already began.
     /// </summary>
-    internal async Task<Contract.Admission?> AdmitAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
+    internal async Task<ActorCore.Admission?> AdmitAsync(RootStart start, CancellationToken token, RootAdmissionPressure.Attempt? reserved = null)
     {
         FoundationRootCreator.RequireCreator(start.Operation, start.Spec);
         var window = RootAdmissionWire.ReceiptWindow(deduplicationWindow, start.KeepFor);
@@ -46,11 +45,11 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
         // A busy attempt can only find an earlier start, so it does not wait for the right to write.
         var admission = await store.RunAsync((transaction, ct) => AdmitAsync(transaction, start, window, attempt, ct),
             readOnly: attempt?.IsBusy == true, token);
-        if (admission?.Outcome == Contract.AdmissionOutcome.Accepted) attempt?.Committed();
+        if (admission?.Outcome == ActorCore.AdmissionOutcome.Accepted) attempt?.Committed();
         return admission;
     }
 
-    private static async Task<Contract.Admission?> AdmitAsync(IRootStartTransaction transaction, RootStart start, TimeSpan window,
+    private static async Task<ActorCore.Admission?> AdmitAsync(IRootStartTransaction transaction, RootStart start, TimeSpan window,
         RootAdmissionPressure.Attempt? attempt, CancellationToken token)
     {
         attempt?.RolledBack(); // The store may run this again.
@@ -63,11 +62,11 @@ internal sealed class RootStartAdmission(IRootStartStore store, TimeSpan dedupli
         if (root is null) return Duplicate(started!);
         return await transaction.TryCreateRootAsync(start.Tenant, digest, root, window, token) is { } winner
             ? Duplicate(winner)
-            : new(Contract.AdmissionOutcome.Accepted, new ActorCore.ActorRef(root.Reference));
+            : new(ActorCore.AdmissionOutcome.Accepted, new ActorCore.ActorRef(root.Reference));
 
         Task<string?> FindStartedAsync(CancellationToken ct) => transaction.FindStartedAsync(start.Tenant, digest, ct);
 
-        static Contract.Admission Duplicate(string reference) => new(Contract.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
+        static ActorCore.Admission Duplicate(string reference) => new(ActorCore.AdmissionOutcome.Duplicate, new ActorCore.ActorRef(reference));
     }
 
     /// <summary>

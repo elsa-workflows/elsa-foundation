@@ -1,7 +1,6 @@
 using System.Globalization;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -16,7 +15,7 @@ internal static class SequentialCascadeChecks
         var scope = ContractScopes.Bind("sequential-cascade");
         var edge = new InMemoryIngress(store, new Requests("cascade-tree"), "cascade-tree", (_, kind) => kind == ActorCore.Kinds.Terminate);
         var model = new Tree();
-        var rootRef = await edge.SendAsync(scope, new Contract.Target.Start(new(model.Type, "parent", History: ActorCore.History.Minimal)),
+        var rootRef = await edge.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "parent", History: ActorCore.History.Minimal)),
             "root", ActorCore.Kinds.Start);
         var root = rootRef.Actor!.Value;
         var id = store.FoundationTarget(scope.Tenant, root.Id)!.Id;
@@ -71,8 +70,8 @@ internal static class SequentialCascadeChecks
         check(bound, $"PC-4 the model creates one bound child per turn: {starts} starts, {children.Count} registered, {waiting.Count} waiting on timers");
         if (!bound) return;
         var selection = (await new ActorList(store, 1).GetAsync(scope, root))!.Selection;
-        var accepted = await edge.SendAsync(scope, new Contract.Target.Ref(root), "end", ActorCore.Kinds.Terminate,
-            Json.Write(new Contract.OperatorCommand(selection)));
+        var accepted = await edge.SendAsync(scope, new ActorCore.Target.Ref(root), "end", ActorCore.Kinds.Terminate,
+            Json.Write(new ActorCore.OperatorCommand(selection)));
         var idlePasses = 0;
         for (var i = 0; i < Count * 2 && settled.Count < Count && idlePasses < 32; i++)
         {
@@ -81,7 +80,7 @@ internal static class SequentialCascadeChecks
             idlePasses = progress == (pages, notices.Count, settled.Count) ? idlePasses + 1 : 0;
         }
         var end = store.Instances[id];
-        check(accepted.Outcome == Contract.AdmissionOutcome.Accepted && end is { Status: InstanceStatus.Cancelled, Cascade: null, Children: null } &&
+        check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && end is { Status: InstanceStatus.Cancelled, Cascade: null, Children: null } &&
             pages == (Count + CascadeProtocol.PageLimit - 1) / CascadeProtocol.PageLimit && pagesInBounds && issuedStops == Count && targets.SetEquals(children) &&
             children.All(child => store.Instances[child.Id].Status == InstanceStatus.Cancelled),
             $"PC-4 {pages} bounded pages issue {issuedStops} stops to {targets.Count} children, parent {end.Status}, {children.Count(child => store.Instances[child.Id].Status == InstanceStatus.Cancelled)} cancelled");

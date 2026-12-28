@@ -6,7 +6,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 using Grant = Elsa.Workflows.Engine.Durable.WorkerJobGrant;
 using Identity = Elsa.Workflows.Engine.Durable.WorkerJobIdentity;
 using ResultDisposition = Elsa.Workflows.Engine.Durable.WorkerResultDisposition;
@@ -295,10 +294,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     try
                     {
                         var admitted = server
-                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(primary),
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(primary),
                                 HoldResultStop, HoldResultStop, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, primary, HoldResultStop, HoldResultStop, null, null, null, token);
-                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
+                        Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the running root admits the authored turn used to hold Withholds");
                         await runtime.WakeAsync(new InstanceRef(main.Job.Actor), token);
                         await entered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
                         var canceled = await SubmitWhileHeldAsync(caller.Token);
@@ -848,10 +847,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                     var terminate = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound,
-                        new Contract.Target.Ref(target), "terminate-staged", ActorCore.Kinds.Terminate,
-                        Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                        new ActorCore.Target.Ref(target), "terminate-staged", ActorCore.Kinds.Terminate,
+                        Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, "terminate-staged", ActorCore.Kinds.Terminate, selection, null, null, token);
-                    Check(terminate.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
+                    Check(terminate.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary Terminate is admitted for the exact staged actor");
                     await DriveAsync(successor, async () => await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { TerminalRevision: 2 });
                     Check(await successorStore.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Cancelled, Revision: 2 } &&
                         (await ReadAssignmentsAsync()).All(row => row.Actor != replacement.Job.Actor) && (await TimedRowsAsync(replacement)).Length == 0 &&
@@ -990,10 +989,10 @@ internal static class WorkerAssignmentAdmissionChecks
                         await reached.WaitAsync(TimeSpan.FromSeconds(4), token);
                         var payload = Json.Write(label);
                         var admitted = server
-                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
+                            ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
                                 label, change, payload, cancellationToken: token)
                             : await ingress.SendAsync(Tenant, target, label, change, payload, null, null, token);
-                        Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
+                        Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "a running carrier accepts a header change during eligibility");
                         await DriveAsync(first, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is
                             { Status: InstanceStatus.Running } current && current.Revision == revision);
                         Check(!pending.IsCompleted && (await ReadAssignmentsAsync()).Single(row => row.Actor == a.Job.Actor) == before,
@@ -1100,7 +1099,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(stored is { Status: InstanceStatus.Running, Revision: 1, Children: null, Jobs: null, ParkAt: null },
                     "the parent was running before the ordinary loading turn");
                 var loaded = await SendAsync("load-cascade", "load-cascade", Json.Write(new CascadeLoad(count, cascadeChildren, parkAttached)));
-                Check(loaded.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary load admitted");
+                Check(loaded.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary load admitted");
                 await DriveAsync(owner, async () => (await store.ReadFirstRootAsync(Tenant, target.Id, token))!.Revision > 1);
                 var parent = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
                 var jobs = JobRegistry.Read(parent.Jobs);
@@ -1136,18 +1135,18 @@ internal static class WorkerAssignmentAdmissionChecks
                 if (parkAttached)
                     return await VerifyAttachedParkAsync();
 
-                Contract.Admission admitted;
+                ActorCore.Admission admitted;
                 if (authoredCascade)
                     admitted = await SendAsync(operation, "author-end", null);
                 else
                 {
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
-                    admitted = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                        operation, ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                    admitted = server ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                        operation, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, operation, ActorCore.Kinds.Terminate, selection, null, null, token);
                 }
-                Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "selected end input was admitted");
+                Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "selected end input was admitted");
                 var acknowledged = new JobFinished(jobs[^1].Key, Json.Write("terminal-receipt"), null);
                 if (cascadeCut is "retained" or "expired")
                 {
@@ -1338,7 +1337,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         entered = await ReadOwnAssignmentsAsync();
                     }
                     else
-                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == Contract.AdmissionOutcome.Accepted,
+                        Check((await SendAsync("park-cascade", "park-cascade", null)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                             "ordinary unrelated input was admitted to the attached actor");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { ParkAt: not null });
                     var parked = (await store.ReadFirstRootAsync(Tenant, target.Id, token))!;
@@ -1364,10 +1363,10 @@ internal static class WorkerAssignmentAdmissionChecks
                     var cursor = await ingress.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, Tenant, target.Id, parkRevision, parked.ParkAt!.Value);
                     var request = server
-                        ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                            operation, ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                        ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                            operation, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
                         : await ingress.OperateAsync(Tenant, target, operation, ActorCore.Kinds.Terminate, selection, null, null, token);
-                    Check(request.Outcome == Contract.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
+                    Check(request.Outcome == ActorCore.AdmissionOutcome.Accepted, "selected parked Terminate was ordinarily admitted");
 
                     var firstJobs = Math.Min(count, CascadeProtocol.PageLimit);
                     var firstChildren = Math.Min(cascadeChildren, CascadeProtocol.PageLimit - firstJobs);
@@ -1524,8 +1523,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task<AdmissionRow[]> ReadOwnAssignmentsAsync() => (await ReadAssignmentsAsync()).Where(row => !parkAttached || row.Actor == parent.Actor.Id)
                     .OrderBy(row => row.Generation).ToArray();
 
-                Task<Contract.Admission> SendAsync(string id, string kind, string? payload) => server
-                    ? new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
+                Task<ActorCore.Admission> SendAsync(string id, string kind, string? payload) => server
+                    ? new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target), id, kind, payload, cancellationToken: token).AsTask()
                     : ingress.SendAsync(Tenant, target, id, kind, payload, null, null, token);
 
                 async Task<bool> FinishedAsync()
@@ -1724,10 +1723,10 @@ internal static class WorkerAssignmentAdmissionChecks
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealRunning(cursor, Tenant, target.Id);
                 var admitted = server
-                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(target),
-                        "terminate-" + name, ActorCore.Kinds.Terminate, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(target),
+                        "terminate-" + name, ActorCore.Kinds.Terminate, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
                     : await ingress.OperateAsync(Tenant, target, "terminate-" + name, ActorCore.Kinds.Terminate, selection, null, null, token);
-                Check(admitted.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
+                Check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator admits Terminate for this exact actor");
                 abortRetirement = (ended, target);
                 await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: not InstanceStatus.Running });
                 var all = await ReadAssignmentsAsync();
@@ -2205,8 +2204,8 @@ internal static class WorkerAssignmentAdmissionChecks
                         command is ActorCore.Kinds.Suspend or ActorCore.Kinds.Resume, cancellationToken: token);
                 async Task OperateAsync(string command, bool suspended)
                 {
-                    var reply = await api.SendAsync(bound, new Contract.Target.Ref(target), name + "-" + command, command, cancellationToken: token);
-                    Check(reply.Outcome == Contract.AdmissionOutcome.Accepted, "the operator admits the exact suspend or resume command");
+                    var reply = await api.SendAsync(bound, new ActorCore.Target.Ref(target), name + "-" + command, command, cancellationToken: token);
+                    Check(reply.Outcome == ActorCore.AdmissionOutcome.Accepted, "the operator admits the exact suspend or resume command");
                     await DriveAsync(owner, async () => await store.ReadFirstRootAsync(Tenant, target.Id, token) is { } current &&
                         (current.Suspended == suspended || current.ParkAt is not null));
                     Check(await store.ReadFirstRootAsync(Tenant, target.Id, token) is { Status: InstanceStatus.Running, ParkAt: null, Jobs: not null } image &&
@@ -2468,10 +2467,10 @@ internal static class WorkerAssignmentAdmissionChecks
                 var cursor = await ingress.OpenJournalCursorAsync(token);
                 var selection = RootSelection.SealTerminal(cursor, Tenant, actor.Id, ended.TerminalRevision!.Value, ended.TerminalAt!.Value);
                 var deletion = server
-                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new Contract.Target.Ref(actor),
-                        operation, ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)), cancellationToken: token)
+                    ? await new ServerRootIngress(ingress, Kind, (_, _) => true, (_, _) => true).SendAsync(bound, new ActorCore.Target.Ref(actor),
+                        operation, ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)), cancellationToken: token)
                     : await ingress.OperateAsync(Tenant, actor, operation, ActorCore.Kinds.Delete, selection, null, null, token);
-                Check(deletion.Outcome == Contract.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
+                Check(deletion.Outcome == ActorCore.AdmissionOutcome.Accepted, "ordinary operator admission accepts retirement of the exact actor");
                 await DriveAsync(owner, async () => await backing.ReadFirstRootAsync(Tenant, actor.Id, token) is null);
             }
 

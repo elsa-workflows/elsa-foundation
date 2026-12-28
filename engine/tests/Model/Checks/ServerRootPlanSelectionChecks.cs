@@ -65,9 +65,9 @@ internal static class ServerRootPlanSelectionChecks
         catch (NotSupportedException) { ephemeralRefused = true; }
         Check(ephemeralRefused, "the timer profile refuses an ephemeral workflow start");
         var clock = (await reads.GetAsync(blue, eligible, stop))!.AsOf;
-        var future = await ingress.SendAsync(blue, new Contract.Target.Start(PublicActor.Start(NativeSource(complete: false))),
+        var future = await ingress.SendAsync(blue, new ActorCore.Target.Start(PublicActor.Start(NativeSource(complete: false))),
             "unborn-source", ActorCore.Kinds.Start, options: new(clock + 120_000), cancellationToken: stop);
-        Check(future is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } futureRef } &&
+        Check(future is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } futureRef } &&
             await reads.GetAsync(blue, futureRef, stop) is null, "an admitted source without a committed model version is absent from the projection");
         Check((await store.ReadFirstRootAsync(blue.Tenant, eligible.Id, stop))?.State is not null,
             "the candidate has an authoritative body before the read-path isolation");

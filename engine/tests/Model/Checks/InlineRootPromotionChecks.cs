@@ -854,7 +854,7 @@ internal static class InlineRootPromotionChecks
                     var cursor = await admission.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
                     var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token))
-                        .Outcome == Contract.AdmissionOutcome.Accepted;
+                        .Outcome == ActorCore.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);
                     await successor.WokenAsync(new InstanceRef(physicalActor!.Actor.Id), token);
@@ -937,7 +937,7 @@ internal static class InlineRootPromotionChecks
                     Check(RootAdmissionPressure.PlaceInlineStart(prefersZero, [0, 1], pressure) == 1,
                         "placement prefers an under-water owned partition ahead of a full one");
                     Check(await StartAsync("rate-limited-before-turn", pure) is
-                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: Contract.RefusalReason.RateLimited, RetryAfter: { } retry }
+                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: ActorCore.RefusalReason.RateLimited, RetryAfter: { } retry }
                             && retry > TimeSpan.Zero && owner.QueuedInlineRootCount == 0 && await CountDurableRowsAsync() == before &&
                             trace.ToString().Split("pure work", StringSplitOptions.None).Length == 2,
                         "the same bound tenant gets a definite rate refusal and retry interval before queueing any work");
@@ -955,7 +955,7 @@ internal static class InlineRootPromotionChecks
                                 .StartAsync(scope.Tenant, "same-tenant-durable", durableStart, null, null, token);
                         throw new InvalidOperationException("The inline and durable starts did not share their tenant rate bucket.");
                     }
-                    catch (RootAdmissionRefused refusal) when (refusal.Admission.Reason == Contract.RefusalReason.RateLimited)
+                    catch (RootAdmissionRefused refusal) when (refusal.Admission.Reason == ActorCore.RefusalReason.RateLimited)
                     {
                         Check(await CountDurableRowsAsync() == before, "the ordinary provider admission sees the same consumed tenant start permit");
                     }
@@ -965,7 +965,7 @@ internal static class InlineRootPromotionChecks
                     var refused = StartAsync("promotion-refused-by-backlog", shortWait);
                     await WaitForAsync(refused);
                     Check(await refused is { Disposition: InlineStartDisposition.Refused, Actor: null,
-                            RefusalReason: Contract.RefusalReason.InboxFull, RetryAfter: null } &&
+                            RefusalReason: ActorCore.RefusalReason.InboxFull, RetryAfter: null } &&
                         await CountDurableRowsAsync() == before && protectionCalls == 0,
                         "a needed promotion checks the exact partition before protection and refuses without a replay hint");
 
@@ -976,7 +976,7 @@ internal static class InlineRootPromotionChecks
                     Check(await promoted is { Disposition: InlineStartDisposition.Committed, Actor: { } reference } &&
                         await physical.ReadFirstRootAsync(scope.Tenant, reference.Id, token) is { Status: InstanceStatus.Running } &&
                         protectionCalls == 1 && await StartAsync("post-promotion-rate-limit", pure) is
-                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: Contract.RefusalReason.RateLimited },
+                            { Disposition: InlineStartDisposition.Unavailable, RefusalReason: ActorCore.RefusalReason.RateLimited },
                         "relief admits the fenced promotion with exactly one tenant permit");
 
                     rateClock.Advance(TimeSpan.FromSeconds(10));
@@ -991,7 +991,7 @@ internal static class InlineRootPromotionChecks
                         "maximum legal ASCII starts fit individually but their UTF-16 captures exhaust the owner budget before the count limit");
                     var small = StartAsync("small-after-byte-refusal", pure);
                     Check(!small.IsCompleted && owner.QueuedInlineRootCount == 3 && await CountDurableRowsAsync() == durableBeforeLimit &&
-                        await StartAsync("rate-after-small", pure) is { RefusalReason: Contract.RefusalReason.RateLimited },
+                        await StartAsync("rate-after-small", pure) is { RefusalReason: ActorCore.RefusalReason.RateLimited },
                         "a byte refusal refunds its reservation, and the same tenant can spend it on a small start without provider writes");
                     await owner.ReleaseAsync(token);
                     Check(await firstLarge is { Disposition: InlineStartDisposition.Unknown } &&

@@ -21,9 +21,9 @@ internal static class PublicOwnerChecks
         Worker Host(string node, Probe actor) => new(node, 0, store, new ActorAdapter(store, actor),
             new WorkerOptions { Lease = TimeSpan.FromMilliseconds(lease), Monotonic = () => now - start, Flaws = flaws });
 
-        var born = await ingress.SendAsync(scope, new Contract.Target.Start(new(previous.Type, "probe")), "start", ActorCore.Kinds.Start);
+        var born = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(previous.Type, "probe")), "start", ActorCore.Kinds.Start);
         var life = born.Actor!.Value;
-        var target = new Contract.Target.Ref(life);
+        var target = new ActorCore.Target.Ref(life);
         var first = Host("first", previous);
         await using var firstScope = (await new DurableHost([first]).ActivateAsync(0))!;
         await Pass(firstScope);

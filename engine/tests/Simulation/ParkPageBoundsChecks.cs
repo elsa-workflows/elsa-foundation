@@ -1,7 +1,6 @@
 using System.Text;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -76,9 +75,9 @@ internal static class ParkPageBoundsChecks
 
         var first = Worker("page-first");
         await using var initial = await Owner(first);
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "metadata")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "metadata")), "birth", ActorCore.Kinds.Start);
         actor = birth.Actor ?? throw new InvalidOperationException("The page fixture could not start its actor.");
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(initial, 5);
         await ingress.SendAsync(scope, target, WideId(0), kind, "poison");
         await Pump(initial, 5);
@@ -106,7 +105,7 @@ internal static class ParkPageBoundsChecks
             {
                 var admission = await ingress.SendAsync(scope, target, "too-wide",
                     new string('x', ParkRecoveryCredit.LimitBytes + 1), "must not be kept");
-                inserted = admission.Outcome == Contract.AdmissionOutcome.Accepted;
+                inserted = admission.Outcome == ActorCore.AdmissionOutcome.Accepted;
             }
             catch (ActorCore.MetadataLimitExceeded) { }
             check(!inserted && store.Messages.Values.All(row => row.Message.Id != "too-wide"),
@@ -126,8 +125,8 @@ internal static class ParkPageBoundsChecks
                 _ => throw new InvalidOperationException()
             };
             var admission = await ingress.SendAsync(scope, target, "resolve", command,
-                Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume)));
-            if (admission.Outcome != Contract.AdmissionOutcome.Accepted)
+                Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume)));
+            if (admission.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"The fixture could not admit {resolution}: {admission.Outcome}.");
         }
         for (var i = 0; i < 12 && pages.Count == 0 && !lostPage; i++)
@@ -209,7 +208,7 @@ internal static class ParkPageBoundsChecks
 
         async Task AdmitEarlier(ParkPageCursor cursor)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "late-finisher", "finish");
+            var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "late-finisher", "finish");
             var message = store.Messages.Values.Single(item => item.Message.Kind == "finish");
             if (arrival == LateArrival.Tied)
             {
@@ -219,7 +218,7 @@ internal static class ParkPageBoundsChecks
                 message.Seq = cursor.Seq;
             }
             else message.Seq = cursor.Seq - 1;
-            check(accepted.Outcome == Contract.AdmissionOutcome.Accepted && message is { Seen: 0, ReleasedBy: null, KeptBy: null } &&
+            check(accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && message is { Seen: 0, ReleasedBy: null, KeptBy: null } &&
                 new ParkPageCursor(message.Seq, message.Message.InboxKey).CompareTo(cursor) < 0,
                 $"E-1–E-3 {arrival}: the admitted unseen row orders below the cursor");
         }

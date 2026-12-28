@@ -60,9 +60,9 @@ internal static class EventByteBudgetChecks
 
         var data = new string('z', FoundationMetadataLimits.EventContentBytes);
         var admission = authored
-            ? await ingress.SendAsync(tenant, new Contract.Target.Ref(source), "send", "publish", data)
+            ? await ingress.SendAsync(tenant, new ActorCore.Target.Ref(source), "send", "publish", data)
             : await events.SendAsync(tenant, new("wide"), "full", data, new(KeepFor: TimeSpan.FromMinutes(2)));
-        check(admission.Outcome == Contract.AdmissionOutcome.Accepted,
+        check(admission.Outcome == ActorCore.AdmissionOutcome.Accepted,
             $"BA-1 {tag}: the actual source admits a payload exactly at its content limit");
         for (var pass = 0; pass < 12 && !lost; pass++) await Step(owner);
         var firstLanded = lost && !first.Owns && pages.SequenceEqual(authored ? [0, 1] : [1]) &&
@@ -74,7 +74,7 @@ internal static class EventByteBudgetChecks
         now += (long)Defaults.Lease.TotalMilliseconds + 1;
         var second = Owner("event-byte-second");
         await using var successor = (await new DurableHost([second]).ActivateAsync(0))!;
-        await ingress.SendAsync(neighbour, new Contract.Target.Ref(peer), "peer-progress", "note", "own payload");
+        await ingress.SendAsync(neighbour, new ActorCore.Target.Ref(peer), "peer-progress", "note", "own payload");
         var peerAdvanced = false;
         for (var pass = 0; pass < 3 * count + 32 && (probe.Waits.Count < count || !probe.Peer); pass++)
         {
@@ -91,7 +91,7 @@ internal static class EventByteBudgetChecks
 
         async Task<ActorCore.ActorRef> Start(Contract.BoundScope scope, string name)
         {
-            var accepted = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
+            var accepted = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, name)), name, ActorCore.Kinds.Start);
             return accepted.Actor ?? throw new InvalidOperationException($"Cannot start {name}.");
         }
 
@@ -130,8 +130,8 @@ internal static class EventByteBudgetChecks
         Worker Owner(string node) => new(node, 0, wire, type, new WorkerOptions { Monotonic = () => now - start });
         var first = Owner("meet-byte-first");
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "catch-up")), "birth", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(probe.Type, "catch-up")), "birth", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         for (var pass = 0; pass < 6; pass++) await Step(owner);
         await ingress.SendAsync(tenant, target, "fault", "park");
         for (var pass = 0; pass < 4; pass++) await Step(owner);
@@ -148,7 +148,7 @@ internal static class EventByteBudgetChecks
 
         tracking = true;
         await ingress.SendAsync(tenant, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked.Selection)));
+            Json.Write(new ActorCore.OperatorCommand(parked.Selection)));
         for (var pass = 0; pass < 12 && !lost; pass++) await Step(owner);
         var firstLanded = lost && !first.Owns && pages.SequenceEqual([1]);
         check(firstLanded, "BA-1 meet: the first catch-up writes one full event before its answer is lost");

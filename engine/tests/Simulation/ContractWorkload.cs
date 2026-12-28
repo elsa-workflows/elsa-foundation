@@ -80,11 +80,11 @@ internal static class ContractWorkload
                 var scope = ContractScopes.Bind(tenant);
                 var spec = new ActorCore.StartSpec(Model, key);
                 trace.Add($"open {tenant}/{key} and retry its start with alternate casing");
-                var opened = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
-                Require(opened.Outcome == Contract.AdmissionOutcome.Accepted && opened.Actor.HasValue,
+                var opened = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Key(key, spec), "start", ActorCore.Kinds.Start);
+                Require(opened.Outcome == ActorCore.AdmissionOutcome.Accepted && opened.Actor.HasValue,
                     $"start {tenant}/{key} did not return an opaque ref");
-                var duplicate = await driver.Ingress.SendAsync(scope, new Contract.Target.Key(key.ToUpperInvariant(), spec), "start", ActorCore.Kinds.Start);
-                Require(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == opened.Actor,
+                var duplicate = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Key(key.ToUpperInvariant(), spec), "start", ActorCore.Kinds.Start);
+                Require(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && duplicate.Actor == opened.Actor,
                     $"retry of {tenant}/{key} did not return the pinned ref");
                 _subjects.Add(new(scope, key, opened.Actor!.Value));
             }
@@ -151,8 +151,8 @@ internal static class ContractWorkload
         {
             var subject = _subjects[0];
             var stranger = _subjects.First(actor => actor.Scope.Tenant != subject.Scope.Tenant);
-            var admitted = await driver.Ingress.SendAsync(stranger.Scope, new Contract.Target.Ref(subject.Reference), "foreign", Credit, "foreign");
-            Require(admitted.Outcome == Contract.AdmissionOutcome.Refused &&
+            var admitted = await driver.Ingress.SendAsync(stranger.Scope, new ActorCore.Target.Ref(subject.Reference), "foreign", Credit, "foreign");
+            Require(admitted.Outcome == ActorCore.AdmissionOutcome.Refused &&
                 await driver.Reads.GetAsync(stranger.Scope, subject.Reference) is null &&
                 (await driver.Reads.TailAsync(stranger.Scope, subject.Reference)).Items.Count == 0 &&
                 (await driver.Reads.InboxAsync(stranger.Scope, subject.Reference)).Items.Count == 0,
@@ -162,14 +162,14 @@ internal static class ContractWorkload
         private async Task Send(Subject subject, bool keyed, long? due = null)
         {
             var token = Next();
-            Contract.Target target = keyed ? new Contract.Target.Key(subject.CallerKey.ToLowerInvariant()) : new Contract.Target.Ref(subject.Reference);
+            ActorCore.Target target = keyed ? new ActorCore.Target.Key(subject.CallerKey.ToLowerInvariant()) : new ActorCore.Target.Ref(subject.Reference);
             var kind = due.HasValue ? Timer : Credit;
-            Contract.AddOptions? options = due.HasValue ? new(DueAt: due) : null;
+            ActorCore.AddOptions? options = due.HasValue ? new(DueAt: due) : null;
             trace.Add($"send {token} {kind} to {subject.Scope.Tenant}/{subject.CallerKey} ({(keyed ? "key" : "ref")}) due {due}");
             var first = await driver.Ingress.SendAsync(subject.Scope, target, token, kind, token, options);
             var repeat = await driver.Ingress.SendAsync(subject.Scope, target, token, kind, token, options);
-            Require(first is { Outcome: Contract.AdmissionOutcome.Accepted } && first.Actor == subject.Reference &&
-                repeat is { Outcome: Contract.AdmissionOutcome.Duplicate } && repeat.Actor == subject.Reference,
+            Require(first is { Outcome: ActorCore.AdmissionOutcome.Accepted } && first.Actor == subject.Reference &&
+                repeat is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && repeat.Actor == subject.Reference,
                 $"send {token} did not deduplicate to the pinned ref");
             subject.Expected.Add(token, new(kind, due ?? driver.Now));
             if (!due.HasValue) subject.Credits.Add(token);
@@ -178,12 +178,12 @@ internal static class ContractWorkload
         private async Task Publish(Contract.BoundScope scope)
         {
             var token = Next();
-            var target = new Contract.Target.Event(Signal);
-            var options = new Contract.AddOptions(KeepFor: TimeSpan.FromHours(1));
+            var target = new ActorCore.Target.Event(Signal);
+            var options = new ActorCore.AddOptions(KeepFor: TimeSpan.FromHours(1));
             trace.Add($"publish {token} to {scope.Tenant}/{Signal}");
             var first = await driver.Ingress.SendAsync(scope, target, token, ActorCore.Kinds.Event, token, options);
             var repeat = await driver.Ingress.SendAsync(scope, target, token, ActorCore.Kinds.Event, token, options);
-            Require(first.Outcome == Contract.AdmissionOutcome.Accepted && repeat.Outcome == Contract.AdmissionOutcome.Duplicate,
+            Require(first.Outcome == ActorCore.AdmissionOutcome.Accepted && repeat.Outcome == ActorCore.AdmissionOutcome.Duplicate,
                 $"publish {token} did not deduplicate");
             foreach (var subject in _subjects.Where(actor => actor.Scope.Tenant == scope.Tenant))
                 subject.Expected.Add(token, new(ActorCore.Kinds.Event, driver.Now));

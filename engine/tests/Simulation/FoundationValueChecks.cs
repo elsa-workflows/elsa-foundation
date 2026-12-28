@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -84,10 +83,10 @@ internal static class FoundationValueChecks
         await store.ReleaseAsync(0, lease.Epoch);
         var later = Owner("values-delete");
         await using var active = await Activate(later);
-        await edge.SendAsync(scope, new Contract.Target.Ref(a), "finish", "finish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(a), "finish", "finish");
         await Step(later, addressA.Id);
         var selection = (await new ActorList(store, 5).GetAsync(scope, a))!.Selection!;
-        await edge.SendAsync(scope, new Contract.Target.Ref(a), "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selection)));
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(a), "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(later, addressA.Id);
         check(store.Instances[addressA.Id].Retired && store.FoundationValueCount(addressA) == 0 &&
             store.ReadFoundationValue(addressA, value.Reference) is null &&
@@ -123,7 +122,7 @@ internal static class FoundationValueChecks
             new WorkerOptions { Monotonic = () => now - initial });
         async Task<ActorCore.ActorRef> Start(Worker worker, string operation, string callerKey)
         {
-            var started = await edge.SendAsync(scope, new Contract.Target.Key(callerKey, new(probe.Type, "values")), operation, ActorCore.Kinds.Start);
+            var started = await edge.SendAsync(scope, new ActorCore.Target.Key(callerKey, new(probe.Type, "values")), operation, ActorCore.Kinds.Start);
             var actor = started.Actor!.Value;
             await Step(worker, store.FoundationTarget(scope.Tenant, actor.Id)!.Id);
             return actor;

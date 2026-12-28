@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -207,7 +206,7 @@ internal static class StartBrakeChecks
         brake.Elsewhere(new HashSet<int> { 4 }, 6);
         check(Refusal(brake.RequireRoom) is null && Refusal(brake.RequireRoomHere) is null && Refusal(() => brake.RequireRoomAt(0)) is null,
             "a host that keeps up refuses no start");
-        check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: Contract.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
+        check(Refusal(() => brake.RequireRoomAt(4)) is { Reason: ActorCore.RefusalReason.NodeBusy, RetryAfter: var retry } && retry == Second,
             "a start for a partition of a host that is behind is refused as NodeBusy, to try again in a second");
         brake.Counted("a", Left, 500);
         check(Refusal(brake.RequireRoomHere) is not null && Refusal(() => brake.RequireRoomAt(1)) is not null,
@@ -217,7 +216,7 @@ internal static class StartBrakeChecks
         brake.Elsewhere(new HashSet<int> { 2, 3, 4, 5 }, 6);
         check(Refusal(brake.RequireRoom) is not null, "a start is refused on arrival once no partition is open");
 
-        static Contract.Admission? Refusal(Action require)
+        static ActorCore.Admission? Refusal(Action require)
         {
             try { require(); return null; }
             catch (RootAdmissionRefused refused) { return refused.Admission; }

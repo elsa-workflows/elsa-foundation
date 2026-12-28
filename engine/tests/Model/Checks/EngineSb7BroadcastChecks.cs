@@ -7,7 +7,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -69,26 +68,26 @@ internal static partial class EngineAuthoredEventChecks
             }
             Console.WriteLine($"SB-7 registered {Sb7Waits:N0} ordinary waits in {clock.Elapsed.TotalSeconds:F2}s.");
 
-            var eventTarget = new Contract.Target.Event(Sb7Key);
-            var options = new Contract.AddOptions(KeepFor: Sb7Retention);
-            Contract.PublicationReceipt? accepted = null;
+            var eventTarget = new ActorCore.Target.Event(Sb7Key);
+            var options = new ActorCore.AddOptions(KeepFor: Sb7Retention);
+            ActorCore.PublicationReceipt? accepted = null;
             long initialSequence;
             if (publisher is { } author)
             {
-                var trigger = await ingress.SendAsync(scope, new Contract.Target.Ref(author), Sb7Trigger, Sb7Trigger,
+                var trigger = await ingress.SendAsync(scope, new ActorCore.Target.Ref(author), Sb7Trigger, Sb7Trigger,
                     options: options, cancellationToken: token);
-                Sb7Require(trigger.Outcome == Contract.AdmissionOutcome.Accepted, $"the authored trigger is admitted ({trigger.Reason})");
+                Sb7Require(trigger.Outcome == ActorCore.AdmissionOutcome.Accepted, $"the authored trigger is admitted ({trigger.Reason})");
                 await using var db = open();
                 initialSequence = await db.Messages.Where(row => row.Kind == Sb7Trigger).Select(row => row.Seq).SingleAsync(token);
             }
             else
             {
                 var admission = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, Sb7Payload, options, token);
-                Sb7Require(admission is { Outcome: Contract.AdmissionOutcome.Accepted, Publication.Status: Contract.PublicationStatus.Pending },
+                Sb7Require(admission is { Outcome: ActorCore.AdmissionOutcome.Accepted, Publication.Status: ActorCore.PublicationStatus.Pending },
                     $"the outside publication is accepted Pending while the owner is stopped ({admission.Outcome}, {admission.Reason})");
                 accepted = admission.Publication!;
                 var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, "ignored replay payload", options, token);
-                Sb7Require(replay.Outcome == Contract.AdmissionOutcome.Duplicate && replay.Publication == accepted,
+                Sb7Require(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate && replay.Publication == accepted,
                     "the pre-match replay returns the original pending receipt");
                 await using var db = open();
                 initialSequence = await db.Messages.Where(row => row.InboxScope == RootPublicEventTicket.Scope)
@@ -120,8 +119,8 @@ internal static partial class EngineAuthoredEventChecks
             else
             {
                 var replay = await ingress.SendAsync(scope, eventTarget, Sb7Outside, ActorCore.Kinds.Event, null, options, token);
-                Sb7Require(replay.Outcome == Contract.AdmissionOutcome.Duplicate &&
-                    replay.Publication == accepted! with { Status = Contract.PublicationStatus.Matched },
+                Sb7Require(replay.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
+                    replay.Publication == accepted! with { Status = ActorCore.PublicationStatus.Matched },
                     "the post-match replay returns Matched with the original outside incarnation");
             }
 
@@ -132,12 +131,12 @@ internal static partial class EngineAuthoredEventChecks
 
             async Task<ActorCore.ActorRef> StartAsync(string role, string id)
             {
-                var target = new Contract.Target.Start(new(model.Type, role, History: ActorCore.History.Minimal));
+                var target = new ActorCore.Target.Start(new(model.Type, role, History: ActorCore.History.Minimal));
                 while (true)
                 {
                     var result = await ingress.SendAsync(scope, target, id, ActorCore.Kinds.Start, cancellationToken: token);
-                    if (result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor }) return actor;
-                    if (result.Reason is not (Contract.RefusalReason.RateLimited or Contract.RefusalReason.NodeBusy or Contract.RefusalReason.InboxFull))
+                    if (result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor }) return actor;
+                    if (result.Reason is not (ActorCore.RefusalReason.RateLimited or ActorCore.RefusalReason.NodeBusy or ActorCore.RefusalReason.InboxFull))
                         throw new InvalidOperationException($"SB-7 {id} was refused ({result.Outcome}, {result.Reason}).");
                     await Task.Delay(result.RetryAfter ?? TimeSpan.FromMilliseconds(50), token);
                 }
@@ -184,7 +183,7 @@ internal static partial class EngineAuthoredEventChecks
         Sb7Require(recipients.Select(row => row.Reference).ToHashSet(StringComparer.Ordinal)
             .SetEquals(subscribers.Select(actor => actor.Id)), "the physical recipient lives equal the admitted subscriber set");
         recipients.Sort((left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
-        Sb7Require(publication.Status == (int)Contract.PublicationStatus.Matched && publication.LiveComplete &&
+        Sb7Require(publication.Status == (int)ActorCore.PublicationStatus.Matched && publication.LiveComplete &&
             publication.LiveThroughActor == recipients[^1].Id && publication.LiveThroughWait == Sb7Names[^1], "the publication is Matched at the exact final live wait");
 
         var receiptIds = await db.Database.SqlQuery<string>($"""

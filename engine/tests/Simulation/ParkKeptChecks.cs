@@ -18,13 +18,13 @@ internal static class ParkKeptChecks
             new WorkerOptions { Monotonic = () => now - initial });
         var worker = MakeOwner("park-first");
         Contract.IIngress edge = new InMemoryIngress(store, new Requests("park-first"), "park-first");
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
 
         await edge.SendAsync(scope, target, "older", "update", "ordinary input to remove",
-            options: new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
+            options: new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
         await Pump(owner);
         var row = store.Instances.Values.Single();
         var ordinary = store.Messages.Values.Single(message => message.Message.Id == "older");
@@ -32,9 +32,9 @@ internal static class ParkKeptChecks
             "ordinary done input retains its receipt without its payload");
         var offers = actor.Offers;
         var sameId = await edge.SendAsync(scope, target, "older", "update", "different payload",
-            options: new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
+            options: new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
         await Pump(owner);
-        check(sameId.Outcome == Contract.AdmissionOutcome.Duplicate && sameId.Actor == target.Actor && actor.Offers == offers,
+        check(sameId.Outcome == ActorCore.AdmissionOutcome.Duplicate && sameId.Actor == target.Actor && actor.Offers == offers,
             "a payload-free outside marker preserves duplicate admission without another actor turn");
 
         var poison = new Message("twin", new(row.Id), "poison", "private payload", TargetCreation: row.Creation).AsIssued();
@@ -55,7 +55,7 @@ internal static class ParkKeptChecks
 
         var priorOffers = actor.Offers;
         var admission = await edge.SendAsync(scope, target, "twin", "update", "late payload",
-            options: new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
+            options: new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
         var late = store.Messages.Values.Single(message => message.Message.Payload == "late payload").Message;
         var checkpoint = store.Instances[row.Id];
         fence = worker.Fences.Single();
@@ -74,13 +74,13 @@ internal static class ParkKeptChecks
             "a commit cannot keep a row and also put it on trial");
 
         await Pump(owner);
-        check(admission.Outcome == Contract.AdmissionOutcome.Accepted && late.InboxKey != poison.InboxKey && late.InboxKey != twin.InboxKey &&
+        check(admission.Outcome == ActorCore.AdmissionOutcome.Accepted && late.InboxKey != poison.InboxKey && late.InboxKey != twin.InboxKey &&
             Retained(late, "late payload", ParkKeepReason.Arrived) && actor.Offers == priorOffers &&
             (await new ActorList(store, 10).GetAsync(scope, target.Actor))?.Park == parked?.Park,
             "a late input with the same wire ID is kept as Arrived without entering the actor or replacing the Park");
 
         await edge.SendAsync(scope, target, "exhausted", "update", "exhausted payload",
-            options: new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
+            options: new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
         var exhausted = store.Messages.Values.Single(message => message.Message.Id == "exhausted");
         exhausted.Attempts = 3;
         await Pump(owner);
@@ -89,7 +89,7 @@ internal static class ParkKeptChecks
             "an exhausted late delivery is Consumed by the same Park on re-park");
 
         await edge.SendAsync(scope, target, "refused", "update", "refused payload",
-            options: new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
+            options: new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1)));
         var refused = store.Messages.Values.Single(message => message.Message.Id == "refused").Message;
         var refusals = 0;
         store.Refuses = candidate => candidate.Id == row.Id && ++refusals <= 2;
@@ -157,8 +157,8 @@ internal static class ParkKeptChecks
             });
         var first = Owner("discard-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node);
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await using var activation = (await new DurableHost([first]).ActivateAsync(0))!;
         await Pump(activation);
         await ingress.SendAsync(scope, target, "fault", "poison");
@@ -189,13 +189,13 @@ internal static class ParkKeptChecks
         await Pump(drainingActivation);
         var operators = new InMemoryIngress(store, replies, drainer.Node, (_, kind) => kind == ActorCore.Kinds.Discard);
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
         var denied = await ingress.SendAsync(scope, target, "ordinary-discard", ActorCore.Kinds.Discard, payload);
         var foreign = await operators.SendAsync(ContractScopes.Bind("foreign"), target, "cross-tenant",
             ActorCore.Kinds.Discard, payload);
         var missing = await operators.SendAsync(scope, target, "no-selection", ActorCore.Kinds.Discard);
-        check(denied.Outcome == Contract.AdmissionOutcome.Refused && foreign.Outcome == Contract.AdmissionOutcome.Refused &&
-            missing is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+        check(denied.Outcome == ActorCore.AdmissionOutcome.Refused && foreign.Outcome == ActorCore.AdmissionOutcome.Refused &&
+            missing is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
             "only a bound operator with a qualified Park selection can submit discard");
 
         var request = operators.RequestAsync(scope, target, "op", ActorCore.Kinds.Discard, payload, null,
@@ -245,8 +245,8 @@ internal static class ParkKeptChecks
         var stale = await operators.SendAsync(scope, target, "another-op", ActorCore.Kinds.Discard, payload);
         var repeatedRequest = await operators.RequestAsync(scope, target, "op", ActorCore.Kinds.Discard, payload, null,
             new(null, now + 100));
-        check(repeated.Outcome == Contract.AdmissionOutcome.Duplicate && repeatedRequest.Error == "repeat" &&
-            stale is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
+        check(repeated.Outcome == ActorCore.AdmissionOutcome.Duplicate && repeatedRequest.Error == "repeat" &&
+            stale is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection } &&
             store.Instances[id].ParkResolutionGeneration == 1,
             "after Complete the same operation is a duplicate and a new operation using the old selection is refused");
         await ingress.SendAsync(scope, target, "after-complete", "update");
@@ -321,9 +321,9 @@ internal static class ParkKeptChecks
         var label = $"P-6 {kind} at {phase}";
         var first = Owner("phase-first");
         await using var initialOwner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(initialOwner);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(initialOwner);
@@ -345,7 +345,7 @@ internal static class ParkKeptChecks
         if (!staged) return;
 
         probe.PausePages = phase == RecoveryPhase.Open;
-        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(first);
         if (phase == RecoveryPhase.Open)
             await Step(first);
@@ -446,10 +446,10 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (_, kind) => kind == ActorCore.Kinds.Recover || holdControl && kind == ActorCore.Kinds.Suspend);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(owner);
-        var shortWindow = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1));
+        var shortWindow = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(1));
         await ingress.SendAsync(scope, target, "fault", "poison", options: shortWindow);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "keep", "advance",
@@ -467,7 +467,7 @@ internal static class ParkKeptChecks
         if (!retained) return;
 
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        var command = Json.Write(new Contract.OperatorCommand(selection, Contract.RecoverMode.Resume));
+        var command = Json.Write(new ActorCore.OperatorCommand(selection, ActorCore.RecoverMode.Resume));
         if (throwOnOpen)
         {
             probe.ThrowOnRunningWithholds = true;
@@ -516,9 +516,9 @@ internal static class ParkKeptChecks
                     entry.TryGetProperty("Outcome", out var outcome) && outcome.GetString() == "recovered").ToArray();
             var oneOutcome = outcomes is [var recovery] && recovery.GetProperty("Operation").GetString() == "resume" &&
                 recovery.GetProperty("Restored").GetInt32() == 1 && recovery.GetProperty("Cleared").GetInt32() == 1;
-            check(result.Outcome == Contract.AdmissionOutcome.Accepted &&
-                retry is { Outcome: Contract.AdmissionOutcome.Duplicate } && retry.Actor == started.Actor &&
-                again is { Outcome: Contract.AdmissionOutcome.Duplicate } && again.Actor == started.Actor &&
+            check(result.Outcome == ActorCore.AdmissionOutcome.Accepted &&
+                retry is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && retry.Actor == started.Actor &&
+                again is { Outcome: ActorCore.AdmissionOutcome.Duplicate } && again.Actor == started.Actor &&
                 next.Fences.Single().Epoch > originalEpoch && opens == 1 &&
                 ended.ParkRecovery is null && ended.ParkResolutionGeneration == opened.ParkResolutionGeneration &&
                 oneOutcome && probe.RecoveredArrivals == 1,
@@ -534,7 +534,7 @@ internal static class ParkKeptChecks
             if (!delayed) return;
             var suspend = await ingress.SendAsync(scope, target, "suspend", ActorCore.Kinds.Suspend);
             await Pump(owner);
-            check(suspend.Outcome == Contract.AdmissionOutcome.Accepted && probe.SuspendOffers == 1,
+            check(suspend.Outcome == ActorCore.AdmissionOutcome.Accepted && probe.SuspendOffers == 1,
                 "a held command is not repeatedly offered without a fresh stimulus");
             await ingress.SendAsync(scope, target, "still-withheld", "late");
             await Pump(owner);
@@ -570,7 +570,7 @@ internal static class ParkKeptChecks
         }
         if (faultOnAdvance)
         {
-            check(result.Outcome == Contract.AdmissionOutcome.Accepted &&
+            check(result.Outcome == ActorCore.AdmissionOutcome.Accepted &&
                 restored is { Park: null, EndedAt: not null, Row: { Status: InstanceStatus.Faulted, ParkRecovery: null } } &&
                 probe.RecoveredArrivals == 1 && store.Messages.Values.All(row => row.KeptBy is null),
                 "a model that ends Faulted can finish recovery and clear the kept suffix");
@@ -584,7 +584,7 @@ internal static class ParkKeptChecks
                 "the turn consuming the last held cohort member clears the durable mark");
             return;
         }
-        check(result.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(result.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             restored is { Park: null, Row: { Status: InstanceStatus.Running, State: "advanced" } } &&
             probe.PoisonOffers == 1 && probe.RecoveredArrivals == 1 &&
             !store.Messages.Values.Any(row => row.KeptBy is not null || row.Message.Kind == Kinds.ParkExpiry),
@@ -618,8 +618,8 @@ internal static class ParkKeptChecks
         var first = MakeWorker("terminal-first", 1024, cut);
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(owner);
@@ -630,7 +630,7 @@ internal static class ParkKeptChecks
 
         var parked = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!;
         await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked.Selection!, Contract.RecoverMode.Resume)));
+            Json.Write(new ActorCore.OperatorCommand(parked.Selection!, ActorCore.RecoverMode.Resume)));
         if (cutAfter is not null)
         {
             for (var pass = 0; pass < 16 && !interrupted; pass++) { now += 11; await Pump(owner); }
@@ -731,13 +731,13 @@ internal static class ParkKeptChecks
         });
         var first = Owner("ended-delete-first");
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        var root = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "root", null)), "parent", ActorCore.Kinds.Start);
-        var parent = new Contract.Target.Ref(root.Actor!.Value);
+        var root = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "root", null)), "parent", ActorCore.Kinds.Start);
+        var parent = new ActorCore.Target.Ref(root.Actor!.Value);
         var parentId = store.FoundationTarget(scope.Tenant, parent.Actor.Id)!.Id;
         await Pump(active);
         await ingress.SendAsync(scope, parent, "spawn", "spawn");
         await Pump(active);
-        var target = new Contract.Target.Ref(probe.Child!.Value);
+        var target = new ActorCore.Target.Ref(probe.Child!.Value);
         var id = Checkpoint().Row.Id;
         string? descendant = null;
         if (thenDelete || withRegistry)
@@ -759,7 +759,7 @@ internal static class ParkKeptChecks
             var previousPark = (await reads.GetAsync(scope, target.Actor))!.Selection!;
             QueueTerminate(previousPark);
             await ingress.SendAsync(scope, target, "earlier-recovery", ActorCore.Kinds.Recover,
-                Json.Write(new Contract.OperatorCommand(previousPark, Contract.RecoverMode.Resume)));
+                Json.Write(new ActorCore.OperatorCommand(previousPark, ActorCore.RecoverMode.Resume)));
             await Pump(active);
             if (Checkpoint() is not { Park: null, Row.Status: InstanceStatus.Running })
             {
@@ -782,7 +782,7 @@ internal static class ParkKeptChecks
         var park = (await reads.GetAsync(scope, target.Actor))!.Selection!;
         if (endedTerminate == EndedTerminate.Selected) QueueTerminate(park);
         await ingress.SendAsync(scope, target, "resume-ended-delete", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(park, Contract.RecoverMode.Resume)));
+            Json.Write(new ActorCore.OperatorCommand(park, ActorCore.RecoverMode.Resume)));
         await Step(first);
         for (var pass = 0; pass < 5 && Checkpoint().Row.Status == InstanceStatus.Running; pass++)
             await Step(first);
@@ -848,16 +848,16 @@ internal static class ParkKeptChecks
         }
 
         var selection = (await reads.GetAsync(scope, target.Actor))!.Selection!;
-        var invalid = await ingress.SendAsync(scope, target, "old-park-delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(park)));
-        var oldRejected = invalid is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection };
+        var invalid = await ingress.SendAsync(scope, target, "old-park-delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(park)));
+        var oldRejected = invalid is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection };
         var owns = thenDelete && !competes;
-        var command = new Contract.OperatorCommand(owns ? park : selection, ThenDelete: owns, ExpectedTarget: owns ? target.Actor : null);
+        var command = new ActorCore.OperatorCommand(owns ? park : selection, ThenDelete: owns, ExpectedTarget: owns ? target.Actor : null);
         var admitted = await ingress.SendAsync(scope, target, "after-end-delete",
             owns ? ActorCore.Kinds.Terminate : ActorCore.Kinds.Delete, Json.Write(command));
         await Step(first);
         var attached = Checkpoint();
         var deletion = new ParkRecoveryDeletion("after-end-delete", command.Selection, owns);
-        var preserves = oldRejected && admitted.Outcome == Contract.AdmissionOutcome.Accepted &&
+        var preserves = oldRejected && admitted.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             attached.Terminal == ended.Terminal && attached.Row == (ended.Row with
             {
                 Revision = ended.Row.Revision + 1,
@@ -873,11 +873,11 @@ internal static class ParkKeptChecks
             "public point and list reads show Delete attached to the ended recovery");
 
         probe.ProtectAfterRecoveryEnd = true;
-        var secondCommand = new Contract.OperatorCommand(competes ? park : selection,
+        var secondCommand = new ActorCore.OperatorCommand(competes ? park : selection,
             ThenDelete: competes, ExpectedTarget: competes ? target.Actor : null);
         var second = ingress.RequestAsync(scope, target, "competing-ended-delete",
             competes ? ActorCore.Kinds.Terminate : ActorCore.Kinds.Delete,
-            Json.Write(secondCommand), null, new Contract.RequestOptions(null, now + 1_000)).AsTask();
+            Json.Write(secondCommand), null, new ActorCore.RequestOptions(null, now + 1_000)).AsTask();
         await Step(first);
         var competing = await second.WaitAsync(TimeSpan.FromSeconds(5));
         var expectedAfter = competes ? attached.Row with { Revision = attached.Row.Revision + 1, Children = null } : attached.Row;
@@ -956,10 +956,10 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Delete);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "parent", ActorCore.Kinds.Start);
-        var parent = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "parent", ActorCore.Kinds.Start);
+        var parent = new ActorCore.Target.Ref(birth.Actor!.Value);
         await Pump(owner);
-        var children = new List<Contract.Target.Ref>();
+        var children = new List<ActorCore.Target.Ref>();
         if (!ordinaryEnd) await Spawn();
         if (holdNotices) await Spawn();
         await ingress.SendAsync(scope, parent, "park", "poison");
@@ -976,7 +976,7 @@ internal static class ParkKeptChecks
         else await Pump(owner);
         var reader = new ActorList(store, 10);
         var parked = (await reader.GetAsync(scope, parent.Actor))!;
-        await ingress.SendAsync(scope, parent, "resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked.Selection!)));
+        await ingress.SendAsync(scope, parent, "resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(parked.Selection!)));
         if (holdNotices)
         {
             var id = store.ReadFoundationActor(scope.Tenant, parent.Actor.Id).Actor!.Row.Id;
@@ -1005,7 +1005,7 @@ internal static class ParkKeptChecks
             check(probe.HeldChildOffers >= 2 && probe.TerminalQueryOffer.SequenceEqual(["terminal-query"]),
                 "two held child notices settle alone and do not consume the queued terminal query");
         var selected = (await reader.GetAsync(scope, parent.Actor))!.Selection!;
-        await ingress.SendAsync(scope, parent, "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(selected)));
+        await ingress.SendAsync(scope, parent, "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(selected)));
         await Pump(owner);
         check(store.Instances[terminal.Row.Id].Retired, "the settled child no longer protects the parent from a qualified delete");
 
@@ -1054,17 +1054,17 @@ internal static class ParkKeptChecks
         });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "fault");
         await Pump(owner);
         var parked = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
         var admitted = await ingress.SendAsync(scope, target, "invalid-plan", ActorCore.Kinds.Recover, payload);
         await Pump(owner);
-        var intact = admitted.Outcome == Contract.AdmissionOutcome.Accepted && store.Instances[parked.Row.Id] == parked.Row &&
+        var intact = admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[parked.Row.Id] == parked.Row &&
             store.Messages.Values.Any(row => row.Message.Id == "invalid-plan" && row.Done) &&
             store.Messages.Values.All(row => row.Message.Kind != Kinds.Drain);
         check(intact, "a null timer entry refuses Resume inside the worker and leaves the exact Park checkpoint intact");
@@ -1155,7 +1155,7 @@ internal static class ParkKeptChecks
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var reference = store.AdmitFoundationStart(scope.Tenant, new Message("start", InstanceRef.In(0, "lost-step"), Kinds.Start,
             Start: new StartSpec(probe.Type, "ready", null, Creation: new(1, 0, "start")), TargetCreation: 1))!;
-        var target = new Contract.Target.Ref(new ActorCore.ActorRef(reference));
+        var target = new ActorCore.Target.Ref(new ActorCore.ActorRef(reference));
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "fault");
         await Pump(owner);
@@ -1164,7 +1164,7 @@ internal static class ParkKeptChecks
         for (var index = 0; index < count; index++)
             await StoreMatchedEvent(store, scope, "approval", $"owed-{index:D3}", "payload", now + 20);
         var mark = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(mark)));
+        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(mark)));
         await worker.PollAsync();
         await worker.LoadAsync();
         await worker.FlushAsync();
@@ -1292,8 +1292,8 @@ internal static class ParkKeptChecks
             });
         var worker = NewOwner("first-catch-up");
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard);
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "fault");
@@ -1303,7 +1303,7 @@ internal static class ParkKeptChecks
         var count = recoverAfterFailure ? 171 : 1;
         for (var index = 0; index < count; index++)
             await StoreMatchedEvent(store, scope, "approval", $"kept-{index:D4}", "owed", now + 20);
-        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(before)));
+        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(before)));
         await worker.PollAsync();
         await worker.LoadAsync();
         await worker.FlushAsync();
@@ -1383,7 +1383,7 @@ internal static class ParkKeptChecks
             injectRecoveryFailures = false;
             var selection = (await new ActorList(store, 5).GetAsync(scope, target.Actor))!.Selection!;
             var resolution = discard ? ActorCore.Kinds.Discard : ActorCore.Kinds.Recover;
-            await ingress.SendAsync(scope, target, "resolve-old-meet", resolution, Json.Write(new Contract.OperatorCommand(selection)));
+            await ingress.SendAsync(scope, target, "resolve-old-meet", resolution, Json.Write(new ActorCore.OperatorCommand(selection)));
             for (var pass = 0; pass < 4; pass++)
             {
                 await Pump(successor);
@@ -1441,13 +1441,13 @@ internal static class ParkKeptChecks
         worker = MakeWorker("recover-kept-event");
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "fault");
         await Pump(owner);
         var parked = await new ActorList(store, 10).GetAsync(scope, target.Actor);
-        var publisher = new Contract.Target.Event(probePageWork ? "Approval" : "approval");
+        var publisher = new ActorCore.Target.Event(probePageWork ? "Approval" : "approval");
         string[] expected = [.. Enumerable.Range(0, count).Select(index => $"owed-{index:D4}")];
         foreach (var eventId in expected)
             await StoreMatchedEvent(store, scope, publisher.CorrelationKey, eventId,
@@ -1459,8 +1459,8 @@ internal static class ParkKeptChecks
             var original = store.FoundationEvents[key];
             now += 21;
             var retry = await ingress.SendAsync(scope, publisher, expected[0], ActorCore.Kinds.Event, "replacement",
-                new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20)));
-            check(retry.Outcome == Contract.AdmissionOutcome.Duplicate && store.FoundationEvents[key] == original,
+                new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20)));
+            check(retry.Outcome == ActorCore.AdmissionOutcome.Duplicate && store.FoundationEvents[key] == original,
                 "a retry after the window leaves the unswept publication intact before there is any coverage");
             now = initial;
         }
@@ -1477,7 +1477,7 @@ internal static class ParkKeptChecks
             now = initial;
         }
 
-        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked!.Selection!)));
+        await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(parked!.Selection!)));
         var id = store.Instances.Values.Single().Id;
         await worker.PollAsync();
         await worker.LoadAsync();
@@ -1504,7 +1504,7 @@ internal static class ParkKeptChecks
         {
             firstPublication = store.FoundationEvents.Values.Single();
             var duplicate = await ingress.SendAsync(scope, publisher, firstPublication.Id, ActorCore.Kinds.Event, "replacement");
-            check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && store.FoundationEvents.Values.Single() == firstPublication,
+            check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && store.FoundationEvents.Values.Single() == firstPublication,
                 "an outside retry after receipt expiry preserves the covered publication and its incarnation");
         }
 
@@ -1594,7 +1594,7 @@ internal static class ParkKeptChecks
             var fresh = await ingress.SendAsync(scope, publisher, firstPublication.Id, ActorCore.Kinds.Event, "replacement");
             var secondPublication = store.FoundationEvents.Values.SingleOrDefault();
             await Complete(owner);
-            check(fresh.Outcome == Contract.AdmissionOutcome.Accepted && secondPublication is not null &&
+            check(fresh.Outcome == ActorCore.AdmissionOutcome.Accepted && secondPublication is not null &&
                 secondPublication.FoundationIncarnation != firstPublication.FoundationIncarnation &&
                 probe.Payloads.SequenceEqual(["payload", "replacement"]),
                 "after sweep the outside key admits a fresh incarnation and delivers its own payload");
@@ -1655,8 +1655,8 @@ internal static class ParkKeptChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(result.Actor!.Value);
+        var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(result.Actor!.Value);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(owner);
@@ -1689,11 +1689,11 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node,
             (_, kind) => kind == ActorCore.Kinds.Discard);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         await Pump(active);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(started.Actor!.Value), "spawn-child", "spawn");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(started.Actor!.Value), "spawn-child", "spawn");
         await Pump(active);
-        var target = new Contract.Target.Ref(probe.Child!.Value);
+        var target = new ActorCore.Target.Ref(probe.Child!.Value);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(active);
         var firstPark = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
@@ -1749,7 +1749,7 @@ internal static class ParkKeptChecks
         if (manual)
         {
             var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-            await ingress.SendAsync(scope, target, "discard", ActorCore.Kinds.Discard, Json.Write(new Contract.OperatorCommand(selection)));
+            await ingress.SendAsync(scope, target, "discard", ActorCore.Kinds.Discard, Json.Write(new ActorCore.OperatorCommand(selection)));
         }
         else
         {
@@ -1844,9 +1844,9 @@ internal static class ParkKeptChecks
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Terminate);
         var first = Owner("interrupted-first", 32);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(owner);
@@ -1855,7 +1855,7 @@ internal static class ParkKeptChecks
         await ingress.SendAsync(scope, target, "suffix", "advance");
         await Pump(owner);
         var selection = (await new ActorList(store, 5).GetAsync(scope, actor))!.Selection;
-        var command = Json.Write(new Contract.OperatorCommand(selection));
+        var command = Json.Write(new ActorCore.OperatorCommand(selection));
         probe.PausePages = true;
         await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, command);
         await Step(first);
@@ -1928,9 +1928,9 @@ internal static class ParkKeptChecks
         var label = $"P-4(2a) {(ended ? "ended" : "running")} recovery";
         var first = Owner("recall-first", 32);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         await Pump(owner);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(owner);
@@ -1946,7 +1946,7 @@ internal static class ParkKeptChecks
         await Pump(owner);
         var selection = (await new ActorList(store, 5).GetAsync(scope, actor))!.Selection;
         probe.PausePages = !ended;
-        await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(first);
         var opened = Read().Row.ParkRecovery is not null && !store.Messages.ContainsKey(oldKey) &&
             store.FoundationExpiry(Read().Row) is { Armed: null };
@@ -2020,9 +2020,9 @@ internal static class ParkKeptChecks
         var label = interrupt ? "P-4(2b) expiry after re-park" : "P-4(3) expiry at a new Park";
         var first = Owner("capture-expiry");
         await using var originalOwner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         var id = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         await Pump(originalOwner);
         await ingress.SendAsync(scope, target, "fault", "poison");
@@ -2041,9 +2041,9 @@ internal static class ParkKeptChecks
             await Pump(originalOwner);
         }
         var selection = (await new ActorList(store, 5).GetAsync(scope, actor))!.Selection;
-        var resume = await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+        var resume = await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         await Step(first);
-        var recalled = resume.Outcome == Contract.AdmissionOutcome.Accepted && Read().Row.ParkRecovery is not null &&
+        var recalled = resume.Outcome == ActorCore.AdmissionOutcome.Accepted && Read().Row.ParkRecovery is not null &&
             store.FoundationExpiry(Read().Row) is { Armed: null } && !store.Messages.ContainsKey(oldKey);
         check(recalled, $"{label}: Open recalls the old timer before its original deadline");
         if (!recalled) return;
@@ -2139,9 +2139,9 @@ internal static class ParkKeptChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         await Pump(active);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(started.Actor!.Value), "fault", "poison");
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(started.Actor!.Value), "fault", "poison");
         await active.WokenAsync(null);
         for (var i = 0; i < 12; i++) await active.RunAsync();
         var finished = store.ReadFoundationActor(scope.Tenant, started.Actor.Value.Id).Actor!;
@@ -2162,8 +2162,8 @@ internal static class ParkKeptChecks
         var first = Owner("expiry-clock-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(active);
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(active);
@@ -2231,14 +2231,14 @@ internal static class ParkKeptChecks
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (_, kind) => kind is ActorCore.Kinds.Discard or ActorCore.Kinds.Delete or ActorCore.Kinds.Terminate);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var created = new Contract.Target.Start(new(probe.Type, "ready", null));
+        var created = new ActorCore.Target.Start(new(probe.Type, "ready", null));
         var a = (await edge.SendAsync(scope, created, "start-a", ActorCore.Kinds.Start)).Actor!.Value;
         var b = (await edge.SendAsync(scope, created, "start-b", ActorCore.Kinds.Start)).Actor!.Value;
         var foreign = ContractScopes.Bind("another-tenant");
         var c = (await edge.SendAsync(foreign, created, "start-a", ActorCore.Kinds.Start)).Actor!.Value;
-        var targetA = new Contract.Target.Ref(a);
-        var targetB = new Contract.Target.Ref(b);
-        var targetC = new Contract.Target.Ref(c);
+        var targetA = new ActorCore.Target.Ref(a);
+        var targetB = new ActorCore.Target.Ref(b);
+        var targetC = new ActorCore.Target.Ref(c);
         await Pump(owner);
         await edge.SendAsync(scope, targetA, "selected", "poison");
         await edge.SendAsync(scope, targetB, "fault-b", "poison");
@@ -2253,33 +2253,33 @@ internal static class ParkKeptChecks
         if (!pinned) return;
 
         var selection = (await new ActorList(store, 10).GetAsync(scope, a))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selection));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selection));
         var other = await edge.SendAsync(scope, targetB, "swapped", ActorCore.Kinds.Discard, payload);
         var own = await edge.SendAsync(scope, targetA, "selected", ActorCore.Kinds.Discard, payload);
         var swappedDelete = await edge.SendAsync(scope, targetB, "selected", ActorCore.Kinds.Delete, payload);
         var swappedTerminate = await edge.SendAsync(scope, targetB, "selected", ActorCore.Kinds.Terminate, payload);
-        check(swappedDelete is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection, Actor: null } &&
-            swappedTerminate is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection, Actor: null },
+        check(swappedDelete is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection, Actor: null } &&
+            swappedTerminate is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection, Actor: null },
             "the tenant receipt cannot turn an invalid delete or terminate selection into a duplicate");
         var list = new ActorList(store, 10);
         var selectionB = (await list.GetAsync(scope, b))!.Selection!;
         var selectionC = (await list.GetAsync(foreign, c))!.Selection!;
         var retargeted = await edge.SendAsync(scope, targetB, "selected", ActorCore.Kinds.Discard,
-            Json.Write(new Contract.OperatorCommand(selectionB)));
+            Json.Write(new ActorCore.OperatorCommand(selectionB)));
         var independent = await edge.SendAsync(foreign, targetC, "selected", ActorCore.Kinds.Discard,
-            Json.Write(new Contract.OperatorCommand(selectionC)));
+            Json.Write(new ActorCore.OperatorCommand(selectionC)));
         await Pump(owner);
         var expiredDelete = await edge.SendAsync(scope, targetA, "selected", ActorCore.Kinds.Delete, payload);
         var expiredTerminate = await edge.SendAsync(scope, targetA, "selected", ActorCore.Kinds.Terminate, payload);
-        check(expiredDelete is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
-            expiredTerminate is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+        check(expiredDelete is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection } &&
+            expiredTerminate is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
             "a discard receipt does not make a resolved Park selection current for delete or terminate");
-        check(retargeted is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var first } && first == a &&
-            independent.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(retargeted is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var first } && first == a &&
+            independent.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             store.ReadFoundationActor(foreign.Tenant, c.Id).Actor is { Row.ParkDiscarded: true },
             "an operator id pins the first target in its tenant independently of ordinary sends and other tenants");
-        check(other is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection } &&
-            own.Outcome == Contract.AdmissionOutcome.Accepted && store.Instances[parkedA.Row.Id].ParkDiscarded &&
+        check(other is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection } &&
+            own.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[parkedA.Row.Id].ParkDiscarded &&
             store.Instances[parkedB.Row.Id] == parkedB.Row &&
             store.Messages.Values.Any(row => row.Message.Target.Id == parkedB.Row.Id && row.KeptBy == ParkKeepReason.Consumed),
             "a same-tenant Park selection can discard only the actor that issued it");
@@ -2522,28 +2522,28 @@ internal static class ParkKeptChecks
         await CheckRestartedJob(timed: false, check, crossPark: true);
         await CheckInterruptedPendingRestart(check);
         await ParkJobGenerationChecks.Run(check);
-        await CheckRetryConsumedResult(Contract.RecoverMode.Resume, check);
-        await CheckRetryConsumedResult(Contract.RecoverMode.RetryAll, check);
-        await CheckRetryConsumedResult(Contract.RecoverMode.Retry, check);
-        await CheckRetryConsumedResult(Contract.RecoverMode.Retry, check, wide: true);
+        await CheckRetryConsumedResult(ActorCore.RecoverMode.Resume, check);
+        await CheckRetryConsumedResult(ActorCore.RecoverMode.RetryAll, check);
+        await CheckRetryConsumedResult(ActorCore.RecoverMode.Retry, check);
+        await CheckRetryConsumedResult(ActorCore.RecoverMode.Retry, check, wide: true);
         await CheckPendingJobAfterPark(check);
         await CheckRetryConsumedTicket(check);
         await CheckRetryConsumedTicket(check, timed: true);
         await CheckRetryConsumedTicket(check, timed: true, endBeforeTicket: true);
         await CheckRetryConsumedTicket(check, timed: true, endBeforeTicket: true, releaseTicketBeforeEnd: true);
         await CheckRetryConsumedTicket(check, timed: true, endBeforeTicket: true, restartAtOpen: true);
-        await CheckRetryConsumedTicket(check, mode: Contract.RecoverMode.Retry);
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry);
+        await CheckRetryConsumedTicket(check, mode: ActorCore.RecoverMode.Retry);
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry);
         await CheckRetryConsumedTicket(check, timed: true, missingDeadline: true);
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry, missingDeadline: true);
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry, missingDeadline: true, doneDeadlineMarker: true);
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry, missingDeadline: true,
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry, missingDeadline: true);
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry, missingDeadline: true, doneDeadlineMarker: true);
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry, missingDeadline: true,
             alterTicket: (ticket, foreignTimer) => ticket with { Timer = foreignTimer });
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry, missingDeadline: true,
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry, missingDeadline: true,
             alterTicket: (ticket, _) => ticket with { Deadline = null });
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.RetryAll, missingDeadline: true,
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.RetryAll, missingDeadline: true,
             alterTicket: (ticket, _) => ticket with { Deadline = null, Timer = null });
-        await CheckRetryConsumedTicket(check, timed: true, mode: Contract.RecoverMode.Retry, missingDeadline: true,
+        await CheckRetryConsumedTicket(check, timed: true, mode: ActorCore.RecoverMode.Retry, missingDeadline: true,
             alterTicket: (ticket, _) => ticket with { Key = "earlier-job" });
     }
 
@@ -2559,9 +2559,9 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests("pending-job-restart"), "pending-job-restart", (_, kind) => kind == ActorCore.Kinds.Recover);
         var first = Worker("original-job");
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var birth = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
+        var birth = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready")), "birth", ActorCore.Kinds.Start);
         var actor = birth.Actor!.Value;
-        var target = new Contract.Target.Ref(actor);
+        var target = new ActorCore.Target.Ref(actor);
         var id = store.FoundationTarget(scope.Tenant, actor.Id)!.Id;
         await Pump(owner);
         var original = Row();
@@ -2585,7 +2585,7 @@ internal static class ParkKeptChecks
         await Step(next);
         var opened = Row();
         var generation = JobRegistry.Generation(opened, key);
-        if (accepted.Outcome != Contract.AdmissionOutcome.Accepted || generation is not { } current ||
+        if (accepted.Outcome != ActorCore.AdmissionOutcome.Accepted || generation is not { } current ||
             opened.ParkRecovery is null || opened.ParkRestartedJobs is null)
         {
             check(false, "D-4 the first Open durably restarts the job before handing off the poison input");
@@ -2616,7 +2616,7 @@ internal static class ParkKeptChecks
         store.Messages.Values.Single(row => row.Message.Id == "open-second").Seq = newTicket!.Seq - 1;
         await Step(next);
         var reopened = Row();
-        var preserved = retried.Outcome == Contract.AdmissionOutcome.Accepted && reopened.ParkRecovery is not null &&
+        var preserved = retried.Outcome == ActorCore.AdmissionOutcome.Accepted && reopened.ParkRecovery is not null &&
             reopened.ParkRestartedJobs == opened.ParkRestartedJobs && reopened.NextJobGeneration == opened.NextJobGeneration &&
             JobRegistry.Generation(reopened, key) == current && store.Messages.GetValueOrDefault(restartedKey) == newTicket &&
             newTicket is { Done: false } && store.Messages.Values.Count(row => !row.Done && row.Message.Kind == Kinds.Job) == 1;
@@ -2642,10 +2642,10 @@ internal static class ParkKeptChecks
         InMemoryStore.ActorCheckpoint Read() => store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
         Worker Worker(string node) => new(node, 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => now - initial, MaxAttempts = attempts });
-        async Task<Contract.Admission> Recover(string operation)
+        async Task<ActorCore.Admission> Recover(string operation)
         {
             var selection = (await new ActorList(store, 5).GetAsync(scope, actor))!.Selection;
-            return await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+            return await ingress.SendAsync(scope, target, operation, ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
         }
         async Task Step(Worker worker)
         {
@@ -2696,8 +2696,8 @@ internal static class ParkKeptChecks
             new WorkerOptions { Horizon = TimeSpan.Zero, Monotonic = () => now - initial });
         var first = MakeOwner("before-restart");
         var edge = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
         await Pump(owner);
         var row = store.Instances.Values.Single();
@@ -2739,7 +2739,7 @@ internal static class ParkKeptChecks
         }
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
         var admitted = await edge.SendAsync(scope, target, "restart-operation", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(selection)));
+            Json.Write(new ActorCore.OperatorCommand(selection)));
         await successor.PollAsync();
         await successor.LoadAsync();
         await successor.FlushAsync();
@@ -2756,7 +2756,7 @@ internal static class ParkKeptChecks
         var open = store.Instances[row.Id];
         var generation = oldGeneration + 1;
         var currentKey = InboxKey.Ticket(row.Id, key, row.Creation, generation);
-        var restarted = admitted.Outcome == Contract.AdmissionOutcome.Accepted && open.ParkRecovery is not null &&
+        var restarted = admitted.Outcome == ActorCore.AdmissionOutcome.Accepted && open.ParkRecovery is not null &&
             open.ParkRestartedJobs is not null && JobRegistry.Generation(open, key) == generation && open.NextJobGeneration == generation + 1 &&
             store.Messages.GetValueOrDefault(currentKey) is { Done: false, Seen: 0, ReleasedBy: null } job &&
             job.Message.Read<JobTicket>().Arguments == recipe && actor.Entries == 1;
@@ -2827,7 +2827,7 @@ internal static class ParkKeptChecks
             check(secondPark, "D-2(b) a second Park of the same creation keeps its current job beside the first Park's unexpired Done marker");
             if (!secondPark) return;
             selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-            await edge.SendAsync(scope, target, "restart-later-park", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(selection)));
+            await edge.SendAsync(scope, target, "restart-later-park", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(selection)));
             attemptedRestart = null;
             await later.PollAsync();
             await later.LoadAsync();
@@ -2870,7 +2870,7 @@ internal static class ParkKeptChecks
         }
     }
 
-    private static async Task CheckRetryConsumedResult(Contract.RecoverMode mode, Action<bool, string> check, bool wide = false)
+    private static async Task CheckRetryConsumedResult(ActorCore.RecoverMode mode, Action<bool, string> check, bool wide = false)
     {
         var now = 1_701_400_013_000L;
         var store = new InMemoryStore(1, () => now);
@@ -2882,9 +2882,9 @@ internal static class ParkKeptChecks
         var scope = ContractScopes.Bind(wide ? new string('t', 64) : "retry-job-result");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var spec = new ActorCore.StartSpec(probe.Type, "ready");
-        Contract.Target start = wide ? new Contract.Target.Key(new string('k', limit), spec) : new Contract.Target.Start(spec);
+        ActorCore.Target start = wide ? new ActorCore.Target.Key(new string('k', limit), spec) : new ActorCore.Target.Start(spec);
         var begun = await ingress.SendAsync(scope, start, "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(begun.Actor!.Value);
+        var target = new ActorCore.Target.Ref(begun.Actor!.Value);
         await Pump(owner);
         var row = store.Instances.Values.Single();
         var driver = worker.JobCompletion(row.Id, jobKey, row.Creation)!;
@@ -2898,7 +2898,7 @@ internal static class ParkKeptChecks
         check(kept, "a fault while applying an authenticated timed result keeps the result as Consumed");
         if (!kept) return;
 
-        var handles = mode == Contract.RecoverMode.Retry
+        var handles = mode == ActorCore.RecoverMode.Retry
             ? new[] { store.SealFoundationKeptHandle(scope.Tenant, target.Actor.Id, resultKey)! }
             : null;
         if (wide)
@@ -2910,25 +2910,25 @@ internal static class ParkKeptChecks
                 "S-2 maximum caller and job names produce a bounded handle for the full issued key at the page head");
         }
         var admitted = await ingress.SendAsync(scope, target, "resume", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(parked!.Selection!, mode, handles)));
+            Json.Write(new ActorCore.OperatorCommand(parked!.Selection!, mode, handles)));
         for (var index = 0; index < 3; index++)
         {
             now += 11;
             await Pump(owner);
         }
         var recovered = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
-        check(admitted.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(admitted.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             recovered is { Park: null, Row: { Status: InstanceStatus.Running, Jobs: null, ParkRecovery: null } } && probe.Entries == 1 &&
-            (mode == Contract.RecoverMode.Resume ? probe.Completions == 0 : probe.Completions == 1 && probe.Result == "original"),
+            (mode == ActorCore.RecoverMode.Resume ? probe.Completions == 0 : probe.Completions == 1 && probe.Result == "original"),
             wide ? "S-2 Retry completes after delivering the wide job result once" :
-                $"{mode} {(mode == Contract.RecoverMode.Resume ? "clears" : "replays")} the consumed result without executing its job again");
-        if (mode != Contract.RecoverMode.Resume) return;
+                $"{mode} {(mode == ActorCore.RecoverMode.Resume ? "clears" : "replays")} the consumed result without executing its job again");
+        if (mode != ActorCore.RecoverMode.Resume) return;
 
         await ingress.SendAsync(scope, target, "park-again", "fault");
         await Pump(owner);
         var later = await new ActorList(store, 10).GetAsync(scope, target.Actor);
         await ingress.SendAsync(scope, target, "resume-again", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(later!.Selection!)));
+            Json.Write(new ActorCore.OperatorCommand(later!.Selection!)));
         for (var index = 0; index < 3; index++)
         {
             now += 11;
@@ -2951,8 +2951,8 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node, (_, kind) => kind == ActorCore.Kinds.Recover);
         var scope = ContractScopes.Bind("resume-pending-job");
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var begun = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(begun.Actor!.Value);
+        var begun = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(begun.Actor!.Value);
         await Pump(owner);
         var row = store.Instances.Values.Single();
         var ticketKey = InboxKey.Ticket(row.Id, "background", row.Creation);
@@ -2969,7 +2969,7 @@ internal static class ParkKeptChecks
         check(queued, "the same owner parks while its job callback is queued and the ticket remains pending");
         if (!queued) return;
 
-        await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new Contract.OperatorCommand(parked!.Selection!)));
+        await ingress.SendAsync(scope, target, "recover", ActorCore.Kinds.Recover, Json.Write(new ActorCore.OperatorCommand(parked!.Selection!)));
         // Independent acceptance clocks can assign a command a lower order key than an outstanding ticket.
         var command = store.Messages.Values.Single(item => item.Message.Id == "recover");
         command.Seq = ticket.Seq - 1;
@@ -3014,7 +3014,7 @@ internal static class ParkKeptChecks
 
     private static async Task CheckRetryConsumedTicket(Action<bool, string> check, bool timed = false,
         bool endBeforeTicket = false, bool releaseTicketBeforeEnd = false, bool restartAtOpen = false,
-        Contract.RecoverMode mode = Contract.RecoverMode.RetryAll, bool missingDeadline = false, bool doneDeadlineMarker = false,
+        ActorCore.RecoverMode mode = ActorCore.RecoverMode.RetryAll, bool missingDeadline = false, bool doneDeadlineMarker = false,
         Func<JobTicket, string, JobTicket>? alterTicket = null)
     {
         var now = 1_701_400_014_100L;
@@ -3032,8 +3032,8 @@ internal static class ParkKeptChecks
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node,
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Delete);
         await using var owner = (await new DurableHost([first]).ActivateAsync(0))!;
-        var started = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(started.Actor!.Value);
+        var started = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(started.Actor!.Value);
         await Pump(owner);
         var row = store.Instances.Values.Single();
         var key = InboxKey.Ticket(row.Id, "background", row.Creation);
@@ -3103,12 +3103,12 @@ internal static class ParkKeptChecks
             var recipe = alterTicket(ticket.Message.Read<JobTicket>(), alteredDeadline.Id);
             ticket.Message = ticket.Message with { Payload = Json.Write(recipe) };
         }
-        var handles = mode == Contract.RecoverMode.Retry
+        var handles = mode == ActorCore.RecoverMode.Retry
             ? new[] { store.SealFoundationKeptHandle(scope.Tenant, target.Actor.Id, key)! }
             : null;
         await ingress.SendAsync(scope, target, "retry", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(view!.Selection!,
-                restartAtOpen ? Contract.RecoverMode.Resume : mode, handles)));
+            Json.Write(new ActorCore.OperatorCommand(view!.Selection!,
+                restartAtOpen ? ActorCore.RecoverMode.Resume : mode, handles)));
         await Pump(next);
         if (alterTicket is not null)
         {
@@ -3136,7 +3136,7 @@ internal static class ParkKeptChecks
                     $"the terminal page clears the {disposition} ticket, its pending deadline and job registration together");
                 var terminal = await new ActorList(store, 10).GetAsync(scope, target.Actor);
                 await ingress.SendAsync(scope, target, "delete-after-kept-ticket", ActorCore.Kinds.Delete,
-                    Json.Write(new Contract.OperatorCommand(terminal!.Selection!)));
+                    Json.Write(new ActorCore.OperatorCommand(terminal!.Selection!)));
                 await Pump(next);
                 check(store.Instances[row.Id].Retired, "qualified Delete can retire the model that ended before its timed ticket was restored");
                 return;
@@ -3207,8 +3207,8 @@ internal static class ParkKeptChecks
         var worker = MakeOwner("parked-job-first");
         Contract.IIngress edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node,
             (_, kind) => kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Delete);
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new(actor.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         await Pump(owner);
         var row = store.Instances.Values.Single();
@@ -3258,7 +3258,7 @@ internal static class ParkKeptChecks
 
         var selection = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
         var resultAdmission = await edge.SendAsync(scope, target, "recover-job", ActorCore.Kinds.Recover,
-            Json.Write(new Contract.OperatorCommand(selection)));
+            Json.Write(new ActorCore.OperatorCommand(selection)));
         if (pendingAtOpen)
         {
             // A lower order key for the external command models a result behind Open on a provider with separate clocks.
@@ -3284,7 +3284,7 @@ internal static class ParkKeptChecks
         var recovered = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor;
         if (endHoldingResult || endBeforeResult)
         {
-            check(resultAdmission.Outcome == Contract.AdmissionOutcome.Accepted && actor.Entries == 1 &&
+            check(resultAdmission.Outcome == ActorCore.AdmissionOutcome.Accepted && actor.Entries == 1 &&
                 actor.Completions == (endBeforeResult ? 0 : 1) &&
                 recovered is { Park: null, Row: { Status: InstanceStatus.Finished, Jobs: null, EndedDuringParkRecovery: true } } &&
                 result is { Done: true, Held: false, KeptBy: null },
@@ -3293,13 +3293,13 @@ internal static class ParkKeptChecks
             if (recovered is null) return;
             var terminal = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
             var deletion = await edge.SendAsync(scope, target, "delete-after-job", ActorCore.Kinds.Delete,
-                Json.Write(new Contract.OperatorCommand(terminal)));
+                Json.Write(new ActorCore.OperatorCommand(terminal)));
             await Pump(successor);
-            check(deletion.Outcome == Contract.AdmissionOutcome.Accepted && store.Instances[row.Id].Retired,
+            check(deletion.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[row.Id].Retired,
                 "the settled job result no longer protects the terminal actor from qualified Delete");
             return;
         }
-        check(resultAdmission.Outcome == Contract.AdmissionOutcome.Accepted && actor is { Entries: 1, Completions: 1 } &&
+        check(resultAdmission.Outcome == ActorCore.AdmissionOutcome.Accepted && actor is { Entries: 1, Completions: 1 } &&
             recovered is { Park: null, Row: { Status: InstanceStatus.Running, Jobs: null } } && !store.Messages.ContainsKey(ticket),
             $"Resume uses the current-generation {(pendingAtOpen ? "pending" : "kept")} result once and never restarts the settled job");
     }

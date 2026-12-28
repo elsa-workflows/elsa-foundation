@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using static Elsa.Workflows.Engine.Model.Checks.ServerMultiRootClient;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -69,7 +68,7 @@ internal static class ServerMultiRootChecks
         {
             // The roots open their gates in opposite order, so that their journals differ.
             var payload = Gate.Open((id == "one") == (i == 0) ? DirectApprovalWorkflow.First : DirectApprovalWorkflow.Second, name);
-            var expected = duplicate ? Contract.AdmissionOutcome.Duplicate : Contract.AdmissionOutcome.Accepted;
+            var expected = duplicate ? ActorCore.AdmissionOutcome.Duplicate : ActorCore.AdmissionOutcome.Accepted;
             if (i == 1) await CallSecondaryAsync(stop, "send", actors[i].Id, id, payload, expected.ToString());
             else await ServerMultiRootClient.Send(foundation, scope, actors[i], id, payload, expected, stop);
         }

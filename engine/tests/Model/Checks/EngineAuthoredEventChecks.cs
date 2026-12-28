@@ -66,7 +66,7 @@ internal static partial class EngineAuthoredEventChecks
                   (await ViewAsync(other, wrongTenant))?.Header.Status == ActorCore.ActorStatus.Running,
                 "publication reaches both exact waiters in effect order and keeps other case and tenant waiting");
 
-            var duplicate = await ingress.SendAsync(scope, new Contract.Target.Start(Spec("publish")), "publication", ActorCore.Kinds.Start,
+            var duplicate = await ingress.SendAsync(scope, new ActorCore.Target.Start(Spec("publish")), "publication", ActorCore.Kinds.Start,
                 cancellationToken: token);
             await MatchedAsync(open, token);
             await using (var db = open())
@@ -75,7 +75,7 @@ internal static partial class EngineAuthoredEventChecks
                     SELECT "EventId" AS "Value" FROM "elsa_engine_event_publication"
                     WHERE "Tenant" = {scope.Tenant} AND "Key" = {"authored-events_event:Order"}
                     """).ToListAsync(token);
-                Check(duplicate.Outcome == Contract.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
+                Check(duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate && duplicate.Actor == publisher &&
                     receipts.Count == 2 && receipts.All(id => DurableKeyJson.Read<string>(id).StartsWith('~')),
                     "a replayed creator resolves to the same publisher and the two authored receipts have reserved stable IDs");
             }
@@ -126,9 +126,9 @@ internal static partial class EngineAuthoredEventChecks
 
             async Task<ActorCore.ActorRef> StartAsync(Contract.BoundScope tenant, string workflow, string operation)
             {
-                var result = await ingress.SendAsync(tenant, new Contract.Target.Start(Spec(workflow)), operation, ActorCore.Kinds.Start,
+                var result = await ingress.SendAsync(tenant, new ActorCore.Target.Start(Spec(workflow)), operation, ActorCore.Kinds.Start,
                     cancellationToken: token);
-                return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } reference } ? reference :
+                return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } reference } ? reference :
                     throw new InvalidOperationException($"Start {workflow} was refused: {result}");
             }
 

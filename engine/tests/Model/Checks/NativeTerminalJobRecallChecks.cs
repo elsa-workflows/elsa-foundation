@@ -61,7 +61,7 @@ internal static class NativeTerminalJobRecallChecks
             var name = shape.Name + "-" + mode;
             var prior = JobEntries.Count;
             var admitted = await runtime.StartAsync(scope, name, NativeExecutionModel.Start(shape.Name, mode), cancellationToken: token);
-            if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actor })
+            if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actor })
                 throw new InvalidOperationException($"{name} start was refused ({admitted.Outcome}).");
 
             var pending = (shape.Timer ? 1 : 0) + (shape.Job ? 2 : 0);
@@ -77,7 +77,7 @@ internal static class NativeTerminalJobRecallChecks
             Console.WriteLine($"ok {name} has {first.Pending} pending inbox rows and one event subscription before the winner");
 
             var sent = await SignalAsync(ingress, scope, actor, "win-" + name, shape.Name, token);
-            if (sent.Outcome != Contract.AdmissionOutcome.Accepted)
+            if (sent.Outcome != ActorCore.AdmissionOutcome.Accepted)
                 throw new InvalidOperationException($"{name} event was refused ({sent.Outcome}).");
             Contract.ActorView? view;
             do
@@ -114,10 +114,10 @@ internal static class NativeTerminalJobRecallChecks
         // Independent later work crosses the same owner after the late sends.
         var runtime = new WorkflowRuntime(ingress, reads);
         var admitted = await runtime.StartAsync(scope, "after-finished-recall", NativeExecutionModel.Start("finish-timer-only"), cancellationToken: token);
-        if (admitted is not { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } control })
+        if (admitted is not { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } control })
             throw new InvalidOperationException("The replacement did not admit its independent progress control.");
         while ((await ReadAsync(open, scope, control, token)).Waits != 1) await Task.Delay(20, token);
-        if ((await SignalAsync(ingress, scope, control, "finish-replacement-control", "finish-timer-only", token)).Outcome != Contract.AdmissionOutcome.Accepted)
+        if ((await SignalAsync(ingress, scope, control, "finish-replacement-control", "finish-timer-only", token)).Outcome != ActorCore.AdmissionOutcome.Accepted)
             throw new InvalidOperationException("The replacement's control event was not admitted.");
         while ((await reads.GetAsync(scope, control, token))?.Header.Status == ActorCore.ActorStatus.Running) await Task.Delay(20, token);
         if ((await reads.GetAsync(scope, control, token))?.Header.Status != ActorCore.ActorStatus.Finished)
@@ -142,9 +142,9 @@ internal static class NativeTerminalJobRecallChecks
         return data.RootElement.TryGetProperty("SubStatus", out var code) && code.GetString() == FaultCode;
     }
 
-    private static ValueTask<Contract.Admission> SignalAsync(Contract.IIngress ingress, Contract.BoundScope scope,
+    private static ValueTask<ActorCore.Admission> SignalAsync(Contract.IIngress ingress, Contract.BoundScope scope,
         ActorCore.ActorRef actor, string operation, string name, CancellationToken token) =>
-        ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, NativeKinds.Resume,
+        ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, NativeKinds.Resume,
             Json.Write(new ResumeStimulus(name)), cancellationToken: token);
 
     private static async Task<Checkpoint> ReadAsync(Func<EngineDb> open, Contract.BoundScope scope, ActorCore.ActorRef actor,

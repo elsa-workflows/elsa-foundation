@@ -22,14 +22,14 @@ internal static class IngressContractChecks
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
 
         var spec = new ActorCore.StartSpec("ingress-probe", "request", "creator");
-        var target = new Contract.Target.Start(spec);
+        var target = new ActorCore.Target.Start(spec);
         var root = ingress.RequestAsync(scope, target, "root", ActorCore.Kinds.Start, null, null, new("root-ambient", now + 100)).AsTask();
         await Pump(owner);
         var rootReply = await root.WaitAsync(TimeSpan.FromSeconds(2));
         check(rootReply is { Channel: "answer", Item: Observation { Input: "creator", Ambient: "root-ambient", Applied: 1 } } &&
             transport.ReadBeforeAnswer, "the public Start request answers from its first landed actor turn with local Ambient");
         var reference = ((Observation)rootReply.Item!).Actor;
-        var exact = new Contract.Target.Ref(reference);
+        var exact = new ActorCore.Target.Ref(reference);
 
         var held = ingress.RequestAsync(scope, exact, "read-at-deadline", "hold", null, null, new(null, now + 10)).AsTask();
         await Pump(owner);
@@ -43,11 +43,11 @@ internal static class IngressContractChecks
             actor == reference && transport.ReadBeforeAnswer,
             "the public exact request carries the reply address in the admitted delivery");
 
-        var key = new Contract.Target.Key("Invoice", spec);
+        var key = new ActorCore.Target.Key("Invoice", spec);
         var keyedStart = ingress.RequestAsync(scope, key, "start-key", ActorCore.Kinds.Start, null, null, new("key-start", now + 100)).AsTask();
         await Pump(owner);
         var started = await keyedStart.WaitAsync(TimeSpan.FromSeconds(2));
-        var keyedSend = ingress.RequestAsync(scope, new Contract.Target.Key("iNVOICE"), "key-call", "ping", "key payload", null,
+        var keyedSend = ingress.RequestAsync(scope, new ActorCore.Target.Key("iNVOICE"), "key-call", "ping", "key payload", null,
             new("key-ambient", now + 100)).AsTask();
         await Pump(owner);
         var keyedReply = await keyedSend.WaitAsync(TimeSpan.FromSeconds(2));
@@ -56,7 +56,7 @@ internal static class IngressContractChecks
             member == first.Actor, "the public keyed request uses the same exact life across spellings");
 
         var miss = await ingress.RequestAsync(foreign, exact, "foreign", "ping", null, null, new(null, now + 100));
-        var emptyEvent = new Contract.Target.Event("no-start");
+        var emptyEvent = new ActorCore.Target.Event("no-start");
         var eventMiss = await ingress.RequestAsync(scope, emptyEvent, "event", "ignored", null, null, new(null, now + 100));
         check(miss is { Error: "missing", Item: null } && eventMiss is { Error: "no waiter", Item: null } &&
             requests.All.Count == 0 && store.FoundationEvents.Count == 0,

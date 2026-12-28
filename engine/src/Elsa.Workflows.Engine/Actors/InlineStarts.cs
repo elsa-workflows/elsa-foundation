@@ -1,5 +1,4 @@
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Actors;
 
@@ -19,11 +18,11 @@ public readonly record struct InlineStartOutcome(InlineStartDisposition Disposit
     ActorCore.ActorRef? Actor = null, ActorCore.ActorStatus? Status = null)
 {
     /// <summary>The admission limit that refused this start, when applicable.</summary>
-    public Contract.RefusalReason? RefusalReason { get; init; }
+    public ActorCore.RefusalReason? RefusalReason { get; init; }
 
     /// <summary>The retry interval for a start that could not enter the owner's queue.</summary>
     public TimeSpan? RetryAfter { get; init; }
 }
 
 /// <summary>An isolated inline start and its independently bounded live response observation.</summary>
-public readonly record struct InlineHeldStartOutcome(InlineStartOutcome Start, Contract.Reply? Reply);
+public readonly record struct InlineHeldStartOutcome(InlineStartOutcome Start, ActorCore.Reply? Reply);

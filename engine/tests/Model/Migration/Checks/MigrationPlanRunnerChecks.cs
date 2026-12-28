@@ -73,7 +73,7 @@ internal static class MigrationPlanRunnerChecks
         driver = service.Open(scope, plan);
         var recovered = await driver.AdvanceAsync();
         check(lost && recovered == MigrationPlanStep.SelectionAdmitted && observed.Selections is
-            [(var firstId, Contract.AdmissionOutcome.Accepted), (var reusedId, Contract.AdmissionOutcome.Duplicate)] &&
+            [(var firstId, ActorCore.AdmissionOutcome.Accepted), (var reusedId, ActorCore.AdmissionOutcome.Duplicate)] &&
             firstId == reusedId, "a cold runner retries the identical selection ID after an admission answer is lost");
         await Pump(successor);
 
@@ -94,13 +94,13 @@ internal static class MigrationPlanRunnerChecks
             (await reads.GetAsync(scope, unrelated))?.Header.Labels.GetValueOrDefault("definition") == "selected-for-delete",
             "automatic selection excludes both the plan actor and the other execution model sharing the definition name");
         check(await driver.AdvanceAsync() == MigrationPlanStep.Idle, "a committed closed plan admits no more selections or work");
-        await edge.SendAsync(scope, new Contract.Target.Ref(collidingModel), "exact-model-recheck", ActorCore.Kinds.Migrate,
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(collidingModel), "exact-model-recheck", ActorCore.Kinds.Migrate,
             Json.Write(new MigrationRequest(source, target, plan, NativeExecutionModel.ModelKey)));
         await Pump(successor);
         check((await reads.GetAsync(scope, collidingModel))?.Header.Labels.GetValueOrDefault("definition") == source,
             "the actor rejects a bound migration for another model even when targeting its exact reference");
 
-        await edge.SendAsync(scope, new Contract.Target.Event("event:approval"), "approval", "publish", "go");
+        await edge.SendAsync(scope, new ActorCore.Target.Event("event:approval"), "approval", "publish", "go");
         await Pump(successor);
         check(FinishedUnderTarget(first) && FinishedUnderTarget(second),
             "both original Native waits resume under the target definition after automatic migration");
@@ -183,12 +183,12 @@ internal static class MigrationPlanRunnerChecks
         // The earlier unrelated actor finished on the approval. Only the new life is selected.
         await waiting.AdvanceAsync();
         await Pump(successor);
-        var exact = new Contract.Target.Ref(missing);
+        var exact = new ActorCore.Target.Ref(missing);
         await edge.SendAsync(scope, exact, "terminate", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var ended = (await reads.GetAsync(scope, missing))?.Selection
             ?? throw new InvalidOperationException("The witness needs the terminal selection.");
-        await edge.SendAsync(scope, exact, "delete", ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(ended)));
+        await edge.SendAsync(scope, exact, "delete", ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(ended)));
         await Pump(successor);
         var dispatched = await waiting.AdvanceAsync();
         await Pump(successor);
@@ -273,7 +273,7 @@ internal static class MigrationPlanRunnerChecks
         var reserved = latest.TerminalGrowth(header, before);
         now += 20_000;
         await using var successor = await Open("latest", latest);
-        await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "terminate", ActorCore.Kinds.Terminate);
+        await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "terminate", ActorCore.Kinds.Terminate);
         await Pump(successor);
         var after = foundation.ReadCheckpoint(scope.Tenant, actor.Id)!.State;
         var ended = (await reads.GetAsync(scope, actor))!.Header;
@@ -349,10 +349,10 @@ internal static class MigrationPlanRunnerChecks
     {
         internal bool DropNext { get; set; }
         internal int Starts { get; private set; }
-        internal List<(string Id, Contract.AdmissionOutcome Outcome)> Selections { get; } = [];
+        internal List<(string Id, ActorCore.AdmissionOutcome Outcome)> Selections { get; } = [];
 
-        public async ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target,
-            string id, string kind, string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default)
+        public async ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target,
+            string id, string kind, string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default)
         {
             var receipt = await inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
             if (kind == ActorCore.Kinds.Start) Starts++;
@@ -363,8 +363,8 @@ internal static class MigrationPlanRunnerChecks
             throw new IOException("The selected batch admission answer was lost.");
         }
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default) =>
             inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
     }
 

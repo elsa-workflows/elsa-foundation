@@ -36,15 +36,15 @@ internal static class SqliteRootIngressChecks
                 "a store refuses more partitions than a reference can name");
             await ProductStore.PrepareAsync(db, token, 2);
             var foundation = await SqliteEmbeddedHosting.OpenFoundationAsync(path, ActorType, cancellationToken: token);
-            var start = new Contract.Target.Start(new(ActorType, "definition", Payload));
+            var start = new ActorCore.Target.Start(new(ActorType, "definition", Payload));
             var aliasPath = Path.Combine(folder.FullName, "ENGINE.DB");
             var alias = File.Exists(aliasPath)
                 ? await SqliteEmbeddedHosting.OpenFoundationAsync(aliasPath, ActorType, cancellationToken: token)
                 : foundation;
             var starts = await Task.WhenAll(Enumerable.Range(0, 6).Select(index =>
                 Task.Run(() => StartAsync("start", index % 2 == 0 ? alias : foundation), token)));
-            var root = starts.Single(result => result.Outcome == Contract.AdmissionOutcome.Accepted).Actor!.Value;
-            Require(starts.Count(result => result.Outcome == Contract.AdmissionOutcome.Duplicate) == 5 &&
+            var root = starts.Single(result => result.Outcome == ActorCore.AdmissionOutcome.Accepted).Actor!.Value;
+            Require(starts.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 5 &&
                 starts.All(result => result.Actor == root) && FoundationRootCreator.IsGeneratedReference(root.Id),
                 ReferenceEquals(alias, foundation)
                     ? "concurrent starts of one operation admit one birth and replay its issued reference"
@@ -56,10 +56,10 @@ internal static class SqliteRootIngressChecks
                 && creatorRow.Payload is null && creatorRow.KeepUntil is null,
                 "the creator preserves explicit due zero and exactly round-trips otherwise unrepresentable input code units");
 
-            var target = new Contract.Target.Ref(root);
+            var target = new ActorCore.Target.Ref(root);
             var sends = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => SendAsync("send"), token)));
-            Require(sends.Count(result => result.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
-                sends.Count(result => result.Outcome == Contract.AdmissionOutcome.Duplicate) == 5 &&
+            Require(sends.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
+                sends.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 5 &&
                 sends.All(result => result.Actor == root),
                 "a pending creator accepts exact-reference sends and records one occurrence for duplicate concurrent sends");
             var initial = await db.Messages.AsNoTracking().Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope).SingleAsync(token);
@@ -70,11 +70,11 @@ internal static class SqliteRootIngressChecks
 
             var admission = new RootAdmission(Open, TimeSpan.FromHours(1));
             Require(await admission.SendAsync("another-tenant", root, "send", "advance", null, null, null, token) is
-                { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.TargetMismatch },
+                { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.TargetMismatch },
                 "a tenant mismatch discloses no receipt for an otherwise valid reference");
 
             await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_direct_receipt" SET "Until" = 0""", token);
-            Require(await SendAsync("send") is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await SendAsync("send") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "an expired direct receipt admits a new occurrence");
             var directKeys = await db.Messages.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope)
                 .OrderBy(row => row.Seq).Select(row => row.Id).ToListAsync(token);
@@ -92,11 +92,11 @@ internal static class SqliteRootIngressChecks
                     OR (SELECT count(*) FROM "elsa_engine_root") <> 1 AS "Value"
                 """).SingleAsync(token), "a failed creator leaves neither its receipt nor its birth");
             await db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_enqueue", token);
-            Require(await StartAsync("retry") is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await StartAsync("retry") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "a retry after the rolled back enqueue admits a new root");
 
             await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_start_receipt" SET "Until" = 0""", token);
-            Require(await StartAsync("start") is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } later } && later != root,
+            Require(await StartAsync("start") is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } later } && later != root,
                 "an expired start receipt issues a new root reference");
 
             const string header = """{"Model":"sqlite-root-ingress","Labels":[]}""";
@@ -115,14 +115,14 @@ internal static class SqliteRootIngressChecks
                 await db.Messages.Where(row => row.Id == creatorRow.Id && row.InboxScope == 0).ExecuteDeleteAsync(token);
                 await bind.CommitAsync(token);
             }
-            Require(await SendAsync("running") is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await SendAsync("running") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "a qualified running checkpoint continues to receive exact-reference sends after the creator is consumed");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE "elsa_engine_actor" SET "Status" = {(int)InstanceStatus.Finished}, "Revision" = 2, "WriteRevision" = 2,
                     "TerminalRevision" = 2, "TerminalAt" = 100 WHERE "Id" = {creatorRow.Target}
                 """, token);
-            Require(await SendAsync("running") is { Outcome: Contract.AdmissionOutcome.Duplicate }
-                    && await SendAsync("finished") is { Outcome: Contract.AdmissionOutcome.Refused, Reason: null },
+            Require(await SendAsync("running") is { Outcome: ActorCore.AdmissionOutcome.Duplicate }
+                    && await SendAsync("finished") is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: null },
                 "a finished checkpoint replays a live receipt and refuses a new send");
 
             await RefusedAsync<NotSupportedException>(() => foundation.RequestAsync(scope, target, "held", "advance", null, null, new(null, 1), token).AsTask(),
@@ -132,10 +132,10 @@ internal static class SqliteRootIngressChecks
                 "an already open ingress rechecks the store stamp in its write transaction");
             return 0;
 
-            Task<Contract.Admission> StartAsync(string id, Contract.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, ActorCore.Kinds.Start,
+            Task<ActorCore.Admission> StartAsync(string id, Contract.IIngress? route = null) => (route ?? foundation).SendAsync(scope, start, id, ActorCore.Kinds.Start,
                 options: new(DueAt: 0), cancellationToken: token).AsTask();
 
-            Task<Contract.Admission> SendAsync(string id) => foundation.SendAsync(scope, target, id, "advance", Payload,
+            Task<ActorCore.Admission> SendAsync(string id) => foundation.SendAsync(scope, target, id, "advance", Payload,
                 options: new(DueAt: 0), cancellationToken: token).AsTask();
         }
         finally { folder.Delete(recursive: true); }

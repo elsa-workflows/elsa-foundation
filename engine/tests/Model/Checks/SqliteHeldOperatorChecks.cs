@@ -3,7 +3,6 @@ using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -44,7 +43,7 @@ internal static partial class SqliteHostLifetimeChecks
             }
 
             var later = await replies.ReadClockAsync(token) + 30_000;
-            var target = new Contract.Target.Ref(plain);
+            var target = new ActorCore.Target.Ref(plain);
             var payload = Command(plain);
             Require(await noOperator.RequestAsync(scope, target, "denied", ActorCore.Kinds.Terminate, payload, null, new(null, later), token) is
                 { Error: "missing" }, "held commands require host authorization");
@@ -71,7 +70,7 @@ internal static partial class SqliteHostLifetimeChecks
                 throw new InvalidOperationException($"Expected a committed Running checkpoint before admission. Status={beforeDeadline?.Status}, revision={beforeDeadline?.Revision}.");
             var expireCommand = Command(expires);
             var deadline = await replies.ReadClockAsync(token) + 900;
-            var expired = ingress.RequestAsync(scope, new Contract.Target.Ref(expires), "expires", ActorCore.Kinds.Terminate,
+            var expired = ingress.RequestAsync(scope, new ActorCore.Target.Ref(expires), "expires", ActorCore.Kinds.Terminate,
                 expireCommand, null, new(null, deadline), token).AsTask();
             var beforeRows = await WaitForPendingAsync(beforeDeadline.Actor.Id, 1, expired);
             var admissionOffsetMs = await replies.ReadClockAsync(token) - deadline;
@@ -114,13 +113,13 @@ internal static partial class SqliteHostLifetimeChecks
             var protectedReply = CallAsync(protectedActor, "protected", selection: protectedSelection, kind: ActorCore.Kinds.Delete);
             await PendingAsync(protectedActor, 1);
 
-            var jobInput = await ingress.SendAsync(scope, new Contract.Target.Ref(racesJob), "issue", "issue-job", cancellationToken: token);
+            var jobInput = await ingress.SendAsync(scope, new ActorCore.Target.Ref(racesJob), "issue", "issue-job", cancellationToken: token);
             var refusedCompound = CallAsync(racesJob, "refused-compound", thenDelete: true);
             await PendingAsync(racesJob, 1);
-            Require(jobInput.Outcome == Contract.AdmissionOutcome.Accepted, "the live-job refusal follows an earlier ordinary input");
+            Require(jobInput.Outcome == ActorCore.AdmissionOutcome.Accepted, "the live-job refusal follows an earlier ordinary input");
 
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var many = new List<Task<Contract.Reply>>(OperatorAdmission.HeldCallerLimit);
+            var many = new List<Task<ActorCore.Reply>>(OperatorAdmission.HeldCallerLimit);
             // Admit each row before submitting the next so the edge's admission limit cannot cap this fixture.
             for (var index = 0; index < OperatorAdmission.HeldCallerLimit; index++)
             {
@@ -130,8 +129,8 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await CallAsync(capacity, "extra") is { Error: "operator reply capacity" } &&
                 await CallAsync(capacity, "hold-0") is { Error: "repeat" },
                 "the per-root reply capacity refuses a new caller and keeps its prior receipts");
-            Require(await ingress.SendAsync(scope, new Contract.Target.Ref(capacity), "one-way", ActorCore.Kinds.Terminate,
-                Command(capacity), cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(capacity), "one-way", ActorCore.Kinds.Terminate,
+                Command(capacity), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "one-way operators can still be admitted at held reply capacity");
             waiting.Cancel();
             await ExpectFailureAsync<OperationCanceledException>(() => Task.WhenAll(many),
@@ -182,21 +181,21 @@ internal static partial class SqliteHostLifetimeChecks
 
             async Task<ActorCore.ActorRef> StartAsync(string id, string definition = "running")
             {
-                var result = await ingress.SendAsync(scope, new Contract.Target.Start(new(RetirementKind, definition)),
+                var result = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(RetirementKind, definition)),
                     id, ActorCore.Kinds.Start, cancellationToken: token);
-                Require(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the held operator fixture admits a root");
+                Require(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the held operator fixture admits a root");
                 return result.Actor!.Value;
             }
 
             string Command(ActorCore.ActorRef root, bool thenDelete = false, string? selection = null) =>
-                Json.Write(new Contract.OperatorCommand(selection ?? RootSelection.SealRunning(cursor, scope.Tenant, root.Id),
+                Json.Write(new ActorCore.OperatorCommand(selection ?? RootSelection.SealRunning(cursor, scope.Tenant, root.Id),
                     ThenDelete: thenDelete, ExpectedTarget: root));
 
-            async Task<Contract.Reply> CallAsync(ActorCore.ActorRef root, string id, bool thenDelete = false,
+            async Task<ActorCore.Reply> CallAsync(ActorCore.ActorRef root, string id, bool thenDelete = false,
                 long window = 20_000, CancellationToken? caller = null, string? selection = null, string kind = ActorCore.Kinds.Terminate)
             {
                 var deadline = await replies.ReadClockAsync(token) + window;
-                return await ingress.RequestAsync(scope, new Contract.Target.Ref(root), id, kind, Command(root, thenDelete, selection),
+                return await ingress.RequestAsync(scope, new ActorCore.Target.Ref(root), id, kind, Command(root, thenDelete, selection),
                     null, new(null, deadline), caller ?? token);
             }
 

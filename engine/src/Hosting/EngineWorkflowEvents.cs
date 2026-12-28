@@ -20,9 +20,9 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         RequireRegistered(key);
         ArgumentNullException.ThrowIfNull(options);
         var ingress = await runtime.IngressAsync(cancellationToken);
-        var admission = await ingress.SendAsync(tenant, new Contract.Target.Event(key), options.EventId, ActorCore.Kinds.Event,
+        var admission = await ingress.SendAsync(tenant, new ActorCore.Target.Event(key), options.EventId, ActorCore.Kinds.Event,
             payload?.GetRawText(), new(KeepFor: options.KeepFor), cancellationToken);
-        if (admission.Outcome == Contract.AdmissionOutcome.Refused)
+        if (admission.Outcome == ActorCore.AdmissionOutcome.Refused)
             throw new InvalidOperationException($"The runtime refused the event publication ({admission.Reason}).");
     }
 
@@ -33,7 +33,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         ArgumentNullException.ThrowIfNull(options);
         if (options.AllowMultipleWaiters && (options.ServedStart is not null || options.StartWithoutReply))
             return new(EventReplyStatus.Refused);
-        var target = (Contract.Target)new Contract.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
+        var target = (ActorCore.Target)new ActorCore.Target.Event(key) { SingleWait = !options.AllowMultipleWaiters };
         var kind = ActorCore.Kinds.Event;
         var input = payload?.GetRawText();
 
@@ -50,7 +50,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
             var spec = slot.RequestPublication is { } publication ? WorkflowActor.StartPublished(start, publication) : WorkflowActor.Start(start);
             spec = spec with { ExclusiveKey = strategies.GetExclusiveKey(slot.Workflow, correlationId: null) };
             if (spec.Ephemeral) return await RequestInMemoryAsync(slot, spec, options, cancellationToken);
-            target = new Contract.Target.Start(spec);
+            target = new ActorCore.Target.Start(spec);
             kind = ActorCore.Kinds.Start;
             input = null;
         }
@@ -63,7 +63,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         if (options.StartWithoutReply)
         {
             var admission = await ingress.SendAsync(tenant, target, options.EventId, kind, input, null, cancellationToken);
-            return admission.Outcome == Contract.AdmissionOutcome.Refused
+            return admission.Outcome == ActorCore.AdmissionOutcome.Refused
                 ? Refused(admission.Reason, admission.RetryAfter, admission.Actor?.Id)
                 : new(EventReplyStatus.Accepted, RunId: admission.Actor?.Id);
         }
@@ -90,7 +90,7 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
 
     private static EventReply DescribeUnanswered(InlineStartOutcome outcome) => outcome.Disposition switch
     {
-        InlineStartDisposition.Unavailable => Refused(outcome.RefusalReason ?? Contract.RefusalReason.NodeBusy,
+        InlineStartDisposition.Unavailable => Refused(outcome.RefusalReason ?? ActorCore.RefusalReason.NodeBusy,
             outcome.RetryAfter ?? TimeSpan.FromSeconds(1), runId: null),
         InlineStartDisposition.Refused => Refused(outcome.RefusalReason, outcome.RetryAfter, runId: null),
         InlineStartDisposition.Volatile => new(EventReplyStatus.Ended, RunStatus: DescribeStatus(outcome.Status)),
@@ -105,12 +105,12 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
         _ => null
     };
 
-    internal static EventReply DescribeReply(Contract.Reply reply)
+    internal static EventReply DescribeReply(ActorCore.Reply reply)
     {
         var runId = reply.Actor?.Id;
-        if (reply.RefusalReason is Contract.RefusalReason.TargetMismatch or Contract.RefusalReason.AlreadyRunning ||
-            reply is { RetryAfter: not null, RefusalReason: Contract.RefusalReason.RateLimited or
-                Contract.RefusalReason.NodeBusy or Contract.RefusalReason.InboxFull })
+        if (reply.RefusalReason is ActorCore.RefusalReason.TargetMismatch or ActorCore.RefusalReason.AlreadyRunning ||
+            reply is { RetryAfter: not null, RefusalReason: ActorCore.RefusalReason.RateLimited or
+                ActorCore.RefusalReason.NodeBusy or ActorCore.RefusalReason.InboxFull })
             return Refused(reply.RefusalReason, reply.RetryAfter, runId);
         if (reply.Error is { } error)
             return new(error switch
@@ -130,15 +130,15 @@ internal sealed class EngineWorkflowEvents(EngineShellRuntime runtime, Contract.
             : new(EventReplyStatus.Ended, RunId: runId, RunStatus: status);
     }
 
-    private static EventReply Refused(Contract.RefusalReason? reason, TimeSpan? retryAfter, string? runId) =>
-        reason == Contract.RefusalReason.TargetMismatch
+    private static EventReply Refused(ActorCore.RefusalReason? reason, TimeSpan? retryAfter, string? runId) =>
+        reason == ActorCore.RefusalReason.TargetMismatch
             ? new(EventReplyStatus.NoReceiver)
             : new(EventReplyStatus.Refused, RunId: runId, Refusal: reason switch
             {
-                Contract.RefusalReason.RateLimited => EventRefusal.RateLimited,
-                Contract.RefusalReason.NodeBusy => EventRefusal.Busy,
-                Contract.RefusalReason.InboxFull => EventRefusal.InboxFull,
-                Contract.RefusalReason.AlreadyRunning => EventRefusal.AlreadyRunning,
+                ActorCore.RefusalReason.RateLimited => EventRefusal.RateLimited,
+                ActorCore.RefusalReason.NodeBusy => EventRefusal.Busy,
+                ActorCore.RefusalReason.InboxFull => EventRefusal.InboxFull,
+                ActorCore.RefusalReason.AlreadyRunning => EventRefusal.AlreadyRunning,
                 _ => null
             }, RetryAfter: retryAfter);
 

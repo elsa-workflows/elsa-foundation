@@ -53,33 +53,33 @@ internal static class MetadataEnvelopeChecks
             store.Messages.Values.All(item => item.Message.Id != "old-type-data"),
             "lifecycle observation records the durable refusal of a projected typed start");
 
-        var target = new Contract.Target.Ref(live);
+        var target = new ActorCore.Target.Ref(live);
         var oversized = await ingress.SendAsync(scope, target, "body", "ordinary", fullMessage + "x");
         var body = await ingress.SendAsync(scope, target, "body", "ordinary", fullMessage);
-        check(oversized.Outcome == Contract.AdmissionOutcome.Refused && body.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(oversized.Outcome == ActorCore.AdmissionOutcome.Refused && body.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             store.Messages.Values.Count(r => r.Message.Id == "body" && r.Message.Payload == fullMessage) == 1,
             "ordinary content fits at its byte limit and an oversized refusal leaves the same ID reusable");
 
-        var overStart = await ingress.SendAsync(scope, new Contract.Target.Start(normal with { Input = fullStart + "x" }),
+        var overStart = await ingress.SendAsync(scope, new ActorCore.Target.Start(normal with { Input = fullStart + "x" }),
             "wide-start", ActorCore.Kinds.Start);
-        var fitStart = await ingress.SendAsync(scope, new Contract.Target.Start(normal with { Input = fullStart }),
+        var fitStart = await ingress.SendAsync(scope, new ActorCore.Target.Start(normal with { Input = fullStart }),
             "wide-start", ActorCore.Kinds.Start);
-        check(overStart.Outcome == Contract.AdmissionOutcome.Refused && fitStart.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(overStart.Outcome == ActorCore.AdmissionOutcome.Refused && fitStart.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             store.Messages.Values.Any(r => r.Message is { Id: "wide-start", Payload: null, Start.Input: var input } && input == fullStart),
             "a typed start reserves its header and stores its accepted input once");
 
-        var outsideEvent = new Contract.Target.Event("outside");
+        var outsideEvent = new ActorCore.Target.Event("outside");
         var overEvent = await ingress.SendAsync(scope, outsideEvent, "event", ActorCore.Kinds.Event, fullEvent + "x");
         var fitEvent = await ingress.SendAsync(scope, outsideEvent, "event", ActorCore.Kinds.Event, fullEvent);
-        check(overEvent.Outcome == Contract.AdmissionOutcome.Refused && fitEvent.Outcome == Contract.AdmissionOutcome.Accepted &&
+        check(overEvent.Outcome == ActorCore.AdmissionOutcome.Refused && fitEvent.Outcome == ActorCore.AdmissionOutcome.Accepted &&
             store.FoundationEvents[("metadata_outside", "event")].Payload == fullEvent,
             "outside event oversize is refused before admitting a publication or claiming its ID");
-        var names = new List<Contract.AdmissionOutcome>();
+        var names = new List<ActorCore.AdmissionOutcome>();
         // SQL Server and MySQL take 'name ' for 'name', so a name cannot end with a space.
         foreach (var name in new[] { new string('n', 256), new string('n', 257), "name ", " name" })
-            names.Add((await ingress.SendAsync(scope, new Contract.Target.Event(name), "named", ActorCore.Kinds.Event, "1")).Outcome);
-        check(names is [Contract.AdmissionOutcome.Accepted, Contract.AdmissionOutcome.Refused, Contract.AdmissionOutcome.Refused,
-                Contract.AdmissionOutcome.Accepted],
+            names.Add((await ingress.SendAsync(scope, new ActorCore.Target.Event(name), "named", ActorCore.Kinds.Event, "1")).Outcome);
+        check(names is [ActorCore.AdmissionOutcome.Accepted, ActorCore.AdmissionOutcome.Refused, ActorCore.AdmissionOutcome.Refused,
+                ActorCore.AdmissionOutcome.Accepted],
             "a name takes at most 256 bytes and does not end with a space");
         var startTooWide = false;
         try { await ingress.SetStartAsync(scope, "new-life", "wait", normal with { Input = new string('a', 64 * 1_024 + 1) }); }
@@ -164,7 +164,7 @@ internal static class MetadataEnvelopeChecks
             "publication frames preserve legacy tickets, absent content, empty content and delimiters");
 
         async Task<ActorCore.ActorRef> Start(string id, ActorCore.StartSpec spec) =>
-            (await ingress.SendAsync(scope, new Contract.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
+            (await ingress.SendAsync(scope, new ActorCore.Target.Start(spec), id, ActorCore.Kinds.Start)).Actor!.Value;
         InstanceRow Checkpoint(ActorCore.ActorRef reference) => store.ReadFoundationActor(scope.Tenant, reference.Id).Actor!.Row;
 
         async Task Pump()

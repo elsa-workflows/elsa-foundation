@@ -21,21 +21,21 @@ internal static class OperatorIngressChecks
             new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
 
-        var start = await ordinary.SendAsync(scope, new Contract.Target.Key("Invoice", new("operator-probe", "ready")),
+        var start = await ordinary.SendAsync(scope, new ActorCore.Target.Key("Invoice", new("operator-probe", "ready")),
             "start", ActorCore.Kinds.Start);
         var reference = start.Actor!.Value;
-        var exact = new Contract.Target.Ref(reference);
+        var exact = new ActorCore.Target.Ref(reference);
         var beforeBirth = await operators.SendAsync(scope, exact, "early-migrate", ActorCore.Kinds.Migrate);
         await Pump(owner);
-        check(beforeBirth is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: var accepted } && accepted == reference &&
+        check(beforeBirth is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: var accepted } && accepted == reference &&
             ReadState().SequenceEqual(["start", ActorCore.Kinds.Migrate]),
             "a control without a selection can address the tenant's admitted creator before its first turn");
 
         var unbound = await ordinary.SendAsync(scope, exact, "no-operator", ActorCore.Kinds.Suspend);
         var cross = await operators.SendAsync(foreign, exact, "foreign-operator", ActorCore.Kinds.Suspend);
-        check(unbound.Outcome == Contract.AdmissionOutcome.Refused && cross.Outcome == Contract.AdmissionOutcome.Refused,
+        check(unbound.Outcome == ActorCore.AdmissionOutcome.Refused && cross.Outcome == ActorCore.AdmissionOutcome.Refused,
             "control admission requires the trusted host's authority in the exact tenant");
-        check((await operators.SendAsync(scope, new Contract.Target.Key("INVOICE"), "suspend", ActorCore.Kinds.Suspend)).Actor == reference,
+        check((await operators.SendAsync(scope, new ActorCore.Target.Key("INVOICE"), "suspend", ActorCore.Kinds.Suspend)).Actor == reference,
             "authorized key-based control admission resolves the exact life");
         await ordinary.SendAsync(scope, exact, "ordinary", "ordinary");
         await operators.SendAsync(scope, exact, "migrate", ActorCore.Kinds.Migrate);
@@ -49,7 +49,7 @@ internal static class OperatorIngressChecks
             "resume is delivered alone and the withheld input then progresses");
 
         var liveView = await reads.GetAsync(scope, reference);
-        var liveSelection = Json.Write(new Contract.OperatorCommand(liveView!.Selection!));
+        var liveSelection = Json.Write(new ActorCore.OperatorCommand(liveView!.Selection!));
         await ordinary.SendAsync(scope, exact, "finish", "finish");
         var lateTerminate = operators.RequestAsync(scope, exact, "late-terminate", ActorCore.Kinds.Terminate, liveSelection, null,
             new(null, now + 100)).AsTask();
@@ -60,11 +60,11 @@ internal static class OperatorIngressChecks
             "a terminate accepted while running is fenced off when an earlier input lands the end mark");
 
         var invalidDelete = await operators.SendAsync(scope, exact, "delete-old-selection", ActorCore.Kinds.Delete, liveSelection);
-        check(invalidDelete is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+        check(invalidDelete is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
             "an already stale selection is refused at admission");
 
         var ended = await reads.GetAsync(scope, reference);
-        var endedSelection = Json.Write(new Contract.OperatorCommand(ended!.Selection!));
+        var endedSelection = Json.Write(new ActorCore.OperatorCommand(ended!.Selection!));
         model.Protect = true;
         var protectedDelete = operators.RequestAsync(scope, exact, "protected", ActorCore.Kinds.Delete, endedSelection, null,
             new(null, now + 100)).AsTask();
@@ -100,12 +100,12 @@ internal static class OperatorIngressChecks
         var edge = new InMemoryIngress(store, new Requests("terminal-mark"), "terminal-mark");
         var worker = new Worker("terminal-mark", 0, store, new ActorAdapter(store, new Probe()), new WorkerOptions { Monotonic = () => now - initial });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var started = await edge.SendAsync(scope, new Contract.Target.Start(new("operator-probe", "ready")), "start", ActorCore.Kinds.Start);
+        var started = await edge.SendAsync(scope, new ActorCore.Target.Start(new("operator-probe", "ready")), "start", ActorCore.Kinds.Start);
         var actor = started.Actor!.Value;
         var reads = new ActorList(store, 10);
         await Pump(owner);
         var live = (await reads.GetAsync(scope, actor))!.Selection;
-        await edge.SendAsync(scope, new Contract.Target.Ref(actor), "end", "finish");
+        await edge.SendAsync(scope, new ActorCore.Target.Ref(actor), "end", "finish");
         await Pump(owner);
         var terminal = store.ReadFoundationActor(scope.Tenant, actor.Id).Actor!;
         var selection = (await reads.GetAsync(scope, actor))!.Selection;
@@ -131,7 +131,7 @@ internal static class OperatorIngressChecks
             store.MatchesFoundationSelection(scope.Tenant, actor.Id, selection),
             "a later fenced bookkeeping commit keeps the original terminal mark and its selection");
 
-        var legacy = (await edge.SendAsync(scope, new Contract.Target.Start(new("operator-probe", "legacy")),
+        var legacy = (await edge.SendAsync(scope, new ActorCore.Target.Start(new("operator-probe", "legacy")),
             "legacy", ActorCore.Kinds.Start)).Actor!.Value;
         await Pump(owner);
         // Seed the old persisted shape. It has creation identity and final status, with no terminal transition stamp.
@@ -160,14 +160,14 @@ internal static class OperatorIngressChecks
         var worker = new Worker("fallback", 0, store, router, new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
 
-        var start = await edge.SendAsync(scope, new Contract.Target.Start(new("legacy-operator", "parent")), "start", ActorCore.Kinds.Start);
+        var start = await edge.SendAsync(scope, new ActorCore.Target.Start(new("legacy-operator", "parent")), "start", ActorCore.Kinds.Start);
         var reference = start.Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await Pump(owner);
         var running = await reads.GetAsync(scope, reference);
         await edge.SendAsync(scope, target, "finish", "finish");
         var deleted = edge.RequestAsync(scope, target, "running-delete", ActorCore.Kinds.Delete,
-            Json.Write(new Contract.OperatorCommand(running!.Selection!)), null, new(null, now + 100)).AsTask();
+            Json.Write(new ActorCore.OperatorCommand(running!.Selection!)), null, new(null, now + 100)).AsTask();
         await Pump(owner);
         check(await deleted.WaitAsync(TimeSpan.FromSeconds(2)) is { Error: "stale selection" } &&
             store.ReadFoundationActor(scope.Tenant, reference.Id).Actor is { Row: { Status: InstanceStatus.Finished, Children: not null } },
@@ -175,7 +175,7 @@ internal static class OperatorIngressChecks
 
         var ended = await reads.GetAsync(scope, reference);
         var current = edge.RequestAsync(scope, target, "ended-delete", ActorCore.Kinds.Delete,
-            Json.Write(new Contract.OperatorCommand(ended!.Selection!)), null, new(null, now + 100)).AsTask();
+            Json.Write(new ActorCore.OperatorCommand(ended!.Selection!)), null, new(null, now + 100)).AsTask();
         await Pump(owner);
         check(await current.WaitAsync(TimeSpan.FromSeconds(2)) is { Error: "operator unavailable" } &&
             store.ReadFoundationActor(scope.Tenant, reference.Id).Actor is { Row.Children: not null },

@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Persistence.Sqlite;
 using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -67,7 +66,7 @@ internal static partial class WorkerPickupRouteChecks
             }
 
             var admitted = await starts.StartAsync("pair", Spec("pair"), token);
-            Check(admitted is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the pair uses protected admission");
+            Check(admitted is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the pair uses protected admission");
             await actor.AppliedB.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
             Check(errors.Contains(refusal) && !actor.AppliedA.Task.IsCompleted && actor.Entries == 1,
                 "a throwing route leaves A queued while B enters and settles");
@@ -84,7 +83,7 @@ internal static partial class WorkerPickupRouteChecks
             Check(actor.Entries == 3, "the stale denial does not consume the live callback's first assignment");
 
             var onStop = await starts.StartAsync("stop", Spec("stop"), token);
-            Check(onStop is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the stopping control starts through the same edge");
+            Check(onStop is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the stopping control starts through the same edge");
             await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
             using var stopBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
             stopBudget.CancelAfter(TimeSpan.FromSeconds(5));
@@ -104,8 +103,8 @@ internal static partial class WorkerPickupRouteChecks
                     Check(oldRoute.Binding.Labels.All(label => label.Key != "binding") &&
                         await LeaseAsync(target, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
                         "the successful route is held after reading the original header and before reserving a slot");
-                    Check((await ingress.SendAsync(scope, new Contract.Target.Ref(target), "change-binding", "change-binding",
-                        cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted,
+                    Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(target), "change-binding", "change-binding",
+                        cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted,
                         "an ordinary owner turn accepts the header change while the route is held");
                     ActorCore.ActorHeader? current;
                     while ((current = (await reads.GetAsync(scope, target, token))?.Header)?.Labels.GetValueOrDefault("binding") != "updated")
@@ -193,8 +192,8 @@ internal static partial class WorkerPickupRouteChecks
                 var previous = await discovered.Task.WaitAsync(token);
                 Check(await LeaseAsync(retired, generation: 0) is { Number: 0, Slot: null, EnteredAt: null },
                     "the discovered ticket has no grant while its route is held");
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(retired), "cancel", "cancel",
-                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the owner receives retirement of the discovered ticket");
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(retired), "cancel", "cancel",
+                    cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the owner receives retirement of the discovered ticket");
                 await UntilFinishedAsync(retired);
                 var queued = await StartAsync("queued");
                 resumeRoute.TrySetResult();
@@ -210,8 +209,8 @@ internal static partial class WorkerPickupRouteChecks
 
                 var cancelled = await StartAsync("cancel");
                 await UntilAsync(() => entries.ContainsKey("cancel"));
-                Check((await ingress.SendAsync(scope, new Contract.Target.Ref(cancelled), "cancel", "cancel",
-                    cancellationToken: token)).Outcome == Contract.AdmissionOutcome.Accepted, "the owner receives the cancellation request");
+                Check((await ingress.SendAsync(scope, new ActorCore.Target.Ref(cancelled), "cancel", "cancel",
+                    cancellationToken: token)).Outcome == ActorCore.AdmissionOutcome.Accepted, "the owner receives the cancellation request");
                 await UntilFinishedAsync(cancelled);
                 await UntilAsync(() => cancellations.ContainsKey("cancel"));
                 Check(actor.Entries == 2, "cancelling the exact job reaches the held callback without a replacement");
@@ -230,7 +229,7 @@ internal static partial class WorkerPickupRouteChecks
             async Task<ActorCore.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
-                return result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } actorRef }
+                return result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } actorRef }
                     ? actorRef : throw new InvalidOperationException("The protected lifetime control did not start.");
             }
 

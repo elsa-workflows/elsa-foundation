@@ -107,7 +107,7 @@ internal static class MigratedWorkerPairChecks
                 : SqliteEmbeddedHosting.CreateFoundationReads(path);
             var start = new ActorCore.StartSpec(Kind, "pair", Labels: new Dictionary<string, string> { ["executable"] = Kind });
             var admission = await starts.StartAsync(Request, start, token);
-            var expected = replay is null ? Contract.AdmissionOutcome.Accepted : Contract.AdmissionOutcome.Duplicate;
+            var expected = replay is null ? ActorCore.AdmissionOutcome.Accepted : ActorCore.AdmissionOutcome.Duplicate;
             Check(admission.Outcome == expected && admission.Actor is not null &&
                 (replay is null || replay == admission.Actor), $"protected start returns {expected} for the original actor");
             var reference = admission.Actor!.Value;

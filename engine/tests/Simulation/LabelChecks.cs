@@ -58,10 +58,10 @@ internal static class LabelChecks
             Labels: new Dictionary<string, string> { [NativeLabels.CorrelationId] = "order-42" }));
         check(found.Items is [var only] && only.Header.Ref == labelled, $"a read filters instances by correlation id ({found.Items.Count})");
 
-        var suspend = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(labelled), "suspend", ActorCore.Kinds.Suspend);
+        var suspend = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(labelled), "suspend", ActorCore.Kinds.Suspend);
         await driver.PassAll(4);
         var suspended = await Header(labelled);
-        check(suspend.Outcome == Contract.AdmissionOutcome.Accepted && suspended.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
+        check(suspend.Outcome == ActorCore.AdmissionOutcome.Accepted && suspended.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
               suspended.TypeData.Contains("\"Suspended\":true", StringComparison.Ordinal),
             $"the actor's own header write (a suspension) keeps the model's labels ({string.Join(", ", suspended.Labels.Keys)})");
 
@@ -77,9 +77,9 @@ internal static class LabelChecks
         // executable and the answered plan, so a model's still fit the header.
         var plan = await Start("plan");
         await driver.PassAll(4);
-        async Task<Contract.Admission> Migrate(ActorCore.ActorRef target, string from, string to, string id)
+        async Task<ActorCore.Admission> Migrate(ActorCore.ActorRef target, string from, string to, string id)
         {
-            var admission = await driver.Ingress.SendAsync(scope, new Contract.Target.Ref(target), id, ActorCore.Kinds.Migrate,
+            var admission = await driver.Ingress.SendAsync(scope, new ActorCore.Target.Ref(target), id, ActorCore.Kinds.Migrate,
                 System.Text.Json.JsonSerializer.Serialize(new { From = from, To = to, Plan = plan }));
             await driver.PassAll(6);
             return admission;
@@ -89,10 +89,10 @@ internal static class LabelChecks
         var late = await Start("late-labels");
         await driver.PassAll(4);
         await Migrate(late, "other", "plan", "migrate-late");
-        await driver.Ingress.SendAsync(scope, new Contract.Target.Event("event:go-now"), "go", "go", "now");
+        await driver.Ingress.SendAsync(scope, new ActorCore.Target.Event("event:go-now"), "go", "go", "now");
         await driver.PassAll(6);
         var lateHeader = await Header(late);
-        check(answered.Outcome == Contract.AdmissionOutcome.Accepted && afterMigration.Status == ActorCore.ActorStatus.Running &&
+        check(answered.Outcome == ActorCore.AdmissionOutcome.Accepted && afterMigration.Status == ActorCore.ActorStatus.Running &&
               afterMigration.Labels.GetValueOrDefault(NativeLabels.CorrelationId) == "order-42" &&
               lateHeader.Status == ActorCore.ActorStatus.Running && lateHeader.Labels.GetValueOrDefault(NativeLabels.InstanceName) == "Late" && lateHeader.Labels.Count == 5 &&
               lateHeader.Labels.ContainsKey("executable") &&

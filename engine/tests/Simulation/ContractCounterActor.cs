@@ -1,6 +1,5 @@
 using Elsa.Actors.Counter;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -20,16 +19,16 @@ internal static partial class ContractActorWorkload
                     if (turn.Row is { } row) saved = row.State;
             });
         var scope = ContractScopes.Bind("counter");
-        var start = new Contract.Target.Start(new(actor.Type, "counter"));
+        var start = new ActorCore.Target.Start(new(actor.Type, "counter"));
         var opened = await driver.Ingress.SendAsync(scope, start, "start", ActorCore.Kinds.Start);
         var reference = opened.Actor ?? throw new InvalidOperationException("The counter did not start.");
         await driver.TakeAll();
         await driver.PassAll(8);
 
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         var sent = await driver.Ingress.SendAsync(scope, target, "input", "add", "one");
         var retry = await driver.Ingress.SendAsync(scope, target, "input", "add", "one");
-        Require(sent.Outcome == Contract.AdmissionOutcome.Accepted && retry.Outcome == Contract.AdmissionOutcome.Duplicate,
+        Require(sent.Outcome == ActorCore.AdmissionOutcome.Accepted && retry.Outcome == ActorCore.AdmissionOutcome.Duplicate,
             "the counter did not receive exactly one admission for the retried input");
         await driver.PassAll(8);
 
@@ -51,14 +50,14 @@ internal static partial class ContractActorWorkload
         {
             var stop = await driver.Ingress.SendAsync(scope, target, "stop", ActorCore.Kinds.Terminate);
             var again = await driver.Ingress.SendAsync(scope, target, "stop-again", ActorCore.Kinds.Terminate);
-            Require(stop.Outcome == Contract.AdmissionOutcome.Accepted && again.Outcome == Contract.AdmissionOutcome.Accepted,
+            Require(stop.Outcome == ActorCore.AdmissionOutcome.Accepted && again.Outcome == ActorCore.AdmissionOutcome.Accepted,
                 "the driver did not admit both terminations before the counter stopped");
             await driver.PassAll(8);
             Require(driver.Now < timer.Due && (await driver.Reads.InboxAsync(scope, reference)).Items.Count == 0,
                 "the cancelled counter left a live timer in the inbox before its deadline");
             var cancelled = saved;
             var late = await driver.Ingress.SendAsync(scope, target, "late", "add", "two");
-            Require(late.Outcome == Contract.AdmissionOutcome.Accepted, "the driver did not admit the late increment");
+            Require(late.Outcome == ActorCore.AdmissionOutcome.Accepted, "the driver did not admit the late increment");
             await driver.PassAll(8);
             Require(saved == cancelled &&
                 await Entries<Increment>(driver, scope, reference, nameof(Increment.Ordinal)) is [{ Token: "one", Ordinal: 1 }],

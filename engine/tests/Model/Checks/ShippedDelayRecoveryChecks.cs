@@ -173,7 +173,7 @@ internal static class ShippedDelayRecoveryChecks
                 "the replacement owner will find the Native actor's saved timer missing");
 
             await using var successor = await StartOwnerAsync("delay-successor");
-            Check(await RecoverAsync("recover-native", nativePark) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await RecoverAsync("recover-native", nativePark) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "selected Recover is admitted for the parked Native run");
             var rearmed = await UntilAsync(() => FindTimerAsync(nativeWait.Actor, nativeWait.PhysicalKey));
             Check(rearmed.Due == nativeWait.Due && rearmed.Sequence > nativeWait.Sequence && !rearmed.Done &&
@@ -186,7 +186,7 @@ internal static class ShippedDelayRecoveryChecks
                 "the mapped Flowchart timer matures into Park with its original due time and sequence");
             var selectedFlow = await reads.GetAsync(scope, flowRoot, token);
             Check(selectedFlow is { Park: not null, Selection: not null } &&
-                await RecoverAsync("recover-flowchart", selectedFlow) is { Outcome: Contract.AdmissionOutcome.Accepted },
+                await RecoverAsync("recover-flowchart", selectedFlow) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "selected Recover is admitted for the parked Flowchart run");
 
             var nativeFinished = await UntilAsync(() => FinishedAsync(nativeRoot));
@@ -281,8 +281,8 @@ internal static class ShippedDelayRecoveryChecks
                 var actor = await AdmitAsync(TerminalDefinition, "oversized-journal");
                 await WaitingAsync(actor, FarFutureDelay);
                 var first = (await runs.ReadSequencedJournalAsync(actor, 0, null, 1, token))!;
-                Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "large-entry", Oversized, cancellationToken: token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits an oversized journal body");
+                Check(await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "large-entry", Oversized, cancellationToken: token)
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits an oversized journal body");
                 var after = await UntilAsync(async () =>
                     await runs.ReadSequencedJournalAsync(actor, first.UpperSequence, null, 1, token) is { Items.Count: 1 } page ? page : null);
                 Check(after.Items is [{ Entry: null, CommitOrdinal: 0 }] && after.UpperSequence == first.UpperSequence + 1 &&
@@ -331,8 +331,8 @@ internal static class ShippedDelayRecoveryChecks
 
                 async Task AppendAsync(string operation, string kind, int count)
                 {
-                    if (await ingress.SendAsync(scope, new Contract.Target.Ref(actor), operation, kind, cancellationToken: token)
-                        is not { Outcome: Contract.AdmissionOutcome.Accepted })
+                    if (await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), operation, kind, cancellationToken: token)
+                        is not { Outcome: ActorCore.AdmissionOutcome.Accepted })
                         throw new InvalidOperationException("The journal fixture message was not admitted.");
                     after = (await UntilAsync(async () =>
                         await runs.ReadSequencedJournalAsync(actor, after, null, 1, token) is { } page &&
@@ -354,7 +354,7 @@ internal static class ShippedDelayRecoveryChecks
             async Task<ActorCore.ActorRef> AdmitAsync(string definition, string? operation = null)
             {
                 var receipt = await runtime.StartAsync(scope, operation ?? definition, NativeExecutionModel.Start(definition), cancellationToken: token);
-                Check(receipt is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "the public ingress admits " + definition);
+                Check(receipt is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "the public ingress admits " + definition);
                 return receipt.Actor!.Value;
             }
 
@@ -408,7 +408,7 @@ internal static class ShippedDelayRecoveryChecks
 
                 var runningPlain = (await reads.GetAsync(scope, plain, token))!;
                 Check(await runtime.TerminateAsync(scope, "terminate-delay", runningPlain, cancellationToken: token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits Terminate of a running Delay");
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the shipped provider admits Terminate of a running Delay");
                 var ended = await UntilAsync(async () => await cold.ReadFirstRootAsync(scope.Tenant, plain.Id, token)
                     is { Status: InstanceStatus.Cancelled, TerminalRevision: not null } row ? row : null);
                 Check(HostClock.Now < plainTimer.Due && await FindTimerAsync(plainTimer.Actor, plainTimer.PhysicalKey) is null,
@@ -421,9 +421,9 @@ internal static class ShippedDelayRecoveryChecks
                 Check(endBookmark is not null && emptyEnd is { Items.Count: 0, JournalCancellation: { } cancellation } &&
                     cancellation.Revision == ended.TerminalRevision && emptyEnd.JournalHeadRevision == ended.Revision,
                     "an empty terminal tail retains its cancellation and committed revision");
-                Check(terminal is not null && await ingress.SendAsync(scope, new Contract.Target.Ref(plain), "delete-delay",
-                    ActorCore.Kinds.Delete, Json.Write(new Contract.OperatorCommand(terminal)), cancellationToken: token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits Delete of the exact terminal selection");
+                Check(terminal is not null && await ingress.SendAsync(scope, new ActorCore.Target.Ref(plain), "delete-delay",
+                    ActorCore.Kinds.Delete, Json.Write(new ActorCore.OperatorCommand(terminal)), cancellationToken: token)
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the shipped provider admits Delete of the exact terminal selection");
                 await RetiredAsync(plain, plainTimer);
                 var retiredTail = await reads.TailAsync(scope, plain, endBookmark, token);
                 Check(retiredTail is { Items.Count: 0, JournalHeadRevision: null, JournalCatchUpToken: null },
@@ -436,7 +436,7 @@ internal static class ShippedDelayRecoveryChecks
 
                 var runningCompound = (await reads.GetAsync(scope, compound, token))!;
                 Check(await runtime.TerminateThenDeleteAsync(scope, "terminate-and-delete-delay", runningCompound, token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted }, "the shipped provider admits qualified compound Terminate and Delete");
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the shipped provider admits qualified compound Terminate and Delete");
                 var retiredAt = await RetiredAsync(compound, compoundTimer);
                 Check(retiredAt < compoundTimer.Due &&
                     await FindTimerAsync(unrelatedTimer.Actor, unrelatedTimer.PhysicalKey) is { Done: false } alive &&
@@ -450,7 +450,7 @@ internal static class ShippedDelayRecoveryChecks
                 var image = (await cold.ReadFirstRootAsync(scope.Tenant, reference.Id, token))!;
                 var selected = (await reads.GetAsync(scope, reference, token))!;
                 Check(await runtime.TerminateAsync(scope, "terminate-with-immediate", selected, cancellationToken: token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted },
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "the provider queues the selected Terminate before an immediate self-send");
 
                 var keeper = new EfStore(Open);
@@ -532,14 +532,14 @@ internal static class ShippedDelayRecoveryChecks
 
             async Task<Contract.ActorView> ParkAsync(ActorCore.ActorRef actor)
             {
-                Check(await ingress.SendAsync(scope, new Contract.Target.Ref(actor), "park", Fault, cancellationToken: token)
-                    is { Outcome: Contract.AdmissionOutcome.Accepted }, "the fixture admits the faulting input");
+                Check(await ingress.SendAsync(scope, new ActorCore.Target.Ref(actor), "park", Fault, cancellationToken: token)
+                    is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the fixture admits the faulting input");
                 return await UntilAsync(async () => await reads.GetAsync(scope, actor, token) is { Park: not null } parked ? parked : null);
             }
 
-            ValueTask<Contract.Admission> RecoverAsync(string operation, Contract.ActorView parked) =>
-                ingress.SendAsync(scope, new Contract.Target.Ref(parked.Header.Ref), operation, ActorCore.Kinds.Recover,
-                    Json.Write(new Contract.OperatorCommand(parked.Selection)), cancellationToken: token);
+            ValueTask<ActorCore.Admission> RecoverAsync(string operation, Contract.ActorView parked) =>
+                ingress.SendAsync(scope, new ActorCore.Target.Ref(parked.Header.Ref), operation, ActorCore.Kinds.Recover,
+                    Json.Write(new ActorCore.OperatorCommand(parked.Selection)), cancellationToken: token);
 
             async Task<EfStore.RootImage?> FinishedAsync(ActorCore.ActorRef actor) =>
                 await cold.ReadFirstRootAsync(scope.Tenant, actor.Id, token) is { Status: InstanceStatus.Finished } row ? row : null;

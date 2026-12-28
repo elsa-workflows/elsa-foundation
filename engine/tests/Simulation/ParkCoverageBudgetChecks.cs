@@ -1,6 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -26,8 +25,8 @@ internal static class ParkCoverageBudgetChecks
         await using var worker = new Worker("coverage-budget", 0, store, new ActorAdapter(store, probe),
             new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var birth = await edge.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "recipe")), "birth", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(birth.Actor!.Value);
+        var birth = await edge.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "recipe")), "birth", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(birth.Actor!.Value);
         for (var i = 0; i < 8; i++)
         {
             await owner.WokenAsync(null);
@@ -43,7 +42,7 @@ internal static class ParkCoverageBudgetChecks
         await Step();
         var parked = Read();
         var selected = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
-        var payload = Json.Write(new Contract.OperatorCommand(selected));
+        var payload = Json.Write(new ActorCore.OperatorCommand(selected));
         probe.PlanCount++;
         await Send("above-bound", ActorCore.Kinds.Recover, payload);
         await Step();
@@ -93,7 +92,7 @@ internal static class ParkCoverageBudgetChecks
         InMemoryStore.ActorCheckpoint Read() => store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
         InboxKey[] PendingCatchUps() => store.Messages.Values.Where(row => !row.Done && row.Message.ParkCatchUp is not null)
             .Select(row => row.Message.InboxKey).ToArray();
-        ValueTask<Contract.Admission> Send(string operation, string kind, string? body = null) =>
+        ValueTask<ActorCore.Admission> Send(string operation, string kind, string? body = null) =>
             edge.SendAsync(scope, target, operation, kind, body);
 
         async Task Step()

@@ -23,6 +23,9 @@ the hosts and the partition balancing are internal. The stores in this repositor
 
 ## Cross-domain contributions
 
+`ActorAdapter.ActorTurn` implements [`IRetainedRootResponseTurn`](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#retained-first-response)
+from `Elsa.Actors.Core`. It stages a persisted root's first response with its checkpoint.
+
 `ActorRowStager` implements `IActorRowStager` from [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/EXTENSION_POINTS.md#provider-mappings).
 It accepts registered row types only on the thread running the mapper or projector and closes when the call ends.
 

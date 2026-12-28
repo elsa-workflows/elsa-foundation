@@ -37,16 +37,16 @@ internal static class ContractHeldRequestChecks
             throw new StoreException(Failure.Unknown, "the first reply-bearing commit never reached the store");
         });
 
-        var opened = await ingress.SendAsync(scope, new Contract.Target.Start(new(model.Type, "request")),
+        var opened = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(model.Type, "request")),
             "start", ActorCore.Kinds.Start);
         var reference = opened.Actor!.Value;
-        var target = new Contract.Target.Ref(reference);
+        var target = new ActorCore.Target.Ref(reference);
         await using var first = await Activate("request-node");
         await Pump(first);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         var response = ingress.RequestAsync(scope, target, "held-request", "ask", "answer",
-            null, new Contract.RequestOptions("request ambient", now + 10_000), timeout.Token).AsTask();
+            null, new ActorCore.RequestOptions("request ambient", now + 10_000), timeout.Token).AsTask();
         await Pump(first);
         var held = await reads.InboxAsync(scope, reference);
         check(!response.IsCompleted && transport.Sent == 0 && held.Items is
@@ -69,7 +69,7 @@ internal static class ContractHeldRequestChecks
         loseReplyCommit = reset;
         await ingress.SendAsync(scope, target, "release", "release");
         await Pump(owner);
-        Contract.Reply? reply = null;
+        ActorCore.Reply? reply = null;
         try { reply = await response; }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
 

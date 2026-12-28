@@ -381,7 +381,7 @@ internal static partial class NativeHttpEdgeChecks
 
     private static async Task<IResult> DispatchAsync(HttpContext context, Contract.BoundScope scope, HttpRoutes routes,
         Contract.IIngress ingress, long deadline, CancellationToken stopping,
-        string? eventId = null, Contract.AddOptions? eventOptions = null)
+        string? eventId = null, ActorCore.AddOptions? eventOptions = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping);
         var token = stop.Token;
@@ -404,21 +404,21 @@ internal static partial class NativeHttpEdgeChecks
         catch (HttpFieldsException refused) { return Results.Text(refused.Message, statusCode: StatusCodes.Status414UriTooLong); }
         // The edge picks each request's event id; route values never go into it.
         var id = Guid.NewGuid().ToString("N");
-        Contract.Reply reply;
+        ActorCore.Reply reply;
         if (match.Route is { Start: true } route)
-            reply = await ingress.RequestAsync(scope, new Contract.Target.Start(PublicWorkflow.Start(
+            reply = await ingress.RequestAsync(scope, new ActorCore.Target.Start(PublicWorkflow.Start(
                     NativeExecutionModel.Start(route.Workflow, triggerNode: route.Node, trigger: Values.From(message)))),
-                id, ActorCore.Kinds.Start, null, null, new Contract.RequestOptions(null, deadline, route.RespondBeforeCommit), token);
+                id, ActorCore.Kinds.Start, null, null, new ActorCore.RequestOptions(null, deadline, route.RespondBeforeCommit), token);
         else
         {
-            reply = await ingress.RequestAsync(scope, new Contract.Target.Event(match.Key), eventId ?? id, ActorCore.Kinds.Event, JsonSerializer.Serialize(message),
-                eventOptions, new Contract.RequestOptions(null, deadline, match.Route?.RespondBeforeCommit ?? false), token);
+            reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(match.Key), eventId ?? id, ActorCore.Kinds.Event, JsonSerializer.Serialize(message),
+                eventOptions, new ActorCore.RequestOptions(null, deadline, match.Route?.RespondBeforeCommit ?? false), token);
             // A computed wait may share a wait template's shape: with no waiter on the template's key, the request goes to
             // its literal key, without route values (design card 1; a "no waiter" publishes nothing, FC-C2).
             var literal = HttpRouteMatcher.Literal(request.Method, sent);
             if (match.Route is not null && reply.Error == "no waiter" && literal.Key != match.Key)
-                reply = await ingress.RequestAsync(scope, new Contract.Target.Event(literal.Key), eventId ?? id, ActorCore.Kinds.Event,
-                    JsonSerializer.Serialize(message with { RouteValues = literal.Values }), eventOptions, new Contract.RequestOptions(null, deadline, false), token);
+                reply = await ingress.RequestAsync(scope, new ActorCore.Target.Event(literal.Key), eventId ?? id, ActorCore.Kinds.Event,
+                    JsonSerializer.Serialize(message with { RouteValues = literal.Values }), eventOptions, new ActorCore.RequestOptions(null, deadline, false), token);
         }
 
         return reply switch
@@ -492,16 +492,16 @@ internal static partial class NativeHttpEdgeChecks
     {
         internal ConcurrentQueue<EventAttempt> Attempts { get; } = new();
 
-        public ValueTask<Contract.Reply> RequestAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload, Contract.AddOptions? add, Contract.RequestOptions request, CancellationToken cancellationToken = default)
+        public ValueTask<ActorCore.Reply> RequestAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload, ActorCore.AddOptions? add, ActorCore.RequestOptions request, CancellationToken cancellationToken = default)
         {
-            if (target is Contract.Target.Event @event && @event.CorrelationKey == correlationKey)
+            if (target is ActorCore.Target.Event @event && @event.CorrelationKey == correlationKey)
                 Attempts.Enqueue(new(id, add?.KeepFor));
             return inner.RequestAsync(scope, target, id, kind, payload, add, request, cancellationToken);
         }
 
-        public ValueTask<Contract.Admission> SendAsync(Contract.BoundScope scope, Contract.Target target, string id, string kind,
-            string? payload = null, Contract.AddOptions? options = null, CancellationToken cancellationToken = default) =>
+        public ValueTask<ActorCore.Admission> SendAsync(Contract.BoundScope scope, ActorCore.Target target, string id, string kind,
+            string? payload = null, ActorCore.AddOptions? options = null, CancellationToken cancellationToken = default) =>
             inner.SendAsync(scope, target, id, kind, payload, options, cancellationToken);
     }
 

@@ -70,10 +70,10 @@ internal static class ServerRootParkOpeningChecks
         var tenant = ContractScopes.Bind("park-preview");
         var probe = new Probe(original, fault);
         var ingress = new ServerRootIngress(admission, probe.Type, authorizeRecover: (_, _) => true);
-        var accepted = await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "{}")),
+        var accepted = await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(probe.Type, "{}")),
             "start", ActorCore.Kinds.Start, cancellationToken: stop);
         var actor = accepted.Actor ?? throw new InvalidOperationException("The creator was refused.");
-        var sibling = (await ingress.SendAsync(tenant, new Contract.Target.Start(new(probe.Type, "{}")),
+        var sibling = (await ingress.SendAsync(tenant, new ActorCore.Target.Start(new(probe.Type, "{}")),
             "sibling", ActorCore.Kinds.Start, cancellationToken: stop)).Actor
             ?? throw new InvalidOperationException("The sibling creator was refused.");
         var observedTail = false;
@@ -108,18 +108,18 @@ internal static class ServerRootParkOpeningChecks
                 await db.SaveChangesAsync(stop);
             }
             tailDue = HostClock.Now + 8_000;
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "later", "ordinary", "{}",
-                new(DueAt: tailDue), stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "later", "ordinary", "{}",
+                new(DueAt: tailDue), stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the ordinary ingress admits the earlier-sequence future input");
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "fail", payload,
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the ordinary ingress admits the ready failing input");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "poison", "fail", payload,
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the ordinary ingress admits the ready failing input");
             var parked = await Drive(owner, row => row is { Revision: >= 2, Status: InstanceStatus.Faulted });
             Check(parked.State == before.State && parked.TypeData == before.TypeData && parked.StateVersion == before.StateVersion &&
                 probe.Failed == 1, "the failed turn records Park and preserves the committed actor state and header");
             Check(observedTail && controlsRan && HostClock.Now >= tailDue,
                 "the already buffered input matures before the failing turn's Park commits");
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "side-turn", "ordinary", "{}",
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root has a ready neighbor");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(sibling), "side-turn", "ordinary", "{}",
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the parked root has a ready neighbor");
             await Drive(owner, row => row is { Revision: 2 }, sibling);
             await Drive(owner, row => row is { Revision: 3, Status: InstanceStatus.Faulted });
             var tail = (await ReadInputs(before.Actor.Id)).Single(row => row.Id == tailOccurrence);
@@ -145,18 +145,18 @@ internal static class ServerRootParkOpeningChecks
                 await holder.Database.SqlQuery<string>($"""
                     SELECT "Id" AS "Value" FROM "elsa_engine_actor" WHERE "Id" = {before.Actor.Id} FOR UPDATE
                     """).ToListAsync(stop);
-                var racing = ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
+                var racing = ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "fresh", "ordinary", payload,
                     cancellationToken: stop).AsTask();
                 Check(await Task.WhenAny(racing, Task.Delay(TimeSpan.FromMilliseconds(500), stop)) != racing,
                     "a public admission does not complete while another transaction holds the root row for update");
                 await using (var monitor = Open())
                     Check(await ServerDatabase.HasWaitingSessionAsync(monitor, stop), "the waiting admission is blocked on its share lock of the root row");
                 await hold.RollbackAsync(stop);
-                Check(await racing is { Outcome: Contract.AdmissionOutcome.Accepted },
+                Check(await racing is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                     "public ingress accepts new input for the parked generation after the lock holder rolls back");
             }
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Duplicate },
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "fresh", "ordinary", payload,
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Duplicate },
                 "repeating the operation does not create a second arrival");
 
             await using (var successor = await Own("arrival-successor"))
@@ -192,8 +192,8 @@ internal static class ServerRootParkOpeningChecks
                 UPDATE "elsa_engine_direct_receipt" SET "Until" = 1
                 WHERE "Reference" = {actor.Id} AND "Operation" = {FoundationRootCreator.OperationDigest("poison")}
                 """, stop);
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "poison", "ordinary", "{}",
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "poison", "ordinary", "{}",
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "an expired operation id admits a new occurrence while the original stays kept");
             await using (var third = await Own("reused-operation"))
                 await Drive(third, row => row is { Revision: 5, Status: InstanceStatus.Faulted });
@@ -203,8 +203,8 @@ internal static class ServerRootParkOpeningChecks
                 repeated[0].Handle != repeated[1].Handle && (await reads.GetAsync(tenant, actor, stop))?.Park == parked.Park,
                 "the same outside id has two distinct kept handles and one unchanged Park");
 
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "exhausted", "ordinary", "{}",
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the exhausted-attempt control has a direct occurrence");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "exhausted", "ordinary", "{}",
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the exhausted-attempt control has a direct occurrence");
             var exhausted = (await new RootAdmission(Open, TimeSpan.Zero)
                 .ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop)).Single();
             await db.Messages.Where(row => row.Id == exhausted.InboxKey.Id)
@@ -219,10 +219,10 @@ internal static class ServerRootParkOpeningChecks
             Check(reparkControlsRan, "the exhausted re-park ran its refusal controls before it landed");
 
             // A taken batch with one exhausted occurrence re-parks as a whole, as the reference poison path does.
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "mixed-exhausted", "ordinary", "{}",
-                    cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "mixed-fresh", "ordinary", payload,
-                    cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "mixed-exhausted", "ordinary", "{}",
+                    cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "mixed-fresh", "ordinary", payload,
+                    cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "the mixed batch has an exhausted occurrence and a fresh arrival");
             var mixed = await new RootAdmission(Open, TimeSpan.Zero).ReadPendingDirectAsync(tenant.Tenant, actor.Id, stop);
             Check(mixed.Count == 2, "both mixed inputs are pending before the owner takes them");
@@ -353,8 +353,8 @@ internal static class ServerRootParkOpeningChecks
             if (recovery && committed.Landed && recoveredAt is null && batch.Turns.Any(Recovers))
             {
                 recoveredAt = probe.Delivered.Count;
-                Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "post", "ordinary", "{}",
-                    cancellationToken: token) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the recovered root admits a fresh input");
+                Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "post", "ordinary", "{}",
+                    cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the recovered root admits a fresh input");
             }
             if (committed.Landed && opened is null && batch.Turns.SingleOrDefault(turn => turn.OpensPark) is { } landed)
                 opened = await ReadParkMark(landed.Instance);
@@ -366,8 +366,8 @@ internal static class ServerRootParkOpeningChecks
         async Task RecoverAsync()
         {
             var reads = await ProductStore.OpenReadsAsync(Store(), Open, stop, pageSize: 8);
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fresh", "ordinary", payload,
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked root admits a second arrival");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "fresh", "ordinary", payload,
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the parked root admits a second arrival");
             await using (var keeper = await Own("recover-arrival"))
                 await Drive(keeper, row => row is { Revision: 4, Status: InstanceStatus.Faulted });
             var parked = await reads.GetAsync(tenant, actor, stop);
@@ -384,20 +384,20 @@ internal static class ServerRootParkOpeningChecks
             var thirdPage = await parkReads.ReadParkInboxAsync(tenant, actor, selection, secondPage!.Next, stop);
             Check(thirdPage is { Items: [{ Kind: "ordinary", State: Contract.DeliveryState.Arrived }], Next: null },
                 "the exact Park inbox stops after the last kept input");
-            ValueTask<Contract.Admission> Send(ActorCore.ActorRef target, string id, Contract.OperatorCommand command) =>
-                ingress.SendAsync(tenant, new Contract.Target.Ref(target), id, ActorCore.Kinds.Recover, JsonSerializer.Serialize(command),
+            ValueTask<ActorCore.Admission> Send(ActorCore.ActorRef target, string id, ActorCore.OperatorCommand command) =>
+                ingress.SendAsync(tenant, new ActorCore.Target.Ref(target), id, ActorCore.Kinds.Recover, JsonSerializer.Serialize(command),
                     cancellationToken: stop);
-            foreach (var (command, what) in new (Contract.OperatorCommand, string)[]
+            foreach (var (command, what) in new (ActorCore.OperatorCommand, string)[]
             {
-                (new(selection, Contract.RecoverMode.RetryAll), "RetryAll"),
+                (new(selection, ActorCore.RecoverMode.RetryAll), "RetryAll"),
                 (new(selection, Handles: ["handle"]), "handles"), (new(selection, Reason: "why"), "a reason"), (new(selection, ThenDelete: true), "ThenDelete")
             })
-                Check(await Send(actor, "refused-" + what, command) is { Outcome: Contract.AdmissionOutcome.Refused }, $"ingress refuses a recover with {what}");
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "refused-delayed", ActorCore.Kinds.Recover,
-                    JsonSerializer.Serialize(new Contract.OperatorCommand(selection)),
-                    new(DueAt: HostClock.Now + 60_000), stop) is { Outcome: Contract.AdmissionOutcome.Refused },
+                Check(await Send(actor, "refused-" + what, command) is { Outcome: ActorCore.AdmissionOutcome.Refused }, $"ingress refuses a recover with {what}");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "refused-delayed", ActorCore.Kinds.Recover,
+                    JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)),
+                    new(DueAt: HostClock.Now + 60_000), stop) is { Outcome: ActorCore.AdmissionOutcome.Refused },
                 "ingress refuses a delayed recover, since Recover is immediate");
-            Check(await Send(sibling, "refused-sibling", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+            Check(await Send(sibling, "refused-sibling", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "ingress refuses the parked root's selection on its sibling");
 
             // A kept set larger than one page is refused at the owner and leaves the Park as it was.
@@ -414,7 +414,7 @@ internal static class ServerRootParkOpeningChecks
                     """, stop);
                 await db.Database.ExecuteSqlRawAsync("""ANALYZE "elsa_engine_message" """, stop);
             }
-            Check(await Send(actor, "recover-page", new(selection)) is { Outcome: Contract.AdmissionOutcome.Accepted }, "ingress admits a recover of the oversized Park");
+            Check(await Send(actor, "recover-page", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "ingress admits a recover of the oversized Park");
             recoveryQuote.ObserveNext = true;
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
@@ -431,9 +431,9 @@ internal static class ServerRootParkOpeningChecks
             await using (var db = Open())
                 await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" LIKE 'page-filler-%' OR "Id" LIKE 'page-pending-%'""", stop);
 
-            Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Accepted }, "ingress admits the recover");
-            Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Duplicate }, "a repeated recover operation is a duplicate");
-            Check(await Send(actor, "recover-again", new(selection)) is { Outcome: Contract.AdmissionOutcome.Accepted }, "a second recover of the same Park is admitted");
+            Check(await Send(actor, "recover", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "ingress admits the recover");
+            Check(await Send(actor, "recover", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate }, "a repeated recover operation is a duplicate");
+            Check(await Send(actor, "recover-again", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "a second recover of the same Park is admitted");
             await using (var recoverer = await Own("recoverer"))
                 await Drive(recoverer, _ => probe.Delivered.Contains((actor, "post")) && secondRecoverLanded);
             var after = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop);
@@ -458,21 +458,21 @@ internal static class ServerRootParkOpeningChecks
                 { Revision: 6, Entries: """{"Outcome":"recovered","Operation":"recover","Restored":2,"Cleared":1,"AlreadyRearmed":0}""" }) &&
                 history.Any(entry => entry.Entries == """{"Outcome":"refused","Operation":"recover-again","Reason":"selection"}"""),
                 "the journal records one recovery, and the second recover finds the root Running and records a refusal");
-            Check(await Send(actor, "recover", new(selection)) is { Outcome: Contract.AdmissionOutcome.Duplicate } &&
+            Check(await Send(actor, "recover", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Duplicate } &&
                 (await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, stop))?.Revision == after!.Revision,
                 "the recover operation id stays a duplicate after it applied once");
-            Check(await Send(actor, "recover-running", new(selection)) is { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+            Check(await Send(actor, "recover-running", new(selection)) is { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "ingress refuses a stale Park selection on the running root");
 
             // The recovered root parks again and keeps an arrival that finishes it. That arrival is older than the second
             // of two recovers, which therefore reaches the Finished root and settles with no checkpoint write.
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "fail-again", "fail", payload,
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the recovered root admits a second failing input");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "fail-again", "fail", payload,
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the recovered root admits a second failing input");
             await using (var reparker = await Own("repark"))
             {
                 var reparked = await Drive(reparker, row => row is { Status: InstanceStatus.Faulted });
-                Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(actor), "finish", "finish", "{}",
-                    cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the re-parked root admits a finishing arrival");
+                Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(actor), "finish", "finish", "{}",
+                    cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the re-parked root admits a finishing arrival");
                 await Drive(reparker, row => row is { Status: InstanceStatus.Faulted } && row.Revision == reparked.Revision + 1);
             }
             var secondSelection = (await reads.GetAsync(tenant, actor, stop))?.Selection
@@ -481,10 +481,10 @@ internal static class ServerRootParkOpeningChecks
                 await parkReads.ReadParkInboxAsync(tenant, actor, selection, cancellationToken: stop) is null,
                 "a page from the first Park cannot read evidence in the replacement Park");
             Check(secondSelection != selection && await Send(actor, "recover-old", new(selection)) is
-                    { Outcome: Contract.AdmissionOutcome.Refused, Reason: Contract.RefusalReason.StaleSelection },
+                    { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "ingress refuses the first Park's selection on the re-parked root");
-            Check(await Send(actor, "recover-2", new(secondSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted } &&
-                await Send(actor, "recover-2-again", new(secondSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await Send(actor, "recover-2", new(secondSelection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted } &&
+                await Send(actor, "recover-2-again", new(secondSelection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "ingress admits two recovers of the new Park");
             await using (var finisher = await Own("finisher"))
             {
@@ -498,8 +498,8 @@ internal static class ServerRootParkOpeningChecks
                     (await ReadInputs(before.Actor.Id)).All(row => row.Done && row.KeptBy is null),
                     "the second Park's recover restores the finishing arrival first, and the second recover settles on the Finished root with no checkpoint write");
                 var neighbor = (await store.ReadFirstRootAsync(tenant.Tenant, sibling.Id, stop))!;
-                Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "after-finish", "ordinary", "{}",
-                    cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the neighbor admits a later input");
+                Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(sibling), "after-finish", "ordinary", "{}",
+                    cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the neighbor admits a later input");
                 await Drive(finisher, row => row?.Revision == neighbor.Revision + 1, sibling);
                 Console.WriteLine("ok the owner moves on to the neighbor's later input");
             }
@@ -507,16 +507,16 @@ internal static class ServerRootParkOpeningChecks
             // The page's byte bound charges restored rows only: two arrivals over 4 MiB are refused, and the cleared
             // fault input over 4 MiB with one small arrival recovers.
             var large = "{\"big\":\"" + new string('x', ParkRecoveryCredit.LimitBytes + 1024) + "\"}";
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "large-fail", "fail", large,
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the neighbor admits a failing input over 4 MiB");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(sibling), "large-fail", "fail", large,
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the neighbor admits a failing input over 4 MiB");
             EfStore.RootImage neighborParked;
             await using (var large1 = await Own("large-park"))
                 neighborParked = await Drive(large1, row => row is { Status: InstanceStatus.Faulted }, sibling);
             var neighborId = neighborParked.Actor.Id;
             var neighborSelection = (await reads.GetAsync(tenant, sibling, stop))?.Selection
                 ?? throw new InvalidOperationException("The parked neighbor has no Park selection.");
-            Check(await ingress.SendAsync(tenant, new Contract.Target.Ref(sibling), "small-arrival", "ordinary", "{}",
-                cancellationToken: stop) is { Outcome: Contract.AdmissionOutcome.Accepted }, "the parked neighbor admits a small arrival");
+            Check(await ingress.SendAsync(tenant, new ActorCore.Target.Ref(sibling), "small-arrival", "ordinary", "{}",
+                cancellationToken: stop) is { Outcome: ActorCore.AdmissionOutcome.Accepted }, "the parked neighbor admits a small arrival");
             await using (var keeper = await Own("large-keep"))
                 await Drive(keeper, row => row?.Revision == neighborParked.Revision + 1, sibling);
             await using (var db = Open())
@@ -524,7 +524,7 @@ internal static class ServerRootParkOpeningChecks
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy", "Payload")
                     VALUES ('byte-filler', -4, {neighborId}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1, {large})
                     """, stop);
-            Check(await Send(sibling, "recover-bytes", new(neighborSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await Send(sibling, "recover-bytes", new(neighborSelection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "ingress admits a recover of two arrivals over 4 MiB");
             await using (var large2 = await Own("large-page"))
                 await Drive(large2, row => row?.Revision == neighborParked.Revision + 2, sibling);
@@ -534,7 +534,7 @@ internal static class ServerRootParkOpeningChecks
                 "the owner refuses two restored rows over 4 MiB as page and keeps the Park");
             await using (var db = Open())
                 await db.Database.ExecuteSqlRawAsync("""DELETE FROM "elsa_engine_message" WHERE "Id" = 'byte-filler'""", stop);
-            Check(await Send(sibling, "recover-alone", new(neighborSelection)) is { Outcome: Contract.AdmissionOutcome.Accepted },
+            Check(await Send(sibling, "recover-alone", new(neighborSelection)) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "ingress admits a recover of the fault input over 4 MiB and one small arrival");
             await using (var large3 = await Own("large-alone"))
                 await Drive(large3, row => row is { Status: InstanceStatus.Running } && probe.Delivered.Contains((sibling, "small-arrival")), sibling);

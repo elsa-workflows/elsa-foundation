@@ -5,7 +5,6 @@ using Elsa.Workflows.Engine.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
-using Contract = Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -133,7 +132,7 @@ internal static partial class WorkerPickupRouteChecks
             async Task<ActorCore.ActorRef> StartAsync(string data)
             {
                 var result = await starts.StartAsync(data, Spec(data), token);
-                Check(result is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: not null }, "protected start accepted");
+                Check(result is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: not null }, "protected start accepted");
                 return result.Actor!.Value;
             }
 

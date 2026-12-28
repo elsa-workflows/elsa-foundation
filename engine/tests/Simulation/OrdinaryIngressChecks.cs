@@ -15,26 +15,26 @@ internal static class OrdinaryIngressChecks
         var scope = ContractScopes.Bind("acme");
         var other = ContractScopes.Bind("other");
         var read = new ActorList(store, 10);
-        var spec = new Contract.Target.Start(new("ordinary-ingress", "startup", "configured"));
-        var deduplicate = new Contract.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
+        var spec = new ActorCore.Target.Start(new("ordinary-ingress", "startup", "configured"));
+        var deduplicate = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMilliseconds(20));
         var race = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
             await edge.SendAsync(scope, spec, "root-request", deduplicate))));
         var first = race.First().Actor!.Value;
         var startElsewhere = await edge.SendAsync(other, spec, "root-request", deduplicate);
-        check(race.Count(receipt => receipt.Outcome == Contract.AdmissionOutcome.Accepted) == 1 &&
+        check(race.Count(receipt => receipt.Outcome == ActorCore.AdmissionOutcome.Accepted) == 1 &&
             race.All(receipt => receipt.Actor == first) &&
-            startElsewhere is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } remoteRef } && remoteRef != first &&
+            startElsewhere is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } remoteRef } && remoteRef != first &&
             store.Messages.Count == 2,
             "concurrent generated starts with the same outside id create one exact life per tenant");
 
-        var exact = new Contract.Target.Ref(first);
-        check(await edge.SendAsync(other, exact, "foreign", "ordinary") is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null } &&
-            await edge.SendAsync(scope, exact, "control", ActorCore.Kinds.Terminate) is { Outcome: Contract.AdmissionOutcome.Refused, Actor: null },
+        var exact = new ActorCore.Target.Ref(first);
+        check(await edge.SendAsync(other, exact, "foreign", "ordinary") is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null } &&
+            await edge.SendAsync(scope, exact, "control", ActorCore.Kinds.Terminate) is { Outcome: ActorCore.AdmissionOutcome.Refused, Actor: null },
             "ordinary exact ingress hides foreign refs and rejects operator kinds");
         var firstInput = await edge.SendAsync(scope, exact, "exact-send", "ordinary", "once", deduplicate);
         var duplicate = await edge.SendAsync(scope, exact, "exact-send", "ordinary", "different", deduplicate);
-        check(firstInput is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: var addressed } && addressed == first &&
-            duplicate.Outcome == Contract.AdmissionOutcome.Duplicate,
+        check(firstInput is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: var addressed } && addressed == first &&
+            duplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate,
             "an exact send can follow the admission before the actor's first turn");
 
         async Task<IScopeActivation> Owner(string node)
@@ -53,22 +53,22 @@ internal static class OrdinaryIngressChecks
         now += 20;
         await using var next = await Owner("ordinary-successor");
         var onBoundary = await edge.SendAsync(scope, spec, "root-request", deduplicate);
-        check(onBoundary is { Outcome: Contract.AdmissionOutcome.Duplicate, Actor: var replayed } && replayed == first &&
-            (await edge.SendAsync(scope, exact, "exact-send", "ordinary", "different", deduplicate)).Outcome == Contract.AdmissionOutcome.Duplicate,
+        check(onBoundary is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var replayed } && replayed == first &&
+            (await edge.SendAsync(scope, exact, "exact-send", "ordinary", "different", deduplicate)).Outcome == ActorCore.AdmissionOutcome.Duplicate,
             "both duplicate receipts remain valid at the inclusive clock bound after takeover");
 
         now++;
         await store.SweepAsync();
         var repeated = await edge.SendAsync(scope, spec, "root-request", deduplicate);
         await Pump(next);
-        check(repeated is { Outcome: Contract.AdmissionOutcome.Accepted, Actor: { } later } && later != first &&
+        check(repeated is { Outcome: ActorCore.AdmissionOutcome.Accepted, Actor: { } later } && later != first &&
             Read(scope, first).SequenceEqual(["configured", "once"]) &&
             Read(scope, later).SequenceEqual(["configured"]),
             "a new generated start after the receipt expires has its own exact ref and leaves the old life intact");
 
         Contract.IIngress ingress = new InMemoryIngress(store, new Requests("ordinary-successor"), "ordinary-successor");
         var due = now + 200;
-        var delayed = new Contract.AddOptions(DueAt: due, KeepFor: TimeSpan.FromMilliseconds(7));
+        var delayed = new ActorCore.AddOptions(DueAt: due, KeepFor: TimeSpan.FromMilliseconds(7));
         var delayedFirst = await ingress.SendAsync(scope, exact, "scheduled", "ordinary", "first occurrence", delayed);
         var occurrence = store.Messages.Keys.Single(key => store.Messages[key].Message.Id == "scheduled");
         var legacy = new Message(occurrence.Id, new InstanceRef("0/legacy"), "ordinary", Due: due + 100);
@@ -81,8 +81,8 @@ internal static class OrdinaryIngressChecks
         var immediateRetry = await ingress.SendAsync(scope, exact, "scheduled", "ordinary", "ignore again", delayed);
         await store.SweepAsync();
         var pending = await read.InboxAsync(scope, first);
-        check(delayedFirst.Outcome == Contract.AdmissionOutcome.Accepted && delayedDuplicate.Outcome == Contract.AdmissionOutcome.Duplicate &&
-            delayedSecond.Outcome == Contract.AdmissionOutcome.Accepted && immediateRetry.Outcome == Contract.AdmissionOutcome.Duplicate &&
+        check(delayedFirst.Outcome == ActorCore.AdmissionOutcome.Accepted && delayedDuplicate.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
+            delayedSecond.Outcome == ActorCore.AdmissionOutcome.Accepted && immediateRetry.Outcome == ActorCore.AdmissionOutcome.Duplicate &&
             pending.Items is [{ Id: "scheduled", Due: var firstDue, Handle: var firstHandle, State: Contract.DeliveryState.Pending },
                 { Id: "scheduled", Due: var secondDue, Handle: var secondHandle, State: Contract.DeliveryState.Pending }] &&
             firstDue == due && secondDue == due && firstHandle != secondHandle,

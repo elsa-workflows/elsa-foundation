@@ -16,7 +16,7 @@ using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.Extensions.DependencyInjection;
-using Admission = Elsa.Workflows.Engine.Core.Admission;
+using Admission = Elsa.Actors.Core.Admission;
 
 namespace Elsa.Workflows.Engine.Hosting;
 

@@ -35,8 +35,8 @@ internal static class HeldJobResultChecks
         var first = Owner("settled-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node, (_, _) => true);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await Pump(active);
 
         var row = store.Instances.Values.Single();
@@ -56,10 +56,10 @@ internal static class HeldJobResultChecks
         await using var successor = (await new DurableHost([next]).ActivateAsync(0))!;
         var view = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!;
         var sent = await ingress.SendAsync(scope, target, "cancel", terminate ? ActorCore.Kinds.Terminate : "cancel",
-            terminate ? Json.Write(new Contract.OperatorCommand(view.Selection!)) : null);
+            terminate ? Json.Write(new ActorCore.OperatorCommand(view.Selection!)) : null);
         await Pump(successor);
         var updated = store.Instances[row.Id];
-        check(sent.Outcome == Contract.AdmissionOutcome.Accepted && updated.Jobs is null &&
+        check(sent.Outcome == ActorCore.AdmissionOutcome.Accepted && updated.Jobs is null &&
             updated.Status == (terminate ? InstanceStatus.Cancelled : InstanceStatus.Running) &&
             (terminate || updated.State == "cancelled job") && probe.Entries == 1 && probe.Applied == 0 &&
             store.Ghost.Count == 0,
@@ -76,8 +76,8 @@ internal static class HeldJobResultChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
         var ticket = InboxKey.Ticket(row.Id, JobKey, row.Creation);
@@ -108,8 +108,8 @@ internal static class HeldJobResultChecks
             new WorkerOptions { Monotonic = () => 0 });
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
         bool Pending(string kind) => store.Messages.Values.Any(delivery => delivery is { Done: false } && delivery.Message.Kind == kind);
@@ -147,8 +147,8 @@ internal static class HeldJobResultChecks
         var worker = Owner("replacement-owner");
         var ingress = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
         await using var active = (await new DurableHost([worker]).ActivateAsync(0))!;
-        var start = await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
-        var target = new Contract.Target.Ref(start.Actor!.Value);
+        var start = await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        var target = new ActorCore.Target.Ref(start.Actor!.Value);
         await Pump(active);
         var row = store.Instances.Values.Single();
         var previous = InboxKey.Ticket(row.Id, JobKey, row.Creation);
@@ -246,7 +246,7 @@ internal static class HeldJobResultChecks
         var first = Owner("legacy-result-first");
         var ingress = new InMemoryIngress(store, new Requests(first.Node), first.Node);
         await using var active = (await new DurableHost([first]).ActivateAsync(0))!;
-        await ingress.SendAsync(scope, new Contract.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
+        await ingress.SendAsync(scope, new ActorCore.Target.Start(new(probe.Type, "ready", null)), "start", ActorCore.Kinds.Start);
         await Pump(active);
         var row = store.Instances.Values.Single();
         var key = InboxKey.Ticket(row.Id, JobKey, row.Creation);
@@ -293,7 +293,7 @@ internal static class HeldJobResultChecks
             new WorkerOptions { Monotonic = () => now - initial, PollLimit = shape == "poll-one" ? 1 : 500, Flaws = flaws });
         var worker = WorkerFor("first-owner");
         Contract.IIngress edge = new InMemoryIngress(store, requests, "first-owner", (selected, _) => selected == scope, inlineOwner: worker);
-        var start = new Contract.Target.Start(new(actor.Type, "ready", null, Ephemeral: inline));
+        var start = new ActorCore.Target.Start(new(actor.Type, "ready", null, Ephemeral: inline));
         using var http = new CancellationTokenSource();
         var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         var request = inline ? edge.RequestAsync(scope, start, "start", ActorCore.Kinds.Start, null, null,
@@ -302,7 +302,7 @@ internal static class HeldJobResultChecks
         {
             var started = await edge.SendAsync(scope, start, "start", ActorCore.Kinds.Start);
             await Pump(owner);
-            var target = new Contract.Target.Ref(started.Actor!.Value);
+            var target = new ActorCore.Target.Ref(started.Actor!.Value);
             var header = store.FoundationTarget(scope.Tenant, target.Actor.Id);
             check(actor.Entries == 1 && (header is null) == inline,
                 "the original attempt enters with the expected checkpoint mode");
@@ -321,8 +321,8 @@ internal static class HeldJobResultChecks
                 var view = await new ActorList(store, 10).GetAsync(scope, target.Actor);
                 now++;
                 var terminate = await edge.SendAsync(scope, target, "terminate", ActorCore.Kinds.Terminate,
-                    Json.Write(new Contract.OperatorCommand(view!.Selection!)));
-                check(release.Outcome == Contract.AdmissionOutcome.Accepted && terminate.Outcome == Contract.AdmissionOutcome.Accepted,
+                    Json.Write(new ActorCore.OperatorCommand(view!.Selection!)));
+                check(release.Outcome == ActorCore.AdmissionOutcome.Accepted && terminate.Outcome == ActorCore.AdmissionOutcome.Accepted,
                     "release and terminate are admitted during the paused Hold turn");
                 actor.FinishHold.SetResult();
             }

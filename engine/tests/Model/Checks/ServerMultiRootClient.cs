@@ -20,7 +20,7 @@ internal static class ServerMultiRootClient
     }
 
     internal static async Task<ActorCore.ActorRef> Start(ServerFoundation foundation, Contract.BoundScope scope, string id, CancellationToken token,
-        Contract.AdmissionOutcome expected = Contract.AdmissionOutcome.Accepted)
+        ActorCore.AdmissionOutcome expected = ActorCore.AdmissionOutcome.Accepted)
     {
         var workflow = new WorkflowRuntime(foundation, foundation);
         var accepted = await workflow.StartAsync(scope, id, NativeExecutionModel.Start(DirectApprovalWorkflow.Definition), cancellationToken: token);
@@ -29,9 +29,9 @@ internal static class ServerMultiRootClient
     }
 
     internal static async Task Send(Contract.IIngress foundation, Contract.BoundScope scope, ActorCore.ActorRef actor,
-        string id, string payload, Contract.AdmissionOutcome expected, CancellationToken token)
+        string id, string payload, ActorCore.AdmissionOutcome expected, CancellationToken token)
     {
-        var receipt = await foundation.SendAsync(scope, new Contract.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
+        var receipt = await foundation.SendAsync(scope, new ActorCore.Target.Ref(actor), id, NativeKinds.Resume, payload, cancellationToken: token);
         if (receipt.Outcome != expected || receipt.Actor != actor) throw new InvalidOperationException("Unexpected exact input receipt.");
     }
 
@@ -82,12 +82,12 @@ internal static class ServerMultiRootClient
                 var operatorApi = new ServerFoundation(ingress,
                     store.OpenRootReads(await ingress.OpenJournalCursorAsync(token), 64), Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor.ActorType,
                     (request, kind) => ReferenceEquals(request, scope) && kind == ActorCore.Kinds.Resume);
-                var reply = await operatorApi.SendAsync(scope, new Contract.Target.Ref(new(actorRef)),
+                var reply = await operatorApi.SendAsync(scope, new ActorCore.Target.Ref(new(actorRef)),
                     ServerRootOperatorChecks.SuspendId, ActorCore.Kinds.Resume, cancellationToken: token);
-                if (reply.Outcome != Contract.AdmissionOutcome.Accepted || reply.Actor?.Id != actorRef)
+                if (reply.Outcome != ActorCore.AdmissionOutcome.Accepted || reply.Actor?.Id != actorRef)
                     throw new InvalidOperationException("The second tenant's Resume was not admitted against its actor.");
                 break;
-            case ["start-receipt", var operation, var result] when Enum.TryParse<Contract.AdmissionOutcome>(result, out var required):
+            case ["start-receipt", var operation, var result] when Enum.TryParse<ActorCore.AdmissionOutcome>(result, out var required):
                 Console.WriteLine((await Start(foundation, scope, operation, token, required)).Id);
                 break;
             case ["missing", var hidden]:
@@ -96,7 +96,7 @@ internal static class ServerMultiRootClient
                 if (await foundation.GetAsync(scope, unavailable, token) is not null || journal.Items.Count != 0 || journal.Next is not null)
                     throw new InvalidOperationException("The second tenant can see an unexpected actor or journal.");
                 break;
-            case ["send", var reference, var id, var payload, var expected] when Enum.TryParse<Contract.AdmissionOutcome>(expected, out var outcome):
+            case ["send", var reference, var id, var payload, var expected] when Enum.TryParse<ActorCore.AdmissionOutcome>(expected, out var outcome):
                 await Send(foundation, scope, new(reference), id, payload, outcome, token);
                 break;
             case ["reads", var own, var foreign]:
