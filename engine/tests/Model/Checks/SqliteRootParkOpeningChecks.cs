@@ -107,8 +107,10 @@ internal static partial class SqliteHostLifetimeChecks
                     "the callback faults leave the host able to stop and release ownership");
             }
 
-            await CheckParkAsync(creator, beforeStart, creatorInput, openedAtRevision: 1);
-            await CheckParkAsync(continuation, beforeTurn, continuationInput, openedAtRevision: 2);
+            await CheckParkAsync(creator, beforeStart, openedAtRevision: 1);
+            await CheckKeptStartAsync();
+            await CheckParkAsync(continuation, beforeTurn, openedAtRevision: 2);
+            await CheckKeptInputAsync();
             var successorActor = new ParkOpeningActor();
             await using var successor = Host("park-next", successorActor, null);
             await successor.StartAsync(token);
@@ -125,8 +127,10 @@ internal static partial class SqliteHostLifetimeChecks
                 Require(!successorActor.JobEntered.Task.IsCompleted && await db.Messages.AsNoTracking().CountAsync(row =>
                     row.Target == beforeTurn.Actor.Id && row.InboxScope == EfStore.RootTimedJobScope && !row.Done, token) == 2,
                     "replacement ownership leaves the parked job and deadline pending without running either");
-            await CheckParkAsync(creator, beforeStart, creatorInput, openedAtRevision: 1);
-            await CheckParkAsync(continuation, beforeTurn, continuationInput, openedAtRevision: 2);
+            await CheckParkAsync(creator, beforeStart, openedAtRevision: 1);
+            await CheckKeptStartAsync();
+            await CheckParkAsync(continuation, beforeTurn, openedAtRevision: 2);
+            await CheckKeptInputAsync();
             await successor.StopAsync(token);
             Require(successor.LastError is null, "replacement ownership stops cleanly after reading the Parked file");
             return 0;
@@ -154,7 +158,7 @@ internal static partial class SqliteHostLifetimeChecks
                 }
             }
 
-            async Task CheckParkAsync(ActorCore.ActorRef reference, EfStore.RootImage prior, MessageEntity original, long openedAtRevision)
+            async Task CheckParkAsync(ActorCore.ActorRef reference, EfStore.RootImage prior, long openedAtRevision)
             {
                 await using var db = OpenDb(file);
                 var actor = prior.Actor.Id;
@@ -169,9 +173,23 @@ internal static partial class SqliteHostLifetimeChecks
                             AND EXISTS (SELECT 1 FROM "elsa_engine_journal" j WHERE j."Actor" = i."Id" AND j."Partition" = i."Partition"
                                 AND j."Revision" = p."ParkRevision" AND j."Entries" = '["parked"]')) AS "Value"
                     """).SingleAsync(token), "the rooted checkpoint, actor projection and fault journal name the same Park");
+            }
+
+            async Task CheckKeptStartAsync()
+            {
+                await using var db = OpenDb(file);
+                var kept = await db.Messages.AsNoTracking().Where(row => row.Target == beforeStart.Actor.Id).ToListAsync(token);
+                Require(kept is [{ InboxScope: EfStore.RootSelfScope, Kind: EfStore.RootSelfWire, Start: null, Done: true } start] && start.Seq == creatorInput.Seq,
+                    "a failed start is kept in its place in the inbox, as a message that the workflow can receive");
+            }
+
+            async Task CheckKeptInputAsync()
+            {
+                await using var db = OpenDb(file);
+                var original = continuationInput;
                 Require(await db.Database.SqlQuery<bool>($"""
                     SELECT count(*) = 1 AS "Value" FROM "elsa_engine_message"
-                    WHERE "Target" = {actor} AND "Partition" = {original.Partition} AND "InboxScope" = {original.InboxScope}
+                    WHERE "Target" = {original.Target} AND "Partition" = {original.Partition} AND "InboxScope" = {original.InboxScope}
                         AND "Id" = {original.Id} AND "Seq" = {original.Seq} AND "Kind" = {original.Kind} AND "Due" = {original.Due}
                         AND "Start" IS NOT DISTINCT FROM {original.Start} AND "Payload" IS NOT DISTINCT FROM {original.Payload}
                         AND "ReplyTo" IS NOT DISTINCT FROM {original.ReplyTo} AND "KeepUntil" IS NOT DISTINCT FROM {original.KeepUntil}

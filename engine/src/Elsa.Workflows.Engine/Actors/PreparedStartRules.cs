@@ -16,6 +16,7 @@ internal sealed record PreparedRootStart(string Tenant, string Reference, string
 internal static class PreparedStartRules
 {
     private const string IssuancePrefix = PendingRootStart.IssuancePrefix;
+    private const string InlineOperationPrefix = "~inline-start/1:";
     private const int MaximumIssuanceLength = 2_048;
     internal static long OneWayDeadline(long now) => checked(now + (long)ProtectedStartRules.OneWayBudget.TotalMilliseconds);
 
@@ -46,8 +47,9 @@ internal static class PreparedStartRules
         return FoundationRootCreator.Create(actor, inline, FoundationRootCreator.OperationDigest(inline), start, null, replyTo);
     }
 
-    internal static string InlineOperation(string operation) => FoundationInlineRetry.Operation(operation);
-    internal static bool IsInlineOperation(string operation) => FoundationInlineRetry.IsOperation(operation);
+    internal static string InlineOperation(string operation) => InlineOperationPrefix + FoundationRootCreator.OperationDigest(operation);
+    internal static bool IsInlineOperation(string operation) => operation.StartsWith(InlineOperationPrefix, StringComparison.Ordinal) &&
+        FoundationRootCreator.IsGeneratedReference(operation[InlineOperationPrefix.Length..]);
 
     internal static async Task<bool> ProtectAsync(ProtectRootStartAsync protect, PendingRootStart offer, CancellationToken token)
     {

@@ -296,12 +296,10 @@ internal static class ServerShippedFormatChecks
         Require(await foundation.SendAsync(scope, new ActorCore.Target.Ref(actorRef), "recover-queued-creator", ActorCore.Kinds.Recover,
             JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection)), cancellationToken: token) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
             "the exact queued creator Park admits Recover");
-        Require(await WaitForRevisionAsync(actorRef, 2) is { Status: InstanceStatus.Running, ParkAt: null },
-            "the queued creator uses the actor's recovery plan in the shared inline-capable format");
-        await using var db = open();
-        Require(!await db.Messages.AnyAsync(row => row.Target == parked.Actor.Id && row.InboxScope == 0, token) &&
-            await StartAsync("queued-start") is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var duplicate } && duplicate == actorRef,
-            "queued recovery clears the creator while retaining the original receipt");
+        Require(await WaitForRevisionAsync(actorRef, 2) is { Status: InstanceStatus.Faulted, State: null } refused && refused.ParkAt == parked.ParkAt,
+            "a workflow that failed at its start can't resume without that start");
+        Require(await StartAsync("queued-start") is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: var duplicate } && duplicate == actorRef,
+            "the start receipt still answers a repeated start");
 
         var nullableStart = await StartAsync("save-null");
         var nullable = nullableStart.Actor!.Value;

@@ -50,8 +50,8 @@ internal interface IReadStore
     /// </summary>
     Task<ParkInboxSnapshot?> ReadParkInboxAsync(string tenant, string reference, long after, int limit, CancellationToken token);
 
-    /// <summary>Whether an operator can have the delivery tried again that parked the workflow at <paramref name="mark"/>.</summary>
-    Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token);
+    /// <summary>Whether an operator can recover the workflow that parked at <paramref name="mark"/> in this way.</summary>
+    Task<bool> CanRecoverAsync(string tenant, string reference, FoundationParkMark mark, RecoverMode mode, CancellationToken token);
 
     /// <summary>The output of a workflow that ended at <paramref name="endedAt"/>, or null.</summary>
     /// <param name="includeValues">Whether to read the values too. They can be large.</param>

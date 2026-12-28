@@ -51,19 +51,22 @@ public sealed partial class EfStore
                 .SingleOrDefault(command => command is FirstRootCheckpoint first && first.Row.Id == turn.Instance ||
                     command is RootTurnCheckpoint next && next.Current.Actor.Id == turn.Instance);
             if (checkpoint is null) return false;
-            var (tenant, actor, creator) = checkpoint switch
+            var (tenant, actor, model, definition, starter) = checkpoint switch
             {
-                FirstRootCheckpoint first => (first.Tenant, new CreationAddress(first.Row.Id, first.Creator.TargetCreation ?? throw RootShape()), first.Creator),
-                RootTurnCheckpoint next => (next.Tenant, next.Current.Actor, null),
+                FirstRootCheckpoint { Creator: { Start: { } start } creator } first => (first.Tenant,
+                    new CreationAddress(first.Row.Id, creator.TargetCreation ?? throw RootShape()), start.Model, start.Definition,
+                    creator is { BindFoundationChild: true, Sender: { } sender, SenderCreation: > 0 } && start.Parent is null
+                        ? new CreationAddress(sender, creator.SenderCreation) : (CreationAddress?)null),
+                RootTurnCheckpoint { Current: var current } next => (next.Tenant, current.Actor, current.Model, current.Definition,
+                    current.Parent is null && next is { Inputs: [var input], Issue: { } issuer } && FailedStart.Is(issuer, input) ? FailedStart.Starter(input) : null),
                 _ => throw RootShape()
             };
             var partition = new InstanceRef(actor.Id).Partition;
             var origin = new WorkerJobOrigin(tenant, partition, actor.Id, actor.Creation);
-            if (creator?.Start is { } start && SharesWorkerJobOrigin?.Invoke(start.Model, start.Definition) == true)
+            if (SharesWorkerJobOrigin?.Invoke(model, definition) == true)
             {
-                if (creator is not { BindFoundationChild: true, Sender: { } sender, SenderCreation: > 0 } || start.Parent is not null)
-                    return false;
-                origin = new(tenant, new InstanceRef(sender).Partition, sender, creator.SenderCreation);
+                if (starter is not { } shared) return false;
+                origin = new(tenant, new InstanceRef(shared.Id).Partition, shared.Id, shared.Creation);
             }
             foreach (var message in tickets)
             {

@@ -38,9 +38,9 @@ public static partial class SqliteEmbeddedHosting
             ActorCore.ActorRef actor, CancellationToken cancellationToken) =>
             ReadAsync(reads => reads.ReadCommittedStateAsync(scope, actor, cancellationToken), cancellationToken);
 
-        public ValueTask<bool> CanRetryParkDeliveryAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string selection,
-            CancellationToken cancellationToken = default) =>
-            ReadAsync(reads => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken),
+        public ValueTask<bool> CanRecoverAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor, string selection,
+            ActorCore.RecoverMode mode, CancellationToken cancellationToken = default) =>
+            ReadAsync(reads => reads.CanRecoverAsync(scope, actor, selection, mode, cancellationToken),
                 cancellationToken);
 
         public ValueTask<ActorCore.Page<ActorCore.ParkInboxEntry>?> ReadParkInboxAsync(ActorCore.BoundScope scope,

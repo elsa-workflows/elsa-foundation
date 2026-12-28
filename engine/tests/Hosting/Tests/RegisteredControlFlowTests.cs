@@ -127,7 +127,7 @@ public sealed class RegisteredControlFlowTests
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         var reopened = new Native.NativeExecutionModel(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         var resumed = await waiting.DeliverAsync(reopened, Deliver("continue"));
@@ -232,7 +232,7 @@ public sealed class RegisteredControlFlowTests
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         var next = await waiting.DeliverAsync(Reopen(), Deliver("first"));
@@ -311,7 +311,7 @@ public sealed class RegisteredControlFlowTests
         var registry = services.GetRequiredService<Activities.IActivityRegistry>();
         Native.NativeExecutionModel Reopen() => new(new Native.WorkflowRegistry(), new FixtureNativeOptions
         {
-            ResolveWorkflow = (id, cancellationToken) => NativeExecutableMapper.MapStoredAsync(store, registry, id, cancellationToken),
+            ResolveWorkflow = (id, cancellationToken) => StoredExecutable.MapAsync(store, registry, id, cancellationToken),
             HostedComposites = new InstalledComposites(services.GetRequiredService<IServiceScopeFactory>())
         });
         var next = await waiting.DeliverAsync(Reopen(), Deliver("continue") with { Id = "continue-1" });

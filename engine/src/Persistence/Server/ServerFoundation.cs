@@ -89,8 +89,8 @@ public sealed class ServerFoundation : ActorCore.IIngress, ActorCore.IActorReads
         long endedAt, bool includeValues, CancellationToken cancellationToken) =>
         reads.ReadTerminalOutputAsync(scope, actor, endedAt, includeValues, cancellationToken);
 
-    ValueTask<bool> ActorCore.IActorParkInboxReads.CanRetryParkDeliveryAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
-        string selection, CancellationToken cancellationToken) => reads.CanRetryParkDeliveryAsync(scope, actor, selection, cancellationToken);
+    ValueTask<bool> ActorCore.IActorParkInboxReads.CanRecoverAsync(ActorCore.BoundScope scope, ActorCore.ActorRef actor,
+        string selection, ActorCore.RecoverMode mode, CancellationToken cancellationToken) => reads.CanRecoverAsync(scope, actor, selection, mode, cancellationToken);
 
     ValueTask<ActorCore.Page<ActorCore.ParkInboxEntry>?> ActorCore.IActorParkInboxReads.ReadParkInboxAsync(
         ActorCore.BoundScope scope, ActorCore.ActorRef actor, string selection, ActorCore.PageToken? from,

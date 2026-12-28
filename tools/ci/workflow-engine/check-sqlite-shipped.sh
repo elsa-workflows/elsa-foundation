@@ -9,6 +9,7 @@ dotnet "$runner" shipped-child-workflows sqlite
 # A restarted owner settles a protected parent from its child's store-written completion notice (#6350).
 dotnet "$runner" inline-root-promotion sqlite
 dotnet "$runner" root-failed-delivery-retry sqlite
+dotnet "$runner" root-park-retry sqlite
 dotnet "$runner" root-managed-schedules sqlite
 dotnet "$runner" root-auxiliary-owner sqlite
 dotnet "$runner" playback-observations sqlite

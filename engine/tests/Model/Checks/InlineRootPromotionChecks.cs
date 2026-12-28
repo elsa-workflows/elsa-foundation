@@ -757,14 +757,14 @@ internal static class InlineRootPromotionChecks
                 {
                     var initial = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The initial Park is missing.");
-                    var key = FoundationInlineRetry.Key(backend.RootSelfIssuer!, initial.Actor.Id);
+                    var key = FailedStart.Key(backend.RootSelfIssuer!, initial.Actor.Id);
                     await using var db = Open();
                     var content = await db.Messages.AsNoTracking().SingleAsync(row => row.Target == initial.Actor.Id &&
                         row.InboxScope == EfStore.RootSelfScope && row.Id == key.Id, token);
                     var wrong = content.Payload!.Replace("original initial input", "different initial input", StringComparison.Ordinal);
+                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-wrong-body", retry: true);
                     Check(wrong != content.Payload && await ChangeRetryAsync(content.Payload, wrong) == 1,
-                        "the fixture changes only the retained retry body behind its original identity");
-                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-wrong-body");
+                        "the fixture changes the kept start after the operator selected it");
                     EfStore.RootImage? current;
                     do
                     {
@@ -775,7 +775,7 @@ internal static class InlineRootPromotionChecks
                     Check(current is { Revision: 2, Status: InstanceStatus.Faulted, ParkAt: > 0, State: null } && FailInitialTurn.Entries == 1 &&
                         await backend.Reads.ReadActorAsync(scope.Tenant, parked.Id, token) is { Item.ParkRevision: 1 } &&
                         await ChangeRetryAsync(wrong, content.Payload) == 1,
-                        "the changed initial body refuses Recover without entering the model or changing its Park mark");
+                        "a Retry of another start than the selected one is refused, and the workflow stays parked");
 
                     const string arrival = "arrival-during-initial-park";
                     var resume = Elsa.Workflows.Engine.Durable.Json.Write(new ResumeStimulus("while-parked"));
@@ -796,7 +796,7 @@ internal static class InlineRootPromotionChecks
                     var beforeRetry = (await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token))!;
                     var retryRevision = beforeRetry.Revision + 2;
 
-                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-still-failing");
+                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-still-failing", retry: true);
                     do
                     {
                         await successor.RunAsync(token);
@@ -807,12 +807,12 @@ internal static class InlineRootPromotionChecks
                         await db.Database.SqlQuery<bool>($"""
                             SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {initial.Actor.Id} AND "Id" = {key.Id}
                                 AND "InboxScope" = {EfStore.RootSelfScope} AND "Done"
-                                AND "KeptBy" = {(short)ParkKeepReason.Arrived}) AS "Value"
+                                AND "KeptBy" = {(short)ParkKeepReason.Consumed}) AS "Value"
                             """).SingleAsync(token),
                         "the retry faults alone and preserves its original signed input beside the released arrival");
 
                     FailInitialTurn.Allow = true;
-                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-ready");
+                    await AdmitRecoveryAsync(successor, backend, parked, "recover-initial-ready", retry: true);
                     for (var attempt = 0; attempt < 150 && current?.Status != InstanceStatus.Finished; attempt++)
                     {
                         await successor.WokenAsync(new InstanceRef(initial.Actor.Id), token);
@@ -845,7 +845,7 @@ internal static class InlineRootPromotionChecks
                         """, token);
                 }
 
-                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked, string operation)
+                async Task AdmitRecoveryAsync(Worker successor, EfStore backend, ActorCore.ActorRef parked, string operation, bool retry = false)
                 {
                     var (projected, _) = await backend.Reads.ReadActorAsync(scope.Tenant, parked.Id, token) ??
                         throw new InvalidOperationException("The committed Park is missing.");
@@ -853,7 +853,7 @@ internal static class InlineRootPromotionChecks
                     var admission = new RootAdmission(Open, window);
                     var cursor = await admission.OpenJournalCursorAsync(token);
                     var selection = RootSelection.SealPark(cursor, scope.Tenant, parked.Id, projected.ParkRevision!.Value, projected.ParkAt!.Value);
-                    var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token))
+                    var admitted = (await admission.OperateAsync(scope.Tenant, parked, operation, Kinds.Recover, selection, null, null, token, retryFailedDelivery: retry))
                         .Outcome == ActorCore.AdmissionOutcome.Accepted;
                     Check(admitted, "the cold store accepts Recover for the exact Park selection");
                     var physicalActor = await backend.ReadFirstRootAsync(scope.Tenant, parked.Id, token);

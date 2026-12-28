@@ -2744,12 +2744,12 @@ describe("workflows module", () => {
   });
 
   it.each([
-    { canManage: false, canRetry: true, mode: "denied" },
-    { canManage: true, canRetry: true, mode: "Retry" },
-    { canManage: true, canRetry: true, mode: "Resume" },
-    { canManage: true, canRetry: false, mode: "Resume" },
-    { canManage: true, canRetry: undefined, mode: "Resume" }
-  ])("Park recovery requires management and preserves operator intent ($mode, allowed $canRetry)", async ({ canManage, canRetry, mode }) => {
+    { canManage: false, canRetry: true, canResume: true, mode: "denied" },
+    { canManage: true, canRetry: true, canResume: true, mode: "Retry" },
+    { canManage: true, canRetry: true, canResume: undefined, mode: "Retry" },
+    { canManage: true, canRetry: true, canResume: true, mode: "Resume" },
+    { canManage: true, canRetry: undefined, canResume: true, mode: "Resume" }
+  ])("Park recovery requires management and offers what the run can do ($mode, retry $canRetry, resume $canResume)", async ({ canManage, canRetry, canResume, mode }) => {
     vi.stubGlobal("ResizeObserver", class {
       observe() {}
       unobserve() {}
@@ -2764,7 +2764,7 @@ describe("workflows module", () => {
           return response(null, 202);
         }
         return response(commands.length > 0 ? { status: "NotParked" }
-          : { status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture", canRetry });
+          : { status: "Available", parkedAt: "2026-07-01T00:00:00Z", token: "fixture", canRetry, canResume });
       }
       if (url.startsWith("https://server.example/runtime/workflows/instances/wfexec-1"))
         return response(workflowInstanceDetails({ instance: workflowInstance({ status: "Faulted", canManage }), permissions: { canManage, canInspectValues: false } }));
@@ -2782,13 +2782,16 @@ describe("workflows module", () => {
     await waitForRunWorkbench(container);
     const button = (label: string) => [...container.querySelectorAll("button")].find(item => item.textContent === label);
     if (canManage) {
-      await vi.waitFor(() => expect(button("Resume without retry")).toBeDefined());
-      const advanced = button("Resume without retry")!.closest("details")!;
-      expect(advanced.open).toBe(false);
-      expect(advanced.textContent).toContain("waiting indefinitely");
+      await vi.waitFor(() => expect(container.textContent).toContain("This run is parked."));
       expect(!!button("Retry failed delivery")).toBe(canRetry === true);
       if (canRetry) expect(button("Retry failed delivery")?.dataset.variant).toBe("primary");
-      if (mode === "Resume") advanced.open = true;
+      const advanced = button("Resume without retry")?.closest("details");
+      expect(!!advanced).toBe(canResume === true);
+      if (advanced) {
+        expect(advanced.open).toBe(false);
+        expect(advanced.textContent).toContain("waiting indefinitely");
+        if (mode === "Resume") advanced.open = true;
+      }
       const selected = button(mode === "Resume" ? "Resume without retry" : "Retry failed delivery")!;
       selected.focus();
       selected.click();

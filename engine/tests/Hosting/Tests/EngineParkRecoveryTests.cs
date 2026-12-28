@@ -37,20 +37,21 @@ public sealed class EngineParkRecoveryTests
             .ParkCommand(new ActorRef("owner")));
 
     [Fact]
-    public async Task Retry_requires_provider_confirmation_for_the_bound_tenant_actor_and_park()
+    public async Task A_recovery_requires_provider_confirmation_for_the_bound_tenant_actor_park_and_mode()
     {
         var scope = ContractScopes.Bind("chosen");
         var actor = new ActorRef("owner");
         var ingress = new EngineOperatorIngress((_, _) => throw new InvalidOperationException(), _ => throw new InvalidOperationException());
-        Assert.False(await EngineParkRecovery.CanRetryAsync(ingress, scope, actor, "mark", default));
+        Assert.False(await EngineParkRecovery.CanRecoverAsync(ingress, scope, actor, "mark", RecoverMode.Retry, default));
         var enabled = ingress with
         {
-            CanRetryDelivery = (bound, target, mark, _) =>
-                ValueTask.FromResult(bound == scope && target == actor && mark == "mark")
+            CanRecover = (bound, target, mark, mode, _) =>
+                ValueTask.FromResult(bound == scope && target == actor && mark == "mark" && mode == RecoverMode.Retry)
         };
-        Assert.True(await EngineParkRecovery.CanRetryAsync(enabled, scope, actor, "mark", default));
-        Assert.False(await EngineParkRecovery.CanRetryAsync(enabled, scope, actor, "stale", default));
-        Assert.False(await EngineParkRecovery.CanRetryAsync(enabled, scope, new ActorRef("other"), "mark", default));
-        Assert.False(await EngineParkRecovery.CanRetryAsync(enabled, ContractScopes.Bind("other"), actor, "mark", default));
+        Assert.True(await EngineParkRecovery.CanRecoverAsync(enabled, scope, actor, "mark", RecoverMode.Retry, default));
+        Assert.False(await EngineParkRecovery.CanRecoverAsync(enabled, scope, actor, "mark", RecoverMode.Resume, default));
+        Assert.False(await EngineParkRecovery.CanRecoverAsync(enabled, scope, actor, "stale", RecoverMode.Retry, default));
+        Assert.False(await EngineParkRecovery.CanRecoverAsync(enabled, scope, new ActorRef("other"), "mark", RecoverMode.Retry, default));
+        Assert.False(await EngineParkRecovery.CanRecoverAsync(enabled, ContractScopes.Bind("other"), actor, "mark", RecoverMode.Retry, default));
     }
 }

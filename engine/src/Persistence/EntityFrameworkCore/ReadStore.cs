@@ -83,10 +83,10 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
                 snapshot.Now) : null;
     }
 
-    public async Task<bool> CanRetryParkDeliveryAsync(string tenant, string reference, FoundationParkMark mark, CancellationToken token)
+    public async Task<bool> CanRecoverAsync(string tenant, string reference, FoundationParkMark mark, RecoverMode mode, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await ParkReader.CanRetryAsync(snapshot.Db, tenant, reference, mark, token);
+        return await ParkReader.CanRecoverAsync(snapshot.Db, tenant, reference, mark, mode, token);
     }
 
     public async Task<ActorTerminalOutput?> ReadTerminalOutputAsync(string tenant, string reference, long endedAt, bool includeValues, CancellationToken token)

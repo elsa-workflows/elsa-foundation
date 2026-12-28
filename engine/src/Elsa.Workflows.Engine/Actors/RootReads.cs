@@ -28,14 +28,14 @@ internal sealed class RootReads(IReadStore store, IDeliveryStore deliveries, Fou
 
     private sealed record ParkInboxBookmark(FoundationParkMark Mark, long Revision, long After);
 
-    public async ValueTask<bool> CanRetryParkDeliveryAsync(BoundScope scope, ActorRef actor, string selection,
+    public async ValueTask<bool> CanRecoverAsync(BoundScope scope, ActorRef actor, string selection, RecoverMode mode,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();
         return !scope.IsHostIsolated && FoundationRootCreator.IsGeneratedReference(actor.Id) &&
             RootSelection.OpenPark(cursor, selection, scope.Tenant, actor.Id) is { Revision: > 0, At: > 0 } mark &&
-            await store.CanRetryParkDeliveryAsync(scope.Tenant, actor.Id, mark, cancellationToken);
+            await store.CanRecoverAsync(scope.Tenant, actor.Id, mark, mode, cancellationToken);
     }
 
     public async ValueTask<Page<ParkInboxEntry>?> ReadParkInboxAsync(BoundScope scope, ActorRef actor, string selection,

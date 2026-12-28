@@ -185,13 +185,20 @@ internal static class ReadChecks
         That(await ReadAsync(parked.Selection!, from: page.Next) is null, "a page went on after the parked workflow had changed");
 
         var reads = await host.OpenReadsAsync();
-        That(await reads.CanRetryParkDeliveryAsync(Scope, started.Actor!.Value, parked.Selection!), "the failed delivery cannot be tried again");
-        That(!await reads.CanRetryParkDeliveryAsync(Other, started.Actor!.Value, parked.Selection!), "another tenant can have it tried again");
+        That(await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "the failed delivery cannot be tried again");
+        That(!await reads.CanRecoverAsync(Other, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "another tenant can have it tried again");
+        That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Resume), "a workflow without a state can go on from it");
         host.Workflows.Fails = false;
         await host.CommandAsync(started, "retry", Durable.Kinds.Recover, parked.Selection, retry: true);
-        await host.RunUntilAsync(async () => await reads.GetAsync(Scope, started.Actor!.Value) is { Park: null });
-        That(!await reads.CanRetryParkDeliveryAsync(Scope, started.Actor!.Value, parked.Selection!), "the delivery can be tried again after it succeeded");
+        await host.RunUntilAsync(() => host.ReceivedBy(started).Any(message => message.Kind == TestWorkflow.Fail));
+        That(!await reads.CanRecoverAsync(Scope, started.Actor!.Value, parked.Selection!, RecoverMode.Retry), "the delivery can be tried again after it succeeded");
         That(await ReadAsync(parked.Selection!) is null, "the workflow still showed what it kept");
+
+        host.Workflows.Fails = true;
+        await host.TellAsync(started, "saved", TestWorkflow.Write);
+        await ParkAsync(host, started, "poison again");
+        var again = (await reads.GetAsync(Scope, started.Actor!.Value))!;
+        That(await reads.CanRecoverAsync(Scope, started.Actor!.Value, again.Selection!, RecoverMode.Resume), "a workflow with a state cannot go on from it");
 
         async Task<Page<ParkInboxEntry>?> ReadAsync(string selection, int pageSize = 2, PageToken? from = null) =>
             await (await host.OpenReadsAsync(pageSize)).ReadParkInboxAsync(Scope, started.Actor!.Value, selection, from);
@@ -293,9 +300,9 @@ internal static class ReadChecks
         Equal(ActorRecordedValueStatus.Erased, (await reads.ListRecordedValuesAsync(Scope, run, TestWorkflow.Recorder)).Single().Status, "the value afterwards");
     }
 
-    private static async Task ParkAsync(TestHost host, Admission workflow)
+    private static async Task ParkAsync(TestHost host, Admission workflow, string id = "poison")
     {
-        await host.SendAsync(workflow, "poison", TestWorkflow.Fail);
+        await host.SendAsync(workflow, id, TestWorkflow.Fail);
         await host.RunUntilAsync(async () => (await host.ReadAsync(workflow))?.Park is not null);
     }
 

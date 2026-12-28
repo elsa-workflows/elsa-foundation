@@ -50,7 +50,7 @@ internal static partial class EngineAuthoredEventChecks
             await using (var successor = await restart(token))
             {
                 var selection = parked!.Selection!;
-                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRetryParkDeliveryAsync(scope, actor, selection, token),
+                Check(await ((ActorCore.IActorParkInboxReads)reads).CanRecoverAsync(scope, actor, selection, ActorCore.RecoverMode.Retry, token),
                     "the selected Park still offers the exact public event after owner replacement");
                 var resume = JsonSerializer.Serialize(new ActorCore.OperatorCommand(selection,
                     retry ? ActorCore.RecoverMode.Retry : ActorCore.RecoverMode.Resume, ExpectedTarget: actor));
