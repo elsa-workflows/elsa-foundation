@@ -11,7 +11,7 @@ for provider selection, registration conflicts and how to check the running shel
 
 `SecretsEntityFrameworkCore` registers `EfSecretRepository` as the scoped `ISecretRepository`.
 A later unkeyed `ISecretRepository` registration can override it without warning. Once all services
-are registered, verify that `ISecretRepository` resolves to `EfSecretRepository` in a shell scope.
+are registered, verify that `ISecretRepository` resolves to an instance whose type is named `EfSecretRepository` (an internal type) in a shell scope.
 
 ## Shell feature
 

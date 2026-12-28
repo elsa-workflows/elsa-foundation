@@ -1,6 +1,6 @@
-namespace Elsa.Secrets.Core;
+namespace Elsa.Secrets;
 
-public static class SecretsPermissions
+internal static class SecretsPermissions
 {
     public const string Read = "secrets:read";
     public const string Write = "secrets:write";

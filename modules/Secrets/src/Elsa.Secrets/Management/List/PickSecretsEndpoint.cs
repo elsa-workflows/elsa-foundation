@@ -1,5 +1,4 @@
 using Elsa.Foundation.Identity.Authorization;
-using Elsa.Secrets.Core;
 using MinimalEndpoints;
 
 namespace Elsa.Secrets.Management.List;

@@ -2,7 +2,7 @@ using Elsa.Secrets.Core.Stores;
 
 namespace Elsa.Secrets.Stores;
 
-public sealed class SecretStoreRegistry(IEnumerable<ISecretStore> stores) : ISecretStoreRegistry
+internal sealed class SecretStoreRegistry(IEnumerable<ISecretStore> stores) : ISecretStoreRegistry
 {
     private readonly IReadOnlyDictionary<string, ISecretStore> _stores = stores.ToDictionary(x => x.Descriptor.Name, StringComparer.OrdinalIgnoreCase);
 

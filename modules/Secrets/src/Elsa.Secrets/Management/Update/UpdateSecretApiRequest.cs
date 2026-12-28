@@ -1,6 +1,6 @@
 namespace Elsa.Secrets.Management.Update;
 
-public sealed class UpdateSecretApiRequest
+internal sealed class UpdateSecretApiRequest
 {
     public string Name { get; set; } = "";
     public string? DisplayName { get; set; }

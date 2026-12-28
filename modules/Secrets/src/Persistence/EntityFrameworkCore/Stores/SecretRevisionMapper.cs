@@ -2,7 +2,7 @@ using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Stores;
 
-public static class SecretRevisionMapper
+internal static class SecretRevisionMapper
 {
     public const string Prefix = "ef:";
 

@@ -16,7 +16,7 @@ namespace Elsa.Secrets.Auditing;
 /// custom <see cref="ISecretAuditSink"/> replaces this sink and suppresses the warning.
 /// </para>
 /// </summary>
-public sealed class LoggingSecretAuditSink(ILogger<LoggingSecretAuditSink> logger) : ISecretAuditSink
+internal sealed class LoggingSecretAuditSink(ILogger<LoggingSecretAuditSink> logger) : ISecretAuditSink
 {
     private int _warned;
 

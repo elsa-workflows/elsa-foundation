@@ -4,10 +4,8 @@ using Microsoft.Extensions.Configuration;
 
 namespace Elsa.Secrets.Stores;
 
-public sealed class ConfigurationSecretStore(IConfiguration configuration) : SecretStoreBase
+internal sealed class ConfigurationSecretStore(IConfiguration configuration) : SecretStoreBase
 {
-    public const string ConfigurationKeyMetadataName = "configurationKey";
-
     protected override string TestFailureCode => "not-found";
     protected override string TestFailureMessage => "Configured secret value could not be found.";
 
@@ -20,7 +18,7 @@ public sealed class ConfigurationSecretStore(IConfiguration configuration) : Sec
 
     public override ValueTask<SecretPayload> WriteAsync(SecretWriteContext context, CancellationToken cancellationToken = default)
     {
-        if (!context.Payload.Metadata.TryGetValue(ConfigurationKeyMetadataName, out var configurationKey) || string.IsNullOrWhiteSpace(configurationKey))
+        if (!context.Payload.Metadata.TryGetValue(SecretPayload.ConfigurationKeyMetadataName, out var configurationKey) || string.IsNullOrWhiteSpace(configurationKey))
             throw new InvalidOperationException("Configuration secrets require a configuration key.");
 
         return new(new SecretPayload
@@ -31,7 +29,7 @@ public sealed class ConfigurationSecretStore(IConfiguration configuration) : Sec
 
     public override ValueTask<SecretPayload?> ReadAsync(SecretReadContext context, CancellationToken cancellationToken = default)
     {
-        if (!context.Version.Payload.Metadata.TryGetValue(ConfigurationKeyMetadataName, out var configurationKey) || string.IsNullOrWhiteSpace(configurationKey))
+        if (!context.Version.Payload.Metadata.TryGetValue(SecretPayload.ConfigurationKeyMetadataName, out var configurationKey) || string.IsNullOrWhiteSpace(configurationKey))
             return new((SecretPayload?)null);
 
         var value = configuration[configurationKey];

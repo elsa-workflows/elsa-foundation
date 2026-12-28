@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Persistence;
 
 namespace Elsa.Secrets.Persistence;
 
-public sealed class InMemorySecretRepository : ISecretRepository
+internal sealed class InMemorySecretRepository : ISecretRepository
 {
     private readonly Lock _gate = new();
 

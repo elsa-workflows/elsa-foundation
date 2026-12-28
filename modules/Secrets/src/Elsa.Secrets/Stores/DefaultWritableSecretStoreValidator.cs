@@ -10,7 +10,7 @@ namespace Elsa.Secrets.Stores;
 /// store that is not registered or is not writable, instead of waiting for the first owned-secret or
 /// OAuth grant write.
 /// </summary>
-public sealed class DefaultWritableSecretStoreValidator(
+internal sealed class DefaultWritableSecretStoreValidator(
     IOptions<SecretsOptions> options,
     ISecretStoreRegistry stores) : IHostedService, IShellInitializer
 {

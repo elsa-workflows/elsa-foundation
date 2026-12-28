@@ -1,6 +1,6 @@
 namespace Elsa.Secrets.Management.Rotate;
 
-public sealed class RotateSecretApiRequest
+internal sealed class RotateSecretApiRequest
 {
     public string Name { get; set; } = "";
     public string? Value { get; set; }

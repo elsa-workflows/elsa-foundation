@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Scopes;
 namespace Elsa.Secrets.Scopes;
 
 /// <summary>Builds a stable, immutable catalog of contributed scope suggestions.</summary>
-public sealed class SecretScopeRegistry : ISecretScopeRegistry
+internal sealed class SecretScopeRegistry : ISecretScopeRegistry
 {
     private readonly IReadOnlyCollection<SecretScopeDescriptor> _scopes;
 

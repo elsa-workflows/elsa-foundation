@@ -1,6 +1,5 @@
 using CShells.AspNetCore.Features;
 using Elsa.Api.AspNetCore;
-using Elsa.Secrets.Core;
 using Elsa.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;

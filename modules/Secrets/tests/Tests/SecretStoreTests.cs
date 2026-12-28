@@ -30,7 +30,7 @@ public sealed class SecretStoreTests
         var store = new ConfigurationSecretStore(configuration);
         var secret = Secret(SecretStoreNames.Configuration);
         var version = secret.LatestActiveVersion!;
-        version.Payload.Metadata[ConfigurationSecretStore.ConfigurationKeyMetadataName] = "Secrets:ApiKey";
+        version.Payload.Metadata[SecretPayload.ConfigurationKeyMetadataName] = "Secrets:ApiKey";
 
         var read = await store.ReadAsync(new(secret, version));
 

@@ -3,7 +3,7 @@ using Elsa.Secrets.Core.Types;
 
 namespace Elsa.Secrets.Types;
 
-public sealed class SecretTypeRegistry(IEnumerable<ISecretTypeProvider> providers) : ISecretTypeRegistry
+internal sealed class SecretTypeRegistry(IEnumerable<ISecretTypeProvider> providers) : ISecretTypeRegistry
 {
     private readonly IReadOnlyDictionary<string, ISecretTypeProvider> _providers = providers.ToDictionary(x => x.Descriptor.Name, StringComparer.OrdinalIgnoreCase);
 

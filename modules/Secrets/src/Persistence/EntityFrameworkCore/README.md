@@ -66,7 +66,7 @@ Preserve the `HostIntegrated` loading mode for the dependency closure declared i
 
 Configuration and host readiness alone do not establish activation. To verify activation in
 any running shell, create a scope from the shell's service provider. Check that
-`ISecretRepository` resolves to `EfSecretRepository` and that `SecretsDbContext` uses the
+`ISecretRepository` resolves to an instance whose type is named `EfSecretRepository` (an internal type) and that `SecretsDbContext` uses the
 intended provider. For a SQLite example, see `AssertSchemaAndRepositoryAsync` in
 [`SecretsEntityFrameworkCoreShellReloadTests.cs`](../../../tests/Persistence/EntityFrameworkCore/Tests/SecretsEntityFrameworkCoreShellReloadTests.cs).
 

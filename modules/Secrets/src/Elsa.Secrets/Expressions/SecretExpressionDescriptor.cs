@@ -4,7 +4,7 @@ using Elsa.Secrets.Core;
 
 namespace Elsa.Secrets.Expressions;
 
-public sealed class SecretExpressionDescriptor : IExpressionDescriptor
+internal sealed class SecretExpressionDescriptor : IExpressionDescriptor
 {
     public string TypeName => SecretExpressionTypes.Secret;
     public string DisplayName => "Secret";

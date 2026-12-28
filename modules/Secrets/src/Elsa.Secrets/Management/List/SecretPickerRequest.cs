@@ -1,6 +1,6 @@
 namespace Elsa.Secrets.Management.List;
 
-public sealed class SecretPickerRequest
+internal sealed class SecretPickerRequest
 {
     public string? Search { get; set; }
     public IReadOnlyList<string> TypeNames { get; set; } = [];
