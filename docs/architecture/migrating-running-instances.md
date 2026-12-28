@@ -185,7 +185,7 @@ The instance's own journal records a "not at source" answer only at Full history
 Release 1 is "migrating instances between definition versions for the simple cases" ([release 1 scope](https://github.com/elsa-workflows/elsa-foundation/blob/78ada525487368fbbedbf25f1e3fa4016330ea29/docs/reports/clean-slate-kernel/design-sketch-draft-5.md#release-1-scope-owner-decision-amended-15-november)):
 
 - model-level state versions and F14 withholding, as built;
-- activity-level state versions in the frame, with withholding for newer versions and unknown activity types, for built-in and custom activities, including Flowchart and StateMachine state;
+- activity-level state versions in the frame, with withholding for newer versions and unknown activity types, for built-in and custom activities, including Flowchart and StateMachine state (the withholding is planned for 4.1);
 - the `Migrate` command, with the command-kind seam in layer 2, the native model's hook and the container hooks for structured containers, Flowchart and StateMachine, limited to the simple-case boundary above;
 - migration of one instance and bulk migration by plan through the runtime API, with durable per-instance outcomes;
 - refusal with value-free findings for everything else, leaving the instance as it was.
