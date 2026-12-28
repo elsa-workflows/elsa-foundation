@@ -8,7 +8,8 @@ internal sealed class EventOutbox(IDeliveryStore store, BoundScope scope) : IAut
 {
     private const int PageSize = 32;
 
-    public async ValueTask<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(AuthoredStandaloneEventCursor? after = null, CancellationToken cancellationToken = default)
+    public async ValueTask<IReadOnlyList<AuthoredStandaloneEvent>> ReadAsync(AuthoredStandaloneEventCursor? after = null,
+        CancellationToken cancellationToken = default)
     {
         if (after is not null && (after.CommittedAt <= 0 || !FoundationRootCreator.IsGeneratedReference(after.Occurrence)))
             throw new ArgumentException("The standalone Event cursor is invalid.", nameof(after));

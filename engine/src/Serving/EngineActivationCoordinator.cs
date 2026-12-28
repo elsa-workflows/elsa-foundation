@@ -274,7 +274,8 @@ internal sealed class EngineActivationCoordinator(
         {
             var events = EventPublications is null || publishStarts.Count == 0
                 ? []
-                : EngineEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt, PersistenceModes.Resolve(command.Executable), publishStarts);
+                : EngineEventClaims.Create(plan, command.Identity, command.ActivationId, reference.CreatedAt,
+                    PersistenceModes.Resolve(command.Executable), publishStarts);
             EventPublications?.Validate(plan, command.Identity, reference, checked(command.ExpectedRevision + 1), events);
             await PrepareProjectionsAsync(command.ActivationId,
                 [.. ScheduleClaims(plan, command.Identity, command.ActivationId, reference.CreatedAt), .. events],

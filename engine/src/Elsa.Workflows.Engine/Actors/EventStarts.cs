@@ -79,7 +79,10 @@ public interface IEventStartAdmissions
     /// <summary>The ordinal of the newest pending target, or 0. A scan up to it ends, however many events arrive meanwhile.</summary>
     Task<long> ReadPendingTailAsync(CancellationToken cancellationToken);
 
-    /// <summary>The first pending targets after <paramref name="after"/> up to <paramref name="through"/>: at most <paramref name="limit"/>, which cannot be more than 64.</summary>
+    /// <summary>
+    /// The first pending targets after <paramref name="after"/> up to <paramref name="through"/>: at most <paramref name="limit"/>, which cannot be more
+    /// than 64.
+    /// </summary>
     Task<IReadOnlyList<EventStartScanItem>> ReadPendingPageAsync(long after, long through, int limit, CancellationToken cancellationToken);
 
     /// <summary>
