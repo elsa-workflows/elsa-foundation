@@ -38,6 +38,7 @@ internal sealed class StandaloneTriggerDeliveryProcessor(IRuntimePostCommitOutbo
 
     public async ValueTask DeliverAsync(string outboxItemId, CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outboxItemId);
         var request = new RuntimePostCommitOutboxClaimRequest(_ownerId, clock.GetUtcNow(), ClaimVisibilityTimeout, limit: 1) { OutboxItemId = outboxItemId };
         foreach (var claim in await outbox.ClaimAsync(request, cancellationToken))
             await DeliverAsync(claim, cancellationToken);
