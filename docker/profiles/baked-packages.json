@@ -1,0 +1,14 @@
+{
+  "Nuplane": {
+    "Setup": {
+      "Feeds": [
+        { "Name": "profile-packages", "DirectoryPath": "profile-packages", "Directory": { "Role": "Cache", "Watch": false } }
+      ]
+    },
+    "Convergence": { "Manifest": { "Enabled": true, "Path": "/app/profile-desired.json" } },
+    "FeedResolution": { "OfflineMode": true },
+    "LockFile": { "Mode": "Strict", "Path": "/app/nuplane.lock.json", "FailOnHashMismatch": true },
+    "Reconciliation": { "StartupFailurePolicy": "FailHost" },
+    "Loading": { "DefaultLoadMode": "HostIntegrated" }
+  }
+}

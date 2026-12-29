@@ -2565,7 +2565,7 @@ function controlByLabel<T extends HTMLInputElement | HTMLSelectElement | HTMLTex
   return control as T;
 }
 function editorTitle(container: HTMLElement) { return container.querySelector(".studio-editor-header h2")?.textContent; }
-function saveState(container: HTMLElement) { return container.querySelector<HTMLElement>(".studio-editor-state [data-state]")?.dataset.state; }
+function saveState(container: HTMLElement) { return container.querySelector<HTMLElement>(".studio-editor-save")?.dataset.state; }
 async function waitForEditor(container: HTMLElement) { await waitFor(() => expect(saveState(container)).toBe("saved")); }
 async function waitForText(container: HTMLElement, text: string) { await waitFor(() => { if (!container.textContent?.includes(text)) throw new Error(`Waiting for '${text}'.`); }); }
 async function waitFor(assertion: () => void) { await vi.waitFor(assertion, { timeout: 10_000 }); }

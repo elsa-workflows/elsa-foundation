@@ -24,5 +24,5 @@ export function FormEditorPage({ api, id, navigate }: { api: ElsaStudioModuleApi
   if (opened) return <FormDesigner key={opened.definition.revision} api={api} opened={opened.definition} canEdit={opened.canEdit} autosave={autosave} onAutosaveChange={setAutosave} navigate={navigate}
     onReload={reload} onReopen={definition => setOpened({ ...opened, definition })} />;
   return <StudioEditorPage title={id} subject="form" loading={!error} error={error} onRetry={reload}
-    breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} current={id} />} />;
+    breadcrumbs={<StudioShellBreadcrumbs items={[{ label: "Task forms", onClick: () => navigate(formsPath()) }]} />} />;
 }

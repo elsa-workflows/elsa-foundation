@@ -14,8 +14,8 @@ namespace Elsa.Activities.Primitives.Activities;
 /// <para>
 /// The loops recognize <c>Break</c> by outcome name, so they take no dependency on this module — and this
 /// leaf takes no dependency on any particular loop. The activity returns its outcome atomically with its
-/// unit result; the runtime persists that completion, which the parent loop reads. <c>Break</c> placed
-/// outside a loop is a no-op: the outcome is recorded but no enclosing loop consumes it.
+/// unit result; the runtime persists that completion, which the parent loop reads. Outside a
+/// loop, <c>Break</c> ends the composites that pass it up, until a Flowchart connection handles it.
 /// </para>
 /// <para>
 /// <b>Propagation through composites.</b> A <c>Break</c> placed inside an intermediate composite that sits
@@ -24,9 +24,10 @@ namespace Elsa.Activities.Primitives.Activities;
 /// (stops and does not run later steps), <c>If</c> (the taken branch's <c>Break</c> becomes the <c>If</c>
 /// outcome instead of True/False), and <c>Switch</c> (the selected case's <c>Break</c> becomes the
 /// <c>Switch</c> outcome instead of the match outcome). Each completes itself with <c>Break</c> so the
-/// outcome bubbles to the nearest enclosing loop. <c>Flowchart</c> (#304) also propagates: when any path
-/// reaches a <c>Break</c>, the Flowchart ends — it cancels any other in-flight paths (e.g. sibling parallel
-/// fork branches) and completes itself with <c>Break</c> so the outcome bubbles to the enclosing loop.
+/// outcome bubbles to the nearest enclosing loop. <c>Flowchart</c> (#304) also propagates a <c>Break</c> that
+/// nothing is connected to: it cancels any other in-flight paths (e.g. sibling parallel fork branches) and
+/// completes itself with <c>Break</c>. A connected <c>Break</c> is handled by its connection instead, and the
+/// loop goes on.
 /// </para>
 /// </remarks>
 // Break completes with the Break outcome and nothing else. Declaring it is what puts a Break port on the node in

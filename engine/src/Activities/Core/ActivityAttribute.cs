@@ -1,7 +1,10 @@
+using System.Reflection;
+
 namespace Elsa.Activities;
 
 /// <summary>
-/// Declares the stable key and designer metadata of an activity. Reconciliation copies a valid
+/// Fixes the key of an activity, so that its class can be renamed or moved, and declares designer metadata. A class without
+/// it is named after its assembly and itself, see <see cref="KeyOf"/>. Reconciliation copies a valid
 /// <see cref="Icon"/> onto an <c>elsa.activity-icon</c> design facet so the authoring catalog can
 /// expose it as <c>iconName</c>.
 /// </summary>
@@ -33,4 +36,15 @@ public sealed class ActivityAttribute(string type) : Attribute
 
     /// <summary>The designer icon name. See the type remarks for the accepted forms.</summary>
     public string? Icon { get; init; }
+
+    /// <summary>
+    /// The key an activity class is registered with: the one it declares, else the first part of its assembly's name and
+    /// the class name, such as <c>Acme.SendInvoice</c> for <c>SendInvoice</c> in <c>Acme.Billing.dll</c>.
+    /// </summary>
+    public static string KeyOf(Type activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        return activity.GetCustomAttribute<ActivityAttribute>(inherit: false)?.Type
+            ?? ActivityKeyConvention.KeyOf(activity.Assembly.GetName().Name ?? "", activity.Name);
+    }
 }

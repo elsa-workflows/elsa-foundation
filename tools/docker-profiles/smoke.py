@@ -440,7 +440,7 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             "-e", f"{SHELL_FEATURES}FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo=false",
             "--mount", f"type=bind,source={args.tls_directory},target={SMOKE_TLS_DIRECTORY},readonly",
         ])
-        if preset != "postgresql" or not args.migration_tool:
+        if preset != "postgresql":
             create.extend(["-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate"])
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
@@ -642,8 +642,7 @@ def verify_postgres_preset(args, directory):
             f"ConnectionStrings__Elsa={connection(module_database)}\n"
             f"{POSTGRES_ENGINE_CONNECTION}={connection(engine_database)}\n"
         ))
-        if args.migration_tool:
-            migrate_postgres(args, network, connection(module_database), connection(engine_database))
+        migrate_postgres(args, network, connection(module_database), connection(engine_database))
         if args.log:
             postgres.log = args.log.with_suffix(".postgresql.log")
         smoke(postgres, preset="postgresql", network=network, verify_resume=True)
@@ -670,10 +669,9 @@ def verify_postgres_preset(args, directory):
 def migrate_postgres(args, network, module_connection, engine_connection):
     """Apply the migrations as docker/profiles/essentials/README.md tells a Production deployment to."""
     docker("run", "--rm", "--pull", "never", "--network", network,
-           "--mount", f"type=bind,source={args.migration_tool.resolve()},target=/cli,readonly",
            "-e", f"ELSA_EF_CONNECTION={module_connection}", "-e", f"ELSA_ENGINE_CONNECTION={engine_connection}",
            "--entrypoint", "sh", args.image_id, "-ec", '''
-apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+apply="dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
 $apply --restore --all
 $apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION''')
 
@@ -822,8 +820,6 @@ def main():
     parser.add_argument("--expect-trigger", action="append", default=[], help="standalone trigger type required in the catalog")
     parser.add_argument("--omit-trigger", action="append", default=[], help="standalone trigger type required absent from the catalog")
     parser.add_argument("--log", type=Path, help="save the container log, including on failure")
-    parser.add_argument("--migration-tool", type=Path, help="installed dotnet-elsa directory: migrate the PostgreSQL preset "
-                        "with it and start under the default Validate policy")
     parser.add_argument("--converted", type=Path, default=ESSENTIALS_PRESETS.parent / "example-migrated",
                         help="migrated/ folder of the Elsa 3 conversion tool to run on the PostgreSQL preset")
     parser.add_argument("--converted-output", default="Hello from the mounted Elsa 4 catalog",

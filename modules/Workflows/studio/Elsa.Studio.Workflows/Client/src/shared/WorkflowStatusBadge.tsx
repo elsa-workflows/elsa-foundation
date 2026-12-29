@@ -1,7 +1,7 @@
 import { StatusChip, type StudioStatusTone } from "@elsa-workflows/studio-ui";
 
 const statusTones: Record<string, StudioStatusTone> = {
-  completed: "success", running: "accent", faulted: "danger", rejected: "danger",
+  completed: "success", running: "info", faulted: "danger", rejected: "danger",
   suspended: "warning", waiting: "warning", stopping: "warning", "needs attention": "warning"
 };
 

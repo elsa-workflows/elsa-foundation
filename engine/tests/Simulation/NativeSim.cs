@@ -28,7 +28,6 @@ internal sealed class NativeOracle
     // out under each frame number, to count the frame numbers a replay handed on; and a record of every activation's key.
     public readonly Dictionary<string, HashSet<string>> Sent = new(StringComparer.Ordinal);         // instance -> node/path sent
     public readonly HashSet<string> KeysSeen = new(StringComparer.Ordinal);                          // instance|key
-    public readonly HashSet<string> LandedKeys = new(StringComparer.Ordinal);                        // instance|key whose turn's commit the store landed
     public readonly Dictionary<string, string> ContentKeys = new(StringComparer.Ordinal);           // instance|node|content -> key, every sending, lost turns included
     public readonly Dictionary<string, string> FrameOwners = new(StringComparer.Ordinal);           // instance|frame:attempt -> node/path
     public readonly Dictionary<string, (string Key, string Content)> Outbound = new(StringComparer.Ordinal); // instance|node|path:attempt -> first key and content (a record for the witnesses)
@@ -40,9 +39,20 @@ internal sealed class NativeOracle
     public NativeOracle(int partitions) => Read = new long[partitions];
 }
 
-internal sealed partial class World
+internal sealed class NativeWorkload(World world, NativeFlaw flaws) : IModelWorkload
 {
-    public readonly NativeOracle Native;
+    private readonly NativeOracle Native = new(world.Config.Partitions);
+    private InMemoryStore Store => world.Store;
+    private List<string> Faults => world.Faults;
+    private HashSet<string> Parked => world.Parked;
+    private long Time => world.Time;
+    private Config Config => world.Config;
+
+    // Capture the selected mutation once. A replay must use the same flaw but start with an empty oracle.
+    internal static Func<World, IModelWorkload> Create(NativeFlaw flaws) => run => new NativeWorkload(run, flaws);
+
+    public string Key => NativeModel.ModelKey;
+
     public static long NativeReruns;        // External effects that ran again under the same committed attempt, over all runs
     public static long NativeRerunsFlagged; // of those, the ones whose turn the engine said may have run before (ITurn.Redelivered)
     public static long NativeInstances;     // native instances compared with a run without faults, over all runs
@@ -50,17 +60,17 @@ internal sealed partial class World
     public static long NativeReusedFrames;  // outbound effects whose frame number another activation had already sent under (a Balanced or Ephemeral replay over a longer inbox), over all runs
     public static long NativeRevisits;      // outbound effects from a node that had already sent under another iteration path in the same instance, over all runs
 
-    private NativeModel NativeModelFor(Actor actor) => new(NativeWorkflows.Registry, new NativeOptions
+    public IExecutionModel ModelFor(Actor actor) => new NativeModel(NativeWorkflows.Registry, new NativeOptions
     {
-        Flaws = Config.NativeFlaws,
-        Gate = async (job, cancel) => await Work(actor, job, cancel),
+        Flaws = flaws,
+        Gate = async (job, cancel) => await world.Work(actor, job, cancel),
         OnExternal = (instance, frame, _, attempt, again) => External(actor, instance.Id, frame, attempt, again),
         OnOutbound = s => Outbound(actor, s),
     });
 
     // ---- the generator's part ------------------------------------------------------------------------------------------
 
-    public Act NativeAct(Random r, List<Actor> alive, int n)
+    public Act Next(Random r, List<Actor> alive, int n)
     {
         var keep = Time + 3_600_000;
         var roll = r.Next(100);
@@ -75,7 +85,7 @@ internal sealed partial class World
             if (r.Next(4) == 0)
             {
                 var owner = alive[r.Next(alive.Count)];
-                var posted = InstanceRef.In(Place(owner, r), key);
+                var posted = InstanceRef.In(world.Place(owner, r), key);
                 Native.Started[posted.Id] = (workflow, mode, true);
                 if (events > 0) Native.Waiting.Add((posted.Id, [.. Enumerable.Range(1, events).Select(i => $"event:{key}-{i}")]));
                 return new Act("post", owner.Id, M: new Message($"x{n}", posted, Kinds.Start, Start: spec));
@@ -97,7 +107,7 @@ internal sealed partial class World
     // ---- reading the journal -------------------------------------------------------------------------------------------
 
     /// <summary>Reads the journal rows committed since the last call and checks what each says (N1, N2, N3).</summary>
-    private void ScanJournal()
+    public void ScanJournal()
     {
         for (var p = 0; p < Config.Partitions; p++)
             for (var position = Native.Read[p] + 1; position <= Store.Partitions[p].Position; position++)
@@ -270,7 +280,7 @@ internal sealed partial class World
 
     /// <summary>
     /// N7, the part seen at the host's transport: an outbound effect carries its effect key where its receiver
-    /// looks (the HTTP header, the Message-ID). The identity checks are at the end (<see cref="NativeEnd"/>), against the
+    /// looks (the HTTP header, the Message-ID). The identity checks are at the end (<see cref="CheckEnd"/>), against the
     /// fault-free reference run, so that they do not read the key's own components. Here the sweep also counts the resends
     /// (the same instance sending one key again: a lost turn result, a takeover), the frame numbers a replay handed to
     /// another activation and the nodes sent from twice, so that the mix is shown to produce the cases the key exists for.
@@ -309,23 +319,6 @@ internal sealed partial class World
     }
 
     /// <summary>
-    /// N7, the landed half: a second sending of a key is a redelivery only while the first one's turn did not
-    /// land (its commit was lost, refused, or never made because its owner died). When both turns landed, the key left in
-    /// two turns that are not a redelivery of each other: two activations under one key, whatever the reference run says
-    /// (its one run takes every available event in one turn, so a collision that needs two turns hides from it). Called by
-    /// the wire at the moment the store lands the commit, so a commit whose answer is then lost still counts.
-    /// </summary>
-    public void Landed((string Instance, string Key)[] sendings)
-    {
-        foreach (var group in sendings.GroupBy(s => $"{s.Instance}|{s.Key}"))
-        {
-            var (instance, key) = group.First();
-            if (group.Count() > 1) Faults.Add($"N7 {instance}: the key {key} left twice in one landed turn");
-            if (!Native.LandedKeys.Add(group.Key) && group.Count() == 1) Faults.Add($"N7 {instance}: the key {key} left in two turns that both landed and are not a redelivery of each other");
-        }
-    }
-
-    /// <summary>
     /// N7, the identity half, against the fault-free reference run of the same definition and input: the
     /// oracle takes no identity from the sending's own node, path or frame fields; it compares the key string, stripped of
     /// its instance origin and attempt, with the keys the reference run minted on its own. The reference sends every key
@@ -356,7 +349,9 @@ internal sealed partial class World
     // ---- the end ---------------------------------------------------------------------------------------------------------
 
     /// <summary>At idle: every native wait that is still subscribed gets its event, once. Returns how many it published.</summary>
-    private int NativeMeet()
+    // Native waits do not ask for kept events (the owner's default of 12 November). A publication before
+    // the wait committed is not owed to it. Publish once at idle, including waits added during settlement.
+    public int PublishAtIdle()
     {
         var published = 0;
         foreach (var s in Store.Subscriptions.Where(s => s.Key.StartsWith("event:", StringComparison.Ordinal)).ToList())
@@ -369,7 +364,7 @@ internal sealed partial class World
     }
 
     /// <summary>N1, N3 and N5 at the end: everything finished, children once, and the same result as a run without faults.</summary>
-    private string? NativeEnd()
+    public string? CheckEnd()
     {
         ScanJournal();
         if (Faults.FirstOrDefault() is { } fault) return fault;

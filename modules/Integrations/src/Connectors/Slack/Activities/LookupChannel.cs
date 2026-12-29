@@ -14,6 +14,7 @@ public sealed class LookupChannel(
     : SlackActivity<SlackChannel>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Key = nameof(ChannelId), DisplayName = "Channel id", Tier = InputTier.Essential)]
+    [Required]
     public string ChannelId { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

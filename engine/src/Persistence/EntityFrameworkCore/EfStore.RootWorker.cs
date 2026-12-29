@@ -573,7 +573,7 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
-        // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
+        // An operator's outcome entry without its command would wedge the root.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
             throw RootShape();
         switch (turn.Command)
@@ -588,35 +588,20 @@ public sealed partial class EfStore
                 return turn.Expected is null
                     ? await PrepareRootCreatorParkAsync(root, turn, park, fence, cancellationToken)
                     : await PrepareRootParkOpeningAsync(root, turn, park, cancellationToken);
+            case RecoverParkedActor recover: return await PrepareRootParkRecoverAsync(root, turn, recover, cancellationToken);
+            case RefuseOperatorCommand refuse: return await PrepareCommandRefusalAsync(root, turn, refuse, cancellationToken);
+            case EndParkedActor end: return await PrepareParkEndAsync(root, turn, end, cancellationToken);
             case null: break; // A kind of turn that still travels in the properties of the commit.
             default: throw RootShape();
         }
-        // A park, a deletion, and a settlement without a turn, are commands. What follows writes the actor's row and neither parks
-        // nor deletes the actor.
-        if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is null) throw RootShape();
-        if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
-            throw RootShape();
+        // The other kinds are commands. What follows writes the actor's row, and neither parks nor deletes the actor.
+        if (turn.OpensPark || turn.FoundationKept is { Count: > 0 } || turn.Delete || turn.Row is null ||
+            turn.FoundationRootOperator is { Kind: Kinds.Recover } or { Operator.RootParkMark: not null }) throw RootShape();
         if (turn.FoundationRetainedResponse is not null &&
             (turn.Row.Parent is not null || turn.FoundationRootOperator is { Kind: Kinds.Delete }))
             throw RootShape();
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
-        if (turn is { Row.Status: InstanceStatus.Running, FoundationRootOperator: { Kind: Kinds.Terminate or Kinds.Delete,
-                Operator: { RootParkMark: not null, RootParkClear: false } } stale })
-            return await PrepareRecoveredParkRefusalAsync(root, turn, stale, cancellationToken);
-        if (turn.FoundationRootOperator is { Kind: Kinds.Recover }) return await PrepareRootParkRecoverAsync(root, turn, cancellationToken);
-        if (turn is { FoundationRootOperator: not null, Row: { Status: InstanceStatus.Faulted or InstanceStatus.Cancelled, Retired: false },
-                FoundationKept: null } &&
-            (turn.Row.Status == InstanceStatus.Faulted || turn.FoundationRootOperator.Operator?.RootParkMark is not null))
-        {
-            // S5b-2: an Open ("clearing" entry) or a page (no entry) of a clearing, or the end of the Park, clears kept rows.
-            // S5b-3b: so does the protected end of a Delete, which discards the Park and keeps the row Faulted.
-            return turn.Row.Status == InstanceStatus.Cancelled || turn.FoundationRootOperator.Operator?.RootParkFacts is not null &&
-                    (turn.Journal is null || turn.Journal.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) ||
-                        turn.Journal.StartsWith("""{"Outcome":"protected","Disposition":"discarded",""", StringComparison.Ordinal))
-                    ? await PrepareRootParkedTerminateAsync(root, turn, cancellationToken)
-                    : await PrepareRootParkedRefusalAsync(root, turn, cancellationToken);
-        }
         var row = turn.Row;
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
         // This store has no table for values a turn keeps outside its state.

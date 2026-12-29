@@ -1,23 +1,4 @@
-.wf-organization-entry {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 20px 20px 0;
-  border: 1px solid var(--studio-border);
-  border-radius: var(--studio-radius);
-  background: var(--studio-surface);
-  padding: 16px;
-}
-
-.wf-organization-entry > div { min-width: 0; }
-.wf-organization-entry h3 { margin: 0 0 4px; font-size: var(--studio-section-title-size); }
-.wf-organization-entry p { margin: 0; color: var(--studio-text-muted); line-height: 1.5; }
-.wf-organization-entry > button { flex: 0 0 auto; }
-
 /* The chip field is the only frame; suggestions are quiet rows instead of nested cards. */
-.wf-organization-entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .wf-tag-editor { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .wf-tag-editor > label { font-weight: 600; }
 .wf-tag-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); background: var(--studio-surface); }
@@ -37,8 +18,3 @@
 .wf-tag-create { justify-content: start; }
 .wf-tag-suggestions > p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px; color: var(--studio-text-muted); line-height: 1.5; }
 .wf-tag-suggestions > button { justify-self: start; }
-
-@media (max-width: 700px) {
-  .wf-organization-entry { flex-wrap: wrap; margin: 12px 12px 0; padding: 12px; }
-  .wf-organization-entry-actions { width: 100%; }
-}

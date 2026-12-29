@@ -1,6 +1,6 @@
 import { StudioField } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { UnlistedStrategySection, useHostStrategies } from "./hostStrategies";
+import { UnlistedStrategyField, useHostStrategies } from "./hostStrategies";
 import { listIncidentStrategies } from "../publishing/publishingApi";
 import { readIncidentStrategyReference } from "../workflow-model/workflowProperties";
 import type {
@@ -25,7 +25,7 @@ function strategyLabel(descriptor: IncidentStrategyDescriptor, items: IncidentSt
     : `${descriptor.displayName} (version ${descriptor.version})`;
 }
 
-export function IncidentStrategySection({ strategyOptions, context, onChange }: {
+export function IncidentStrategyField({ strategyOptions, context, onChange }: {
   strategyOptions: unknown;
   context: StudioEndpointContext;
   onChange(reference: IncidentStrategyReference | null): void;
@@ -36,8 +36,7 @@ export function IncidentStrategySection({ strategyOptions, context, onChange }: 
 
   if (state.status !== "ready") {
     return (
-      <UnlistedStrategySection
-        heading="Failure handling"
+      <UnlistedStrategyField
         label="Incident strategy"
         labelPlural="Incident strategies"
         stored={storedLabel}
@@ -61,49 +60,24 @@ export function IncidentStrategySection({ strategyOptions, context, onChange }: 
     : "Use host default";
 
   return (
-    <section className="wf-properties-section">
-      <h3>Failure handling</h3>
-      <div className="wf-properties-strategy-field"><StudioField controlId="wf-incident-strategy" label="Incident strategy">
-
-        <select
-          id="wf-incident-strategy"
-          aria-label="Incident strategy"
-          aria-describedby="wf-incident-strategy-help"
-          value={selectedKey}
-          onChange={event => {
-            if (!event.target.value) {
-              onChange(null);
-              return;
-            }
-            const selected = items.find(item => strategyKey(item) === event.target.value);
-            if (selected) onChange({ alias: selected.alias, version: selected.version });
-          }}
-        >
-          <option value="">{defaultLabel}</option>
-          {stored && !resolvedStored ? (
-            <option value={selectedKey} disabled>{storedLabel} (unresolved)</option>
-          ) : null}
-          {items.map(item => (
-            <option key={strategyKey(item)} value={strategyKey(item)}>
-              {strategyLabel(item, items)}
-            </option>
-          ))}
-        </select>
-        <p
-          id="wf-incident-strategy-help"
-          className="wf-properties-strategy-status wf-muted"
-          role={items.length === 0 ? "status" : undefined}
-        >
-          {items.length === 0
-            ? "No incident strategies are advertised by this host. The host-default selection remains available."
-            : stored && !resolvedStored
-              ? "This exact stored strategy is no longer advertised. It will be preserved until you choose another option."
-              : selectedDescriptor?.description
-                ?? (stored
-                  ? "Uses the selected strategy when an activity fails."
-                  : "Uses the host's default incident strategy when this workflow is published.")}
-        </p>
-      </StudioField></div>
-    </section>
+    <StudioField label="Incident strategy" description={items.length === 0
+      ? "This host lists no incident strategies, so only its default is available."
+      : stored && !resolvedStored
+        ? "This host no longer has the stored strategy. It is kept until you choose another option."
+        : selectedDescriptor?.description ?? "What happens when an activity fails."}>
+      <select
+        id="wf-incident-strategy"
+        value={selectedKey}
+        onChange={event => {
+          const selected = items.find(item => strategyKey(item) === event.target.value);
+          if (selected) onChange({ alias: selected.alias, version: selected.version });
+          else onChange(null);
+        }}
+      >
+        <option value="">{defaultLabel}</option>
+        {stored && !resolvedStored ? <option value={selectedKey} disabled>{storedLabel} (unresolved)</option> : null}
+        {items.map(item => <option key={strategyKey(item)} value={strategyKey(item)}>{strategyLabel(item, items)}</option>)}
+      </select>
+    </StudioField>
   );
 }

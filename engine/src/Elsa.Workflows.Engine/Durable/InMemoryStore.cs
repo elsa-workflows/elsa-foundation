@@ -242,7 +242,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
     {
         StoreBatchRules.Validate(batch, ownedSets: true, supportsJobTrialClear: SupportsJobTrialClear,
             supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: true,
-            supportsFoundationSelfRecalls: false, supportsRootTimerRearms: false, supportsContributions: true);
+            supportsFoundationSelfRecalls: false, supportsContributions: true);
         if (!CreationIdentityAvailable) CreationProtocol.RejectUnsupported(batch, physicalRetirement: true);
         if (!CommitClockAvailable) CommitClockFacts.RejectUnsupported(batch);
         Committed committed;

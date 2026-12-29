@@ -7,6 +7,12 @@
       "commands": [
         "dotnet-ef"
       ]
+    },
+    "valenceworks.rivetline.cli": {
+      "version": "1.6.0",
+      "commands": [
+        "rivetline"
+      ]
     }
   }
 }

@@ -14,12 +14,15 @@ public sealed class AddReaction(
     : SlackActivity<ActivityUnit>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Channel { get; set; } = "";
 
     [ActivityInput(Key = nameof(Ts), DisplayName = "Message ts", Tier = InputTier.Essential)]
+    [Required]
     public string Ts { get; set; } = "";
 
     [ActivityInput(Key = nameof(EmojiName), DisplayName = "Emoji name", Tier = InputTier.Essential, Description = "Emoji name without colons. Requires reactions:write.")]
+    [Required]
     public string EmojiName { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

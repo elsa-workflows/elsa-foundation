@@ -375,6 +375,61 @@ public sealed class ActivityCallGeneratorTests
         }
     }
 
+    [Fact]
+    public void Generator_reads_a_class_without_attributes_as_registration_does()
+    {
+        var result = RunGenerator($$"""
+            using Elsa.Activities;
+
+            {{AuthoringStubs}}
+
+            public class ReturnsBase<T> : Activity<T> { {{Body}} }
+
+            public sealed class PrintReceipt : ReturnsBase<Receipt>
+            {
+                public required string Customer { get; init; }
+                public decimal Amount { get; set; } = 10;
+                [ActivityIgnore] public string? Trace { get; set; }
+                public int Attempts { get; private set; }
+                public static int Printed { get; set; }
+            }
+
+            public sealed class CountReceipts : ReturnsBase<System.Collections.Generic.List<Receipt>>;
+
+            public sealed record Receipt(int Number, [property: ActivityIgnore] string Checksum, [property: System.Text.Json.Serialization.JsonIgnore] string Internal);
+            """);
+
+        Assert.Empty(result.RunResult.Diagnostics);
+        Assert.DoesNotContain(result.OutputCompilation.GetDiagnostics(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var generated = GetFacadeSource(result);
+        Assert.Contains("\"GeneratorConsumer.PrintReceipt@0.0.0\"", generated, StringComparison.Ordinal);
+        Assert.Equal(["Customer", "Amount"], Regex.Matches(generated, "\\.Set\\(\"(\\w+)\"").Select(match => match.Groups[1].Value));
+        Assert.Equal(["Number"], Regex.Matches(generated, "_call\\.Output<.*>\\(\"(\\w+)\"").Select(match => match.Groups[1].Value));
+    }
+
+    [Fact]
+    public void Generator_warns_about_an_input_that_looks_like_a_secret()
+    {
+        var result = RunGenerator($$"""
+            using Elsa.Activities;
+
+            {{AuthoringStubs}}
+
+            public sealed class SignIn : Activity<string>
+            {
+                public string ApiKey { get; set; } = "";
+                [ActivityInput(IsCredential = true)] public string? Password { get; set; }
+                [ActivityInput(IsSensitive = false)] public string? PageToken { get; set; }
+                public int MaxToken { get; set; }
+                {{Body}}
+            }
+            """);
+
+        var warning = Assert.Single(result.RunResult.Diagnostics);
+        Assert.Equal(("VFAUTHGEN003", DiagnosticSeverity.Warning), (warning.Id, warning.Severity));
+        Assert.Contains("'ApiKey'", warning.GetMessage(), StringComparison.Ordinal);
+    }
+
     private static GeneratorResult RunGenerator(string source, IReadOnlyCollection<MetadataReference>? additionalReferences = null)
     {
         var compilation = CSharpCompilation.Create(

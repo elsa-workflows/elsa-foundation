@@ -12,7 +12,10 @@ internal sealed record FoundationPublishWork(string Key, string Id, Guid Incarna
         row.Id == source.Target.Id && row.Creation == source.TargetCreation &&
         source.Sender == row.Id && source.SenderCreation == row.Creation;
 }
-internal sealed record FoundationPublicationReservation(InboxKey Key, long Sequence, int Attempts);
+
+/// <summary>One attempt to deliver a published event: the message that carries it, that message's place in the inbox, and how many attempts came before.</summary>
+internal sealed record PublicationAttempt(InboxKey Key, long Sequence, int Attempts);
+
 internal enum FoundationPublicationStatus { Pending, Matched, DeadLettered }
 internal sealed record FoundationPublicationReceipt(bool Duplicate, EventRow? Event, FoundationPublicationStatus Status);
 

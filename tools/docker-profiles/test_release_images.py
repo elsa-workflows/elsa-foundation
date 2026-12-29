@@ -19,13 +19,13 @@ class ReleaseImagesTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
-    def platform(self, architecture, version="4.0.0", locks="same", predicates=(PROVENANCE, SBOM), base=b"base"):
+    def platform(self, architecture, version="4.0.0", packages="same", predicates=(PROVENANCE, SBOM), base=b"base"):
         output = self.directory / architecture
         output.mkdir(exist_ok=True)
         for name, below in release_images.IMAGES.items():
             image_archive(output / f"{name}.oci.tar", f"linux/{architecture}", payload=name.encode() if below else b"base",
                           base_payloads=(base,) if below else (), predicates=predicates)
-        (output / release_images.RECORD).write_text(json.dumps({"version": version, "locks": locks}))
+        (output / release_images.RECORD).write_text(json.dumps({"version": version, "packages": packages}))
         return output
 
     def join(self, *platforms):
@@ -49,7 +49,7 @@ class ReleaseImagesTests(unittest.TestCase):
         self.assertEqual(rows[0]["tags"], ["4.1.0-rc.1"])
 
     def test_join_refuses_images_that_do_not_belong_together(self):
-        for message, change in (("different versions", {"locks": "other"}), ("no https://spdx.dev", {"predicates": (PROVENANCE,)}),
+        for message, change in (("different versions", {"packages": "other"}), ("no https://spdx.dev", {"predicates": (PROVENANCE,)}),
                                 ("not built on this", {"base": b"other"})):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 output = self.directory / next(iter(change))
@@ -71,11 +71,12 @@ class ReleaseImagesTests(unittest.TestCase):
         packages, studio, inputs = self.candidate()
         with mock.patch.object(release_images.subprocess, "run"):
             self.assertEqual(release_images.prepare(packages, studio, inputs), ("4.0.0", "a"))
-        sources = {mapping.get("key"): [package.get("pattern").casefold() for package in mapping]
-                   for mapping in ET.parse(inputs / "feed/NuGet.config").find("packageSourceMapping")}
-        self.assertEqual([key for key, patterns in sources.items() if "elsa.tasks" in patterns], ["Selected Packages artifact"])
+        for config, feed in (("feed/NuGet.config", "/package-feed"), ("NuGet.config", str((inputs / "feed").resolve()))):
+            configuration = ET.parse(inputs / config)
+            source, = (mapping.get("key") for mapping in configuration.find("packageSourceMapping")
+                       if any(package.get("pattern").casefold() == "elsa.tasks" for package in mapping))
+            self.assertEqual(configuration.find(f"packageSources/add[@key='{source}']").get("value"), feed)
         self.assertTrue((inputs / "feed/Elsa.Tasks.4.0.0.nupkg").is_file())
-        self.assertIn("--nuget-config /package-feed/NuGet.config", (inputs / "server/Dockerfile").read_text())
 
     def test_server_and_studio_come_from_one_commit(self):
         with self.assertRaisesRegex(ValueError, "Studio was built from b"):
