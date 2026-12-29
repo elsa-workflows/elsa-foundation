@@ -219,7 +219,7 @@ internal static class RootAdmissionPressureChecks
             {
                 var one = CallAsync(destination, "held-one", kind);
                 var two = CallAsync(destination, "held-two", kind);
-                var refused = await Task.WhenAny(one, two);
+                var refused = await Task.WhenAny(one, two).WaitAsync(TimeSpan.FromSeconds(2), token);
                 var waiting = refused == one ? two : one;
                 Check(await refused is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: not null } && !waiting.IsCompleted,
                     "one held caller returns NodeBusy while the other waits on a physical database lock");
