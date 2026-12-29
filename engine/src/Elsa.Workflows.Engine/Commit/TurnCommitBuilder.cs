@@ -74,7 +74,6 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
             Command = CommandOf(unit, rootOperator, kept, inMemoryStart),
-            FoundationRootOperator = rootOperator,
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || type.RootTimedJobPublicationClock is not null)
@@ -104,7 +103,10 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         };
     }
 
-    /// <summary>What kind of turn this was, for the kinds that are commands already. The other kinds answer null and travel in the properties of the commit.</summary>
+    /// <summary>
+    /// What kind of turn this was. The order matters: a turn that deletes, parks or answers an operator is that before it is a
+    /// start or a continuation. Only a step that the in-memory store alone runs answers null.
+    /// </summary>
     private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator, Dictionary<InboxKey, ParkKeepReason>? kept,
         InlineParkWitness? inMemoryStart)
     {
@@ -127,9 +129,10 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         if (unit.OpensPark || kept is { Count: > 0 })
             return new ParkActor(
                 unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),
-                inMemoryStart, publication);
+                inMemoryStart, publication, rootOperator);
         if (rootOperator is { Operator.RootParkMark: not null }) return new EndParkedActor(rootOperator);
-        return null;
+        if (rootOperator is not null) return new ApplyOperatorCommand(rootOperator);
+        return unit.Expected is null ? new StartActor() : new ContinueActor();
     }
 
     /// <summary>The attempt to deliver a published event that this turn made or gave up, if it did.</summary>

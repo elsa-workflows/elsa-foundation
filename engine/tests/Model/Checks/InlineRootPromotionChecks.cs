@@ -46,6 +46,16 @@ internal static class InlineRootPromotionChecks
 
             var (creator, turn) = Sealed("selected-operation", 1);
             var selected = creator.FoundationRootBinding!.Value.Reference;
+            // The owner says that the commit is a start. The store refuses one that does not say, and one of another kind.
+            foreach (var wrong in new TurnCommand?[] { null, new ContinueActor() })
+            {
+                try
+                {
+                    await PromoteAsync(creator, turn with { Command = wrong }, fence, (_, _) => ValueTask.FromResult(true));
+                    throw new InvalidOperationException($"A start in memory committed as {wrong?.GetType().Name ?? "a commit without a command"}.");
+                }
+                catch (NotSupportedException) { }
+            }
             var result = await PromoteAsync(creator, turn, fence, async (offer, ct) =>
             {
                 Check(offer.Tenant == scope.Tenant && offer.Actor.Id == selected &&
@@ -1092,7 +1102,7 @@ internal static class InlineRootPromotionChecks
                 };
                 var wait = new SubscriptionRow(scope.Tenant + "_event", address.Id, "resume", Creation: 1) { Tenant = scope.Tenant };
                 return (creator, new(address.Id, row, null, [], [], [], [wait], [], """["start","waiting"]""")
-                    { Header = header });
+                    { Header = header, Command = new StartActor() });
             }
 
             // The presence read of an executable: the host's, or the shared read inside a SQLite transaction.

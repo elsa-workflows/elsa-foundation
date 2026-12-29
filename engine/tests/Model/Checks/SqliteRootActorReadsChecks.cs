@@ -179,7 +179,7 @@ internal static partial class SqliteHostLifetimeChecks
             NextJobGeneration = 0,
             FoundationDispatchHeader = new(tenant, actor.Id, header)
         };
-        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header };
+        var turn = new TurnCommit(row.Id, row, null, [creator.InboxKey], [], [], [], [], "[]") { Header = header, Command = new StartActor() };
         var batch = new CommitBatch(admitted.Partition, lease.Epoch, lease.Position, leaseTime, false, [turn], [], []);
         drift.Armed = true;
         var refused = await store.CommitAsync(batch, token);
