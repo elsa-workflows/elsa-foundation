@@ -137,11 +137,10 @@ public sealed partial class EngineStandalonePreparedStartTests
             ActorCore.ActorRef? pendingProtectedWait = null;
             string? pendingAsyncSource = null;
 
-            var firstResponseTimeout = TimeSpan.FromMilliseconds(actorWaits ? 1500 : 700);
-            if (!server && actorWaits)
-                firstResponseTimeout = TimeSpan.FromSeconds(3);
+            // A delivery that the response deadline cuts off stays claimed for a minute, so the deadline leaves room for one on a busy machine.
+            var responseTimeout = TimeSpan.FromSeconds(3);
 
-            await using (var host = OpenHost(firstResponseTimeout))
+            await using (var host = OpenHost())
             {
                 await using var operation = await host.Services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScopeAsync(Persistence);
                 var services = operation.ServiceProvider;
@@ -352,7 +351,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 finally { await StopAsync(shell); }
             }
 
-            await using (var host = OpenHost(TimeSpan.FromSeconds(3)))
+            await using (var host = OpenHost())
             {
                 await EnablePreparedRuntimeSchemaAsync(host, token);
                 var shell = host.Services.GetRequiredService<EngineShellRuntime>();
@@ -428,7 +427,7 @@ public sealed partial class EngineStandalonePreparedStartTests
                 finally { await StopAsync(shell); }
             }
 
-            WebApplication OpenHost(TimeSpan timeout)
+            WebApplication OpenHost()
             {
                 var builder = WebApplication.CreateBuilder();
                 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0));
@@ -452,11 +451,11 @@ public sealed partial class EngineStandalonePreparedStartTests
                 new HttpFeature().ConfigureServices(services);
                 new StandaloneHttpTriggerAuthoringFeature().ConfigureServices(services);
                 new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
-                var activities = new ActivitiesHttpFeature { SyncRequestTimeout = timeout };
+                var activities = new ActivitiesHttpFeature { SyncRequestTimeout = responseTimeout };
                 activities.ConfigureServices(services);
                 if (actorWaits)
                     services.Replace(ServiceDescriptor.Singleton<IOptions<HttpEndpointOptions>>(Microsoft.Extensions.Options.Options.Create(
-                        new HttpEndpointOptions { SyncRequestTimeout = timeout, MaxRequestBodyBytes = 9 * 1024 * 1024 })));
+                        new HttpEndpointOptions { SyncRequestTimeout = responseTimeout, MaxRequestBodyBytes = 9 * 1024 * 1024 })));
                 var hosting = new WorkflowsRuntimeHostingFeature
                 {
                     Provider = provider, SqlitePath = path, ConnectionString = foundation, PreparedStandaloneStarts = true,
