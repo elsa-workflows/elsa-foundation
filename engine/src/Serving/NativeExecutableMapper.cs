@@ -1193,7 +1193,7 @@ internal static partial class NativeExecutableMapper
                 case RuntimeInputBindingSource.Expression:
                     return HostExpression(binding, node, input, scope);
                 case RuntimeInputBindingSource.SecretRead:
-                    throw NativeMappingRefusedException.Binding(node, input, "Secrets are outside release 1 on this host. Type the value in, or use a variable.");
+                    throw NativeMappingRefusedException.Binding(node, input, "Only an input that its activity marks as a credential takes a secret. Add [ActivityInput(IsCredential = true)] to it.");
                 default:
                     throw NativeMappingRefusedException.Binding(node, input, $"A {binding.Source} binding does not run on this host. Bind the input another way.");
             }

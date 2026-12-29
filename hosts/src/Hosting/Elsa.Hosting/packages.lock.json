@@ -601,6 +601,9 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.12, )"
         }
       },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
+      },
       "elsa.workflows.design.core": {
         "type": "Project",
         "dependencies": {

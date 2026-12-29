@@ -718,7 +718,8 @@
           "Elsa.Activities.Core": "[4.0.0-dev, )",
           "Elsa.Activities.Http": "[4.0.0-dev, )",
           "Elsa.Primitives": "[4.0.0-dev, )",
-          "Elsa.Secrets.Core": "[4.0.0-dev, )"
+          "Elsa.Secrets.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Design.CodeGeneration": "[4.0.0-dev, )"
         }
       },
       "elsa.locking.core": {
@@ -793,6 +794,9 @@
           "Elsa.Workflows.Design.Validations.Core": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )"
         }
+      },
+      "elsa.workflows.design.codegeneration": {
+        "type": "Project"
       },
       "elsa.workflows.design.core": {
         "type": "Project",
