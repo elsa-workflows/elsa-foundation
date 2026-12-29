@@ -112,20 +112,9 @@ jobs:
           # The calculator compares trees at the commits the record names and proves ancestry (FR-021).
           fetch-depth: 0
 
-      # The branch's name says which preview it fixes, and that preview's image names the commit it was built from. A
-      # branch that starts later, or merged main, would publish work that the preview didn't have.
       - name: Require a preview fix to start at its preview
         if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
-        run: |
-          fix="${GITHUB_REF_NAME#preview-fix/}"
-          preview="elsaworkflows/elsa-foundation-host:4.0.0-preview.${fix%.*}"
-          built=$(docker buildx imagetools inspect "$preview" --format '{{json .Image}}' |
-            jq -er '.["linux/amd64"].config.Labels["org.opencontainers.image.revision"]')
-          start=$(git merge-base origin/main HEAD)
-          if [[ "$start" != "$built" ]]; then
-            echo "::error::$preview was built from $built, but this branch leaves main at $start. Create it at the preview's commit and cherry-pick the fix."
-            exit 1
-          fi
+        run: bash tools/versioning/require-preview-start.sh
 
       - uses: actions/setup-dotnet@v4
         with:

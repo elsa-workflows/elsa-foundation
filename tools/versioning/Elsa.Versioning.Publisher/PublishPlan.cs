@@ -98,7 +98,7 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
     /// <exception cref="ArgumentException">The ref names no branch.</exception>
     /// <exception cref="PublishRefusedException">
     /// The bootstrap was asked for off <c>main</c>, or after the record exists; or a candidate from <c>main</c> or a
-    /// <c>preview-fix/*</c> branch, or before it exists.
+    /// <c>preview-fix/*</c> branch, or before it exists; or a preview fix before it exists.
     /// </exception>
     public static PublishMode Decide(string reference, bool bootstrap, bool candidate, bool stateExists)
     {
@@ -111,6 +111,9 @@ public sealed record PublishPlan(PublishMode Mode, string Ref, string Commit, st
                 ? throw new PublishRefusedException(
                     $"A release candidate is built from a release branch, against an existing {GitPublishState.DefaultBranch}, and is not a bootstrap (spec 150 GA-002).")
                 : PublishMode.Candidate;
+
+        if (previewFix && !stateExists)
+            throw new PublishRefusedException($"A preview fix computes against the publish it starts from, but {GitPublishState.DefaultBranch} does not exist.");
 
         if (reference != MainRef)
             return bootstrap

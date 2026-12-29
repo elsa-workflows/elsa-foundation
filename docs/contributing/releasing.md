@@ -32,9 +32,8 @@ packages, from a branch at that preview's commit. The fix must leave the databas
 its data. The workflows run from the branch itself, so this works for previews from 4001 on.
 
 1. Create the branch `preview-fix/4001.1` at the commit of preview 4001, which its announcement names, and never merge
-   `main` into it. The name gives the version of the images and
-   Studio packages, `4.0.0-preview.4001.1`. The Elsa packages that changed keep their own numbers, such as
-   `4.0.41-fix.4001.1` ([how they sort](../../tools/versioning/README.md#preview-fix)). A second fix gets a new branch,
+   `main` into it. The name gives the version of the images and Studio packages, `4.0.0-preview.4001.1`. The Elsa
+   packages that changed keep their own numbers, such as `4.0.41-fix.4001.1` ([how they sort](../../tools/versioning/README.md#preview-fix)). A second fix gets a new branch,
    `preview-fix/4001.2`, from the first one.
 2. When `main` still has the defect, fix it there first and cherry-pick that commit. Review what goes on the branch as any
    other change.

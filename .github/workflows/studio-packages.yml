@@ -69,6 +69,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Require a preview fix to start at its preview
+        if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+        run: bash ../tools/versioning/require-preview-start.sh
+
       - name: Validate request and compute the existing Studio version
         id: version
         env:

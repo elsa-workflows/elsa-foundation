@@ -309,7 +309,7 @@ A Packages run with `publish: true` from a branch such as `preview-fix/4001.1` p
 without what `main` got since. The steps are in
 [Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview).
 
-- **The branch starts at the preview's commit.** The workflow reads that commit from the preview's image and refuses a
+- **The branch starts at the preview's commit.** Both package workflows read that commit from the preview's image and refuse a
   branch that left `main` anywhere else, or that merged `main`, because it would publish work that the preview didn't have.
 - **The version sorts between the preview and the next one.** `4.0.40-preview` is fixed by `4.0.41-fix.4001.1`, then by
   `4.0.41-fix.4001.2`, and `main` publishes `4.0.41-preview` once it changes that package. So the fix must be on `main`

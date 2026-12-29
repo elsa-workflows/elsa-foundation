@@ -36,8 +36,8 @@ public sealed record PlanOptions(
 /// <item>A publish computes against <c>publish-state</c>'s tip, which the publish job requires to be unchanged.</item>
 /// <item>The bootstrap, and a dry run on <c>main</c> before it, compute against an empty record: every package's first
 /// version.</item>
-/// <item>A branch build, and a preview fix, computes against the newest revision of the record whose latest publish its commit descends from,
-/// so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
+/// <item>A branch build, and a preview fix, computes against the newest revision of the record whose latest publish its
+/// commit descends from, so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
 /// none is.</item>
 /// <item>A release candidate computes against <c>publish-state</c>'s tip, so its versions follow every published one.</item>
 /// </list>

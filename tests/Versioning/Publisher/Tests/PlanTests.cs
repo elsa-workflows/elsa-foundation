@@ -30,6 +30,7 @@ public sealed class PlanTests : PublishingHistory
     [Theory]
     [InlineData("refs/heads/main", true, true, typeof(PublishRefusedException))]
     [InlineData("refs/heads/feat/issue-2082", true, false, typeof(PublishRefusedException))]
+    [InlineData("refs/heads/preview-fix/4001.1", false, false, typeof(PublishRefusedException))]
     [InlineData("refs/tags/4.0.0", false, false, typeof(ArgumentException))]
     [InlineData("refs/pull/2082/merge", false, true, typeof(ArgumentException))]
     [InlineData("main", false, true, typeof(ArgumentException))]

@@ -66,8 +66,8 @@ docker compose up --detach --wait
 
 An image of your own gets the fix from the base image with that version, such as
 `elsaworkflows/elsa-foundation-host:4.0.0-preview.4001.1`, which names the exact packages. Name exact versions for the Elsa
-packages you add too; the announcement of the fix lists the ones that changed. A range is no help: `4.0.*-*` goes to the next preview, and NuGet takes the lowest version that a
-plain range allows, which is the one without the fix.
+packages you add too; the announcement of the fix lists the ones that changed. A range is no help: `4.0.*-*` goes to the
+next preview, and NuGet takes the lowest version that a plain range allows, which is the one without the fix.
 
 ## Add your own activities
 
