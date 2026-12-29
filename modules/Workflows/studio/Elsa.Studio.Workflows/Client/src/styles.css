@@ -1944,21 +1944,18 @@
   background: var(--wf-canvas);
 }
 
-/* One list of settings: the label in front of its control, and no boxes around them. */
+/* One list of settings, without boxes around them. */
 .wf-properties-form {
-  --wf-properties-label-width: 10rem;
   gap: var(--studio-space-4);
   background: var(--wf-panel);
-  container-type: inline-size;
 }
 
 .wf-properties-form > :is(fieldset, dl, p) {
   display: grid;
   flex: none;
   gap: var(--studio-space-4);
-  box-sizing: border-box;
   width: 100%;
-  max-width: 52rem;
+  max-width: 40rem;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1978,52 +1975,28 @@
   font-weight: 600;
 }
 
-.wf-properties-form header p {
-  margin-block-start: var(--studio-space-1);
-  color: var(--studio-text-muted);
-  font-size: var(--studio-label-size);
-}
-
-.wf-properties-form :is(.studio-field.studio-form-field, .studio-field.studio-choice-field),
-.wf-properties-facts > div {
-  display: grid;
-  grid-template-columns: var(--wf-properties-label-width) minmax(0, 1fr);
-  gap: var(--studio-space-1) var(--studio-space-4);
-}
-
-.wf-properties-form .studio-field > * {
-  grid-column: 2;
-}
-
-.wf-properties-form .studio-field > .studio-form-header,
-.wf-properties-form .studio-choice-control > label,
-.wf-properties-facts dt {
-  grid-column: 1;
-  align-self: start;
-  color: var(--studio-text);
-  font-size: var(--studio-body-size);
-  font-weight: 500;
-  line-height: var(--studio-control-height);
-}
-
-.wf-properties-form .studio-choice-control {
-  display: contents;
-}
-
-.wf-properties-form .studio-choice-control > :is(label, input) {
-  grid-row: 1;
-}
-
-.wf-properties-form .studio-choice-control > input {
-  grid-column: 2;
-  align-self: center;
-}
-
+.wf-properties-form header p,
 .wf-properties-form .studio-field > small,
+.wf-properties-facts dt,
 .wf-properties-status {
   color: var(--studio-text-muted);
   font-size: var(--studio-label-size);
   line-height: 1.45;
+}
+
+.wf-properties-facts {
+  display: grid;
+  gap: var(--studio-space-4);
+  margin: 0;
+}
+
+.wf-properties-facts > div {
+  display: grid;
+  gap: var(--studio-space-1);
+}
+
+.wf-properties-facts dt {
+  font-weight: 500;
 }
 
 .wf-properties-facts dd {
@@ -2031,35 +2004,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--studio-space-1) var(--studio-space-2);
-  min-width: 0;
-  min-height: var(--studio-control-height);
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-@container (width <= 36rem) {
-  .wf-properties-form :is(.studio-field.studio-form-field, .studio-field.studio-choice-field),
-  .wf-properties-facts > div {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .wf-properties-form .studio-field > *,
-  .wf-properties-facts :is(dt, dd) {
-    grid-column: 1 / -1;
-  }
-
-  .wf-properties-form .studio-field > .studio-form-header,
-  .wf-properties-facts dt {
-    line-height: 1.35;
-  }
-
-  .wf-properties-facts dd {
-    min-height: 0;
-  }
-
-  .wf-properties-form .studio-choice-control > label {
-    grid-column: 1;
-  }
 }
 
 .wf-properties-status {

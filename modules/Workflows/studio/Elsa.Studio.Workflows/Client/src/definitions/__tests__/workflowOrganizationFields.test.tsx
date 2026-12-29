@@ -61,11 +61,19 @@ it("reads the saved tags again", async () => {
   flushSync(pending.shift()!);
   await vi.waitFor(() => expect(rows()[1]).toBe("CriticalChange"));
 });
+it("keeps the last known values when reading them again fails", async () => {
+  render(); await start();
+  api.getWorkflowOrganization.mockRejectedValue(new Error("offline"));
+  flushSync(pending.shift()!);
+  await vi.waitFor(() => expect(container.querySelector("[role='alert']")).not.toBeNull());
+  expect(rows()).toEqual(["UnfiledChange", "No tagsChange"]);
+});
 it("says that loading failed, and tries again", async () => {
   api.getWorkflowOrganization.mockRejectedValue(new Error("offline"));
   render();
   const alert = await vi.waitFor(() => { const node = container.querySelector("[role='alert']"); expect(node).not.toBeNull(); return node!; });
   api.getWorkflowOrganization.mockResolvedValue(organization());
   flushSync(() => alert.querySelector("button")!.click());
+  expect(container.querySelector("[role='status']")?.textContent).toBe("Loading the folder and tags…");
   await vi.waitFor(() => expect(rows()).toEqual(["UnfiledChange", "No tagsChange"]));
 });

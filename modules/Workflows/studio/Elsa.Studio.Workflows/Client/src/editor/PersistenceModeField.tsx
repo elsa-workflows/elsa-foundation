@@ -7,8 +7,8 @@ import type { PersistenceMode } from "../workflow-model/workflowTypes";
 
 const descriptions: Record<PersistenceMode, string> = {
   Durable: "Saves after every activity. After a crash, the run continues from the last completed one.",
-  Balanced: "Saves when a run waits, fails or ends, and every few activities. After a crash, the activities since the last save run again.",
-  Ephemeral: "Keeps the run in memory: a crash loses it, and a finished run leaves no trace. A run that fails, waits longer, uses events, or starts background work or a child workflow is saved. Not for workflows that start on a schedule or an event."
+  Balanced: "Saves when a run waits, fails or ends, and at intervals during long work. After a crash, the activities since the last save run again.",
+  Ephemeral: "Keeps the run in memory: a crash loses it, and a finished run leaves no trace. A run that fails, waits more than a few seconds, uses events, or starts background work or a child workflow is saved. Not for workflows that start on a schedule or an event."
 };
 
 const hostDefaultDescription = "Runs use the host's default mode.";

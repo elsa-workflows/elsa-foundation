@@ -30,7 +30,7 @@
 .studio-editor-header > .studio-breadcrumbs > ol::after { content: "›" / ""; }
 .studio-editor-header > h2 {
   overflow: hidden;
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
   min-width: 6rem;
   margin: 0;
   font-size: var(--studio-section-title-size);
@@ -80,14 +80,21 @@
 }
 .studio-editor-state > * { flex: none; }
 .studio-editor-state > .studio-editor-live { overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
-/* The state gets its own row where it doesn't fit beside the buttons. */
+/* The state and the save status get their own row where they don't fit beside the buttons. */
 @media (width <= 1000px) {
-  .studio-editor-header:has(> .studio-editor-tools) { flex-wrap: wrap; }
-  .studio-editor-header:has(> .studio-editor-tools) > h2 { flex: 1 1 0; }
-  .studio-editor-header:has(> .studio-editor-tools) > .studio-editor-state { flex-basis: 100%; order: 1; }
+  .studio-editor-header:has(> .studio-editor-tools) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    > .studio-editor-state { grid-column: 1 / 3; order: 1; }
+    > .studio-editor-save { grid-column: 3 / 5; order: 1; justify-self: end; }
+  }
 }
-@media (width <= 600px) {
-  .studio-editor-header, .studio-editor-header:has(> .studio-editor-tools) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+@media (width <= 740px) {
+  .studio-editor-header, .studio-editor-header:has(> .studio-editor-tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    > :is(.studio-editor-state, .studio-editor-save) { grid-column: auto; }
+  }
   .studio-editor-header > :is(.studio-breadcrumbs, .studio-editor-tools) { grid-column: 1 / -1; }
   .studio-editor-header > .studio-breadcrumbs > ol::after { content: none; }
   .studio-editor-header > .studio-page-actions { justify-self: end; }

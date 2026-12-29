@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StudioButton, StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton } from "@elsa-workflows/studio-ui";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import { ApiCapabilityUnavailableError } from "../shared/capabilities";
 
@@ -44,13 +44,13 @@ export function UnlistedStrategyField({ label, labelPlural, stored, status, retr
   retry(): void;
 }) {
   return (
-    <StudioField label={label}>
-      <output>{stored}</output>
+    <div>
+      <dl className="wf-properties-facts"><div><dt>{label}</dt><dd>{stored}</dd></div></dl>
       {status === "loading" ? <p className="wf-properties-status" role="status">Loading {labelPlural.toLowerCase()}…</p>
         : status === "unavailable" ? <p className="wf-properties-status" role="status">This host does not list its {labelPlural.toLowerCase()}, so this can't be changed here.</p>
         : <p className="wf-properties-status is-error" role="alert">
             {labelPlural} could not be loaded. <StudioButton size="sm" onClick={retry}>Retry</StudioButton>
           </p>}
-    </StudioField>
+    </div>
   );
 }

@@ -32,7 +32,7 @@ describe("host default persistence mode", () => {
     expect(select.value).toBe("");
     expect(getJson).toHaveBeenCalledWith("/custom/persistence-default");
     expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain(mode === "Durable"
-      ? "Saves after every activity" : mode === "Balanced" ? "every few activities" : "leaves no trace");
+      ? "Saves after every activity" : mode === "Balanced" ? "at intervals during long work" : "leaves no trace");
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -41,7 +41,7 @@ describe("host default persistence mode", () => {
     const { select, onChange } = render(context, { persistenceMode: "Balanced" });
     await vi.waitFor(() => expect(select.options[0].textContent).toBe("Use host default (Durable)"));
     expect(select.value).toBe("Balanced");
-    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("every few activities");
+    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("at intervals during long work");
     expect(onChange).not.toHaveBeenCalled();
   });
 

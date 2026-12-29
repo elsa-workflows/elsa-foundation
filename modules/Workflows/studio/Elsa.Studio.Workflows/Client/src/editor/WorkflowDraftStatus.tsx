@@ -14,10 +14,9 @@ export function WorkflowDraftStatus({ template, draftIsLive, mayEdit }: { templa
 /** Which version runs now, beside the name of the workflow. */
 export function livePublicationLine(status: WorkflowPublicationStatus): ReactNode {
   switch (status.status) {
-    case "loading": return undefined;
-    case "unavailable": return <span title={status.reason}>Live version unknown</span>;
-    // The draft chip already says that nothing is live.
+    case "loading":
     case "empty": return undefined;
+    case "unavailable": return <span title={status.reason}>Live version unknown</span>;
     case "active": return status.slots.map(({ slotName, version }) => `${version ? `Version ${version} is live` : "Live"}${inSlot(slotName, status.slots.length)}`).join(", ");
   }
 }
