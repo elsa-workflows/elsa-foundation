@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { ActivationStrategySection } from "../ActivationStrategySection";
+import { ActivationStrategyField } from "../ActivationStrategyField";
 import { updateActivationStrategy } from "../../workflow-model/workflowProperties";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 
@@ -23,7 +23,7 @@ async function render(strategyOptions: unknown, { advertised = true, list = asyn
   } : list());
   const context = { baseUrl: `test://${Math.random()}`, http: { getJson } } as unknown as StudioEndpointContext;
   const onChange = vi.fn();
-  flushSync(() => root.render(<ActivationStrategySection context={context} strategyOptions={strategyOptions} onChange={onChange} />));
+  flushSync(() => root.render(<ActivationStrategyField context={context} strategyOptions={strategyOptions} onChange={onChange} />));
   expect(container.querySelector("[role='status']")!.textContent).toContain("Loading activation strategies");
   await vi.waitFor(() => expect(container.textContent).not.toContain("Loading"));
   return {
@@ -75,14 +75,14 @@ describe("activation strategy", () => {
 
   it("shows the stored strategy when the host does not list its strategies", async () => {
     await render({ activationStrategyType: "Singleton" }, { advertised: false });
-    expect(container.querySelector("output")!.textContent).toBe("Singleton");
-    expect(container.querySelector("[role='status']")!.textContent).toContain("not available from this host");
+    expect(container.querySelector("dd")!.textContent).toBe("Singleton");
+    expect(container.querySelector("[role='status']")!.textContent).toContain("does not list its");
   });
 
   it("says that loading failed, also without a stored strategy, and tries again", async () => {
     const list = vi.fn(async () => ({ items: strategies })).mockRejectedValueOnce(new Error("offline"));
     await render({}, { list });
-    expect(container.querySelector("output")!.textContent).toBe("Always start");
+    expect(container.querySelector("dd")!.textContent).toBe("Always start");
     const alert = container.querySelector("[role='alert']")!;
     expect(alert.textContent).toContain("Activation strategies could not be loaded");
     flushSync(() => alert.querySelector("button")!.click());

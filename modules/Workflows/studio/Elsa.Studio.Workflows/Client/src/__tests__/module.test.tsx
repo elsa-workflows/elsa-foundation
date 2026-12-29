@@ -398,7 +398,6 @@ describe("workflows module", () => {
     });
     const { container, unmount } = await renderRegisteredRoute("/workflows/definitions?definition=definition-1", undefined, false, capabilities);
 
-    await waitForText(container, "Not published");
     await click(await waitForButtonByLabel(container, "More workflow actions"));
     await click(await vi.waitFor(() => {
       const undo = Array.from(document.querySelectorAll<HTMLElement>("[role='menuitem']")).find(item => item.textContent?.startsWith("Undo unpublish"));
@@ -4297,7 +4296,7 @@ async function waitForEditor(container: HTMLElement) {
 }
 
 async function waitForSaved(container: HTMLElement) {
-  await vi.waitFor(() => expect(container.querySelector(".studio-editor-state [data-state]")?.getAttribute("data-state")).toBe("saved"), { timeout: 5_000 });
+  await vi.waitFor(() => expect(container.querySelector(".studio-editor-save")?.getAttribute("data-state")).toBe("saved"), { timeout: 5_000 });
 }
 
 function inspectorPanel(container: HTMLElement) {

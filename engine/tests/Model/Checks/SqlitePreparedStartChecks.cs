@@ -231,6 +231,28 @@ internal static class SqlitePreparedStartChecks
             await reopened.InstallAsync(token);
             Require(await reopened.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token),
                 "a fresh SQLite Foundation can prove the same retired birth after the owner stops");
+            // The same reference and fingerprint do not prove that the issued first revision ran.
+            await using (var db = Open(path))
+            {
+                var reference = oneWayOffer.Actor.Id;
+                Require(await db.Database.ExecuteSqlAsync($"""
+                    UPDATE "elsa_engine_root" SET "FirstRevision" = "FirstRevision" + 1 WHERE "Reference" = {reference}
+                    """, token) == 1, "the retained birth now names a later first revision");
+                try
+                {
+                    Require(!await reopened.Proofs(scope).HasStartedAsync(oneWayOffer.Actor, oneWayOffer.Issuance, token) &&
+                            await reopened.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.Unresolved,
+                        "a different first revision proves neither an exact birth nor permission to release the executable");
+                }
+                finally
+                {
+                    await db.Database.ExecuteSqlAsync($"""
+                        UPDATE "elsa_engine_root" SET "FirstRevision" = "FirstRevision" - 1 WHERE "Reference" = {reference}
+                        """, token);
+                }
+            }
+            Require(await reopened.ConfirmPreparedStartAsync(scope, oneWayOffer.Actor, oneWayOffer.Issuance, token) == RootStartProof.BirthRetired,
+                "restoring the issued first revision restores the retirement proof");
             return 0;
 
             SqliteEmbeddedFoundation OpenFoundation() => SqliteEmbeddedFoundation.WithRootStartProtection(path,

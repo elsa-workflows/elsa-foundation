@@ -65,46 +65,52 @@ internal sealed partial class ActorAdapter
 
     // One page of a qualified root's kept set resolves in one fenced commit: the store restores the arrivals and clears the
     // fault input. Any other case keeps the Park, consumes the command and journals a refusal at the next revision.
-    private Elsa.Workflows.Engine.Durable.TurnOutcome RecoverRootPark(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery recover)
+    private TurnOutcome RecoverRootPark(TurnInput input, InstanceRow row, Delivery recover)
     {
         var message = recover.Message;
         var command = message.Operator!;
         var facts = command.RootParkFacts!;
         var retriesFailed = facts.RestoresFailedDelivery(command);
-        var rearms = new List<Elsa.Workflows.Engine.Durable.ParkTimerRecipe>();
-        var subscriptions = new List<Elsa.Workflows.Engine.Durable.SubscriptionRow>();
-        var reason = message.Target.Id != row.Id || row.Creation != 1 ? "target"
-            : row is not { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted, Retired: false, Suspended: false } ||
-                facts.Mark != command.RootParkMark ? "selection"
-            : facts.Clearing is not null ? "clearing"
-            : command.RecoverMode == Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry && !retriesFailed ? "failed-delivery"
-            : !facts.Page.Fits ? "page"
-            : !(facts.FailedAtStart ? retriesFailed : CanRecoverRootWaits(row, facts, rearms, subscriptions)) ? "plan" : null;
-        return Outcome(reason, reason is null && rearms.Count != 0 ? rearms.ToArray() : null);
+        var rearms = new List<ParkTimerRecipe>();
+        var subscriptions = new List<SubscriptionRow>();
+        OperatorRefusal? refusal = message.Target.Id != row.Id || row.Creation != 1 ? OperatorRefusal.Target
+            : row is not { Status: InstanceStatus.Faulted, Retired: false, Suspended: false } || facts.Mark != command.RootParkMark ? OperatorRefusal.Selection
+            : facts.Clearing is not null ? OperatorRefusal.Clearing
+            : command.RecoverMode == ParkRecoveryMode.Retry && !retriesFailed ? OperatorRefusal.FailedDelivery
+            : !facts.Page.Fits ? OperatorRefusal.Page
+            : !(facts.FailedAtStart ? retriesFailed : CanRecoverRootWaits(row, facts, rearms, subscriptions)) ? OperatorRefusal.Plan : null;
+        if (refusal is { } reason) return RefuseCommand(input, row, recover, reason);
 
-        Elsa.Workflows.Engine.Durable.TurnOutcome Outcome(string? refusal, Elsa.Workflows.Engine.Durable.ParkTimerRecipe[]? recipes)
+        var revision = checked(row.Revision + 1);
+        return new(input.Actor)
         {
-            var revision = checked(row.Revision + 1);
-            var next = refusal is null ? row with
-                { Status = Elsa.Workflows.Engine.Durable.InstanceStatus.Running, Fault = null, Jobs = facts.RemainingJobs, Revision = revision }
-                : row with { Revision = revision };
-            return new(input.Actor)
-            {
-                Expected = row.Revision, Row = next, Revision = revision, Status = next.Status, Consumed = [recover],
-                FoundationRootTimerRearms = recipes,
-                Subscribed = refusal is null ? subscriptions : [],
-                Journal = refusal is null
-                    ? Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Page.Rows + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
-                    : Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "refused", Operation = message.Id, Reason = refusal })
-            };
-        }
+            Expected = row.Revision, Revision = revision, Status = InstanceStatus.Running, Consumed = [recover],
+            Row = row with { Status = InstanceStatus.Running, Fault = null, Jobs = facts.RemainingJobs, Revision = revision },
+            FoundationRootTimerRearms = rearms, Subscribed = subscriptions,
+            Journal = Json.Write(new { Outcome = "recovered", Operation = message.Id, Restored = facts.Page.Rows + (retriesFailed ? 1 : 0), Cleared = facts.Consumed - (retriesFailed ? 1 : 0), AlreadyRearmed = 0 })
+        };
+    }
+
+    // The command is settled at the next revision, and the history says why it was refused. Nothing else of the actor changes.
+    private static TurnOutcome RefuseCommand(TurnInput input, InstanceRow row, Delivery command, OperatorRefusal reason)
+    {
+        var revision = checked(row.Revision + 1);
+        var refused = new TurnOutcome(input.Actor)
+        {
+            Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [command],
+            OperatorRefusal = reason, Journal = reason.Entry(command.Message.Id)
+        };
+        refused.ReplyTo(command, new CreationResult(input.Actor, reason switch
+        {
+            OperatorRefusal.Selection => "StaleSelection", OperatorRefusal.Outstanding => "ParkOutstanding", OperatorRefusal.Clearing => "ResolutionOpen",
+            OperatorRefusal.Protected => "Protected", OperatorRefusal.Unavailable => "ProtectionUnavailable", _ => "Parked"
+        }, command.Message.TargetCreation, row.Creation), creationRefusal: true);
+        return refused;
     }
 
     // What an operator's command does to a failed workflow. A Terminate or Delete that names its park ends the workflow when one commit can
     // clear everything that the workflow keeps. Otherwise it clears the first page and answers "started", and each reminder to itself clears
-    // the next one. Any other command is refused with a reason in the journal, and the workflow stays as it is: "parked" for one that names no
-    // park, "selection" for one that names an earlier park, "outstanding" while the workflow has work that its end can't settle, and "clearing"
-    // for one that names a park that is being cleared.
+    // the next one. Any other command is refused, and the workflow stays as it is.
     private Elsa.Workflows.Engine.Durable.TurnOutcome? RefuseOnParkedRoot(Elsa.Workflows.Engine.Durable.TurnInput input)
     {
         if (roots is null || input.Row is not
@@ -116,16 +122,16 @@ internal sealed partial class ActorAdapter
         var revision = checked(row.Revision + 1);
         var (mark, facts, clear) = (control.Operator!.RootParkMark, control.Operator.RootParkFacts, control.Operator.RootParkClear);
         var deletes = control.Kind == Elsa.Workflows.Engine.Durable.Kinds.Delete || control.Operator.RootThenDelete;
-        var reason = control.Kind is not (Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete) || mark is null || facts is null ? "parked"
-            : clear ? facts.Clearing != control.Id || facts.Mark != mark ? "selection" : null
-            : facts.Clearing is not null ? "clearing" : facts.Mark != mark ? "selection"
-            : facts.Outstanding || deletes && (facts.Residue || roots.SupportsChildren && row.Parent is not null) ? "outstanding" : null;
+        OperatorRefusal? reason = control.Kind is not (Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete) || mark is null || facts is null ? OperatorRefusal.Parked
+            : clear ? facts.Clearing != control.Id || facts.Mark != mark ? OperatorRefusal.Selection : null
+            : facts.Clearing is not null ? OperatorRefusal.Clearing : facts.Mark != mark ? OperatorRefusal.Selection
+            : facts.Outstanding || deletes && (facts.Residue || roots.SupportsChildren && row.Parent is not null) ? OperatorRefusal.Outstanding : null;
         // S5b-3b: a Delete runs ProtectsDeletion at its Open, as the in-memory OpenParkDelete does. A protected root, or one
         // whose protection cannot be read, is refused with its Park and kept rows as they are. A single page is its own Open.
         if (reason is null && !clear && control.Kind == Elsa.Workflows.Engine.Durable.Kinds.Delete)
             reason = DeletionRefusal(RootHeader(row), row.State, input.Services.Now) switch
             {
-                null => null, "Protected" => "protected", _ => "unavailable"
+                null => null, "Protected" => OperatorRefusal.Protected, _ => OperatorRefusal.Unavailable
             };
         if (reason is null && !facts!.Page.Fits)
         {
@@ -177,18 +183,7 @@ internal sealed partial class ActorAdapter
             terminated.ReplyTo(refused, kept ? "terminated and kept" : "terminated");
             return terminated;
         }
-        var outcome = new Elsa.Workflows.Engine.Durable.TurnOutcome(input.Actor)
-        {
-            Expected = row.Revision, Row = row with { Revision = revision }, Revision = revision, Status = row.Status, Consumed = [refused],
-            Journal = Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "refused", Operation = control.Id, Reason = reason })
-        };
-        if (control.ReplyTo is not null)
-            outcome.ReplyTo(refused, new Elsa.Workflows.Engine.Durable.CreationResult(input.Actor, reason switch
-            {
-                "selection" => "StaleSelection", "outstanding" => "ParkOutstanding", "clearing" => "ResolutionOpen",
-                "protected" => "Protected", "unavailable" => "ProtectionUnavailable", _ => "Parked"
-            }, control.TargetCreation, row.Creation), creationRefusal: true);
-        return outcome;
+        return RefuseCommand(input, row, refused, reason.Value);
     }
 
     // S5b-3b: a Delete of a parked root has no end of its own (observability, "Delete during a drain"). The commit that
@@ -200,7 +195,6 @@ internal sealed partial class ActorAdapter
     private Elsa.Workflows.Engine.Durable.TurnOutcome DeleteParkedRoot(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery command, long cleared,
         bool completes)
     {
-        var revision = checked(row.Revision + 1);
         var protection = completes ? DeletionRefusal(RootHeader(row), row.State, input.Services.Now) : null;
         if (protection is null)
         {
@@ -213,21 +207,19 @@ internal sealed partial class ActorAdapter
             deleted.ReplyTo(command, "deleted");
             return deleted;
         }
-        var unavailable = protection != "Protected";
-        var facts = command.Message.Operator!.RootParkFacts!;
-        return new Elsa.Workflows.Engine.Durable.TurnOutcome(input.Actor)
+        if (protection != "Protected")
         {
-            Expected = row.Revision, Row = row with
-            {
-                Revision = revision,
-                FoundationDispatchHeader = unavailable ? row.FoundationDispatchHeader
-                    : row.FoundationDispatchHeader! with { RefreshTerminal = true }
-            },
-            Revision = revision, Status = row.Status, Consumed = [command], Unsubscribe = !unavailable,
-            Journal = unavailable
-                ? facts.StopsForUnreadableProtection ? Elsa.Workflows.Engine.Durable.FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared)
-                    : Elsa.Workflows.Engine.Durable.FoundationRootParkFacts.ProtectionRefusal(command.Message.Id)
-                : Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Message.Id, Cleared = cleared })
+            var refused = RefuseCommand(input, row, command, OperatorRefusal.Unavailable);
+            if (command.Message.Operator!.RootParkFacts is { StopsForUnreadableProtection: true } facts)
+                refused.Journal = FoundationRootParkFacts.ProtectionStopped(command.Message.Id, facts.Cleared);
+            return refused;
+        }
+        var revision = checked(row.Revision + 1);
+        return new TurnOutcome(input.Actor)
+        {
+            Expected = row.Revision, Revision = revision, Status = row.Status, Consumed = [command], Unsubscribe = true,
+            Row = row with { Revision = revision, FoundationDispatchHeader = row.FoundationDispatchHeader! with { RefreshTerminal = true } },
+            Journal = Json.Write(new { Outcome = "protected", Disposition = "discarded", Operation = command.Message.Id, Cleared = cleared })
         };
     }
 
@@ -237,18 +229,13 @@ internal sealed partial class ActorAdapter
     {
         if (roots is null ||
             input.Row is not { Retired: false, Creation: 1, FoundationDispatchHeader: { } header } row ||
-            input.Taken is not [{ Durable: true, Message: { Operator.RootParkMark: not null } control }] ||
+            input.Taken is not [{ Durable: true, Message: { Operator.RootParkMark: not null } control } command] ||
             !IsRootControl(control) || control.Target.Id != row.Id) return null;
         if (row.Status != Elsa.Workflows.Engine.Durable.InstanceStatus.Running)
             return header.Terminal is not null ? Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection") : null;
         if (header.Terminal is not null ||
             control is not { Kind: Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete, Operator.RootParkClear: false }) return null;
-        var refused = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
-        refused.Revision = checked(row.Revision + 1);
-        refused.Expected = row.Revision;
-        refused.Row = row with { Revision = refused.Revision };
-        refused.Journal = Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "refused", Operation = control.Id, Reason = "selection" });
-        return refused;
+        return RefuseCommand(input, row, command, OperatorRefusal.Selection);
     }
 
     private bool CanRecoverRootWaits(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.FoundationRootParkFacts facts,

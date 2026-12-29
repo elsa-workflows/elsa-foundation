@@ -130,7 +130,7 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
     public ValueTask<Committed> CommitAsync(CommitBatch batch, CancellationToken cancellationToken = default)
     {
         var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (batch.PublicationReservation is not null || batch.Turns.Any(turn => turn.FoundationPublicationSequence is not null && !turn.OpensPark))
+        if (batch.PublicationReservation is not null || batch.Turns.Any(turn => turn.Command is DeliverPublishedEvent or FailPublishedEvent))
             return CommitRootPublicationAsync(batch, sentAt, cancellationToken);
         return _owner is not null ? CommitWorkerRootAsync(batch, sentAt, cancellationToken)
             : CommitAsync(batch, null, sentAt, cancellationToken);

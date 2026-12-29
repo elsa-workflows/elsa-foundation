@@ -307,7 +307,7 @@ html[data-theme-appearance="high-contrast"] .assistant-surface[data-variant="doc
 }
 .assistant-composer-input textarea:disabled { opacity: 0.6; }
 .assistant-send { width: var(--studio-control-height); height: var(--studio-control-height); }
-.assistant-send:not(:disabled) { border-color: var(--studio-accent); background: var(--studio-accent); color: var(--studio-accent-text); }
+.assistant-send:not(:disabled) { border-color: var(--studio-action-primary-bg); background: var(--studio-action-primary-bg); color: var(--studio-action-primary-fg); }
 
 /* Recovery (#3441): recent sessions, reopen notices and recorded message outcomes. */
 .assistant-recovery-notice {

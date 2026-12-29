@@ -48,7 +48,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
       // The popover box is the dialog panel's parent; the panel itself scrolls inside it and can be taller.
       const line = await page.locator(".studio-code-editor-compact:has(.wf-expression-insert-data) .cm-editor").boundingBox(),
         panel = await chooser().locator("xpath=..").boundingBox();
-      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5);
+      return !!line && !!panel && (panel.y + panel.height <= line.y + 0.5 || panel.y >= line.y + line.height - 0.5 || panel.x + panel.width <= line.x + 0.5);
     }, { message: "Choose data leaves the compact source line visible" }).toBe(true);
   }
   const value = async () => (await s.stored(created))?.value as Definition;
@@ -101,7 +101,7 @@ export async function activityExpressionInsertionJourney(page: Page, info: TestI
   let text = wholeOnly ? "args.data" : syntax === "JavaScript" ? 'args.data["customerId"]' : '{{ data["customerId"] }}';
   await insert("data", wholeOnly ? [] : ["customerId"], async () => {
     // Choosing the Customer object inserts it whole when member reads are off; no member view opens.
-    await chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /› Customer$/ }) }).press("Enter");
+    await chooser().getByRole("option", { name: /^Customer\b/ }).press("Enter");
     if (!wholeOnly) await chooser().getByRole("option", { name: /^customerId/ }).press("Enter");
   }, text);
   expect((await value()).parameters.data).toMatchObject({ kind: "ActivityResult", producerNodeId: "producer", projectionKey: "Customer" });

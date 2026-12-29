@@ -20,7 +20,7 @@ import { ExecutionWarningBadge, ExecutionWarningsSection } from "../ExecutionWar
 
 const ActivityHistoryJournal = lazy(async () => ({ default: (await import("../history/HistoryInspection")).ActivityHistoryJournal }));
 
-const valueRecordingHint = "A published workflow records step values only when its author turns that on, under Recorded values in the workflow's properties.";
+const valueRecordingHint = "A published workflow records step values only when its author turns on Record step values in the workflow's properties.";
 
 export type ActivityExecutionDetailView = "overview" | "inputs" | "outputs" | "events";
 export type ActivityExecutionInitialView = ActivityExecutionDetailView | "journal" | "data";

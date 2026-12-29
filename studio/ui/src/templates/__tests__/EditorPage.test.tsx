@@ -205,14 +205,14 @@ describe("StudioEditorPage", () => {
     expect(host.querySelector("section")!.contains(document.activeElement)).toBe(true);
   });
 
-  it("notifies StudioEditorSurfaceContext, separates header metadata with dots, and renders action icons", () => {
+  it("notifies StudioEditorSurfaceContext, shows the status, the live version and the save status, and renders action icons", () => {
     const cleanup = vi.fn();
     const register = vi.fn(() => cleanup);
     const { host, update } = mount(
       <StudioEditorSurfaceContext.Provider value={register}>
         {page({
           status: <span>Draft</span>,
-          live: "Not published",
+          live: "Version 2 is live",
           save: { state: "saved" },
           secondaryAction: {
             label: "Test run",
@@ -227,8 +227,8 @@ describe("StudioEditorPage", () => {
     );
 
     expect(register).toHaveBeenCalledOnce();
-    expect(host.querySelectorAll(".studio-editor-state-sep")).toHaveLength(2);
-    expect(host.querySelector(".studio-editor-state")?.textContent).toBe("Draft·Not published·Saved");
+    expect(host.querySelector(".studio-editor-state")?.textContent).toBe("DraftVersion 2 is live");
+    expect(host.querySelector(".studio-editor-save")?.textContent).toBe("Saved");
     expect(button(host, "Test run").querySelector('[data-testid="play-icon"]')).not.toBeNull();
 
     update(<StudioEditorSurfaceContext.Provider value={register}><div /></StudioEditorSurfaceContext.Provider>);

@@ -176,7 +176,7 @@ it("auto-collapses the docked page list on StudioEditorPage without overwriting 
       <StudioEditorPage
         title="Order flow"
         subject="workflow"
-        breadcrumbs={<StudioShellBreadcrumbs items={[{ href: "/workflows/definitions", label: "Definitions" }]} current="Order flow" />}
+        breadcrumbs={<StudioShellBreadcrumbs items={[{ href: "/workflows/definitions", label: "Definitions" }]} />}
         activeView="designer"
         views={[{ id: "designer", label: "Designer", content: <div>Canvas</div> }]}
       />
