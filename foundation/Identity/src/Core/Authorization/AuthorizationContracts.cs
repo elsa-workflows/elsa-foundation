@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
 
 namespace Elsa.Foundation.Identity.Core.Authorization;
 
@@ -220,32 +219,4 @@ public static class DefaultIdentityPermissionKeys
     public const string IdentitySessionsManage = "identity/sessions:manage";
     public const string IdentityLinksRead = "identity/links:read";
     public const string IdentityLinksManage = "identity/links:manage";
-}
-
-public sealed record PermissionAuthorizationRequirement(string Permission) : IAuthorizationRequirement;
-
-public sealed record PermissionSetAuthorizationRequirement : IAuthorizationRequirement
-{
-    public PermissionSetAuthorizationRequirement(PermissionRequirementMode mode, IReadOnlyList<string> permissions)
-    {
-        ArgumentNullException.ThrowIfNull(permissions);
-
-        if (mode is not (PermissionRequirementMode.Any or PermissionRequirementMode.All))
-            throw new ArgumentOutOfRangeException(nameof(mode));
-
-        var canonicalPermissions = permissions
-            .Select(PermissionKey.NormalizeRequirement)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(permission => permission, StringComparer.Ordinal)
-            .ToArray();
-        if (canonicalPermissions.Length == 0)
-            throw new ArgumentException("At least one permission is required.", nameof(permissions));
-
-        Mode = mode;
-        Permissions = Array.AsReadOnly(canonicalPermissions);
-    }
-
-    public PermissionRequirementMode Mode { get; }
-
-    public IReadOnlyList<string> Permissions { get; }
 }
