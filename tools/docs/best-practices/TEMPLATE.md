@@ -147,7 +147,7 @@ The guide is for any business. Its examples come from one domain, an insurance c
 
 ## Not on a page
 
-- Elsa 3 shapes, figures from the analysed Elsa 3 setup, converter behaviour: those go on the page's mirror in `migrating-from-elsa-3/`.
+- Elsa 3. A guide page never compares with Elsa 3: no mention, no link, no advice about migration. A comparison without the name is also a comparison, such as "no longer", "used to" or "the old way". Describe only how to model the process in Elsa 4.
 - Gaps in the product and ideas for engine features: those go in `findings.md`.
 - Class names, attributes, templates and other build detail: those go on `website/docs/solution/building-capabilities.md`, in Building and running.
 

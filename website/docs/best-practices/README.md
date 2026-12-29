@@ -98,10 +98,6 @@ AI assistants can also read the guide. Take the pages that your organisation nee
 
 - [Review checklist](review-checklist.md)
 
-## Coming from Elsa 3
-
-- [Migrating from Elsa 3](migrating-from-elsa-3/README.md)
-
 ## Further reading
 
 The guide rests on established practice in business process automation. These sources give more detail:

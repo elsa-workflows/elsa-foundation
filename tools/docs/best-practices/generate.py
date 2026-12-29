@@ -33,7 +33,6 @@ ROOT = os.path.join(DOCS, "best-practices")
 # Building capabilities is for the platform team, so it lives in Building and running.
 BUILDING = "../solution/building-capabilities.md"
 GUIDE_FROM_BUILDING = "../best-practices/"
-MIGRATION = "migrating-from-elsa-3"
 
 GROUPS = [
     ("Before you draw", ["scope-a-process", "readable-diagram"]),
@@ -134,13 +133,11 @@ def build():
             not_yet = [re.sub(r"^\[(.+)\]\(.*\)$", r"\1", re.match(r"- \*\*(.+?)\*\*", line).group(1))
                        for line in section(text, "Elsa 4 capabilities used").splitlines()
                        if line.startswith("- **") and line.rstrip().endswith(NOT_YET)]
-            has_migration = os.path.exists(os.path.join(ROOT, MIGRATION, page_id + ".md"))
             catalogue.append({
                 "id": meta["id"],
                 "title": meta["title"],
                 "group": group,
                 "path": page_id + ".md",
-                "migrationPath": f"{MIGRATION}/{page_id}.md" if has_migration else None,
                 "evidence": meta.get("evidence"),
                 "principles": meta.get("principles", []),
                 "capabilities": meta.get("capabilities", []),
@@ -193,8 +190,6 @@ def build():
         "- [Building capabilities](../solution/building-capabilities.md)\n\n"
         "## For reviews\n\n"
         "- [Review checklist](review-checklist.md)\n\n"
-        "## Coming from Elsa 3\n\n"
-        f"- [Migrating from Elsa 3]({MIGRATION}/README.md)\n\n"
         "## Further reading\n\n"
         "The guide rests on established practice in business process automation. These sources give more detail:\n\n"
         "- Jan Mendling, Hajo Reijers and Wil van der Aalst, *Seven Process Modeling Guidelines*: rules for a model people can read.\n"

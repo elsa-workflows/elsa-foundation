@@ -6,7 +6,6 @@
       "title": "Scope a process before you draw it",
       "group": "Before you draw",
       "path": "scope-a-process.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -80,7 +79,6 @@
       "title": "Draw a diagram people can read",
       "group": "Before you draw",
       "path": "readable-diagram.md",
-      "migrationPath": null,
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -150,7 +148,6 @@
       "title": "Offer a process over HTTP",
       "group": "Entering and leaving",
       "path": "expose-http-api.md",
-      "migrationPath": "migrating-from-elsa-3/expose-http-api.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -232,7 +229,6 @@
       "title": "Validate input and report errors",
       "group": "Entering and leaving",
       "path": "validate-input.md",
-      "migrationPath": "migrating-from-elsa-3/validate-input.md",
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -296,7 +292,6 @@
       "title": "Report the result to whoever started the process",
       "group": "Entering and leaving",
       "path": "notify-the-caller.md",
-      "migrationPath": "migrating-from-elsa-3/notify-the-caller.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -367,7 +362,6 @@
       "title": "Control who may start, act, see and change",
       "group": "Access",
       "path": "control-access.md",
-      "migrationPath": "migrating-from-elsa-3/control-access.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -453,7 +447,6 @@
       "title": "Use the caller's identity in the process",
       "group": "Access",
       "path": "caller-identity.md",
-      "migrationPath": "migrating-from-elsa-3/caller-identity.md",
       "evidence": "field",
       "principles": [
         "routing-and-criteria-together",
@@ -519,7 +512,6 @@
       "title": "Call another system",
       "group": "Working with other systems",
       "path": "call-a-system.md",
-      "migrationPath": "migrating-from-elsa-3/call-a-system.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -585,7 +577,6 @@
       "title": "Map data between shapes",
       "group": "Working with other systems",
       "path": "transform-data.md",
-      "migrationPath": "migrating-from-elsa-3/transform-data.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -654,7 +645,6 @@
       "title": "Start work in another domain and learn the result",
       "group": "Working with other systems",
       "path": "hand-off-between-domains.md",
-      "migrationPath": "migrating-from-elsa-3/hand-off-between-domains.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -715,7 +705,6 @@
       "title": "Make a business decision",
       "group": "Deciding",
       "path": "decide.md",
-      "migrationPath": "migrating-from-elsa-3/decide.md",
       "evidence": "field",
       "principles": [
         "routing-and-criteria-together",
@@ -786,7 +775,6 @@
       "title": "Vary behaviour per product or party",
       "group": "Deciding",
       "path": "vary-per-product.md",
-      "migrationPath": "migrating-from-elsa-3/vary-per-product.md",
       "evidence": "field",
       "principles": [
         "vary-by-data",
@@ -858,7 +846,6 @@
       "title": "Build a process from sub-processes",
       "group": "Structure",
       "path": "compose.md",
-      "migrationPath": "migrating-from-elsa-3/compose.md",
       "evidence": "field",
       "principles": [
         "activity-is-a-technical-capability",
@@ -926,7 +913,6 @@
       "title": "Keep process context through the steps",
       "group": "Structure",
       "path": "carry-context.md",
-      "migrationPath": "migrating-from-elsa-3/carry-context.md",
       "evidence": "field",
       "principles": [
         "pass-data-narrowly",
@@ -978,7 +964,6 @@
       "title": "Use configuration, constants and feature flags",
       "group": "Structure",
       "path": "configuration.md",
-      "migrationPath": "migrating-from-elsa-3/configuration.md",
       "evidence": "field",
       "principles": [
         "configuration-is-named",
@@ -1054,7 +1039,6 @@
       "title": "Keep large and sensitive values safe",
       "group": "Structure",
       "path": "payloads.md",
-      "migrationPath": "migrating-from-elsa-3/payloads.md",
       "evidence": "field",
       "principles": [
         "pass-data-narrowly",
@@ -1136,7 +1120,6 @@
       "title": "Tell failure from rejection",
       "group": "When things go wrong",
       "path": "fail-and-reject.md",
-      "migrationPath": "migrating-from-elsa-3/fail-and-reject.md",
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -1209,7 +1192,6 @@
       "title": "Undo partial work",
       "group": "When things go wrong",
       "path": "undo-partial-work.md",
-      "migrationPath": "migrating-from-elsa-3/undo-partial-work.md",
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -1277,7 +1259,6 @@
       "title": "Protect an entity from concurrent change",
       "group": "When things go wrong",
       "path": "protect-an-entity.md",
-      "migrationPath": "migrating-from-elsa-3/protect-an-entity.md",
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -1352,7 +1333,6 @@
       "title": "Survive a repeated request",
       "group": "When things go wrong",
       "path": "repeat-safely.md",
-      "migrationPath": "migrating-from-elsa-3/repeat-safely.md",
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -1411,7 +1391,6 @@
       "title": "Run a job over many items",
       "group": "Volume and people",
       "path": "process-many-items.md",
-      "migrationPath": "migrating-from-elsa-3/process-many-items.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -1484,7 +1463,6 @@
       "title": "Hand a case to a person and continue",
       "group": "Volume and people",
       "path": "people-in-the-process.md",
-      "migrationPath": "migrating-from-elsa-3/people-in-the-process.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -1560,7 +1538,6 @@
       "title": "Leave a business audit trail",
       "group": "Keeping track",
       "path": "audit-trail.md",
-      "migrationPath": "migrating-from-elsa-3/audit-trail.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -1635,7 +1612,6 @@
       "title": "Measure the process",
       "group": "Keeping track",
       "path": "measure-the-process.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -1710,7 +1686,6 @@
       "title": "Test a workflow and stand in for its surroundings",
       "group": "Keeping track",
       "path": "test-and-mock.md",
-      "migrationPath": "migrating-from-elsa-3/test-and-mock.md",
       "evidence": "field",
       "principles": [
         "diagram-is-the-procedure",
@@ -1800,7 +1775,6 @@
       "title": "Keep the contracts a workflow depends on stable",
       "group": "Running and changing",
       "path": "keep-contracts-stable.md",
-      "migrationPath": null,
       "evidence": "field",
       "principles": [
         "depend-on-contracts",
@@ -1862,7 +1836,6 @@
       "title": "Change a process that has runs in flight",
       "group": "Running and changing",
       "path": "change-a-running-process.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -1952,7 +1925,6 @@
       "title": "Operate and recover runs",
       "group": "Running and changing",
       "path": "operate-and-recover.md",
-      "migrationPath": null,
       "evidence": "field",
       "principles": [
         "failure-and-rejection-differ",
@@ -2049,7 +2021,6 @@
       "title": "Wait for something outside the workflow",
       "group": "Waiting, time and parallel work",
       "path": "wait-for-an-event.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -2118,7 +2089,6 @@
       "title": "Act when something takes too long",
       "group": "Waiting, time and parallel work",
       "path": "deadlines.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -2191,7 +2161,6 @@
       "title": "Do work in parallel",
       "group": "Waiting, time and parallel work",
       "path": "parallel-work.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
@@ -2251,7 +2220,6 @@
       "title": "Keep a process alive for days or months",
       "group": "Waiting, time and parallel work",
       "path": "long-running-process.md",
-      "migrationPath": null,
       "evidence": "none",
       "principles": [
         "diagram-is-the-procedure",
