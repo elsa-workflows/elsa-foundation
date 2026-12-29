@@ -17,17 +17,16 @@ public sealed partial class EfStore
         var opening = turn.OpensPark;
         var envelopes = park.Inputs;
         RootPublicationPark? publication = null;
-        if (turn.FoundationPublicationSequence is { } sequence)
+        if (park.FailedPublication is { } failed)
         {
-            if (!opening || turn.Row is not { } author ||
-                turn.FoundationCatchUpFailed is not { } failure || failure.Limit <= 0 || failure.Attempts < failure.Limit || sequence <= 0 ||
+            if (!opening || turn.Row is not { } author || failed.Sequence <= 0 ||
                 envelopes is not [var expectedInput] || expectedInput.FoundationPublish is not { Authored: { } work } issued ||
-                work.Tenant != root.Tenant || !issued.Owns(author, expectedInput) || expectedInput.InboxKey != failure.Key ||
-                failure.Key.Scope != RootPublicEventTicket.Scope || turn.Done is not [var done] || done != failure.Key ||
-                turn.FoundationKept is not { Count: 1 } retained || !retained.TryGetValue(failure.Key, out var keptReason) ||
+                work.Tenant != root.Tenant || !issued.Owns(author, expectedInput) || expectedInput.InboxKey != failed.Key ||
+                failed.Key.Scope != RootPublicEventTicket.Scope || turn.Done is not [var done] || done != failed.Key ||
+                turn.FoundationKept is not { Count: 1 } retained || !retained.TryGetValue(failed.Key, out var keptReason) ||
                 keptReason != ParkKeepReason.Consumed)
                 throw RootShape();
-            publication = new(expectedInput, sequence, failure.Attempts);
+            publication = new(expectedInput, failed);
             envelopes = [];
             turn = turn with
             {
@@ -111,8 +110,8 @@ public sealed partial class EfStore
     /// <summary>What a stored command that names a park has in its header.</summary>
     internal const string ParkInCommand = "\"Park\":{";
 
-    /// <summary>The event that a workflow failed to publish <paramref name="Attempts"/> times.</summary>
-    internal sealed record RootPublicationPark(Message Input, long Sequence, int Attempts);
+    /// <summary>The event that a workflow failed to publish, and the attempt that was the last.</summary>
+    internal sealed record RootPublicationPark(Message Input, PublicationAttempt Attempt);
 
     internal sealed record RootParkOpening(WorkerRoot Root, long Expected, bool Opening, ParkKeepReason Reason, string EncodedFault,
         IReadOnlyList<Message> Inputs, string[] Returned, bool Suspended, string? Jobs, long? NextJobGeneration,

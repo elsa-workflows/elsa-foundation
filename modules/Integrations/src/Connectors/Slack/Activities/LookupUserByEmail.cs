@@ -14,6 +14,7 @@ public sealed class LookupUserByEmail(
     : SlackActivity<SlackUserLookupResult>(httpClientFactory, connectionApplicator, loggerFactory)
 {
     [ActivityInput(Tier = InputTier.Essential, Description = "Requires users:read and users:read.email.")]
+    [Required]
     public string Email { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

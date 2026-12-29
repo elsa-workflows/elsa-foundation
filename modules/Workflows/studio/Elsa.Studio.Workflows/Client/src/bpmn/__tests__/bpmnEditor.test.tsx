@@ -175,7 +175,7 @@ it("saves real editor organization through the shared notifier and retains rejec
   } });
   const properties = await vi.waitFor(() => editorButton(view.container, "Properties"));
   flushSync(() => properties.click());
-  const open = await vi.waitFor(() => editorButton(view.container, "Move to folder"));
+  const open = await vi.waitFor(() => { const button = view.container.querySelector<HTMLButtonElement>("button[aria-label='Change folder']"); expect(button).not.toBeNull(); return button!; });
   flushSync(() => open.click());
   const target = await vi.waitFor(() => { const value = document.querySelector<HTMLInputElement>('input[data-folder-id="folder-target"]'); expect(value).not.toBeNull(); return value!; });
   flushSync(() => target.click());

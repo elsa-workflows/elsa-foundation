@@ -123,7 +123,7 @@ function normalizeKey(key: string, comparison: DictionaryKeyComparison): string 
 function validateValue(value: unknown, valueTypeName: string | null): string | null {
   const type = simpleClrTypeName(valueTypeName);
   if (!type) return null;
-  if (value == null) return nonNullableValueTypes.has(type) ? `Value must be a ${displayType(type)}, not null.` : null;
+  if (value == null) return nonNullableValueTypes.has(type) ? `Value must be ${displayType(type)}, not null.` : null;
 
   if (type === "string") return typeof value === "string" ? null : "Value must be a string.";
   if (type === "char") return typeof value === "string" && [...value].length === 1 ? null : "Value must be a single character.";
@@ -144,7 +144,7 @@ function simpleClrTypeName(typeName: string | null): string {
 }
 
 function displayType(type: string): string {
-  return type === "boolean" || type === "bool" ? "boolean" : integerTypes.has(type) ? "integer" : "number";
+  return type === "boolean" || type === "bool" ? "a boolean" : integerTypes.has(type) ? "an integer" : "a number";
 }
 
 const integerTypes = new Set(["byte", "sbyte", "int16", "uint16", "int32", "uint32", "int64", "uint64"]);

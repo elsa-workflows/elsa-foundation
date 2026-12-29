@@ -11,6 +11,7 @@ public sealed class GetUser(
     : Microsoft365Activity<GraphUserLookupResult>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(UserId), DisplayName = "User id", Tier = InputTier.Essential, Description = "User id or UPN. A 404 returns Found=false. Requires User.ReadBasic.All.")]
+    [Required]
     public string UserId { get; set; } = "";
 
     protected override async ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context)

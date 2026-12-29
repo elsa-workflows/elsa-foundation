@@ -541,6 +541,19 @@ export function formatTypeName(typeName: string): string {
   return parseClrTypeName(typeName?.trim() ?? "") || typeName;
 }
 
+/** The type an input takes as a whole. The catalog names only the element type of a list or a dictionary. */
+export function formatInputTypeName(input: StudioActivityInputDescriptor): string {
+  const name = formatTypeName(input.typeName);
+  if (describeCollectionType(input.typeName) || describeDictionaryType(input.typeName)) return name;
+  switch (readCollectionKind(input)) {
+    case "array": return `${name}[]`;
+    case "list": return `List<${name}>`;
+    case "hashset": return `HashSet<${name}>`;
+    case "dictionary": return `Dictionary<String, ${name}>`;
+    default: return name;
+  }
+}
+
 function parseClrTypeName(text: string): string {
   if (!text) return "";
   const core = stripAssemblyQualifier(text);

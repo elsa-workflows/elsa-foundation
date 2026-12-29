@@ -85,7 +85,7 @@ interface WorkflowRow {
 }
 
 const rows: WorkflowRow[] = [
-  { id: "wf-1", name: "Order fulfilment", status: "Running", tone: "accent" },
+  { id: "wf-1", name: "Order fulfilment", status: "Running", tone: "info" },
   { id: "wf-2", name: "Invoice approval", status: "Completed", tone: "success" },
   { id: "wf-3", name: "Nightly export", status: "Faulted", tone: "danger" },
   { id: "wf-4", name: "Welcome email", status: "Idle", tone: "neutral" }
@@ -106,7 +106,7 @@ function PrimitivesSection() {
     []
   );
 
-  const visibleRows = rows.filter(row => (tab === "all" || row.tone === "accent") && row.name.toLowerCase().includes(query.toLowerCase()));
+  const visibleRows = rows.filter(row => (tab === "all" || row.tone === "info") && row.name.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <section className="example-section">

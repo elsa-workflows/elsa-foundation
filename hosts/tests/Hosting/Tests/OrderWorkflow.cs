@@ -48,6 +48,26 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, OrderResult
     }
 }
 
+/// <summary>Has no attributes, so its key, inputs and outputs follow from the class. An input that isn't set keeps the class's own value.</summary>
+public sealed class PrintLabel : Activity<PrintedLabel>
+{
+    public required string Text { get; set; }
+    public int Copies { get; set; } = 2;
+    public string Size { get; set; } = "A6";
+    public Shipping Shipping { get; init; } = Shipping.Express;
+
+    protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
+        ValueTask.FromResult(Complete(new PrintedLabel($"{Copies} x {Text} on {Size}, {Shipping}", Error: null)));
+}
+
+public sealed record PrintedLabel(string Summary, string? Error);
+
+public sealed class LabelWorkflow : WorkflowDefinition<OrderRequest, string>
+{
+    protected override void Build(IWorkflowBuilder<OrderRequest, string> workflow) =>
+        workflow.Return(workflow.PrintLabel(text: workflow.From(request => request.OrderId)).Outputs.Summary);
+}
+
 public sealed class WaitingWorkflow : WorkflowDefinition<OrderRequest, string>
 {
     protected override void Build(IWorkflowBuilder<OrderRequest, string> workflow)

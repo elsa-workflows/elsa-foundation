@@ -56,18 +56,13 @@ have their own [feature settings](../README.md#configure-a-deployment).
 ## Apply the migrations
 
 Under the Production `Validate` policy the host refuses to start until its migrations are applied. The workflow engine
-has its own database, so this takes two runs of the `dotnet-elsa` tool. Install the tool that matches the image, then run
-it inside the image, because the image's package paths only resolve there:
+has its own database, so this takes two runs of the `dotnet-elsa` tool, which the image carries:
 
 ```sh
-docker run --rm -v "$PWD/elsa-cli:/cli" mcr.microsoft.com/dotnet/sdk:10.0 \
-  dotnet tool install dotnet-elsa --tool-path /cli --version <package version> \
-  --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
-
 export ELSA_EF_CONNECTION="<module database>" ELSA_ENGINE_CONNECTION="<workflow engine database>"
-docker run --rm -v "$PWD/elsa-cli:/cli:ro" -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
+docker run --rm -e ELSA_EF_CONNECTION -e ELSA_ENGINE_CONNECTION \
   --entrypoint sh "elsaworkflows/elsa-essentials-host:$ELSA_VERSION" -ec '
-    apply="/cli/dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
+    apply="dotnet-elsa persistence apply --host /app --provider PostgreSql --environment PostgreSql"
     $apply --restore --all
     $apply --modules Engine --connection-env ELSA_ENGINE_CONNECTION'
 ```

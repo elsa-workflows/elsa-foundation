@@ -1,15 +1,17 @@
 import React, { Children, cloneElement, createContext, forwardRef, isValidElement, useContext, useId } from "react";
 
-const FieldAdornments = createContext<{ trailing?: React.ReactNode; labelHidden?: boolean } | null>(null);
+const FieldAdornments = createContext<{ trailing?: React.ReactNode; labelHidden?: boolean; errorId?: string } | null>(null);
 
 /** Supplies host actions to the single shared field owned by an opaque scalar editor. */
-export function StudioFieldAdornmentProvider({ trailing, labelHidden, children }: {
+export function StudioFieldAdornmentProvider({ trailing, labelHidden, errorId, children }: {
   trailing?: React.ReactNode;
   /** The host shows the label itself. The field keeps it for assistive technology. */
   labelHidden?: boolean;
+  /** The element with an error that the host shows for this field. */
+  errorId?: string;
   children: React.ReactNode;
 }) {
-  return <FieldAdornments.Provider value={{ trailing, labelHidden }}>{children}</FieldAdornments.Provider>;
+  return <FieldAdornments.Provider value={{ trailing, labelHidden, errorId }}>{children}</FieldAdornments.Provider>;
 }
 
 type ControlAttributes = {
@@ -45,6 +47,7 @@ export const StudioFormField = forwardRef<HTMLDivElement, FieldProps & {
   const fieldTrailing = trailing || hostTrailing ? <>{trailing}{hostTrailing}</> : null;
   const id = controlId ?? generatedId;
   const descriptionId = hint || error ? `${id}-help` : undefined;
+  const describedBy = [descriptionId, hostAdornments?.errorId].filter(Boolean).join(" ") || undefined;
   return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-form-field${className ? ` ${className}` : ""}`} data-invalid={Boolean(error)} data-disabled={Boolean(disabled)}>
     <div className="studio-form-header" data-hidden={hostAdornments?.labelHidden || undefined}>
       <label id={labelId} htmlFor={id} className="studio-field-label">{label}</label>
@@ -53,7 +56,7 @@ export const StudioFormField = forwardRef<HTMLDivElement, FieldProps & {
     <div className="studio-form-control">
       <div className="studio-form-body" data-leading={Boolean(leading)} data-trailing={Boolean(fieldTrailing)}>
         {leading ? <div className="studio-form-adornment">{leading}</div> : null}
-        <div className="studio-form-value">{children({ id, "aria-describedby": descriptionId, "aria-invalid": error ? true : undefined, "data-studio-field-control": "", disabled })}</div>
+        <div className="studio-form-value">{children({ id, "aria-describedby": describedBy, "aria-invalid": error || hostAdornments?.errorId ? true : undefined, "data-studio-field-control": "", disabled })}</div>
         {fieldTrailing ? <div className="studio-form-adornment">{fieldTrailing}</div> : null}
       </div>
     </div>
@@ -109,7 +112,8 @@ export const StudioField = forwardRef<HTMLDivElement, Omit<FieldProps, "hint"> &
     const choice = controls[0];
     const id = choice.props.id ?? controlId ?? generatedId;
     const descriptionId = description || error ? `${id}-help` : undefined;
-    const attributes: ControlAttributes = { id, "aria-describedby": descriptionId, "aria-invalid": error ? true : undefined, "data-studio-field-control": "", disabled: disabled ?? choice.props.disabled };
+    const describedBy = [descriptionId, hostAdornments?.errorId].filter(Boolean).join(" ") || undefined;
+    const attributes: ControlAttributes = { id, "aria-describedby": describedBy, "aria-invalid": error || hostAdornments?.errorId ? true : undefined, "data-studio-field-control": "", disabled: disabled ?? choice.props.disabled };
     return <FieldAdornments.Provider value={null}><div {...rest} ref={ref} className={`studio-field studio-choice-field${className ? ` ${className}` : ""}`}>
       <div className="studio-choice-control">
         {Children.map(children, child => containsControl(child, choice) ? decorateControl(child, choice, attributes) : null)}

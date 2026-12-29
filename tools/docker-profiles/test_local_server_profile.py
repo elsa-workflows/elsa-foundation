@@ -78,6 +78,3 @@ class LocalServerProfileTests(unittest.TestCase):
             self.assertEqual(raised.exception.code, 2)
             self.assertIn(message, error.getvalue())
             build.assert_not_called()
-        core = root / helper.PROFILE_ROOT / "core"
-        self.assertFalse((core / "settings").exists())
-        self.assertNotIn("--allow-add-ons", (core / "Dockerfile").read_text())

@@ -17,7 +17,9 @@ From the repository root in Rider's terminal or a shell on macOS or Linux, run:
 python3 tools/docker-profiles/local-server-profile.py
 ```
 
-The helper takes a scratch snapshot of the working tree, including saved staged and unstaged changes and new files Git has not ignored. It computes versions, in which a later build counts as a later version whatever its commit, packs the profile's Elsa dependencies into a local NuGet feed, and builds Foundation and the profile with both generated locks. The build uses the normal external dependencies and needs Git, Python 3, the repository's .NET SDK, and Docker with BuildKit.
+The helper takes a scratch snapshot of the working tree, including saved staged and unstaged changes and new files Git has not ignored. It computes versions, in which a later build counts as a later version whatever its commit, packs the profile's Elsa dependencies into a local NuGet feed, and builds Foundation and the profile. The build uses the normal external dependencies and needs Git, Python 3, the repository's .NET SDK, and Docker with BuildKit.
+
+[Rivetline](https://github.com/valence-works/rivetline) resolves and locks the packages of a profile. It is a build tool that `.config/dotnet-tools.json` pins, and nothing in the images depends on it. It reads what Foundation supplies from a registry, so the helper runs a local one during the build.
 
 The default recipe is `essentials` on Linux ARM64. Select another recipe with `--profile core` or `--profile elsa3-import`, or build an AMD64 image with `--platform linux/amd64`. The helper prints the image tag and a `source` command for loading the scratch directory and image names into the current shell.
 
@@ -50,14 +52,12 @@ docker build -t "$image" .
 
 ## Change the packages of an image
 
-Edit the recipe in your checkout and [build it](#build-essentials-from-your-checkout) with the helper. It resolves the packages again, writes both locks to the `locks` folder of the scratch directory, and builds the image from them.
+Edit the recipe in your checkout and [build it](#build-essentials-from-your-checkout) with the helper. It resolves the packages again and builds the image from them.
 
-- Edit `packages.txt` to select what the image carries. Lines such as `@workflow-engine` and `@sqlite` select the groups of package roots in [`packs`](packs). List an Elsa package by its ID. Give an external package an exact pin using `Package.Id [1.2.3]`, from a feed that the repository's `NuGet.config` names. List your CLR activity package explicitly so the builder includes its assembly in the activity reconciliation folder. The builder restores the dependencies of the listed packages.
+- Edit `packages.txt` to select what the image carries. Lines such as `@workflow-engine` and `@sqlite` select the groups of package roots in [`packs`](packs). List an Elsa package by its ID. Give an external package an exact pin using `Package.Id [1.2.3]`, from a feed that the repository's `NuGet.config` names. List your CLR activity package explicitly. The build restores the dependencies of the listed packages.
 - Edit `shells.json` to select active features and their settings. A package can remain available while its features are disabled. Keep the features and package dependencies the shell needs to activate. Do not include deployment credentials in the recipe.
 
-`packages.lock.json` holds the resolved NuGet versions, and `nuplane.lock.json` the exact archives and SHA-512 hashes in the image. The runtime stage checks that the Foundation files match those used to resolve the profile.
-
-The build generates `/app/profile-desired.json` from the verified Nuplane lock. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
+The image holds the packages in `/app/profile-packages`, their versions and SHA-512 hashes in `/app/nuplane.lock.json`, and the list to load in `/app/profile-desired.json`. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
 
 ## Build your own image on the Foundation base image
 

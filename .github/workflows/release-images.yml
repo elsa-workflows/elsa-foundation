@@ -105,6 +105,10 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.studio_run_id }}
 
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: global.json
+
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           package_json_file: studio/package.json
@@ -133,17 +137,6 @@ jobs:
           python3 tools/docker-profiles/release_images.py build --packages "$RUNNER_TEMP/packages" --studio "$RUNNER_TEMP/studio" \
             --platform "$PLATFORM" --sdk-image "$SDK_IMAGE" --aspnet-image "$ASPNET_IMAGE" --output "$IMAGES"
 
-      # A preview packs only what changed. The tool is then still the one on Feedz.
-      - name: Install the migration tool of these packages
-        env:
-          SDK_IMAGE: ${{ needs.source.outputs.sdk }}
-        run: |
-          version=$(grep -A1 "== 'Elsa.Cli'" "$RUNNER_TEMP/packages/package-versions.props" |
-            sed -nE 's:.*<ElsaComputedPackageVersion>(.+)</.*:\1:p')
-          docker run --rm -v "$RUNNER_TEMP/packages/nuget:/feed:ro" -v "$RUNNER_TEMP/elsa-cli:/cli" "$SDK_IMAGE" \
-            dotnet tool install dotnet-elsa --tool-path /cli --version "$version" --add-source /feed \
-            --add-source https://f.feedz.io/elsa-workflows/elsa-4/nuget/index.json
-
       # An image is named by what docker load reports: a tag on the classic image store, an id on the containerd store.
       - name: Smoke the images
         id: smoke
@@ -159,8 +152,7 @@ jobs:
           python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
 
           server=$(load elsa-essentials-host)
-          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300 \
-            --migration-tool "$RUNNER_TEMP/elsa-cli"
+          python3 tools/docker-profiles/smoke.py "$server" --variant essentials --timeout 300
           studio=$(load elsa-studio)
           python3 studio/docker/profiles/essentials/smoke.py "$studio" --context "$IMAGES/inputs/studio" \
             --add-on "$RUNNER_TEMP/studio/nuget"/Elsa.Studio.Decisions.*.nupkg --output "$RUNNER_TEMP/studio-smoke"
