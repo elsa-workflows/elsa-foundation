@@ -1,8 +1,10 @@
 import json
 import unittest
 
-from stored_data import NOTES, STORED_DATA, find_unexplained
+from stored_data import find_unexplained
 
+STORED_DATA = "foundation/Persistence/tests/StoredData"
+NOTES = f"{STORED_DATA}/Changes/"
 CONTRACT = f"{STORED_DATA}/Contracts/Orders.txt"
 ACTIVITIES = "modules/Activities/tests/Design/Tests/Contracts/activity-contract-surface.baseline.json"
 HASHES = "foundation/Serialization/tests/HashVectors/order-hash-vectors.json"
@@ -62,6 +64,17 @@ class StoredDataTests(unittest.TestCase):
         self.assertEqual([], self.unexplained(
             (CONTRACT, contract("$.address.city: required", "$.address.city: string", "$.customer: string", "$.state: string {Open, Paid}"))))
 
+    def test_a_member_that_is_no_longer_required_passes(self):
+        before = {CONTRACT: contract("$.customer: required", "$.customer: string")}
+        self.assertEqual([], find_unexplained(before, {CONTRACT: contract("$.customer: string")}))
+
+    def test_an_enum_value_stored_as_a_number_may_get_another_name_but_no_other_number(self):
+        for lines in (lambda *values: values, lambda *values: [f"$.state: integer {{{', '.join(values)}}}"]):
+            before = {CONTRACT: contract(*lines("0 Open", "1 Paid"))}
+            self.assertEqual([], find_unexplained(before, {CONTRACT: contract(*lines("0 Open", "1 Settled", "2 Sent"))}))
+            for after in (("0 Open", "1 Sent", "2 Paid"), ("0 Paid", "1 Open"), ("0 Open",)):
+                self.assertEqual(1, len(find_unexplained(before, {CONTRACT: contract(*lines(*after))})), after)
+
     def test_a_contract_may_move_to_another_file(self):
         self.assertEqual([], self.unexplained((CONTRACT, ""), (f"{STORED_DATA}/Contracts/Sales.txt", self.base[CONTRACT])))
 
@@ -83,11 +96,13 @@ class StoredDataTests(unittest.TestCase):
         renamed = (CONTRACT, contract("$.customerId: string"))
         self.assertEqual([], self.unexplained(renamed, (f"{NOTES}customer-id.md", NOTE)))
         self.assertEqual(["Orders.txt"], self.unexplained(renamed, (f"{NOTES}customer-id.md", NOTE.replace("Orders.txt", "Sales.txt"))))
+        self.assertEqual(["Orders.txt"], self.unexplained(renamed, (f"{NOTES}customer-id.md", NOTE.replace("Orders.txt", "Sales-Orders.txt"))))
         self.assertEqual(["Orders.txt"], self.unexplained(renamed, (f"{NOTES}customer-id.md", NOTE.replace("Nothing is stored yet.", ""))))
 
     def test_an_older_note_explains_nothing(self):
         base = {**self.base, f"{NOTES}customer-id.md": NOTE}
-        self.assertEqual(["Orders.txt"], [name for name, _ in find_unexplained(base, {**base, CONTRACT: contract("$.customerId: string")})])
+        head = {**base, CONTRACT: contract("$.customerId: string"), f"{NOTES}customer-id.md": f"{NOTE}More."}
+        self.assertEqual(["Orders.txt"], [name for name, _ in find_unexplained(base, head)])
 
 
 if __name__ == "__main__":

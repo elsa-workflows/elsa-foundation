@@ -42,6 +42,14 @@ elsa_activity_draft_test_runs.Content
   $.testRunId: string
   $.updatedAt: string (date and time)
   $.workflowExecutionId: string
+elsa_activity_draft_test_runs.Status
+  Preparing
+  ValidationRejected
+  Dispatching
+  DispatchAccepted
+  DispatchDeferred
+  DispatchRejected
+  DispatchAmbiguous
 elsa_activity_publication_receipts.Content
   $.diagnostics[].code: string
   $.diagnostics[].location.dependencyPath[].definitionId: string
@@ -81,3 +89,28 @@ elsa_activity_publication_receipts.Content
   $.status: string {Applied, Rejected, Stale, Failed, OutcomeUnknown}
   $.tenantId: string
   $.updatedAt: string (date and time)
+elsa_activity_publication_receipts.Status
+  Applied
+  Rejected
+  Stale
+  Failed
+  OutcomeUnknown
+elsa_publication_policies.DefaultAction
+  ReplaceDefaultSlot
+  RequireExplicitSlot
+elsa_publication_records.Status
+  Candidate
+  PendingProjection
+  Active
+  Retired
+  Failed
+elsa_publication_snapshot_reviews.Action
+  Replace
+  PublishSideBySide
+elsa_publication_snapshot_reviews.PolicySource
+  Request
+  Workflow
+  Host
+elsa_publication_snapshot_reviews.RequestedAction
+  Replace
+  PublishSideBySide

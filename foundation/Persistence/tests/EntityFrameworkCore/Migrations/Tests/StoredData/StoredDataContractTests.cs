@@ -7,7 +7,7 @@ namespace Elsa.Persistence.EntityFrameworkCore.Migrations.Tests.StoredData;
 
 /// <summary>
 /// Compares what Elsa stores with the recorded contracts in <c>Contracts</c>: the JSON of every document in a declared
-/// content column, the numbers of every enum column, and what the workflow engine keeps for its runs. Renaming a class or
+/// content column, the values of the enum columns, and what the workflow engine keeps for its runs. Renaming a class or
 /// moving it changes no contract; renaming a stored property or an enum value does.
 /// </summary>
 /// <remarks>docs/serialization.md says how to change a stored document on purpose.</remarks>
@@ -34,6 +34,10 @@ public sealed class StoredDataContractTests
     }
 
     [Fact]
+    public void Every_listed_enum_column_exists() =>
+        Assert.Empty(StoredEnums.Numbers.Keys.Concat(StoredEnums.Names.Keys).Except(Properties.Select(column => Name(column.Property))));
+
+    [Fact]
     public void What_Elsa_stores_matches_the_recorded_contracts()
     {
         var actual = Contracts();
@@ -56,8 +60,8 @@ public sealed class StoredDataContractTests
             $"What Elsa stores no longer matches the recorded contracts (- recorded, + now):{Environment.NewLine}" +
             $"{string.Join(Environment.NewLine, differences)}{Environment.NewLine}{Environment.NewLine}" +
             "Databases already hold the recorded form. If you did not mean to change it, keep the stored name with [JsonPropertyName] or " +
-            "[JsonStringEnumMemberName], or keep the number of the enum value." + Environment.NewLine +
-            $"If you did, record the new form with the command below and follow docs/serialization.md.{Environment.NewLine}{UpdateCommand}");
+            "[JsonStringEnumMemberName], or keep the number of the enum value. A new name for the same number changes nothing that is stored." + Environment.NewLine +
+            $"To record the form it has now, run the command below. docs/serialization.md says what a change on purpose needs.{Environment.NewLine}{UpdateCommand}");
     }
 
     private static IEnumerable<string> Differences(IReadOnlyList<string> recorded, IReadOnlyList<string> actual) =>
@@ -79,8 +83,10 @@ public sealed class StoredDataContractTests
             var file = Name(property).StartsWith(StoredColumns.FinalizationTable, StringComparison.Ordinal) ? "SchemaFinalization.txt" : $"{module}.txt";
             if (IsContent(property))
                 AddDocuments(file, Name(property), IsTyped(property) ? new(StoredColumns.TypedProperties, [property.ClrType]) : StoredColumns.All[Name(property)]);
-            else if ((Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) is { IsEnum: true } type)
-                Add(file, Name(property), JsonShape.EnumNumbers(type));
+            else if (StoredEnums.Names.TryGetValue(Name(property), out var named))
+                Add(file, Name(property), named);
+            else if (StoredEnums.Numbers.GetValueOrDefault(Name(property), Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) is { IsEnum: true } numbered)
+                Add(file, Name(property), JsonShape.EnumNumbers(numbered));
         }
 
         const string engine = "Engine.txt";

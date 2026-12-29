@@ -1433,6 +1433,13 @@ elsa_runtime_post_commit_outbox.ContentJson
   $.subscriptionDelivery.waitCandidate.providerId: string
   $.subscriptionDelivery.waitCandidate.stimulusHash: string
   $.subscriptionDelivery.waitCandidate.stimulusType: string
+elsa_runtime_post_commit_outbox.Status
+  0 Pending
+  1 Delivering
+  2 Delivered
+  3 FailedRetryable
+  4 FailedFinal
+  5 Cancelled
 elsa_runtime_recurring_schedule_projection_state.ContentJson
   $.activationId: string
   $.artifactId: string
@@ -1468,6 +1475,9 @@ elsa_runtime_recurring_trigger_schedule.ContentJson
   $.slotId: string
   $.stimulusHash: string
   $.stimulusType: string
+elsa_runtime_recurring_trigger_schedule.Kind
+  0 Interval
+  1 Cron
 elsa_runtime_schedule_control.ContentJson
   $.definitionId: string
   $.owner.activationId: string
@@ -1559,6 +1569,10 @@ elsa_runtime_standalone_trigger.ContentJson
   $.tenantId: string
   $.typeKey: string
   $.updatedAt: string (date and time)
+elsa_runtime_standalone_trigger.DesiredState
+  0 Paused
+  1 Enabled
+  2 Deleted
 elsa_runtime_trigger_binding_projection_state.ContentJson
   no contract: A fingerprint, not a document.
 elsa_runtime_trigger_mutation.ContentJson
@@ -1663,6 +1677,13 @@ elsa_runtime_user_task.ContentJson
   $.title: string
   $.updatedAt: string (date and time)
   $.workflowExecutionId: string
+elsa_runtime_user_task.Status
+  0 Staged
+  1 Open
+  2 Claimed
+  3 CompletionPending
+  4 Completed
+  5 Cancelled
 elsa_runtime_user_task_form.ContentJson (version)
   $.createdAt: string (date and time)
   $.createdBy: string
@@ -2529,6 +2550,9 @@ elsa_runtime_workflow_executable_source_reference.ContentJson (reference)
   $.sourceReferenceId: string
   $.sourceVersion: string
   $.tenantId: string
+elsa_runtime_workflow_executable_source_reference.Scope
+  Published
+  TestRun
 elsa_runtime_workflow_test_scope.ContentJson
   $.closeReason: string {Expired, ExplicitTeardown}
   $.closedAt: string (date and time)
@@ -2543,6 +2567,14 @@ elsa_runtime_workflow_test_scope.ContentJson
   $.scope.scopeId: string
   $.scope.tenantId: string
   $.state: string {Open, Closing, Closed}
+elsa_runtime_workflow_test_scope.State
+  0 Open
+  1 Closing
+  2 Closed
+elsa_runtime_workflow_trigger_binding.Cardinality
+  0 Exclusive
+  1 FanOut
+  2 ReservationOnly
 elsa_runtime_workflow_trigger_binding.ContentJson
   $.activationId: string
   $.artifactHash: string

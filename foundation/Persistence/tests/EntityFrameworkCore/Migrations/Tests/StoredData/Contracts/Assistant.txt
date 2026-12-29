@@ -1,3 +1,18 @@
+elsa_ai_audit.Kind
+  0 SessionCreated
+  1 MessageAccepted
+  2 ContextCollected
+  3 ContextDenied
+  4 ProposalCreated
+  5 ProposalApproved
+  6 ProposalDenied
+  7 ProposalExecuted
+  8 ProposalFailed
+  9 FeedbackReceived
+  10 ProviderDiagnostic
+  11 ModuleInteraction
+  12 ToolInvoked
+  13 ProposalResolved
 elsa_ai_audit.Payload (value)
   $.actorId: string
   $.createdAt: string (date and time)
@@ -198,6 +213,19 @@ elsa_ai_messages.Payload (envelope)
   $.owner: string
   $.purpose: string
   $.value: string
+elsa_ai_messages.Role
+  0 User
+  1 Assistant
+  2 System
+  3 Tool
+  4 Progress
+  5 Error
+elsa_ai_messages.Status
+  0 Pending
+  1 Streaming
+  2 Completed
+  3 Failed
+  4 Cancelled
 elsa_ai_proposals.Payload (value)
   $.acknowledgementDigest: string
   $.execution.error.code: string
@@ -379,6 +407,19 @@ elsa_ai_proposals.Payload (envelope)
   $.owner: string
   $.purpose: string
   $.value: string
+elsa_ai_proposals.Status
+  0 Draft
+  1 AwaitingApproval
+  2 Approved
+  3 Denied
+  4 Edited
+  5 Expired
+  6 Executed
+  7 Failed
+  8 Cancelled
+  9 Executing
+  10 AwaitingClient
+  11 Uncertain
 elsa_ai_sessions.PausedTurnPayload (value)
   $.disclosureDigests[]: string
   $.turn.client.clientId: string
@@ -560,3 +601,9 @@ elsa_ai_sessions.PendingAuditsPayload (envelope)
   $.owner: string
   $.purpose: string
   $.value: string
+elsa_ai_sessions.Status
+  0 Active
+  1 Completed
+  2 Cancelled
+  3 Failed
+  4 Expired

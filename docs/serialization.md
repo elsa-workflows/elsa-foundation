@@ -207,17 +207,24 @@ the stored forms are recorded in files, and tests compare the product with them:
 
 | Recorded | Where | Command that records the new form |
 |---|---|---|
-| The JSON of every stored document: member names, kinds of values, enum values, type aliases, and the names and prefixes the engine stores | [`StoredData/Contracts`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Contracts) | `ELSA_UPDATE_STORED_DATA_CONTRACTS=1 dotnet test foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests --filter StoredDataContractTests` |
+| The JSON of every stored document: member names, kinds of values, enum values, type aliases, the enum columns, and the names and prefixes the engine stores | [`StoredData/Contracts`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/Contracts) | `ELSA_UPDATE_STORED_DATA_CONTRACTS=1 dotnet test foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests --filter StoredDataContractTests` |
 | Type keys, inputs, outputs, outcomes and structures of the activities | [`activity-contract-surface.baseline.json`](../modules/Activities/tests/Design/Tests/Contracts/activity-contract-surface.baseline.json) | `ELSA_UPDATE_ACTIVITY_CONTRACT_BASELINE=1 dotnet test modules/Activities/tests/Design/Tests --filter ActivityContractSurfaceSnapshotTests` |
 | Hashes | [`HashVectors`](../foundation/Serialization/tests/HashVectors/README.md) | change the generator and run it |
 | Compiled executables | [`CompilerGoldens`](../modules/Workflows/tests/Publishing/Api/Tests/Fixtures/CompilerGoldens) | `UPDATE_COMPILER_GOLDENS=1 dotnet test modules/Workflows/tests/Publishing/Api/Tests --filter WorkflowExecutableCompilerGoldenTests` |
 
 **You didn't mean to change what is stored.** Keep the stored name with `[JsonPropertyName]` or
-`[JsonStringEnumMemberName]`, or keep the number of the enum value. A class can always be renamed or moved: at most, its
-name changes in [`StoredColumns.cs`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/StoredColumns.cs)
-or [`EngineDocuments.cs`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData/EngineDocuments.cs),
-and the contracts stay the same. A type that a workflow stores by its alias is the exception. The alias is its full name,
-so keep that, or keep the old namespace in the alias with the assembly metadata `Elsa.TypeAliasNamespace`.
+`[JsonStringEnumMemberName]`, or keep the number of the enum value. An enum value that is stored as a number can get
+another name: record the contract again, and nothing else is needed.
+
+Most classes can be renamed or moved: at most, their name changes in the lists of
+[`StoredData`](../foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData), and the contracts stay
+the same. Two kinds of classes have a name that is stored itself:
+
+- A type that a workflow stores by its alias. The alias is its full name, so keep that, or keep the old namespace in the
+  alias with the assembly metadata `Elsa.TypeAliasNamespace`.
+- The nodes and bindings of a compiled workflow. A saved run holds their names
+  ([`RecoveryMaterial.cs`](../engine/src/Model/RecoveryMaterial.cs)), and
+  [`RetryAfterUpgradeTests`](../engine/tests/Hosting/Tests/RetryAfterUpgradeTests.cs) fails when one changes.
 
 **You did mean to.**
 
@@ -238,10 +245,16 @@ so keep that, or keep the old namespace in the alias with the assembly metadata 
    the test of the upcaster, the publish that compiles the executable again, or the decision to start with an empty database.
 
 3. When you add a column that holds a document, declare it with `[EfSchemaContent]` and list its document in
-   `StoredColumns.cs`. The test names every declared column that is missing there.
+   `StoredColumns.cs`. The test names every declared column that is missing there. When a store writes an enum value to
+   a plain number or text column, list the column in `StoredEnums.cs`.
 
-The tests don't see a store that starts to write another type to its column, or a hand-written envelope around a document.
-The engine's own tables have no declared columns, so a new document in them is added to `EngineDocuments.cs` by hand.
+The tests don't see everything:
+
+- a store that starts to write another type to its column, a column missing from `StoredEnums.cs`, or an envelope or
+  anonymous object that code writes around a document;
+- whether a member can be null, and which enum values are keys of a dictionary;
+- a new document in the engine's own tables, which have no declared columns. Add it to `EngineDocuments.cs` by hand;
+- an existing activity that gets another required input.
 
 ### How to change a persisted runtime state record
 

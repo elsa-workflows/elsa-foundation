@@ -26,3 +26,8 @@ elsa_cluster_members.ReportJson
   $.runnability.entries[].storageDrivers: required
   $.runnability.entries[].storageDrivers[]: string
   $.runnability: required
+elsa_cluster_members.Status
+  Joining
+  Active
+  Draining
+  Left

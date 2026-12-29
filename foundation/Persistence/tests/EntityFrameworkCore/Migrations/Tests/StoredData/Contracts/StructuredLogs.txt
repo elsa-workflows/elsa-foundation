@@ -2,6 +2,14 @@ elsa_structured_log_append_operations.OutcomeJson
   $[].payloadJson: string
   $[].position: integer
   $[].recordToken: string
+elsa_structured_log_records.Level
+  0 Trace
+  1 Debug
+  2 Information
+  3 Warning
+  4 Error
+  5 Critical
+  6 None
 elsa_structured_log_records.PayloadJson
   $.category: string
   $.eventId: integer

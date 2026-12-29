@@ -36,6 +36,10 @@ elsa_otel_resources.PayloadJson
   $.serviceName: string
   $.status: string {Unknown, Active, Stale}
   $.telemetrySdkLanguage: string
+elsa_otel_resources.Status
+  0 Unknown
+  1 Active
+  2 Stale
 elsa_otel_spans.PayloadJson
   $.attributes.*: string
   $.endTime: string (date and time)
@@ -55,6 +59,10 @@ elsa_otel_spans.PayloadJson
   $.status: string {Unset, Ok, Error}
   $.statusDescription: string
   $.traceId: string
+elsa_otel_spans.Status
+  0 Unset
+  1 Ok
+  2 Error
 elsa_otel_trace_summaries.PayloadJson
   $.duration: string (duration)
   $.endTime: string (date and time)
@@ -68,6 +76,10 @@ elsa_otel_trace_summaries.PayloadJson
   $.workflowInstanceIds[]: string
 elsa_otel_trace_summaries.ServiceMembershipJson
   $[]: string
+elsa_otel_trace_summaries.Status
+  0 Unset
+  1 Ok
+  2 Error
 elsa_otel_trace_summaries.WorkflowMembershipJson
   $[]: string
 elsa_otel_trace_summary_memberships.Kind
@@ -85,3 +97,7 @@ elsa_otel_traces.PayloadJson
   $.status: string {Unset, Ok, Error}
   $.traceId: string
   $.workflowInstanceIds[]: string
+elsa_otel_traces.Status
+  0 Unset
+  1 Ok
+  2 Error

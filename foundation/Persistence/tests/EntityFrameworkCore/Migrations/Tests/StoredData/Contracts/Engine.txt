@@ -298,6 +298,8 @@ journal (migration result)
 jobs (jobs)
   $.Entries[].Generation: integer
   $.Entries[].Key: string
+jobs (keys of jobs)
+  $[]: string
 jobs (children to end)
   $.Entries[].Generation: integer
   $.Entries[].Key: string
@@ -443,6 +445,15 @@ event start registration
   $.Template.Labels.*: string
   $.Template.Type: string
   $.Template.TypeData: string
+reply
+  $.Item: integer {0 Json, 1 Text, 2 Boolean, 3 Creation}
+  $.Reply.Channel: string
+  $.Reply.Error: string
+  $.Reply.Item: any
+  $.Reply.Key: string
+  $.Reply.Request: string
+  $.Reply.Status: integer {0 Running, 1 Finished, 2 Faulted, 3 Cancelled}
+  $.Reply.Tenant: string
 message (timer)
   $.Wait: string
 message (child finished)
@@ -637,6 +648,21 @@ messages
   schedule.set
   schedule.stop
   start
+entries of the journal
+  migration-plan.answered.v1
+  migration-plan.closed.v1
+  migration-plan.created.v1
+  migration-plan.dispatched.v1
+  migration-plan.selected.v1
+kinds of jobs
+  native.retry-intervention
+  registered-work
+  schedule.accept
+keys of events
+  @recurring-event
+  event-start:
+  event:
+  recurring-event/
 envelopes of messages
   !engine-authored-event/1:
   !engine-child-cascade/1
@@ -652,6 +678,9 @@ envelopes of messages
   !engine-root/1:
   !foundation-self-timer/1
   !foundation-self/1
+  1|
+  2|
+  elsa.failed-start/
 operations
   child-issuance/1.
   execute-key/1:

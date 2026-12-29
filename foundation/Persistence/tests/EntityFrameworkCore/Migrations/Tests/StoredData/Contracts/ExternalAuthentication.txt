@@ -31,6 +31,10 @@ identity_authentication_artifacts.ProtectedPayload (preview)
   $.Preview.Stale: boolean
   $.Preview.Subject: string
   $.Preview.UserName: string
+identity_authentication_artifacts.Purpose
+  1 SignIn
+  2 Preview
+  3 PreviewResult
 identity_authentication_sessions.ProtectedPayload
   $.ConnectionCredentialBinding: string
   $.ConnectionKey: string

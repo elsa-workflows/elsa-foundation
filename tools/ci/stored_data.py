@@ -19,11 +19,11 @@ import sys
 
 from new_mess import blobs, read_blobs
 
-STORED_DATA = "foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests/StoredData"
-NOTES = f"{STORED_DATA}/Changes/"
+NOTES = "/StoredData/Changes/"
 HEADINGS = ("What changes and why", "What happens to stored data")
 HASH = re.compile(r"^expected$|(sha256|hash|signature|publicationId)$", re.IGNORECASE)
 VALUES = re.compile(r" \{(.+)\}$")
+NUMBER = re.compile(r"^(?P<place>.+) (?P<number>-?\d+) (?P<name>\w+)$")
 
 
 def contract_records(name: str, text: str) -> Iterator[str]:
@@ -32,6 +32,8 @@ def contract_records(name: str, text: str) -> Iterator[str]:
     for line in text.splitlines():
         if not line.startswith(" "):
             heading = line
+            continue
+        if line.startswith("  no contract: "):
             continue
         values = VALUES.search(line)
         yield f"{heading}{line[:values.start()] if values else line}"
@@ -72,7 +74,7 @@ def whole_file(name: str, text: str) -> Iterator[str]:
 
 
 RECORDS: list[tuple[re.Pattern[str], Callable[[str, str], Iterator[str]]]] = [
-    (re.compile(rf"^{re.escape(STORED_DATA)}/Contracts/[^/]+\.txt$"), contract_records),
+    (re.compile(r"/StoredData/Contracts/[^/]+\.txt$"), contract_records),
     (re.compile(r"/activity-contract-surface\.baseline\.json$"), activity_records),
     (re.compile(r"/HashVectors/[^/]+-hash-vectors\.json$"), hash_records),
     (re.compile(r"/Fixtures/CompilerGoldens/[^/]+\.json$"), whole_file),
@@ -99,28 +101,43 @@ def is_new_demand(record: str, base: dict[str, str]) -> bool:
     return record.endswith(": required") and any(old.startswith(f"{parent}.") for old in base)
 
 
+def is_harmless(record: str, head: dict[str, str]) -> bool:
+    """A member that is no longer required can still be read, and so can a number whose enum value got another name."""
+    if record.endswith(": required"):
+        return True
+    if not (value := NUMBER.match(record)):
+        return False
+    others = [other for new in head if (other := NUMBER.match(new)) and other["place"] == value["place"]]
+    return any(other["number"] == value["number"] for other in others) and all(other["name"] != value["name"] for other in others)
+
+
 def section(note: str, heading: str) -> str:
     match = re.search(rf"^## {re.escape(heading)}\s*\n(.*?)(?=^## |\Z)", note, re.MULTILINE | re.DOTALL)
     return match[1].strip() if match else ""
+
+
+def names(note: str, file: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(file)}(?![\w-])", note) is not None
 
 
 def find_unexplained(base: dict[str, str], head: dict[str, str]) -> list[tuple[str, str]]:
     old, new = records(base), records(head)
     changed: dict[str, list[str]] = {}
     for record, name in old.items():
-        if record not in new:
+        if record not in new and not is_harmless(record, new):
             changed.setdefault(name, []).append(f"- {record}")
     for record, name in new.items():
         if record not in old and is_new_demand(record, old):
             changed.setdefault(name, []).append(f"+ {record}")
 
-    notes = [text for path, text in head.items() if path.startswith(NOTES) and base.get(path) != text]
+    older = {PurePosixPath(path).name for path in base if NOTES in path}
+    notes = [text for path, text in head.items() if NOTES in path and PurePosixPath(path).name not in older]
     complete = [note for note in notes if all(section(note, heading) for heading in HEADINGS)]
-    return [(name, "\n".join(lines)) for name, lines in sorted(changed.items()) if not any(name in note for note in complete)]
+    return [(name, "\n".join(lines)) for name, lines in sorted(changed.items()) if not any(names(note, name) for note in complete)]
 
 
 def files(commit: str) -> dict[str, str]:
-    ids = {path: blob for path, (blob, _) in blobs(commit).items() if reader(path) or path.startswith(NOTES)}
+    ids = {path: blob for path, (blob, _) in blobs(commit).items() if reader(path) or NOTES in path}
     texts = read_blobs(sorted(set(ids.values())))
     return {path: texts[blob] for path, blob in ids.items()}
 
@@ -133,7 +150,7 @@ def main() -> int:
     unexplained = find_unexplained(files(arguments.base), files(arguments.head))
     for name, lines in unexplained:
         print(f"::error::{name} no longer records what Elsa stored before this change. If you did not mean to change what is stored, "
-              f"undo that. If you did, add a note to {NOTES} that names {name}. See docs/serialization.md.")
+              f"undo that. If you did, add a note to {NOTES[1:]} that names {name}. See docs/serialization.md.")
         print(lines if len(lines) < 5000 else f"{lines[:5000]}\n...")
     return 1 if unexplained else 0
 

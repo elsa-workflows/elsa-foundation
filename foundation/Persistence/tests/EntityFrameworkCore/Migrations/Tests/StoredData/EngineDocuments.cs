@@ -23,7 +23,8 @@ internal static class EngineDocuments
             ("migration plan selected", "MigrationPlanJournal+Selected"), ("migration plan dispatched", "MigrationPlanJournal+Dispatched"),
             ("migration plan answered", "MigrationPlanJournal+Answered"), ("migration plan closed", "MigrationPlanJournal+Closed"),
             ("migration result", "MigrationPlanResult")),
-        ["jobs"] = Plain(("jobs", "JobRegistry+Registry"), ("children to end", "EfStore+RootCascadeJobs"), ("ticket", "JobTicket"), ("deadline", "JobDeadline")),
+        ["jobs"] = Plain(
+            ("jobs", "JobRegistry+Registry"), ("keys of jobs", typeof(string[])), ("children to end", "EfStore+RootCascadeJobs"), ("ticket", "JobTicket"), ("deadline", "JobDeadline")),
         ["children"] = Plain("CreationAddress[]"),
 
         ["job arguments"] = Plain(
@@ -37,6 +38,7 @@ internal static class EngineDocuments
         ["start of a root"] = Keyed(("creator", "RootAdmissionWire+StoredRoot"), ("prepared", "PreparedRootStart"), ("child", "FoundationChildIssuance")),
         ["event start registration"] = Keyed("EventStartRegistration"),
 
+        ["reply"] = Plain("ReplyContent+WireReply"),
         ["message"] = Plain(
             ("timer", "TimerFired"), ("child finished", "Elsa.Actors.Core.ChildFinished"), ("child receipt", "ChildTerminalReceipt"),
             ("local event", "LocalKeyPublished"), ("resume", "ResumeStimulus"), ("test run event", "NativeTestRunEvent"),
@@ -69,11 +71,18 @@ internal static class EngineDocuments
             .. ConstantsOf("Elsa.Workflows.Engine.Durable.Kinds"), .. ConstantsOf("Elsa.Actors.Core.Kinds"), .. ConstantsOf("NativeKinds"), .. ConstantsOf("MigrationPlanControl"),
             .. Values("MigrationPlanResult.Kind", "ScheduleActor.SetKind", "ScheduleActor.FireKind", "ScheduleActor.StopKind", "ScheduleActor.RetryKind")
         ],
+        ["entries of the journal"] = Values(
+            "MigrationPlanJournal.CreatedKind", "MigrationPlanJournal.SelectedKind", "MigrationPlanJournal.DispatchedKind", "MigrationPlanJournal.AnsweredKind",
+            "MigrationPlanJournal.ClosedKind"),
+        ["kinds of jobs"] = Values("ScheduleActor.AcceptJob", "RegisteredWork.Kind", "NativeRetry.Kind"),
+        ["keys of events"] = Values(
+            "EventKey.Prefix", "CorrelatedEventStart.Prefix", "ScheduleControlIntent.RecurringEventPrefix", "ScheduleControlIntent.RecurringEventDefinition"),
         ["envelopes of messages"] = Values(
             "RootAdmissionWire.CreatorPrefix", "RootAdmissionWire.DirectPrefix", "RootAdmissionWire.HeldDirectPrefix", "RootAdmissionWire.AuthoredEventDirectPrefix",
             "RootAdmissionWire.PublicEventDirectPrefix", "RootAdmissionWire.HeldPublicEventDirectPrefix",
             "OperatorEnvelope.Prefix", "OperatorEnvelope.HeldPrefix", "OperatorEnvelope.TerminateThenDeletePrefix",
-            "EfStore.RootChildNoticePrefix", "EfStore.RootChildInputPrefix", "EfStore.RootChildCascadeWire", "EfStore.RootSelfWire", "EfStore.RootSelfTimerWire"),
+            "EfStore.RootChildNoticePrefix", "EfStore.RootChildInputPrefix", "EfStore.RootChildCascadeWire", "EfStore.RootSelfWire", "EfStore.RootSelfTimerWire",
+            "FailedStart.KindPrefix", "FoundationEventTicket.Version", "FoundationEventDelivery.Version"),
         ["operations"] = Values(
             "PendingRootStart.IssuancePrefix", "PreparedStartRules.InlineOperationPrefix", "EventStartRules.OutsidePrefix", "OperatorEnvelope.OccurrencePrefix",
             "FoundationChildIssuance.Prefix", "RootPublicEventTicket.Prefix", "EngineStartIdempotency.Prefix"),
