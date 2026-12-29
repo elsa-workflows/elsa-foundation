@@ -55,7 +55,7 @@ public sealed class ActivityRegistry : IActivityRegistry
         {
             var all = new List<ActivityRegistration>();
             var versions = new HashSet<(string Type, SemVer Version)>();
-            var classes = new Dictionary<string, Type?>(StringComparer.Ordinal);
+            var known = new Dictionary<string, ActivityRegistration>(StringComparer.Ordinal);
             foreach (var registration in registrations)
             {
                 var descriptor = registration.Descriptor;
@@ -66,14 +66,14 @@ public sealed class ActivityRegistry : IActivityRegistry
                 if (!versions.Add((descriptor.Type, version)))
                     throw new ArgumentException($"Activity '{descriptor.Type}' version '{descriptor.Version}' is registered more than once. {HowToDeclareKey}", nameof(registrations));
                 // Classes that declare the same key are versions of one activity. Two that only have the same name are not.
-                if (classes.TryGetValue(descriptor.Type, out var other) && other != registration.ImplementationType &&
-                    (HasNoDeclaredKey(other) || HasNoDeclaredKey(registration.ImplementationType)))
+                if (known.TryGetValue(descriptor.Type, out var other) && other.ImplementationType != registration.ImplementationType &&
+                    (IsNamedAfterItsClass(other) || IsNamedAfterItsClass(registration)))
                     throw new ArgumentException($"Two activities have the key '{descriptor.Type}', and it is the name of a class that declares none. {HowToDeclareKey}", nameof(registrations));
 
-                classes[descriptor.Type] = registration.ImplementationType;
+                known[descriptor.Type] = registration;
                 all.Add(registration);
                 var key = (descriptor.Type, version.Major);
-                if (!_latest.TryGetValue(key, out var known) || version > known.Version)
+                if (!_latest.TryGetValue(key, out var latest) || version > latest.Version)
                     _latest[key] = (version, registration);
             }
 
@@ -82,7 +82,8 @@ public sealed class ActivityRegistry : IActivityRegistry
 
         public IReadOnlyList<ActivityRegistration> Registrations { get; }
 
-        private static bool HasNoDeclaredKey(Type? activity) => activity?.IsDefined(typeof(ActivityAttribute), inherit: false) is false;
+        private static bool IsNamedAfterItsClass(ActivityRegistration registration) => registration.ImplementationType is { } activity &&
+            !activity.IsDefined(typeof(ActivityAttribute), inherit: false) && ActivityAttribute.KeyOf(activity) == registration.Descriptor.Type;
 
         public ActivityRegistration? Find(string type, int major) => _latest.GetValueOrDefault((type, major)).Registration;
     }
