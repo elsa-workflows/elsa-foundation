@@ -162,8 +162,9 @@ that command (see [`docs/docker.md`](../../docs/docker.md#data-protection-keys))
 A Workbench image built from the current source also needs a run for the workflow engine, which keeps its tables in its
 own database (`WorkflowsRuntimeHosting:SqlitePath`):
 `dotnet elsa persistence apply --host "<host directory>" --modules Engine --provider Sqlite --connection-env ELSA_ENGINE_CONNECTION`,
-where `ELSA_ENGINE_CONNECTION` reaches that file.
-`--all` and `--from-host` leave the engine out and say so. Without this step such a host refuses to start.
+where `ELSA_ENGINE_CONNECTION` reaches that file. The store for sign-in tokens needs the same with `--modules Identity.OpenIddict`,
+for the database in `FoundationIdentityOpenIddict:ConnectionString`.
+`--all` and `--from-host` leave the engine out and say so. Without these steps such a host refuses to start.
 
 ### Pointing Studio at the server backend
 

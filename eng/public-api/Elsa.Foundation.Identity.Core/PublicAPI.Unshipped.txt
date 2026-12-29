@@ -947,8 +947,6 @@ Elsa.Foundation.Identity.Core.Security.IAuthEventSink.EmitAsync(Elsa.Foundation.
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.get -> System.TimeSpan
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.set -> void
-Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.get -> bool
-Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.set -> void
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.get -> string?
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.set -> void
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.DisplayName.get -> string!

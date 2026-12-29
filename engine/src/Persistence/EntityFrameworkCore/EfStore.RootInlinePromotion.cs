@@ -113,7 +113,9 @@ public sealed partial class EfStore : IInlineRootStore
         // operation durably, so the run is recorded and its receipt stays in the durable route's key space.
         if (spec.RequiresInlineCommit && !(atomic && IsAtomicInline(turn)))
             return null;
-        var parked = turn.FoundationInlinePark is not null;
+        // A start in memory has no stored message that its park could keep.
+        var inMemoryStart = turn.Command is ParkActor { Inputs.Count: 0, InMemoryStart: { } failedStart } ? failedStart : null;
+        var parked = inMemoryStart is not null;
         // A step's Cancel (#6739) ends a first turn Cancelled. It commits as a Finished end does, publications included, where
         // this store's roots end Cancelled and the end has no cascade, send, wait or recall. A detached child the turn started
         // is born with it. Otherwise the start is refused, and nothing is recorded.
@@ -142,8 +144,8 @@ public sealed partial class EfStore : IInlineRootStore
             turn.Subscribed, turn.Unsubscribed, turn.Journal, Unsubscribe: ended || parked, Held: turn.Held)
         {
             Header = header,
+            Command = parked ? turn.Command : null,
             OpensPark = parked,
-            FoundationInlinePark = turn.FoundationInlinePark,
             FoundationKept = parked && turn.FoundationKept is { Count: 0 } ? turn.FoundationKept : null,
             FoundationRootChildSends = turn.FoundationRootChildSends,
             FoundationRootPublications = turn.FoundationRootPublications,
@@ -180,7 +182,7 @@ public sealed partial class EfStore : IInlineRootStore
             RootEventWaits.CollectPublications(root, turn, authored, issuer, publications = []);
         }
 
-        var park = turn.FoundationInlinePark is { } parkWitness ? LowerInlinePark(root, turn, row, parkWitness, witness) : null;
+        var park = inMemoryStart is null ? null : LowerInlinePark(root, turn, row, inMemoryStart, witness);
         var sends = EncodeRootFirstSends(root, row, turn, promotingInline: true);
         var first = WithRootChildEffects(PrepareFirstRoot(binding.Tenant, binding.Reference, creator, fence,
             row.FoundationNullState ? null : row.State, row.StateVersion, header.TypeData, header.Labels, turn.Journal,
@@ -287,7 +289,7 @@ public sealed partial class EfStore : IInlineRootStore
     // publication or output: those are effects beyond the rows of this commit.
     private static bool IsAtomicInline(TurnCommit turn) =>
         turn is { Row: { Revision: 1, Parent: null } row,
-            FoundationInlinePark: null, FoundationRootPublications: null,
+            Command: not ParkActor { InMemoryStart: not null }, FoundationRootPublications: null,
             Contributions: null,
             FoundationRootChildSends: null or { Count: 0 }, Subscribed.Count: 0 } &&
         (row.Status == InstanceStatus.Finished ? turn.Sent.Count == 0

@@ -50,6 +50,9 @@ their permitted lifetime.
 Order by explicit fields with a unique tie-breaker, such as creation time and ID. Include both
 in the cursor and match the index and comparison rules. UUIDv7 does not replace a sort contract.
 Use `IIdentityGenerator` during creation. Default to UUIDv7 for new ordinary identifiers.
+Apply that default when migrating the [current design persistence registration](../reference/identity-generators.md#why-the-format-matters).
+A capability with a documented need for compact IDs can select `Short` explicitly.
+
 Keep partition-prefixed engine run references, partitioned actor addresses, deterministic identifiers
 and identifiers fixed by a protocol in their required formats. Preserve routing and identity on retry. Compare opaque string IDs exactly. Use a composite reference for a meaningful
 combination and a stronger ID type when confusion is a demonstrated risk. Centralize name

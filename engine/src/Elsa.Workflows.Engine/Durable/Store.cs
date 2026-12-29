@@ -138,11 +138,9 @@ public sealed record TurnCommit(
 
     internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
-    internal InlineParkWitness? FoundationInlinePark { get; init; }
     // The qualified writer compares the exact envelope the owner dispatched with the locked occurrence.
     internal Message? FoundationRootOperator { get; init; }
     internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
-    internal IReadOnlyList<Message>? FoundationRootParkInputs { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
     internal IReadOnlyList<InboxKey>? FoundationReleasedHolds { get; init; }

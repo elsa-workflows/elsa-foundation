@@ -1,6 +1,5 @@
 using Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using Elsa.Foundation.Identity.OpenIddict;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.EntityFrameworkCore.HostMigration;
 using Microsoft.Data.Sqlite;
@@ -46,7 +45,7 @@ public sealed class OpenIddictVendorStoreTests
         try
         {
             var databasePath = Path.Combine(directory.FullName, "tokens.db");
-            await AssertDurableSqliteStoreAsync(DurableConfiguration(databasePath, autoMigrate: true), databasePath);
+            await AssertDurableSqliteStoreAsync(DurableConfiguration(databasePath), databasePath);
         }
         finally
         {
@@ -62,7 +61,7 @@ public sealed class OpenIddictVendorStoreTests
         {
             var databasePath = Path.Combine(directory.FullName, "tokens.db");
             var configuration = new ConfigurationBuilder()
-                .AddConfiguration(DurableConfiguration(databasePath, autoMigrate: true))
+                .AddConfiguration(DurableConfiguration(databasePath))
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Elsa:Persistence:DefaultResource"] = "primary",
@@ -80,81 +79,55 @@ public sealed class OpenIddictVendorStoreTests
         }
     }
 
+    /// <summary>An app that applies its migrations itself can do so in a host that only validates.</summary>
     [Fact]
-    public async Task Vendor_registration_honors_disabled_auto_migration()
+    public async Task Under_Validate_the_app_can_still_migrate_the_store_itself()
     {
-        var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-");
+        var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-app-");
+        var databasePath = Path.Join(directory.FullName, "tokens.db");
         try
         {
-            var configuration = DurableConfiguration(Path.Combine(directory.FullName, "tokens.db"), autoMigrate: false);
-            await using var provider = CreateProvider(configuration);
-            await StartAsync(provider);
-            await using var scope = provider.CreateAsyncScope();
-            var database = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>().Database;
-
-            Assert.True(database.IsSqlite());
-            Assert.Empty(await database.GetAppliedMigrationsAsync());
-            Assert.Single(await database.GetPendingMigrationsAsync());
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    /// <summary>
-    /// The store's <c>AutoMigrate</c> is the options pipeline's one answer: a setting made in code after the section is bound turns
-    /// the policy's migration off exactly as it turns the vendor's off, though the policy turns the vendor's off itself.
-    /// </summary>
-    [Fact]
-    public async Task Migration_policy_honours_an_AutoMigrate_set_in_code()
-    {
-        var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-code-");
-        try
-        {
-            await using var provider = CreateProvider(
-                DurableConfiguration(Path.Join(directory.FullName, "tokens.db"), autoMigrate: true),
-                withMigrationPolicy: true,
-                services => services.Configure<OpenIddictIdentityOptions>(options => options.AutoMigrate = false));
-            await StartAsync(provider);
-            await using var scope = provider.CreateAsyncScope();
-            var database = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>().Database;
-
-            Assert.Empty(await database.GetAppliedMigrationsAsync());
-            Assert.Single(await database.GetPendingMigrationsAsync());
-        }
-        finally
-        {
-            ClearStorePool(Path.Join(directory.FullName, "tokens.db"));
-            directory.Delete(recursive: true);
-        }
-    }
-
-    /// <summary>
-    /// Elsa's migration policy sits beside the vendor store, not in it: with it the durable store still migrates and reopens, and a
-    /// store that turns <c>AutoMigrate</c> off is still left alone until the app applies its migrations itself.
-    /// </summary>
-    [Theory]
-    [InlineData(true, 1, 0)]
-    [InlineData(false, 0, 1)]
-    public async Task Migration_policy_migrates_the_durable_store_as_its_AutoMigrate_asks(bool autoMigrate, int applied, int pending)
-    {
-        var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-policy-");
-        try
-        {
-            await using var provider = CreateProvider(DurableConfiguration(Path.Join(directory.FullName, "tokens.db"), autoMigrate), withMigrationPolicy: true);
-            await StartAsync(provider);
-            await using var scope = provider.CreateAsyncScope();
-            var database = scope.ServiceProvider.GetRequiredService<OpenIddictIdentityDbContext>().Database;
-
-            Assert.Equal(applied, (await database.GetAppliedMigrationsAsync()).Count());
-            Assert.Equal(pending, (await database.GetPendingMigrationsAsync()).Count());
+            await using var provider = CreateProvider(DurableConfiguration(databasePath, EfMigratePolicy.Validate));
 
             await provider.GetRequiredService<IElsaStoreMigration>().MigrateAsync(CancellationToken.None);
-            Assert.Empty(await database.GetPendingMigrationsAsync());
+
+            await StartAsync(provider);
         }
         finally
         {
+            ClearStorePool(databasePath);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A host that only validates leaves the store alone and refuses to start on a pending migration, with the command that applies
+    /// it. That command migrates the store the host then starts on.
+    /// </summary>
+    [Fact]
+    public async Task Under_Validate_the_host_starts_only_after_the_tool_has_migrated_the_store()
+    {
+        var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-validate-");
+        var databasePath = Path.Join(directory.FullName, "tokens.db");
+        try
+        {
+            var configuration = DurableConfiguration(databasePath, EfMigratePolicy.Validate);
+            await using (var provider = CreateProvider(configuration))
+            {
+                var refusal = await Assert.ThrowsAsync<EfPendingMigrationsException>(() => StartAsync(provider));
+                Assert.Contains("--modules Identity.OpenIddict --provider Sqlite --connection-env", refusal.Message, StringComparison.Ordinal);
+            }
+
+            await ApplyWithToolAsync("Sqlite", ConnectionTo(databasePath));
+
+            await using var started = CreateProvider(configuration);
+            await StartAsync(started);
+            await using var scope = started.CreateAsyncScope();
+            await CreateTokenAsync(scope.ServiceProvider, "validated-user");
+        }
+        finally
+        {
+            ClearStorePool(databasePath);
             directory.Delete(recursive: true);
         }
     }
@@ -164,7 +137,7 @@ public sealed class OpenIddictVendorStoreTests
     /// under the bound the host's configuration sets (#2196).
     /// </summary>
     [Fact]
-    public async Task Migration_policy_reports_a_stale_sqlite_lock_older_than_the_configured_bound()
+    public async Task The_start_reports_a_stale_sqlite_lock_older_than_the_configured_bound()
     {
         var directory = Directory.CreateTempSubdirectory("elsa-openiddict-store-lock-");
         try
@@ -181,11 +154,11 @@ public sealed class OpenIddictVendorStoreTests
             }
 
             var configuration = new ConfigurationBuilder()
-                .AddConfiguration(DurableConfiguration(databasePath, autoMigrate: true))
+                .AddConfiguration(DurableConfiguration(databasePath))
                 .AddInMemoryCollection([new KeyValuePair<string, string?>(
                     $"{EfMigrateOptions.SectionName}:{nameof(EfMigrateOptions.SqliteMigrationLockStaleAfter)}", "00:01:00")])
                 .Build();
-            await using var provider = CreateProvider(configuration, withMigrationPolicy: true);
+            await using var provider = CreateProvider(configuration);
 
             var failure = await Assert.ThrowsAsync<EfMigrationLockStaleException>(() => StartAsync(provider).WaitAsync(TimeSpan.FromSeconds(60)));
 

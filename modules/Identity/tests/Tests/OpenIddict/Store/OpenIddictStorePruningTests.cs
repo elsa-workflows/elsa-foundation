@@ -139,7 +139,7 @@ public sealed class OpenIddictStorePruningTests : IAsyncLifetime
         var unmigrated = Directory.CreateTempSubdirectory("elsa-openiddict-store-unmigrated-");
         try
         {
-            await using var provider = CreateProvider(OpenIddictStoreTestHost.DurableConfiguration(Path.Join(unmigrated.FullName, "tokens.db"), autoMigrate: false));
+            await using var provider = CreateProvider(OpenIddictStoreTestHost.DurableConfiguration(Path.Join(unmigrated.FullName, "tokens.db")));
 
             await Service(provider).PruneAsync(CancellationToken.None);
 
@@ -201,13 +201,13 @@ public sealed class OpenIddictStorePruningTests : IAsyncLifetime
     /// <summary>The durable store every node of the test shares, with the prune settings given.</summary>
     private IConfiguration Durable(params (string Key, string Value)[] prune) =>
         new ConfigurationBuilder()
-            .AddConfiguration(OpenIddictStoreTestHost.DurableConfiguration(Path.Join(_directory.FullName, "tokens.db"), autoMigrate: true))
+            .AddConfiguration(OpenIddictStoreTestHost.DurableConfiguration(Path.Join(_directory.FullName, "tokens.db")))
             .AddInMemoryCollection(prune.Select(setting => KeyValuePair.Create<string, string?>($"{OpenIddictPruningOptions.SectionPath}:{setting.Key}", setting.Value)))
             .Build();
 
     /// <summary>A node: the store the host runs, and the prune registered beside it the way <c>Program.cs</c> registers it, on the test's clock and log.</summary>
     private ServiceProvider CreateProvider(IConfiguration configuration, Action<IServiceCollection>? replace = null) =>
-        OpenIddictStoreTestHost.CreateProvider(configuration, withMigrationPolicy: true, services =>
+        OpenIddictStoreTestHost.CreateProvider(configuration, services =>
         {
             services.AddSingleton<TimeProvider>(_time);
             services.AddSingleton<ILoggerFactory>(_log);

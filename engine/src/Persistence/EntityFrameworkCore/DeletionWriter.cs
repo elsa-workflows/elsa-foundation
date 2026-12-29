@@ -55,8 +55,7 @@ internal sealed class DeletionWriter(EngineDb db, EngineDbContext engine, RootRe
         await engine.Set<ActorListItemEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ExclusiveStartEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<ParkSkippedEventEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
-        await engine.Set<ScheduleLineageEntity>().Where(row => references.Contains(row.Reference))
-            .ExecuteUpdateAsync(set => set.SetProperty(row => row.Retired, true), token);
+        await ScheduleLineage.RetireAsync(engine, references, token);
     }
 
     private async Task<bool> TrySaveAsync(CancellationToken token)

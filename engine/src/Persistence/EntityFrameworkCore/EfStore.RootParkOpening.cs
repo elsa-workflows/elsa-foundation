@@ -11,25 +11,27 @@ public sealed partial class EfStore
     internal static string ParkStorageId(Message input) => input.FoundationJobResult ? StoredJobId(input.InboxKey) : input.InboxKey.Id;
 
     // The fenced Park path keeps direct or qualified private inputs and can open on an authenticated timed-job result.
-    private async Task<PreparedRoot?> PrepareRootParkOpeningAsync(WorkerRoot root, TurnCommit turn,
+    private async Task<PreparedRoot?> PrepareRootParkOpeningAsync(WorkerRoot root, TurnCommit turn, ParkActor park,
         CancellationToken cancellationToken)
     {
         var opening = turn.OpensPark;
+        var envelopes = park.Inputs;
         RootPublicationPark? publication = null;
         if (turn.FoundationPublicationSequence is { } sequence)
         {
             if (!opening || turn.Row is not { } author ||
                 turn.FoundationCatchUpFailed is not { } failure || failure.Limit <= 0 || failure.Attempts < failure.Limit || sequence <= 0 ||
-                turn.FoundationRootParkInputs is not [var expectedInput] || expectedInput.FoundationPublish is not { Authored: { } work } issued ||
+                envelopes is not [var expectedInput] || expectedInput.FoundationPublish is not { Authored: { } work } issued ||
                 work.Tenant != root.Tenant || !issued.Owns(author, expectedInput) || expectedInput.InboxKey != failure.Key ||
                 failure.Key.Scope != RootPublicEventTicket.Scope || turn.Done is not [var done] || done != failure.Key ||
                 turn.FoundationKept is not { Count: 1 } retained || !retained.TryGetValue(failure.Key, out var keptReason) ||
                 keptReason != ParkKeepReason.Consumed)
                 throw RootShape();
             publication = new(expectedInput, sequence, failure.Attempts);
+            envelopes = [];
             turn = turn with
             {
-                Done = [], FoundationKept = new Dictionary<InboxKey, ParkKeepReason>(), FoundationRootParkInputs = [],
+                Done = [], FoundationKept = new Dictionary<InboxKey, ParkKeepReason>(),
                 FoundationPublicationSequence = null, FoundationCatchUpFailed = null
             };
         }
@@ -39,17 +41,23 @@ public sealed partial class EfStore
         // row and FIFO place, unmarked, so the owner polls it again on the parked root.
         var split = opening && turn.Done.Any(OperatorEnvelope.IsOccurrence);
         string[] returned = split ? turn.Done.Where(OperatorEnvelope.IsOccurrence).Select(key => key.Id).ToArray() : [];
-        if (split) turn = WithoutOperators(turn);
+        if (split)
+        {
+            turn = WithoutOperators(turn);
+            envelopes = envelopes.Where(input => !OperatorEnvelope.IsOccurrence(input.InboxKey)).ToArray();
+        }
         // A recorded timed result is already durably published. If its actor callback faults,
         // keep that exact result beside the same job registration in the Park commit.
         var recorded = opening && turn.Row is { } resultTarget &&
-            turn.FoundationRootParkInputs is [var result] && RootJobTicket.IsRecordedResult(result, resultTarget);
+            envelopes is [var result] && RootJobTicket.IsRecordedResult(result, resultTarget);
         // A Park keeps the row's Suspended flag, as the in-memory reference does. Only a composed set with operators can
         // suspend a root, so only there can a Park open or continue on a suspended one.
+        // Every park on this path names a stored message: the ones it keeps, the event it could not publish, or the operator
+        // commands it gives back. The check reads `park.Inputs` and not `envelopes`, which no longer holds the last two.
         if (turn.Row is not { Status: InstanceStatus.Faulted, Fault: { } fault } row ||
-            turn.Expected is not > 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
+            turn.Expected is not > 0 || park.Inputs.Count == 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
             turn.FoundationKept is not { } kept || kept.Count != turn.Done.Count ||
-            turn.FoundationRootParkInputs is not { } envelopes || !SameInputs(envelopes, turn.Done) ||
+            !SameInputs(envelopes, turn.Done) ||
             (!recorded && envelopes.Any(input => input.InboxKey.Scope != InboxKey.OccurrenceScope &&
                 (RootSelfIssuer is null ||
                     !FoundationSelfSend.IsSelfInput(input, root.Actor, 1)))) ||
@@ -60,8 +68,7 @@ public sealed partial class EfStore
             turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, turn.Expected, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
                 turn.Unsubscribed, turn.Journal, Unsubscribe: opening || repark, Held: turn.Held)
-                { OpensPark = opening, FoundationKept = kept, FoundationRootParkInputs = envelopes,
-                    FoundationRootChildSends = turn.FoundationRootChildSends } ||
+                { Command = park, OpensPark = opening, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends } ||
             row.FoundationDispatchHeader is not { } header)
             throw RootShape();
 
@@ -92,13 +99,12 @@ public sealed partial class EfStore
     {
         bool Ordinary(InboxKey key) => !OperatorEnvelope.IsOccurrence(key);
         var command = turn.FoundationRootOperator;
-        if (turn.FoundationKept is not { } kept || turn.FoundationRootParkInputs is not { } inputs ||
+        if (turn.FoundationKept is not { } kept ||
             command is not null && (Ordinary(command.InboxKey) || turn.Done is not [var only] || only != command.InboxKey)) throw RootShape();
         return turn with
         {
             Done = turn.Done.Where(Ordinary).ToArray(), FoundationRootOperator = null,
-            FoundationKept = kept.Where(entry => Ordinary(entry.Key)).ToDictionary(),
-            FoundationRootParkInputs = inputs.Where(input => Ordinary(input.InboxKey)).ToArray()
+            FoundationKept = kept.Where(entry => Ordinary(entry.Key)).ToDictionary()
         };
     }
 
