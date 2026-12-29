@@ -707,6 +707,34 @@ public sealed class ActivitySerializedShapeSourceTests
     }
 
     [Fact]
+    public async Task One_member_limit_holds_for_the_whole_result_of_an_activity_without_a_class()
+    {
+        using var host = new Host(install: services => services.AddActivitySource<Attachments>());
+        var version = await host.VersionAsync();
+
+        foreach (var limit in Enumerable.Range(0, 8))
+        {
+            var shape = (await host.Source.DescribeResultAsync(version, "$result", [], new(4, limit)))!;
+
+            Assert.Equal(ActivitySerializedShapeState.Truncated, shape.State);
+            Assert.Equal(limit, Count(shape));
+        }
+
+        static int Count(ActivitySerializedShape shape) => shape.Members.Sum(member => 1 + Count(member.Shape));
+    }
+
+    private sealed class Attachments : IActivitySource
+    {
+        public IEnumerable<ActivityRegistration> Activities() =>
+        [
+            new(new("Tests.ReadMail", "1.0.0", ActivityKind.Leaf, [],
+                [new("From", "String", "sender.name"), new("Address", "String", "sender.address"), new("First", "File", "first"), new("Second", "File", "second")],
+                ["Done"], [], null, false, SideEffectProfile.External, false, false, null, new("Read mail")) { Result = new("Any") },
+                (_, _) => throw new NotSupportedException())
+        ];
+    }
+
+    [Fact]
     public async Task An_input_of_an_activity_without_a_class_offers_its_editor_and_its_options()
     {
         using var host = new Host(install: services => services.AddActivitySource<Translations>());

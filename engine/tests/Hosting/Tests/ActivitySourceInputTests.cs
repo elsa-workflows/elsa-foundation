@@ -102,6 +102,16 @@ public sealed class ActivitySourceInputTests
     }
 
     [Fact]
+    public async Task An_activity_that_a_source_created_is_disposed_after_its_call()
+    {
+        var activity = new Disposable();
+
+        await RunAsync(new(Descriptor, (_, _) => activity), "{}");
+
+        Assert.True(activity.IsDisposed);
+    }
+
+    [Fact]
     public async Task A_waiting_activity_gets_the_inputs_of_its_first_call_again_when_it_resumes()
     {
         const string type = "Tests.AwaitReply";
@@ -206,6 +216,16 @@ public sealed class ActivitySourceInputTests
         public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) => Text == "throw"
             ? throw new InvalidOperationException($"Rejected {ApiKey}.")
             : ValueTask.FromResult(new Activities.ActivityTransition(Activities.ActivityTransitionKind.Complete, JsonSerializer.SerializeToElement(this), "Done"));
+    }
+
+    private sealed class Disposable : Activities.IActivity, IDisposable
+    {
+        public bool IsDisposed { get; private set; }
+
+        public void Dispose() => IsDisposed = true;
+
+        public ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context) =>
+            ValueTask.FromResult(new Activities.ActivityTransition(Activities.ActivityTransitionKind.Complete, null, IsDisposed ? "Disposed" : "Done"));
     }
 
     private sealed class AwaitReply(string question) : Activities.StatefulActivity<string, int, string>

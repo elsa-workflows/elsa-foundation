@@ -42,11 +42,12 @@ internal sealed class SourceActivityShapeReader(ActivityDescriptor activity, str
         var reason = depth == 0 ? "activity.shape.depth-limit" : null;
         foreach (var name in depth == 0 ? [] : below.Select(part => part.Path[path.Length]).Distinct(StringComparer.Ordinal))
         {
-            if (_remainingMembers-- == 0)
+            if (_remainingMembers == 0)
             {
                 reason = "activity.shape.member-limit";
                 break;
             }
+            _remainingMembers--;
             var member = ReadPart(path.Add(name), depth - 1);
             if (member.State == ActivitySerializedShapeState.Truncated)
                 reason ??= member.ReasonCode;
@@ -71,9 +72,16 @@ internal sealed class SourceActivityShapeReader(ActivityDescriptor activity, str
 
     // A source has no .NET type of its own to describe, so a type that isn't built in reads as any JSON.
     private ActivitySerializedShape ReadValue(TypeReference type, ImmutableArray<string> path, bool isNullable, ActivitySerializedPresence presence,
-        ValueRepresentation? representation, int depth) =>
-        new ClrSerializedShapeReader(revision, limits with { MaximumDepth = depth }, cancellationToken).Read(
+        ValueRepresentation? representation, int depth)
+    {
+        var shape = new ClrSerializedShapeReader(revision, new(depth, _remainingMembers), cancellationToken).Read(
             TypeReferenceFactory.Close(TypeAliasConvention.FindBuiltInType(type.Alias) ?? typeof(object), type), type, path, isNullable, presence, representation);
+        _remainingMembers -= CountMembers(shape);
+        return shape;
+    }
+
+    private static int CountMembers(ActivitySerializedShape? shape) => shape is null ? 0
+        : shape.Members.Sum(member => 1 + CountMembers(member.Shape)) + CountMembers(shape.Element) + CountMembers(shape.MapValue);
 
     private static TypeReference Reference(string alias, string? kind, TypeReference? element) =>
         new(alias, kind is null ? CollectionKind.Single : Enum.Parse<CollectionKind>(kind, ignoreCase: true), element);
