@@ -14,11 +14,11 @@ These questions can help when reviewing a diff.
 ## Framework
 
 - **§2.1** Trace one operation from an embedded call to its domain logic and from the optional endpoint to the same logic. Check Core's direct and transitive dependencies, including the installed package. Keep HTTP, EF Core, CShells and helpers out. Only an intrinsic dependency justifies another Core reference.
-- **§2.2** Namespaces follow folders. Technical groups stay inside one substantial capability. Use a provider suffix only where needed. A contributor-only feature follows `<App>.<ModelDomain>.<ConsumerDomain>`. A separate contracts assembly has an identifiable independent use.
+- **§2.2** Namespaces follow folders. Technical groups stay inside one substantial capability. Use a provider suffix only where needed. A contributor-only feature follows `<App>.<ModelDomain>.<ConsumerDomain>`. A separate contracts assembly has a demonstrated independent consumer or dependency boundary.
 - **§2.3** A type with a recognisable domain is not in `<App>.Primitives`; no eager `<App>.Foundation.Core`.
 - **§2.4** A helper belongs to one domain, has no `IFeature`, and no `.Core` references it.
 - **§2.5** Shell composition uses the same explicit registrations as ordinary DI. Feature classes retain virtual `ConfigureServices`. Every service interface or additional customization hook has a specific consumer, replacement, testing or authorization purpose.
-- **§2.5.1** Services are scoped unless they hold an application-wide static value or a documented reason requires a singleton.
+- **§2.5.1** Use scoped services by default. Check each singleton for documented need, safe concurrency, ownership and isolation. Never capture scoped state.
 - **§2.6** Required work uses the owning capability's supported contract. Any mediator has a concrete purpose and explicit failure semantics.
 - **§2.6.1** Sequential is unshielded; a reading-back publisher uses Sequential; handlers are independent; a fan-in uses a contributor interface and one aggregating handler; the suffix matches the shape; contribution points are named events.
 - **§2.6.2** An explicit selection wins over its default in either order. Two competing selections fail in either order. Contributions still compose. Shell overrides respect host policy.
