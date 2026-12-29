@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"]) {
 
     const summary = page.getByRole("region", { name: "Test run summary", exact: true });
     const summaryBadge = summary.locator(".studio-status-chip");
-    await expect(summaryBadge).toHaveAttribute("data-tone", "accent");
+    await expect(summaryBadge).toHaveAttribute("data-tone", "info");
     await expect(summaryBadge).toHaveText("Running");
 
     await page.getByRole("button", { name: "Complete fixture execution", exact: true }).click();

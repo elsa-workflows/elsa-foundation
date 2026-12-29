@@ -107,7 +107,7 @@ export function MappingEditor({ client, triggerId, triggerRevision, target, cont
       return <fieldset key={input.name} className="wf-trigger-mapping" data-has-error={fieldError ? true : undefined} disabled={disabled}>
         <legend className="wf-trigger-mapping-legend">
           <span className="wf-trigger-mapping-name">{input.name}</span>
-          {input.isRequired ? <StatusChip tone="accent">Required</StatusChip> : null}
+          {input.isRequired ? <StatusChip tone="info">Required</StatusChip> : null}
         </legend>
         <p className="wf-trigger-mapping-meta">
           <span className="wf-trigger-type-pill">{declaredType}</span>

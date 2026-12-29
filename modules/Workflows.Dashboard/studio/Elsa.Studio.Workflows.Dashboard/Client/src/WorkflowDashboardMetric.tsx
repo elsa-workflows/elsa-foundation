@@ -1,14 +1,14 @@
 import React from "react";
 import { StudioStatTile } from "@elsa-workflows/studio-ui";
 
-export type WorkflowDashboardMetricTone = "accent" | "success" | "warning" | "danger";
+export type WorkflowDashboardMetricTone = "info" | "success" | "warning" | "danger";
 
 /** Shared definition/run metric treatment: label first, exact count second, meaning underneath. */
 export function WorkflowDashboardMetric({
   label,
   value,
   detail,
-  tone = "accent",
+  tone = "info",
 }: {
   label: string;
   value: number | string;

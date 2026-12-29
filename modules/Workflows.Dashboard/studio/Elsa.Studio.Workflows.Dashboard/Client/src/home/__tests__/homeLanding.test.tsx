@@ -53,7 +53,7 @@ describe("Home default landing", () => {
   it("maps run status to semantic tones", () => {
     expect(runStatusTone("Completed")).toBe("success");
     expect(runStatusTone("Faulted")).toBe("danger");
-    expect(runStatusTone("Running")).toBe("accent");
+    expect(runStatusTone("Running")).toBe("info");
     expect(runStatusTone("Suspended")).toBe("warning");
     expect(runStatusTone(undefined)).toBe("neutral");
   });

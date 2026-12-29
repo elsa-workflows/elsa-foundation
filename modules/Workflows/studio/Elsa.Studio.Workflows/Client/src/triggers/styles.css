@@ -97,11 +97,11 @@
   font-size: var(--studio-label-size);
 }
 .wf-trigger-findings[data-variant="panel"] .wf-trigger-finding[data-tone="info"] {
-  border-color: color-mix(in srgb, var(--studio-accent) 32%, var(--studio-border));
-  background: color-mix(in srgb, var(--studio-accent) 7%, var(--studio-surface));
+  border-color: color-mix(in srgb, var(--studio-info) 32%, var(--studio-border));
+  background: color-mix(in srgb, var(--studio-info) 7%, var(--studio-surface));
 }
 .wf-trigger-findings[data-variant="panel"] .wf-trigger-finding[data-tone="info"] .wf-trigger-finding-icon {
-  color: var(--studio-accent);
+  color: var(--studio-info-fg);
 }
 .wf-trigger-findings[data-variant="panel"] .wf-trigger-finding[data-tone="warning"] {
   border-color: color-mix(in srgb, var(--studio-warning) 48%, var(--studio-border));

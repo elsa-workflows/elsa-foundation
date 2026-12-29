@@ -470,9 +470,9 @@
   color: var(--studio-warning-fg);
 }
 
-.wf-history-event-icon[data-tone="accent"],
-.wf-history-header-icon[data-tone="accent"] {
-  color: var(--studio-accent);
+.wf-history-event-icon[data-tone="info"],
+.wf-history-header-icon[data-tone="info"] {
+  color: var(--studio-info-fg);
 }
 
 .wf-history-event-body {
@@ -1527,10 +1527,10 @@
   color: var(--studio-warning-fg);
 }
 
-.wf-activity-timeline-chip[data-tone="accent"] {
-  border-color: var(--studio-accent);
-  background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-surface));
-  color: color-mix(in srgb, var(--studio-accent) 48%, var(--studio-text));
+.wf-activity-timeline-chip[data-tone="info"] {
+  border-color: var(--studio-info);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: color-mix(in srgb, var(--studio-info) 48%, var(--studio-text));
 }
 
 .wf-activity-span-track {
@@ -1569,8 +1569,8 @@
   --wf-span-color: var(--studio-warning);
 }
 
-.wf-activity-span-fill[data-tone="accent"] {
-  --wf-span-color: var(--studio-accent);
+.wf-activity-span-fill[data-tone="info"] {
+  --wf-span-color: var(--studio-info);
 }
 
 .wf-activity-span-fill[data-open="true"] {

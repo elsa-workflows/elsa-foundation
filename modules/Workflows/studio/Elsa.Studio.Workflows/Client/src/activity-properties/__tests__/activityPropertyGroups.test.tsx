@@ -1218,7 +1218,7 @@ describe("activity property organization", () => {
     flushSync(() => source.blur());
     await vi.waitFor(() => {
       expect(validate.mock.calls.at(-1)?.[0].source).toBe("valid");
-      expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("accent");
+      expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("info");
     });
   });
 
@@ -1245,7 +1245,7 @@ describe("activity property organization", () => {
     changeTextInput(timeout, "00:01:15");
     await nextFrame();
     expect(timeout.hasAttribute("aria-invalid")).toBe(false);
-    expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("accent");
+    expect(disclosure.querySelector(".studio-status-pill")?.getAttribute("data-tone")).toBe("info");
   });
 
   it("reports an initial private validation error under StrictMode", async () => {
@@ -1377,7 +1377,7 @@ describe("activity property organization", () => {
 
     changeTextInput(entries()[0]!, "205");
     await nextFrame();
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
     expect(entries()[0]!.hasAttribute("aria-invalid")).toBe(false);
 
     flushSync(() => container.querySelector<HTMLButtonElement>(".wf-collection-add")!.click());
@@ -1392,7 +1392,7 @@ describe("activity property organization", () => {
     flushSync(() => clickButton(container, "Remove ExpectedStatusCodes item 2"));
     await nextFrame();
     expect(entries()).toHaveLength(1);
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
   });
 
   it("aggregates dictionary value errors independently and clears a removed dictionary row", async () => {
@@ -1425,7 +1425,7 @@ describe("activity property organization", () => {
 
     changeTextInput(entries()[0]!, "205");
     await nextFrame();
-    expect(tone()).toBe("accent");
+    expect(tone()).toBe("info");
     expect(entries()[0]!.hasAttribute("aria-invalid")).toBe(false);
   });
 

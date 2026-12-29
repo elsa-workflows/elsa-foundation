@@ -161,7 +161,7 @@ export function navigateStudioPath(href: string) {
   return true;
 }
 
-export function runStatusTone(status: string | undefined): "neutral" | "success" | "warning" | "danger" | "accent" {
+export function runStatusTone(status: string | undefined): "neutral" | "success" | "warning" | "danger" | "info" {
   switch ((status ?? "").trim().toLowerCase()) {
     case "completed":
     case "finished":
@@ -171,7 +171,7 @@ export function runStatusTone(status: string | undefined): "neutral" | "success"
       return "danger";
     case "running":
     case "executing":
-      return "accent";
+      return "info";
     case "suspended":
     case "waiting":
       return "warning";
