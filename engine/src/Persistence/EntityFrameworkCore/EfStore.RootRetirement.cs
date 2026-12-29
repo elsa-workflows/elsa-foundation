@@ -51,11 +51,14 @@ public sealed partial class EfStore
         internal override Task<bool> BindCheckpointAsync(EngineDb db, CancellationToken token) => DeletionWriter.TrySaveAsync(db, this, token);
     }
 
-    private async Task<PreparedRoot?> PrepareRootRetirementAsync(WorkerRoot root, TurnCommit turn, CancellationToken token)
+    private async Task<PreparedRoot?> PrepareRootRetirementAsync(WorkerRoot root, TurnCommit turn, DeleteActor delete, CancellationToken token)
     {
-        var command = turn.FoundationRootOperator;
+        var command = delete.Operator;
         var termination = command is { Kind: Kinds.Terminate, Operator.RootThenDelete: true };
         var stamp = command?.Operator?.QualifiedTerminal;
+        // Ending and deleting a run may keep the note that its caller got no response. A child, and a response, are not kept.
+        if (turn.FoundationRetainedResponse is { } response && (turn.Row is not { Parent: null } || response.Present))
+            throw RootShape();
         // S5b-3b: a Delete names the root's terminal mark, or the Park of a parked root.
         if (turn.Row is not { Retired: true } marker || command is null ||
             (termination ? command.Operator!.DeleteTarget != root.Reference || stamp is not null
@@ -65,7 +68,7 @@ public sealed partial class EfStore
             turn.Consumed.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 ||
             turn.Held is { Count: > 0 } || turn != new TurnCommit(turn.Instance, marker, turn.Expected, turn.Consumed, turn.Done,
                 turn.Sent, turn.Subscribed, turn.Unsubscribed, turn.Journal, true, turn.Held, true)
-                { FoundationRootOperator = command, FoundationRetainedResponse = termination ? turn.FoundationRetainedResponse : null })
+                { Command = delete, FoundationRootOperator = command, FoundationRetainedResponse = termination ? turn.FoundationRetainedResponse : null })
             throw RootShape();
 
         await using var db = create();

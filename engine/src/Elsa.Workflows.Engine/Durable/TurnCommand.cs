@@ -21,6 +21,24 @@ internal sealed class RefuseInput(Message refused) : TurnCommand
     public Message Refused { get; } = refused;
 }
 
+/// <summary>Deletes an ended actor: its row, its waits and its history. An operator's Terminate that also deletes ends the actor first.</summary>
+/// <param name="operator">The operator's message that asked for it. Null on a host whose store does not check operator messages.</param>
+internal sealed class DeleteActor(Message? @operator) : TurnCommand
+{
+    public Message? Operator { get; } = @operator;
+}
+
+/// <summary>
+/// Settles messages for which the actor runs no turn, so its state stays as it is. Mostly they arrived after the actor ended.
+/// A message that no longer applies to a running actor is settled the same way: the deadline of a job that has finished, or an
+/// operator's command that names a state the actor is not in.
+/// </summary>
+/// <param name="operator">The operator's message among them whose caller waits for an answer, if there is one.</param>
+internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
+{
+    public Message? Operator { get; } = @operator;
+}
+
 /// <summary>Saves the result of a background job that ended while its actor is parked. The actor itself does not change.</summary>
 internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : TurnCommand
 {
