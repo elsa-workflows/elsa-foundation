@@ -196,7 +196,7 @@ public sealed class MappingDecisionBindingsTests
         using var scope = provider.CreateScope();
         var installed = Assert.Single(scope.ServiceProvider.GetRequiredService<Activities.IActivityRegistry>().All);
         // Only the invocation-identity test substitutes a callback to observe the scope directly.
-        var registration = create is null ? installed : new Activities.ActivityRegistration(
+        var registration = create is null ? installed : new Activities.ActivityRegistration(typeof(DecisionLeaf),
             installed.Descriptor with { Background = background ? new(null, 0, null) : null }, create)
         {
             BeforeExecution = installed.BeforeExecution,

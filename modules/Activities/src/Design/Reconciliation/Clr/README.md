@@ -1,7 +1,8 @@
 # Elsa.Activities.Design.Reconciliation.Clr
 
 A reconciliation **source** (§2.6.1 DI-source pattern) that contributes one catalog row per installed activity, read from
-the shell's `IActivityRegistry`. A feature installs an activity with `services.AddActivity<T>()`. The source plugs into the
+the shell's `IActivityRegistry`. A feature installs an activity with `services.AddActivity<T>()`, or the
+activities of a source with `services.AddActivitySource<T>()`. The source plugs into the
 reconciliation lifecycle owned by `Elsa.Activities.Design.Reconciliation` without depending on that feature project.
 
 ## What this feature provides

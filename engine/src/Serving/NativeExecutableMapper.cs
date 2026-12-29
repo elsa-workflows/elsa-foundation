@@ -681,15 +681,6 @@ internal static partial class NativeExecutableMapper
             var descriptor = registration.Descriptor;
             if (source.Structure is not null)
                 throw NativeMappingRefusedException.Activity(source.ExecutableNodeId, $"The leaf '{descriptor.Type}' declares no structure.");
-            Type? nullPolicyClass = null;
-            if (registration is { ImplementationType: { } implementation } && !typeof(Elsa.Activities.CompositeActivity).IsAssignableFrom(implementation))
-            {
-                var waiting = typeof(Elsa.Activities.IStatefulActivity).IsAssignableFrom(implementation);
-                if (registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Waiting && waiting ||
-                    registration.Descriptor.Kind == Elsa.Activities.ActivityKind.Leaf && !waiting)
-                    nullPolicyClass = implementation;
-            }
-
             return new(descriptor.Type, External: descriptor.SideEffects != Elsa.Activities.SideEffectProfile.ReplaySafe)
             {
                 Outcomes = [.. ResolveOutcomes(source, registration).Order(StringComparer.Ordinal)],
@@ -697,8 +688,7 @@ internal static partial class NativeExecutableMapper
                 RequiredResultPaths = [.. descriptor.Outputs.Where(output => output.IsRequired)
                     .OrderBy(output => output.Key, StringComparer.Ordinal)
                     .Select(output => new Native.RequiredResultPath(output.Path is null or "$" ? "" : output.Path, output.IsNullable))],
-                RequiredNullRefusals = nullPolicyClass is null ? Native.HostedActivityRef.NoRequiredNullRefusals
-                    : RegisteredLeafInvocation.RequiredNullRefusals(nullPolicyClass, descriptor, defaultOnNull),
+                RequiredNullRefusals = RegisteredLeafInvocation.RequiredNullRefusals(registration, defaultOnNull),
                 ProtectedInputs = source.InputBindings.Values.Where(RequiresProtectedValue).Select(binding => binding.InputKey)
                     .Order(StringComparer.Ordinal).ToArray(),
                 PreserveAbsentCaptures = registration.PreservingResultPaths,

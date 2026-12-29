@@ -26,28 +26,22 @@ public sealed class CompositeRetryRegistrationTests
     }
 
     [Fact]
-    public void A_source_cannot_borrow_facts_by_descriptor_or_returning_the_same_implementation()
+    public void Retry_boundaries_come_from_the_class_and_not_from_the_descriptor()
     {
         using var services = RegisteredParallelTests.Host.BuildServices();
         var stock = Assert.Single(services.GetRequiredService<Activities.IActivityRegistry>().All,
             item => item.Descriptor.Type == "Elsa.If");
         var descriptor = stock.Descriptor with { Type = "Tests.SameDescriptor", Version = "1.0.0" };
         var classBacked = new Activities.ActivityRegistration(typeof(If), descriptor, _ => new If());
-        var opaque = new Activities.ActivityRegistration(descriptor, _ => new If());
-        var compatible = new Activities.ActivityRegistration(descriptor with { Version = "1.1.0" }, _ => new OpaqueComposite());
+        var compatible = new Activities.ActivityRegistration(typeof(OpaqueComposite), descriptor with { Version = "1.1.0" }, _ => new OpaqueComposite());
 
         var markedRegistry = new Activities.ActivityRegistry([], [new Source(classBacked)]);
-        var separateRegistry = new Activities.ActivityRegistry([], [new Source(opaque)]);
         var compatibleRegistry = new Activities.ActivityRegistry([classBacked], [new Source(compatible)]);
 
         Assert.Same(classBacked, markedRegistry.Find(descriptor.Type, "1.0.0"));
-        Assert.Same(opaque, separateRegistry.Find(descriptor.Type, "1.0.0"));
         Assert.Same(compatible, compatibleRegistry.Find(descriptor.Type, "1.0.0"));
-        Assert.Same(descriptor, opaque.Descriptor);
         Assert.Equal((true, false), classBacked.CompositeInputRetry);
-        Assert.Equal((false, false), opaque.CompositeInputRetry);
         Assert.Equal((false, false), compatible.CompositeInputRetry);
-        Assert.IsType<If>(opaque.Create(services));
     }
 
     [Fact]

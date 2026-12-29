@@ -38,7 +38,7 @@ public sealed class ActivityAuthoringCatalogTests
         var descriptor = new ActivityDescriptor(key, "1.2.0", ActivityKind.Waiting, [], [], ["Done"], [], null, false,
             SideEffectProfile.ReplaySafe, false, false, null, new("Wait for approval"));
         var registry = new ActivityRegistry([new ActivityRegistration(descriptor,
-            _ => throw new InvalidOperationException("Catalog reads never create activities."), reason)]);
+            (_, _) => throw new InvalidOperationException("Catalog reads never create activities."), reason)]);
 
         var addable = await CatalogReaderFixture.ListAsync([definition], [version], activityRegistry: registry);
         Assert.DoesNotContain(addable.Activities, activity => activity.ActivityTypeKey == key);

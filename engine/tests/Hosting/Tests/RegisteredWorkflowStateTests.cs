@@ -205,7 +205,7 @@ public sealed class RegisteredWorkflowStateTests
         using var directScope = services.CreateScope();
         var directProvider = directScope.ServiceProvider;
         var registration = Assert.Single(directProvider.GetServices<Activity.ActivityRegistration>());
-        var factory = new Activity.ActivityRegistration(registration.Descriptor, provider =>
+        var factory = new Activity.ActivityRegistration(typeof(KeyedProbe), registration.Descriptor, provider =>
         {
             var granted = declared && !ReferenceEquals(provider, directProvider);
             observation.FactoryDependency = provider.GetRequiredKeyedService<KeyedDependency>(DependencyKey);
