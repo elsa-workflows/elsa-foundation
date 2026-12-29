@@ -62,6 +62,11 @@
   --studio-scrim: rgb(33 24 32 / 0.4);
 }
 
+/* A brand color may be bright, so the sidebar takes more of it to stay visible. */
+html[data-studio-brand][data-studio-theme="rose"][data-theme-mode="light"] {
+  --studio-nav-active: color-mix(in srgb, var(--studio-action-primary-bg) 22%, var(--studio-nav-bg));
+}
+
 [data-studio-theme="rose"]:is([data-theme-mode="dark"], [data-studio-theme-preview="dark"]) {
   --studio-canvas: #120d13;
   --studio-bg: #181219;

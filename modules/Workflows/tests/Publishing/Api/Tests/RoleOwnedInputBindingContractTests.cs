@@ -540,46 +540,19 @@ public sealed class RoleOwnedInputBindingContractTests
         Assert.Equal(ValuePresence.ExplicitNull, binding.Literal!.Presence);
     }
 
-    [Fact]
-    public void CompileAll_UnboundOptionalNonNullableValueType_PinsClrDefault()
+    [Theory]
+    [InlineData("Boolean")]
+    [InlineData("String")]
+    public void CompileAll_UnboundOptionalInput_HoldsNoValue(string alias)
     {
-        // Issue #925: an omitted optional input whose non-nullable CLR type has a natural default is pinned to it
-        // (bool → false) instead of raising VF-ACT-003, so a UI that authors no value can still publish.
+        // The activity then keeps what its class gives the property, such as `= 10`.
         var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
-        var input = new InputDefinition(
-            ReferenceKey: "Authorize",
-            Name: "Authorize",
-            Type: new TypeReference("Boolean"),
-            StorageDriverType: null,
-            DisplayName: "Authorize",
-            Category: null,
-            IsNullable: false,
-            IsRequired: false);
+        var input = new InputDefinition("amount", "Amount", new TypeReference(alias), null, "Amount", null, IsNullable: false, IsRequired: false);
 
         var binding = compiler.CompileAll("node-omitted", [input], [])[input.ReferenceKey];
 
         Assert.Equal(RuntimeInputBindingSource.Literal, binding.Source);
-        Assert.Equal(ValuePresence.Present, binding.Literal!.Presence);
-        Assert.False(binding.Literal.InlineValue!.Value.GetBoolean());
-    }
-
-    [Fact]
-    public void CompileAll_UnboundOptionalNonNullableReferenceType_StillRaisesVfAct003()
-    {
-        // A non-nullable reference type has no fabricable non-null default, so omission remains a hard contract error.
-        var compiler = new RuntimeInputBindingCompiler(TestWellKnownTypeRegistry.Create());
-        var input = new InputDefinition(
-            ReferenceKey: "message",
-            Name: "Text",
-            Type: new TypeReference("String"),
-            StorageDriverType: null,
-            DisplayName: "Text",
-            Category: null,
-            IsNullable: false,
-            IsRequired: false);
-
-        var exception = Assert.Throws<ArgumentException>(() => compiler.CompileAll("node-omitted", [input], []));
-        Assert.Contains("VF-ACT-003", exception.Message);
+        Assert.Equal(ValuePresence.Absent, binding.Literal!.Presence);
     }
 
     private static InputDefinition CollectionInput(string key, string elementAlias) =>

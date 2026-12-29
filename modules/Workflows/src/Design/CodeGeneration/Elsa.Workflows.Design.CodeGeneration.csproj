@@ -14,8 +14,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- One implementation of the activity stable id formula: compiled from source here because a netstandard2.0 generator cannot reference Elsa.Activities.Design.Core. -->
+    <!-- One implementation of the activity stable id formula and of the key convention: compiled from source here because a netstandard2.0 generator cannot reference their projects. -->
     <Compile Include="..\..\..\..\Activities\src\Design\Core\Reconciliation\ActivityStableIdFormula.cs" Link="Shared\ActivityStableIdFormula.cs" />
+    <Compile Include="..\..\..\..\..\engine\src\Activities\Core\ActivityKeyConvention.cs" Link="Shared\ActivityKeyConvention.cs" />
   </ItemGroup>
 
   <ItemGroup>

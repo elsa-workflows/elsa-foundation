@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 import oci_layout
-from server_recipe import LOCKS, ROOT, SERVER, load_assembler, package_source_config, use_package_feed
+from server_recipe import LOCK, ROOT, package_source_config, prepare_context, published
 
 
 # Each image and the one it is built on. A base comes first, so that promotion publishes it first.
@@ -43,35 +43,39 @@ def prepare(packages, studio, inputs):
     if source["commit"] != commit:
         raise ValueError(f"Studio was built from {source['commit']}, the packages from {commit}")
 
-    (inputs / "versions").mkdir()
-    shutil.copy(packages / "package-versions.props", inputs / "versions")
     feed = shutil.copytree(packages / "nuget", inputs / "feed")
-    assembler = load_assembler(ROOT / SERVER / "prepare.py")
-    assembler.TOOL_DIRECTORY = ROOT
-    package_source_config(assembler, feed / "NuGet.config", "/package-feed", {
-        row["id"].casefold() for row in read(packages / "sboms/subjects.json")})
-    use_package_feed(shutil.copytree(ROOT / SERVER / "essentials", inputs / "server") / "Dockerfile")
+    supplied = [row["id"] for row in read(packages / "sboms/subjects.json")]
+    # The Foundation image restores inside its build, and Rivetline outside.
+    package_source_config(ROOT, feed / "NuGet.config", "/package-feed", supplied)
+    package_source_config(ROOT, inputs / "NuGet.config", feed, supplied)
     subprocess.run([sys.executable, ROOT / "studio/docker/profiles/essentials/prepare.py", studio / "nuget",
                     "--version", source["version"], "--output", inputs / "studio"], check=True)
     return source["version"], commit
 
 
 def build(args):
-    args.output.mkdir()
-    inputs = args.output / "inputs"
+    output = args.output.resolve()
+    output.mkdir()
+    inputs = output / "inputs"
     inputs.mkdir()
     version, commit = prepare(args.packages, args.studio, inputs)
-    versions = (inputs / "versions/package-versions.props").read_bytes()
+    versions = args.packages / "package-versions.props"
     environment = os.environ | {
-        "PLATFORM": args.platform, "VERSION": version, "COMMIT": commit, "INPUTS": str(inputs.resolve()),
-        "OUTPUT": str(args.output.resolve()), "SDK_IMAGE": args.sdk_image, "ASPNET_IMAGE": args.aspnet_image,
-        "PACKAGE_VERSIONS": base64.b64encode(gzip.compress(versions, mtime=0)).decode("ascii")}
-    for target in ("locks", "default"):
+        "PLATFORM": args.platform, "VERSION": version, "COMMIT": commit, "INPUTS": str(inputs),
+        "OUTPUT": str(output), "SDK_IMAGE": args.sdk_image, "ASPNET_IMAGE": args.aspnet_image,
+        "PACKAGE_VERSIONS": base64.b64encode(gzip.compress(versions.read_bytes(), mtime=0)).decode("ascii")}
+
+    def bake(target):
         subprocess.run(["docker", "buildx", "bake", "--file", Path(__file__).with_name("release-images.hcl"),
-                        "--allow", f"fs={args.output.resolve()}", "--progress", "plain", *args.bake_argument, target],
+                        "--allow", f"fs={output}", "--progress", "plain", *args.bake_argument, target],
                        cwd=ROOT, env=environment, check=True)
-    (args.output / RECORD).write_text(json.dumps({"version": version, "commit": commit, "locks": {
-        name: read(inputs / "server" / name) for name in LOCKS}}), encoding="utf-8")
+
+    bake("foundation")
+    with published(f"elsaworkflows/elsa-foundation-host:{version}") as foundation:
+        prepare_context(ROOT, "essentials", foundation, args.platform, versions, inputs / "NuGet.config", inputs / "server")
+    bake("default")
+    (output / RECORD).write_text(json.dumps(
+        {"version": version, "commit": commit, "packages": read(inputs / "server" / LOCK)}), encoding="utf-8")
 
 
 def join(args):

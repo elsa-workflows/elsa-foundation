@@ -39,6 +39,62 @@ internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
     public Message? Operator { get; } = @operator;
 }
 
+/// <summary>
+/// Parks an actor whose turn failed: the actor stops with its fault, and the messages of that turn stay with it until an
+/// operator decides. A message that reaches a parked actor, and a retry that fails again, park it once more with those messages.
+/// </summary>
+/// <param name="inputs">The kept messages as they were delivered.</param>
+/// <param name="inMemoryStart">Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</param>
+/// <param name="failedPublication">Set when the actor parks because an event that it published could not be delivered: the last attempt.</param>
+internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness? inMemoryStart, PublicationAttempt? failedPublication) : TurnCommand
+{
+    public IReadOnlyList<Message> Inputs { get; } = inputs;
+    public InlineParkWitness? InMemoryStart { get; } = inMemoryStart;
+    public PublicationAttempt? FailedPublication { get; } = failedPublication;
+}
+
+/// <summary>Lets a parked actor run again from the state it had before it failed, with the messages that arrived since.</summary>
+/// <param name="operator">The operator's message that asked for it. It says whether the message on which the actor failed is delivered again.</param>
+/// <param name="rearms">The timers the actor still waits for and that are no longer in its inbox.</param>
+internal sealed class RecoverParkedActor(Message @operator, IReadOnlyList<ParkTimerRecipe> rearms) : TurnCommand
+{
+    public Message Operator { get; } = @operator;
+    public IReadOnlyList<ParkTimerRecipe> Rearms { get; } = rearms;
+}
+
+/// <summary>
+/// Clears what a parked actor keeps, for a Terminate or a Delete, and ends the actor when that is all of it. Otherwise it clears
+/// the first page, and the actor stays parked until the next command clears more. When nothing protects the actor from a Delete,
+/// the last page is a <see cref="DeleteActor"/> instead.
+/// </summary>
+/// <param name="operator">The operator's message that asked for it, or the message to itself with which the actor goes on clearing.</param>
+internal sealed class EndParkedActor(Message @operator) : TurnCommand
+{
+    public Message Operator { get; } = @operator;
+}
+
+/// <summary>Refuses an operator's command on a parked actor, or on one that a recovery has resumed since. The actor goes on as it was.</summary>
+internal sealed class RefuseOperatorCommand(Message @operator, OperatorRefusal reason) : TurnCommand
+{
+    public Message Operator { get; } = @operator;
+    public OperatorRefusal Reason { get; } = reason;
+}
+
+/// <summary>Delivers one page of a published event: to actors that wait for it, or to those it starts.</summary>
+/// <param name="deadline">The commit fails from this moment on, in database time, because another attempt may have begun.</param>
+internal sealed class DeliverPublishedEvent(PublicationAttempt attempt, long deadline) : TurnCommand
+{
+    public PublicationAttempt Attempt { get; } = attempt;
+    public long Deadline { get; } = deadline;
+}
+
+/// <summary>Counts an attempt to deliver a published event that failed. After the last one the event is given up.</summary>
+internal sealed class FailPublishedEvent(PublicationAttempt attempt, bool isLast) : TurnCommand
+{
+    public PublicationAttempt Attempt { get; } = attempt;
+    public bool IsLast { get; } = isLast;
+}
+
 /// <summary>Saves the result of a background job that ended while its actor is parked. The actor itself does not change.</summary>
 internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : TurnCommand
 {

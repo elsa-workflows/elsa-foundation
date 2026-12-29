@@ -21,6 +21,7 @@ public sealed class UploadFile(
     public string? Channel { get; set; }
 
     [ActivityInput(Tier = InputTier.Essential)]
+    [Required]
     public string Filename { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential, Description = "File bytes. The upload POST to Slack's returned URL does not send the connection Authorization header.")]

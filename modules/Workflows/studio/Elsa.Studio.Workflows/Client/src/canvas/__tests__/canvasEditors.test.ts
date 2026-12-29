@@ -22,7 +22,7 @@ describe("canvas editor compatibility", () => {
   });
 
   it("allows an older host without a registry to remain on its existing editor", () => {
-    const legacy: ElsaStudioModuleApi["workflowDesigner"] = { nodeRenderers: {} as never, toolboxItems: {} as never, panels: {} as never };
+    const legacy: ElsaStudioModuleApi["workflowDesigner"] = { panels: {} as never };
     expect(matchingCanvasEditors(legacy.canvasEditors?.list() ?? [], "workflow-definition", structure, protocol)).toEqual([]);
   });
 });

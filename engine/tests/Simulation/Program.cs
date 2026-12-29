@@ -407,7 +407,11 @@ return Sweep(int.Parse(Arg("--from") ?? "1"), int.Parse(Arg("--seeds") ?? "10000
 // node runs one worker for its owned set, through DurableHost.ForNode; every seventh seed runs a worker per partition
 // instead, the host of a store without owned sets, so both shapes stay under the mutations.
 Config ConfigOf(int seed, Flaw flaws) => (flaws.HasFlag(Flaw.StableNodeName) ? new(1, Placed, flaws) : seed % 5 == 0 ? new(2 + seed % 2, Placed, flaws, Attempts: 5, Group: 4) : new Config(2 + seed % 2, Placed, flaws))
-    with { Upgrade = seed % 3 == 0, Native = NativeSwitch.On, NativeFlaws = NativeSwitch.Flaws, Count = count, Set = seed % 7 != 0 };
+    with
+    {
+        Upgrade = seed % 3 == 0, Count = count, Set = seed % 7 != 0,
+        CreateWorkload = NativeSwitch.On ? NativeWorkload.Create(NativeSwitch.Flaws) : null
+    };
 
 // A run that is given a digest adds to it what it did. A mutation run gives none: it only asks whether a check fails.
 (string? Violation, List<Act> Acts) Run(int seed, Flaw flaws, int? length = null, RunDigest? digest = null)
@@ -570,7 +574,7 @@ bool Sweep(int from, int seeds, Flaw flaws)
     var all = new RunDigest();
     foreach (var digest in digests) all.Add(digest);
     Console.WriteLine($"{seeds} seeds from {from} at {count} virtual partitions, {acts} actions, {clock.Elapsed.TotalSeconds:F1} s, flaws: {flaws}: {failures.Count} failed; digest {all.Close()}; {World.Bystanders} innocent instances parked at the threshold"
-        + (NativeSwitch.On ? $"; native: {World.NativeInstances} finished instances matched a run without faults, {World.NativeReruns} External effects ran again under the same committed attempt ({World.NativeRerunsFlagged} of them told that their turn may have run before), {World.NativeSameKeyReruns} outbound effects were sent again with the key of their first sending, {World.NativeReusedFrames} under a frame number another activation had sent under, {World.NativeRevisits} from a node that had sent before under another iteration path" : ""));
+        + (NativeSwitch.On ? $"; native: {NativeWorkload.NativeInstances} finished instances matched a run without faults, {NativeWorkload.NativeReruns} External effects ran again under the same committed attempt ({NativeWorkload.NativeRerunsFlagged} of them told that their turn may have run before), {NativeWorkload.NativeSameKeyReruns} outbound effects were sent again with the key of their first sending, {NativeWorkload.NativeReusedFrames} under a frame number another activation had sent under, {NativeWorkload.NativeRevisits} from a node that had sent before under another iteration path" : ""));
     if (args.Contains("--coverage")) Console.WriteLine("  coverage (seeds that reached the end): " + string.Join("; ", World.Seen.OrderBy(s => s.Key).Select(s => $"{s.Key}: {s.Value}")));
     foreach (var group in failures.GroupBy(f => f.Violation.Split(' ')[0]).OrderByDescending(g => g.Count()))
     {

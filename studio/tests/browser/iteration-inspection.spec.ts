@@ -103,7 +103,7 @@ for (const mode of ["light", "dark", "high-contrast"]) test(`Running stays reada
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/?mode=activity-duplicate-editor&host=instance&run-canvas=repeated&appearance=${mode}`);
   await expect(page.locator("html")).toHaveAttribute("data-theme-appearance", mode);
-  const chip = page.locator('.wf-activity-timeline-chip[data-tone="accent"]').filter({ hasText: "Running" }).first();
+  const chip = page.locator('.wf-activity-timeline-chip[data-tone="info"]').filter({ hasText: "Running" }).first();
   const contrast = await chip.evaluate(element => {
     const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
     const luminance = (color: string) => {

@@ -10,7 +10,7 @@ namespace Elsa.Workflows.Engine.Model.Scopes.Checks;
 /// <summary>One workflow run on two simulated hosts, which a check stops, moves to the other host and reads from its stored state.</summary>
 internal sealed class ScopeRun
 {
-    private readonly World _world = new(new Config(2, 1, Flaw.None, Native: true)) { Auto = true };
+    private readonly World _world = new(new Config(2, 1, Flaw.None, CreateWorkload: NativeWorkload.Create(NativeFlaw.None))) { Auto = true };
     private readonly InstanceRef _target = InstanceRef.In(0, "scopes");
     private int _host, _messages;
 

@@ -300,8 +300,8 @@
 }
 
 .structured-log-level[data-level="information"] {
-  border-color: color-mix(in srgb, var(--studio-info-fg) 28%, transparent);
-  background: color-mix(in srgb, var(--studio-info-fg) 10%, transparent);
+  border-color: color-mix(in srgb, var(--studio-info) 28%, transparent);
+  background: color-mix(in srgb, var(--studio-info) 10%, transparent);
   color: var(--studio-info-fg);
 }
 

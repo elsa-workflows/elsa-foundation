@@ -325,7 +325,7 @@ public sealed class TurnCommitBuilderTests
         var commit = Build(turn, promotion: witness);
 
         Assert.Same(witness, commit.RootCreator);
-        Assert.Null(commit.FoundationInlinePark);
+        Assert.Null(commit.Command);
     }
 
     [Fact]
@@ -338,8 +338,8 @@ public sealed class TurnCommitBuilderTests
         var commit = Build(turn, promotion: witness);
 
         Assert.Same(witness, commit.RootCreator);
-        Assert.Null(commit.FoundationInlinePark!.Checkpoint);
-        Assert.Equal([new InlineParkInput(start, Failed: true)], commit.FoundationInlinePark.Inputs);
+        Assert.Null(InMemoryStart(commit)!.Checkpoint);
+        Assert.Equal([new InlineParkInput(start, Failed: true)], InMemoryStart(commit)!.Inputs);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class TurnCommitBuilderTests
 
         var commit = Build(turn, promotion: Witness(start));
 
-        Assert.Null(commit.FoundationInlinePark);
+        Assert.Null(Assert.IsType<ParkActor>(commit.Command).InMemoryStart);
         Assert.Equal([waiting.Message], commit.Sent);
     }
 
@@ -372,8 +372,8 @@ public sealed class TurnCommitBuilderTests
 
         var commit = Build(turn, promotion: Witness(start));
 
-        Assert.Same(checkpoint, commit.FoundationInlinePark!.Checkpoint);
-        Assert.Equal([new InlineParkInput(waiting.Message, Failed: false), new InlineParkInput(failed.Message, Failed: true)], commit.FoundationInlinePark.Inputs);
+        Assert.Same(checkpoint, InMemoryStart(commit)!.Checkpoint);
+        Assert.Equal([new InlineParkInput(waiting.Message, Failed: false), new InlineParkInput(failed.Message, Failed: true)], InMemoryStart(commit)!.Inputs);
         Assert.Empty(commit.Sent);
     }
 
@@ -387,7 +387,10 @@ public sealed class TurnCommitBuilderTests
             Row = Parked(checkpoint), Slot = InMemoryWorkflow(checkpoint), Consumed = [Completed("job-1", durable: false)], OpensPark = true
         };
 
-        Assert.Null(Build(turn, promotion: Witness(start)).FoundationInlinePark);
+        var park = Assert.IsType<ParkActor>(Build(turn, promotion: Witness(start)).Command);
+
+        Assert.Null(park.InMemoryStart);
+        Assert.Empty(park.Inputs);
     }
 
     [Fact]
@@ -403,7 +406,7 @@ public sealed class TurnCommitBuilderTests
 
         var commit = Build(turn, promotion: Witness(start));
 
-        Assert.Null(commit.FoundationInlinePark);
+        Assert.Null(Assert.IsType<ParkActor>(commit.Command).InMemoryStart);
         Assert.Equal([waiting.Message], commit.Sent);
     }
 
@@ -466,34 +469,6 @@ public sealed class TurnCommitBuilderTests
     }
 
     // A run that carries a dispatch header: the store settles more with its commit
-
-    [Fact]
-    public void A_run_with_a_dispatch_header_passes_on_the_messages_it_keeps()
-    {
-        var input = Row("paid", message => message with { TargetCreation = 1 });
-        var notForThisRun = Row("late");
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input, notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
-
-        Assert.Equal([input.Message], Build(turn).FoundationRootParkInputs);
-    }
-
-    [Fact]
-    public void A_run_with_a_dispatch_header_that_keeps_none_of_its_inputs_passes_on_no_list_at_all()
-    {
-        var notForThisRun = Row("late");
-        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
-
-        Assert.Null(Build(turn).FoundationRootParkInputs);
-    }
-
-    [Fact]
-    public void A_run_without_a_dispatch_header_passes_on_no_kept_messages()
-    {
-        var input = Row("paid", message => message with { TargetCreation = 3 });
-        var turn = new TurnOutcome(Workflow) { Row = Parked(Stored(creation: 3)), Consumed = [input], FoundationKeep = ParkKeepReason.Consumed };
-
-        Assert.Null(Build(turn).FoundationRootParkInputs);
-    }
 
     [Fact]
     public void A_run_with_a_dispatch_header_passes_on_the_job_it_completed_as_ticket_and_result()
@@ -662,15 +637,148 @@ public sealed class TurnCommitBuilderTests
     }
 
     [Fact]
-    public void A_step_that_delivers_a_published_event_is_not_the_command_to_settle()
+    public void A_step_that_delivers_a_kept_event_is_not_the_command_to_settle()
     {
-        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [Row("publish")], FoundationPublicationSequence = 7 };
+        var ticket = Row("meet");
+        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [ticket], FoundationCatchUpStep = ticket.Message.InboxKey };
 
         Assert.Null(Build(turn).Command);
     }
 
+    [Fact]
+    public void A_turn_that_failed_is_committed_as_the_command_to_park_the_actor_with_the_messages_it_keeps()
+    {
+        var input = Row("paid", message => message with { TargetCreation = 1 });
+        var notForThisRun = Row("late");
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [input, notForThisRun], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed
+        };
+
+        var command = Assert.IsType<ParkActor>(Build(turn).Command);
+
+        Assert.Equal([input.Message], command.Inputs);
+        Assert.Null(command.InMemoryStart);
+    }
+
+    [Fact]
+    public void A_message_that_reaches_a_parked_actor_is_committed_as_the_command_to_park_it_with_that_message()
+    {
+        var input = Row("paid", message => message with { TargetCreation = 1 });
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [input], FoundationKeep = ParkKeepReason.Arrived };
+
+        Assert.Equal([input.Message], Assert.IsType<ParkActor>(Build(turn).Command).Inputs);
+    }
+
+    [Fact]
+    public void A_parked_actor_that_keeps_none_of_the_messages_of_its_turn_is_not_parked_again()
+    {
+        var notForThisRun = Row("late");
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Consumed = [notForThisRun], FoundationKeep = ParkKeepReason.Consumed };
+
+        Assert.Null(Build(turn).Command);
+    }
+
+    [Fact]
+    public void A_recovery_is_committed_as_the_command_to_recover_the_actor_with_the_timers_to_set_again()
+    {
+        var asked = ParkCommand(Kinds.Recover);
+        ParkTimerRecipe[] rearms = [new("remind", "timer", null, Due: 500)];
+        var turn = new TurnOutcome(Workflow) { Row = RootRun(), Expected = 7, Consumed = [asked], FoundationRootTimerRearms = rearms };
+
+        var command = Assert.IsType<RecoverParkedActor>(Build(turn).Command);
+
+        Assert.Same(asked.Message, command.Operator);
+        Assert.Same(rearms, command.Rearms);
+    }
+
+    [Fact]
+    public void A_recovery_that_fails_is_not_the_command_to_park()
+    {
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [ParkCommand(Kinds.Recover)], FoundationKeep = ParkKeepReason.Consumed
+        };
+
+        Assert.IsType<RecoverParkedActor>(Build(turn).Command);
+    }
+
+    [Theory]
+    [InlineData(Kinds.Recover)]
+    [InlineData(Kinds.Terminate)]
+    [InlineData(Kinds.Suspend)]
+    public void A_refused_operator_command_is_committed_as_the_command_to_refuse_it_whatever_it_asked_for(string kind)
+    {
+        var asked = ParkCommand(kind);
+        var turn = new TurnOutcome(Workflow) { Row = Parked(RootRun()), Expected = 7, Consumed = [asked], OperatorRefusal = OperatorRefusal.Selection };
+
+        var command = Assert.IsType<RefuseOperatorCommand>(Build(turn).Command);
+
+        Assert.Same(asked.Message, command.Operator);
+        Assert.Equal(OperatorRefusal.Selection, command.Reason);
+    }
+
+    [Theory]
+    [InlineData(InstanceStatus.Faulted)]
+    [InlineData(InstanceStatus.Cancelled)]
+    public void A_Terminate_that_names_the_park_is_committed_as_the_command_to_end_the_parked_actor(InstanceStatus after)
+    {
+        var asked = ParkCommand(Kinds.Terminate);
+        var turn = new TurnOutcome(Workflow) { Row = RootRun() with { Status = after }, Expected = 7, Consumed = [asked] };
+
+        Assert.Same(asked.Message, Assert.IsType<EndParkedActor>(Build(turn).Command).Operator);
+    }
+
+    [Fact]
+    public void A_page_of_a_published_event_is_committed_as_the_command_to_deliver_it_before_the_deadline()
+    {
+        var ticket = Row("publish");
+        var turn = new TurnOutcome(Workflow)
+        {
+            Status = null, Consumed = [ticket], FoundationPublicationSequence = 7,
+            FoundationCatchUpStep = ticket.Message.InboxKey, FoundationCatchUpExpected = 2, FoundationCatchUpBefore = 900
+        };
+
+        var command = Assert.IsType<DeliverPublishedEvent>(Build(turn).Command);
+
+        Assert.Equal((new PublicationAttempt(ticket.Message.InboxKey, Sequence: 7, Attempts: 2), 900), (command.Attempt, command.Deadline));
+    }
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void A_failed_delivery_of_a_published_event_is_committed_as_the_command_to_count_it(int attempts, bool isLast)
+    {
+        var key = Row("publish").Message.InboxKey;
+        var turn = new TurnOutcome(Workflow) { Status = null, FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(key, attempts, Limit: 3) };
+
+        var command = Assert.IsType<FailPublishedEvent>(Build(turn).Command);
+
+        Assert.Equal((new PublicationAttempt(key, Sequence: 7, attempts), isLast), (command.Attempt, command.IsLast));
+    }
+
+    [Fact]
+    public void An_actor_that_parks_because_its_event_could_not_be_delivered_names_the_last_attempt()
+    {
+        var ticket = Row("publish", message => message with { TargetCreation = 1 });
+        var turn = new TurnOutcome(Workflow)
+        {
+            Row = Parked(RootRun()), Consumed = [ticket], OpensPark = true, FoundationKeep = ParkKeepReason.Consumed,
+            FoundationPublicationSequence = 7, FoundationCatchUpFailed = new(ticket.Message.InboxKey, Attempts: 3, Limit: 3)
+        };
+
+        Assert.Equal(new PublicationAttempt(ticket.Message.InboxKey, Sequence: 7, Attempts: 3), Assert.IsType<ParkActor>(Build(turn).Command).FailedPublication);
+    }
+
     private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
         Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => promotion, _held));
+
+    /// <summary>What the command to park carries for an actor that was started in memory, or null.</summary>
+    private static InlineParkWitness? InMemoryStart(TurnCommit commit) => (commit.Command as ParkActor)?.InMemoryStart;
+
+    /// <summary>An operator's command that names the park of the workflow.</summary>
+    private Delivery ParkCommand(string kind) =>
+        Row("command", message => message with { Kind = kind, TargetCreation = 1, Operator = new(Selection: null) { RootParkMark = new(Revision: 7, At: 100) } });
 
     private static Message Send(string id) => new(id, new InstanceRef(Workflow), "note");
 

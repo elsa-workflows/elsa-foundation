@@ -69,7 +69,8 @@ studio/artifacts/
 # --- Docker / compose assets ------------------------------------------------
 docker/
 # The Foundation host image resolves its default packages with these.
-!docker/profiles/prepare.py
+!docker/profiles/profile_inputs.py
+!docker/profiles/foundation/pin.py
 !docker/profiles/foundation/packages.txt
 !docker/profiles/packs/
 **/Dockerfile

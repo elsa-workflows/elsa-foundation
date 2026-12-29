@@ -57,7 +57,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             ? unit.Slot!.Inbox.Where(i => i.Held && i.Durable && !i.Taken && i.InboxOrder < stimulus.InboxOrder).Select(i => i.Message.InboxKey).ToArray()
             : null;
         var promotion = promotionOf(unit);
-        var inlinePark = InlinePark(unit, promotion, held);
+        var inMemoryStart = InlinePark(unit, promotion, held);
         var rootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
             (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
                 unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
@@ -65,7 +65,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
         return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
             Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
             Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
-            inlinePark is null ? unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList() : [],
+            inMemoryStart is null ? unit.Sent.Where(m => !unit.Volatile.Contains(m.InboxKey)).ToList() : [],
             unit.Subscribed, unit.Unsubscribed, unit.Journal, unit.Unsubscribe,
             unit.Held.Where(i => i.Durable && conversions?.ContainsKey(i) != true).Select(i => i.Message.InboxKey).ToList(), unit.Delete)
         {
@@ -73,8 +73,7 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             RootCreator = promotion ?? (unit is { Expected: null, OpensPark: false } &&
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
-            FoundationInlinePark = inlinePark,
-            Command = CommandOf(unit, rootOperator),
+            Command = CommandOf(unit, rootOperator, kept, inMemoryStart),
             FoundationRootOperator = rootOperator,
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
@@ -90,14 +89,10 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             FoundationReleasedHolds = releases,
             OpensPark = unit.OpensPark,
             FoundationKept = kept,
-            FoundationRootParkInputs = unit.Row?.FoundationDispatchHeader is not null && kept is { Count: > 0 }
-                ? unit.Consumed.Where(item => kept.ContainsKey(item.Message.InboxKey)).Select(item => item.Message).ToArray()
-                : null,
             FoundationParkClear = unit.FoundationParkClear,
             FoundationRecoveryPage = unit.FoundationRecoveryPage,
             FoundationRetry = unit.FoundationRetry,
             FoundationRecoveryTimers = unit.FoundationRecoveryTimers,
-            FoundationRootTimerRearms = unit.FoundationRootTimerRearms,
             FoundationRecoveryJobs = unit.FoundationRecoveryJobs,
             FoundationRecoverySubscriptions = unit.FoundationRecoverySubscriptions,
             FoundationCatchUpStep = unit.FoundationCatchUpStep,
@@ -110,21 +105,37 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
     }
 
     /// <summary>What kind of turn this was, for the kinds that are commands already. The other kinds answer null and travel in the properties of the commit.</summary>
-    private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator)
+    private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator, Dictionary<InboxKey, ParkKeepReason>? kept,
+        InlineParkWitness? inMemoryStart)
     {
         if (unit.FoundationParkedJob is { } result) return new SaveParkedJobResult(result);
         if (unit.FoundationRootRefusedInput is { } refused) return new RefuseInput(refused);
+        var publication = PublicationOf(unit);
+        if (publication is not null && !unit.OpensPark)
+            return unit.FoundationCatchUpFailed is { } failed ? new FailPublishedEvent(publication, failed.Attempts >= failed.Limit)
+                : new DeliverPublishedEvent(publication, unit.FoundationCatchUpBefore!.Value);
         if (unit.Delete) return new DeleteActor(rootOperator);
         if (unit.Row is null)
         {
-            // A fenced event step has no row either: the worker delivers a kept or published event to its subscribers, or records
-            // that the delivery failed. It is not a command yet.
-            var eventStep = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null ||
-                unit.FoundationPublicationSequence is not null;
-            return eventStep ? null : new SettleWithoutTurn(rootOperator);
+            // Only the in-memory store delivers events to a new wait in steps of their own. It reads no command for them.
+            var catchesUp = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null;
+            return catchesUp ? null : new SettleWithoutTurn(rootOperator);
         }
+        if (unit.OperatorRefusal is { } reason) return new RefuseOperatorCommand(rootOperator!, reason);
+        // A recovery never parks. One whose turn failed is still sent as a recovery, and the store refuses it.
+        if (rootOperator is { Kind: Kinds.Recover }) return new RecoverParkedActor(rootOperator, unit.FoundationRootTimerRearms);
+        if (unit.OpensPark || kept is { Count: > 0 })
+            return new ParkActor(
+                unit.Consumed.Where(item => kept?.ContainsKey(item.Message.InboxKey) == true).Select(item => item.Message).ToArray(),
+                inMemoryStart, publication);
+        if (rootOperator is { Operator.RootParkMark: not null }) return new EndParkedActor(rootOperator);
         return null;
     }
+
+    /// <summary>The attempt to deliver a published event that this turn made or gave up, if it did.</summary>
+    private static PublicationAttempt? PublicationOf(TurnOutcome unit) => unit.FoundationPublicationSequence is not { } sequence ? null
+        : unit.FoundationCatchUpFailed is { } failed ? new(failed.Key, sequence, failed.Attempts)
+        : new(unit.FoundationCatchUpStep!.Value, sequence, unit.FoundationCatchUpExpected!.Value);
 
     private static InlineParkWitness? InlinePark(TurnOutcome unit, RootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)
     {

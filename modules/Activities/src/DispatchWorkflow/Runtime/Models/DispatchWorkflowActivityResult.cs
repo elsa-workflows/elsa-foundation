@@ -13,7 +13,7 @@ public sealed record DispatchWorkflowActivityResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     JsonElement? Output = null,
     // The incidents of a faulted child. Not an output (spec 1245 FR-004); the whole-result read still reaches it.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: ActivityIgnore, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     RunTerminalReceipt? Terminal = null)
 {
     /// <summary>The <c>Output</c> contract description.</summary>

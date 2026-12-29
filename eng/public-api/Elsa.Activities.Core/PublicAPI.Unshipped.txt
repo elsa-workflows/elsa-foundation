@@ -123,6 +123,8 @@ Elsa.Activities.ActivityFault.Equals(Elsa.Activities.ActivityFault? other) -> bo
 Elsa.Activities.ActivityFault.FaultType.get -> string?
 Elsa.Activities.ActivityFault.IsRetryable.get -> bool
 Elsa.Activities.ActivityFault.Message.get -> string!
+Elsa.Activities.ActivityIgnoreAttribute
+Elsa.Activities.ActivityIgnoreAttribute.ActivityIgnoreAttribute() -> void
 Elsa.Activities.ActivityInputAttribute
 Elsa.Activities.ActivityInputAttribute.ActivityInputAttribute() -> void
 Elsa.Activities.ActivityInputAttribute.Category.get -> string?
@@ -1264,6 +1266,7 @@ override sealed Elsa.Activities.Wait.Run.Equals(Elsa.Activities.Wait? other) -> 
 static Elsa.Activities.Activity<TResult>.Cancel(string! reason) -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.Activity<TResult>.Complete(TResult result, string! outcome = "Done") -> Elsa.Activities.ActivityTransition!
 static Elsa.Activities.Activity<TResult>.Fault(string! code, string! message, string? category = null, string? faultType = null, bool isRetryable = false) -> Elsa.Activities.ActivityTransition!
+static Elsa.Activities.ActivityAttribute.KeyOf(System.Type! activity) -> string!
 static Elsa.Activities.ActivityCaseOutcomeDescriptor.operator !=(Elsa.Activities.ActivityCaseOutcomeDescriptor? left, Elsa.Activities.ActivityCaseOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityCaseOutcomeDescriptor.operator ==(Elsa.Activities.ActivityCaseOutcomeDescriptor? left, Elsa.Activities.ActivityCaseOutcomeDescriptor? right) -> bool
 static Elsa.Activities.ActivityDescriptor.operator !=(Elsa.Activities.ActivityDescriptor? left, Elsa.Activities.ActivityDescriptor? right) -> bool
@@ -1272,6 +1275,7 @@ static Elsa.Activities.ActivityExecutionContext.operator !=(Elsa.Activities.Acti
 static Elsa.Activities.ActivityExecutionContext.operator ==(Elsa.Activities.ActivityExecutionContext? left, Elsa.Activities.ActivityExecutionContext? right) -> bool
 static Elsa.Activities.ActivityFault.operator !=(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
 static Elsa.Activities.ActivityFault.operator ==(Elsa.Activities.ActivityFault? left, Elsa.Activities.ActivityFault? right) -> bool
+static Elsa.Activities.ActivityInputAttribute.InputsOf(System.Type! activity) -> System.Collections.Generic.IReadOnlyList<(string! Key, System.Reflection.PropertyInfo! Property)>!
 static Elsa.Activities.ActivityInputDescriptor.operator !=(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
 static Elsa.Activities.ActivityInputDescriptor.operator ==(Elsa.Activities.ActivityInputDescriptor? left, Elsa.Activities.ActivityInputDescriptor? right) -> bool
 static Elsa.Activities.ActivityInputOptionDescriptor.operator !=(Elsa.Activities.ActivityInputOptionDescriptor? left, Elsa.Activities.ActivityInputOptionDescriptor? right) -> bool

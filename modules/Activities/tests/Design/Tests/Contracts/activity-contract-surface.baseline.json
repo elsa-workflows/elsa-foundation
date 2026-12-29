@@ -20,7 +20,17 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Outcome",
+          "name": "Outcome",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -633,7 +643,89 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "ContentHash",
+          "name": "ContentHash",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "DecisionId",
+          "name": "DecisionId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Diagnostics",
+          "name": "Diagnostics",
+          "type": "Elsa.Decisions.Core.DecisionDiagnostic",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Operations",
+          "name": "Operations",
+          "type": "Int32",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "ProfileId",
+          "name": "ProfileId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Result",
+          "name": "Result",
+          "type": "System.Text.Json.JsonElement",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "SemanticsId",
+          "name": "SemanticsId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Status",
+          "name": "Status",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Trace",
+          "name": "Trace",
+          "type": "Elsa.Decisions.Core.DecisionRuleTrace",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": true,
         "ports": [
@@ -2270,7 +2362,7 @@
           "name": "Subject",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2302,7 +2394,71 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "End",
+          "name": "End",
+          "type": "DateTimeOffset?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Id",
+          "name": "Id",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Location",
+          "name": "Location",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Start",
+          "name": "Start",
+          "type": "DateTimeOffset?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Subject",
+          "name": "Subject",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "TimeZone",
+          "name": "TimeZone",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "WebLink",
+          "name": "WebLink",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -2389,7 +2545,35 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Content",
+          "name": "Content",
+          "type": "Byte",
+          "collectionKind": "Array",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "ContentType",
+          "name": "ContentType",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "FileName",
+          "name": "FileName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -2432,7 +2616,7 @@
           "name": "UserId",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2440,7 +2624,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Found",
+          "name": "Found",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "User",
+          "name": "User",
+          "type": "Elsa.Integrations.Connectors.Microsoft365.GraphUser",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -2669,7 +2872,7 @@
           "name": "ChannelId",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2693,7 +2896,7 @@
           "name": "Content",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2729,7 +2932,7 @@
           "name": "TeamId",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2737,7 +2940,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Id",
+          "name": "Id",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "WebUrl",
+          "name": "WebUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -2852,7 +3074,7 @@
           "name": "To",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -2983,7 +3205,44 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Id",
+          "name": "Id",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Name",
+          "name": "Name",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Size",
+          "name": "Size",
+          "type": "Int64?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "WebUrl",
+          "name": "WebUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3002,7 +3261,7 @@
           "name": "Channel",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3026,7 +3285,7 @@
           "name": "EmojiName",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3038,7 +3297,7 @@
           "name": "Ts",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3140,7 +3399,7 @@
           "name": "ChannelId",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3160,7 +3419,44 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Id",
+          "name": "Id",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "IsArchived",
+          "name": "IsArchived",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "IsPrivate",
+          "name": "IsPrivate",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Name",
+          "name": "Name",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3191,7 +3487,7 @@
           "name": "Email",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3199,7 +3495,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Found",
+          "name": "Found",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "User",
+          "name": "User",
+          "type": "Elsa.Integrations.Connectors.Slack.SlackUser",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3230,7 +3545,7 @@
           "name": "Channel",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3278,7 +3593,7 @@
           "name": "ThreadTs",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3286,7 +3601,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Ts",
+          "name": "Ts",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3317,7 +3651,7 @@
           "name": "Channel",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3373,7 +3707,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Ts",
+          "name": "Ts",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3404,7 +3757,7 @@
           "name": "Channel",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3440,7 +3793,7 @@
           "name": "Ts",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3448,7 +3801,26 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        },
+        {
+          "key": "Ts",
+          "name": "Ts",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],
@@ -3503,7 +3875,7 @@
           "name": "Filename",
           "type": "String",
           "collectionKind": "Single",
-          "isRequired": false,
+          "isRequired": true,
           "isNullable": false,
           "uiHint": null,
           "defaultValue": null,
@@ -3547,7 +3919,17 @@
           "uiSpecifications": null
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "key": "FileIds",
+          "name": "FileIds",
+          "type": "String",
+          "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": false,
+          "sourceRepresentation": null
+        }
+      ],
       "outcomes": {
         "declared": false,
         "ports": [],

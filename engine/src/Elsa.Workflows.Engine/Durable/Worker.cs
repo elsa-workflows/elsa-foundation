@@ -3340,7 +3340,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             try
             {
                 StoreBatchRules.Validate(batch, ownedSets: _store.OwnedSetsAvailable, supportsJobTrialClear: _store.SupportsJobTrialClear,
-                    supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true, supportsRootTimerRearms: true,
+                    supportsFoundationParkResolution: true, supportsFoundationValues: true, supportsDueBacklog: _backlog is not null, supportsFoundationSelfRecalls: true,
                     supportsContributions: true);
                 StoreBatchRules.RequirePhysicalCapability(batch,_store.PhysicalRetirementAvailable);
                 for (var i = 0; i < units.Count; i++)
@@ -3745,8 +3745,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             _memory.CaughtUp = false;
             _woken = true;
         }
-        if (unit.Consumed is [{ Message.Operator.RootParkFacts: not null }] &&
-            unit.Journal?.StartsWith("""{"Outcome":"clearing",""", StringComparison.Ordinal) == true && unit.Slot is { } opened)
+        if (unit is { Row: not null, OperatorRefusal: null, Slot: { } opened,
+                Consumed: [{ Message: { Kind: not Kinds.Recover, Operator: { RootParkClear: false, RootParkFacts.Page.Fits: false } } }] })
         {
             // The store marks every withheld input unseen when a clearing begins. Drop the local copies and any poll response
             // still in flight, so ordinary deliveries and private continuations are sampled again under the clearing.

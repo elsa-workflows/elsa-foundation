@@ -138,11 +138,9 @@ public sealed record TurnCommit(
 
     internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
-    internal InlineParkWitness? FoundationInlinePark { get; init; }
     // The qualified writer compares the exact envelope the owner dispatched with the locked occurrence.
     internal Message? FoundationRootOperator { get; init; }
     internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
-    internal IReadOnlyList<Message>? FoundationRootParkInputs { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }
     internal IReadOnlyList<InboxKey>? FoundationReleasedHolds { get; init; }
@@ -152,7 +150,6 @@ public sealed record TurnCommit(
     internal ParkRecoveryPage? FoundationRecoveryPage { get; init; }
     internal ParkRetryOpen? FoundationRetry { get; init; }
     internal ParkTimerOpen? FoundationRecoveryTimers { get; init; }
-    internal ParkTimerRecipe[]? FoundationRootTimerRearms { get; init; }
     internal ParkJobOpen? FoundationRecoveryJobs { get; init; }
     internal IReadOnlyList<ParkSubscriptionRecipe>? FoundationRecoverySubscriptions { get; init; }
     internal InboxKey? FoundationCatchUpStep { get; init; }
@@ -201,7 +198,7 @@ public sealed record CommitBatch(
     /// </summary>
     public bool HandsOver(Message message) => HandOver && (message.Due ?? 0) <= HandOverDue;
 
-    internal FoundationPublicationReservation? PublicationReservation { get; init; }
+    internal PublicationAttempt? PublicationReservation { get; init; }
 
     /// <summary>Optional due-depth estimates written under the exact fences of this batch.</summary>
     internal IReadOnlyDictionary<int, int>? DueBacklog { get; init; }

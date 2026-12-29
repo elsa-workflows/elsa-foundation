@@ -132,7 +132,7 @@ html[data-theme-appearance="high-contrast"] .studio-collection-filters-trigger[d
   height: 1rem;
   flex: 0 0 auto;
   margin: 0;
-  accent-color: var(--studio-action-primary-bg);
+  accent-color: var(--studio-action-primary-mark);
 }
 
 .studio-collection-results tr[aria-selected="true"] {
