@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage` |
+| Type key | `Slack.UpdateMessage` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -18,11 +18,11 @@
 | Message ts | `Ts` | String | No |  | Timestamp of the message to update. |
 | Text | `Text` | String | No |  |  |
 | Blocks | `Blocks` | String | No |  | Slack Block Kit JSON array. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Slack.Models.SlackMessageResult.
+Result type: Elsa.Integrations.Connectors.Slack.SlackMessageResult.
 
 It declares no named outputs.
 

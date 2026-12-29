@@ -14,14 +14,6 @@
 
 None.
 
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `Threshold` | No value |
-
 ## Outputs
 
 None.

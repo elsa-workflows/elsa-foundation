@@ -14,7 +14,7 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Text | `text` | String | Yes |  |  |
+| Text | `text` | String | No |  |  |
 
 ## Outputs
 

@@ -4,9 +4,9 @@
 | | |
 |---|---|
 | Type key | `Elsa.CreateUserTask` |
-| Category | Primitives |
-| Version | The version of its package |
-| Package | `Elsa.Activities.Primitives` |
+| Category | User Tasks |
+| Version | 2.0.2 |
+| Package | `Elsa.UserTasks` |
 | Can start a workflow | No |
 | Runs | Waits until what it waits for arrives |
 
@@ -25,6 +25,8 @@
 | Prefill | `Prefill` | System.Text.Json.JsonElement | No |  |  |
 
 ## Outputs
+
+Result type: Elsa.UserTasks.UserTaskActivityResult.
 
 | Output | Key | Type | Description |
 |---|---|---|---|

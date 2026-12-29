@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.LookupChannel` |
+| Type key | `Slack.LookupChannel` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -15,11 +15,11 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Channel id | `ChannelId` | String | No |  |  |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Slack.Models.SlackChannel.
+Result type: Elsa.Integrations.Connectors.Slack.SlackChannel.
 
 It declares no named outputs.
 

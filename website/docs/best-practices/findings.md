@@ -55,7 +55,7 @@ These capabilities exist in Elsa 4. The default host refuses them when you publi
 
 | Not offered yet | What the page does instead | Page |
 |---|---|---|
-| A way in Studio to let the first of two paths cancel the other, so that a wait ends on an event or a deadline, whichever comes first. The kernel has the First Wins gateway, but Studio cannot set it | Two parallel paths. The system that owns the item decides which path acts | `deadlines.md` |
+| A way in Studio to let the first of two paths cancel the other, so that a wait ends on an event or a deadline, whichever comes first. The engine has the First Wins gateway, but Studio cannot set it | Two parallel paths. The system that owns the item decides which path acts | `deadlines.md` |
 | A business calendar (working days, holidays) for Delay and for deadlines | Periods in working days are named settings that the platform team converts | `deadlines.md` |
 | A due date, timeout and escalation on Create User Task | A deadline path next to the task | `people-in-the-process.md`, `deadlines.md` |
 | To keep an event that arrives before its wait exists | Start the wait before you ask. Make it possible to ask for the answer again. Recover through the deadline path | `wait-for-an-event.md` |

@@ -7,11 +7,11 @@ The reference has three kinds of readers. Workflow engineers read the facts of a
 
 ## What it holds
 
-- [Activities](activities/README.md): each activity that you can place in a workflow, 56 in all, by category. Each page gives the type key, the category, the version, the inputs, the outputs and the outcomes. It also says if the activity can start a workflow.
+- [Activities](activities/README.md): each activity that you can place in a workflow, 57 in all, by category. Each page gives the type key, the category, the version, the inputs, the outputs and the outcomes. It also says if the activity can start a workflow.
 
 ## Where the pages come from
 
-`tools/docs/reference` generates each page from the built Elsa assemblies. A page says what the workflow kernel does. Where the kernel does not define a fact, the page uses the metadata that fills the toolbox in Studio.
+`tools/docs/reference` generates each page from the built Elsa assemblies. It reads the registration that Studio, publication and the workflow engine share.
 
 Do not edit the pages by hand. Change the activity in code. Then run the generator again:
 
@@ -27,4 +27,4 @@ To check the pages without writing them, add `-- --check`. The generator then ex
 - **Version** is the version that the activity declares. If the activity declares no version, it has the version of its package.
 - **Default when not set** is the value that the host uses when the workflow does not set the input. An empty cell means that the input has no default.
 - **Outcomes** are the named answers of the activity. You connect each outcome to the next step. An activity that declares no outcomes ends with **Done**.
-- *Not yet run by the default host.* The default host runs workflows on the workflow kernel. If the kernel does not run an activity yet, the marker is under the name of the activity. If the kernel does not run an input yet, the marker is on the input. The default host refuses to publish a workflow that uses such an activity or sets such an input. It says what to change.
+- *Not yet run by the default host.* The workflow engine does not run this activity yet. The marker is under the name of the activity. The default host refuses to publish a workflow that uses such an activity. It says what to change.

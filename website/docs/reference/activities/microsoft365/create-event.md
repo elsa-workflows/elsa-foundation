@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent` |
+| Type key | `Microsoft365.CreateEvent` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -15,19 +15,19 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Subject | `Subject` | String | No |  | Requires Calendars.ReadWrite. |
-| Start | `Start` | DateTimeOffset | Yes |  |  |
-| End | `End` | DateTimeOffset | Yes |  |  |
+| Start | `Start` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` |  |
+| End | `End` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` |  |
 | Time zone | `TimeZone` | String | No |  | Windows or IANA time zone. Default UTC. Start and End are converted into this zone before they are sent. |
 | Body | `Body` | String | No |  |  |
 | Location | `Location` | String | No |  |  |
 | Attendees | `Attendees` | String | No |  | JSON array of email addresses or {address, name, type} objects. |
 | User id | `UserId` | String | No |  | User id or UPN for a shared calendar the signed-in user can access. Default /me. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Microsoft365.Models.GraphEvent.
+Result type: Elsa.Integrations.Connectors.Microsoft365.GraphEvent.
 
 It declares no named outputs.
 

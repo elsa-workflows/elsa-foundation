@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile` |
+| Type key | `Microsoft365.UploadFile` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -20,12 +20,12 @@
 | Content | `Content` | Array of Byte | No |  | File bytes. Uploads up to 4 MB with PUT /content; larger files use createUploadSession. Chunk PUTs do not send Authorization. |
 | Conflict behavior | `ConflictBehavior` | String | No |  | rename, replace, or fail. Default rename. Sent on the simple PUT and on createUploadSession. |
 | User id | `UserId` | String | No |  | User id or UPN when Drive id is empty. Default /me/drive. Requires Files.ReadWrite (or Sites.ReadWrite.All for SharePoint drives). |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Microsoft365.Models.GraphDriveItem.
+Result type: Elsa.Integrations.Connectors.Microsoft365.GraphDriveItem.
 
 It declares no named outputs.
 

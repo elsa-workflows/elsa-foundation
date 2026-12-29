@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.ListChannels` |
+| Type key | `Slack.ListChannels` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -18,11 +18,11 @@
 | Exclude Archived | `ExcludeArchived` | Boolean | No | `true` |  |
 | Limit | `Limit` | Int32? | No |  | Page size (1-999). Default 100. |
 | Max pages | `MaxPages` | Int32? | No |  | How many cursor pages to follow. Default 10. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
-Result type: List of Elsa.Integrations.Connectors.Slack.Models.SlackChannel.
+Result type: List of Elsa.Integrations.Connectors.Slack.SlackChannel.
 
 It declares no named outputs.
 

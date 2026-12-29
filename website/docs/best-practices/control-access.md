@@ -113,7 +113,7 @@ See [Extending the toolbox](extending-the-toolbox.md).
 - **Roles and permissions**: a permission names a resource and a verb. Roles hold permissions. A wildcard covers an area.
 - **Claim mapping and provisioning**: what an external identity provider says about a caller becomes Elsa roles.
 - **Standalone HTTP trigger**: a trigger that you manage apart from the workflow. Its **Source access** is "Authenticated caller", the default, or "Public endpoint". Each workflow has its own invocation grant.
-- **[Create User Task](../reference/activities/primitives/create-user-task.md)**: one assignee or one group.
+- **[Create User Task](../reference/activities/user-tasks/create-user-task.md)**: one assignee or one group.
 - **Run inspection in tiers**: the permissions to read runs, to inspect activities and to inspect values are separate.
 - **Design and publishing as separate permissions**: for workflows and for decision tables.
 

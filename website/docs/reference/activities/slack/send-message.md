@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.SendMessage` |
+| Type key | `Slack.SendMessage` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -19,11 +19,11 @@
 | Blocks | `Blocks` | String | No |  | Slack Block Kit JSON array. |
 | Unfurl Links | `UnfurlLinks` | Boolean? | No |  |  |
 | Unfurl Media | `UnfurlMedia` | Boolean? | No |  |  |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Slack.Models.SlackMessageResult.
+Result type: Elsa.Integrations.Connectors.Slack.SlackMessageResult.
 
 It declares no named outputs.
 

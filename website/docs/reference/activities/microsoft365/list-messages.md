@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages` |
+| Type key | `Microsoft365.ListMessages` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -19,12 +19,12 @@
 | Top | `Top` | Int32? | No |  | Page size (1-999). Default 50. |
 | Max items | `MaxItems` | Int32? | No |  | How many messages to collect across @odata.nextLink pages. Default 100. |
 | User id | `UserId` | String | No |  | User id or UPN for a shared mailbox the signed-in user can access. Default /me. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: List of Elsa.Integrations.Connectors.Microsoft365.Models.GraphMessage.
+Result type: List of Elsa.Integrations.Connectors.Microsoft365.GraphMessage.
 
 It declares no named outputs.
 

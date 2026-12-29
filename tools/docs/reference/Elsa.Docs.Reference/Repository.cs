@@ -34,7 +34,7 @@ internal sealed record Repository(string Root)
 /// </summary>
 internal static partial class Coverage
 {
-    [GeneratedRegex(@"^\s*\[Activity(\(|\])", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*\[(\w+\.)*Activity\(", RegexOptions.Multiline)]
     private static partial Regex ActivityDeclaration();
 
     [GeneratedRegex(@"<AssemblyName>\s*([^<\s]+)\s*</AssemblyName>")]
@@ -42,10 +42,10 @@ internal static partial class Coverage
 
     public static void RequireEveryActivityProject(Repository repo)
     {
-        var roots = new List<string> { Path.Combine(repo.Root, "essentials", "src") };
-        roots.AddRange(Directory.EnumerateDirectories(Path.Combine(repo.Root, "extensions"))
-            .Select(extension => Path.Combine(extension, "src"))
-            .Where(Directory.Exists));
+        var roots = Directory.EnumerateDirectories(Path.Combine(repo.Root, "modules"))
+            .Append(Path.Combine(repo.Root, "engine"))
+            .Select(owner => Path.Combine(owner, "src"))
+            .Where(Directory.Exists);
 
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in roots.SelectMany(root => Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)))

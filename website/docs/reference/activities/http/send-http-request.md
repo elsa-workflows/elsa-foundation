@@ -22,13 +22,13 @@ Sends an outbound HTTP request and captures the response.
 | Content | `Content` | String | No |  |  |
 | Content Type | `ContentType` | String | No | `text/plain` | Options: `text/plain`, `application/json`. |
 | Request Headers | `RequestHeaders` | Dictionary of Array of String | No |  |  |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Expected Status Codes | `ExpectedStatusCodes` | List of Int32 | No |  |  |
 | Timeout | `Timeout` | TimeSpan? | No | `00:01:00` |  |
 
 ## Outputs
 
-Result type: Elsa.Activities.Http.Activities.SendHttpRequestResult.
+Result type: Elsa.Activities.Http.Sending.SendHttpRequestResult.
 
 | Output | Key | Type | Description |
 |---|---|---|---|

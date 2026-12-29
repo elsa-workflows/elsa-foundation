@@ -1,12 +1,13 @@
 using System.Reflection;
 using System.Text.Json;
+using Elsa.Activities;
+using Elsa.Activities.Design.Api.Contracts;
 using Elsa.Activities.Design.Api.Models;
-using Elsa.Activities.Design.Api.Services;
 using Elsa.Activities.Design.Core.Models;
 using Elsa.Activities.Design.Core.Reconciliation.Models;
+using Elsa.Activities.Design.Reconciliation.Clr.Options;
 using Elsa.Activities.Design.Reconciliation.Clr.Services;
 using Elsa.Primitives.Models;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Elsa.Docs.Reference;
 
@@ -21,12 +22,10 @@ internal sealed record ActivityEntry(
     string StartsWorkflow,
     bool RefusedByDefaultHost,
     string Runs,
-    KernelBackground? Background,
+    BackgroundPlacement? Background,
     IReadOnlyList<InputEntry> Inputs,
-    IReadOnlyList<HostInput> HostInputs,
     IReadOnlyList<OutputEntry> Outputs,
     string? ResultType,
-    bool ResultReadable,
     IReadOnlyList<string> Outcomes,
     IReadOnlyList<string> OutcomeNotes,
     IReadOnlyList<SlotEntry> Slots,
@@ -41,70 +40,34 @@ internal sealed record InputEntry(
     string? Description,
     IReadOnlyList<string> Options,
     bool IsCredential,
-    bool IsSensitive,
-    bool RefusedByDefaultHost,
-    bool IgnoredByKernel = false);
+    bool IsSensitive);
 
-internal sealed record OutputEntry(string DisplayName, string Key, string Type, string? Description, bool Refused, IReadOnlyList<string>? Members);
+internal sealed record OutputEntry(string DisplayName, string Key, string Type, string? Description);
 
 internal sealed record SlotEntry(string DisplayName, string Cardinality, bool PerEntry);
 
 /// <summary>
-/// Reads every activity a workflow engineer can place. The workflow kernel's definition comes first: what the default
-/// host runs, the inputs it reads and the defaults it applies, the outcomes it declares, its background timeouts and the
-/// results it lets a workflow read (<see cref="KernelRules"/>). The design-time catalog, read through the same scanner and
-/// built-in provider that fill Studio, supplies what the kernel does not define: names, categories, descriptions, types,
-/// options and the activity list itself. Where the two disagree the page states the kernel's behaviour and the
-/// disagreement is recorded as a finding.
+/// Reads every activity a workflow engineer can place: the installed activities, through the source that fills Studio's
+/// catalog, and the engine's own steps, which are no activity classes.
 /// </summary>
 internal static class ActivityReader
 {
     private const string PackageVersionText = "The version of its package";
     private const string BuiltInPackageText = "Built in";
 
-    /// <summary>
-    /// CLR activity classes the scanner finds that a workflow engineer does not place, with why. Studio on the default host
-    /// lists only registered activities, so these do not appear there.
-    /// </summary>
-    internal static readonly IReadOnlyDictionary<string, string> NotPlaceable = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["Elsa.Activities.Graph.Runtime.Activities.GraphActivity"] =
-            "The host uses this activity to run reusable activities. You place the reusable activity itself. It has no fixed page, because its author declares its inputs, outputs and outcomes.",
-    };
-
     public static IReadOnlyList<ActivityEntry> ReadAll()
     {
-        var kernel = KernelRules.Load();
-        var types = ClrActivityTypes.Load();
-        var entries = new List<ActivityEntry>();
-
-        var scanner = new ClrAssemblyScanner(new ActivityTypeVersionResolver(), new ActivityTypeCategoryResolver(),
-            NullLogger<ClrAssemblyScanner>.Instance);
-        var models = scanner.Scan(AppContext.BaseDirectory);
-        foreach (var model in models)
-        {
-            if (!types.TryGetValue(model.ActivityTypeKey, out var type))
-                throw new GeneratorException($"The scanner found activity '{model.ActivityTypeKey}', but no loaded type declares that key.");
-            if (!type.Assembly.GetName().Name!.StartsWith("Elsa.", StringComparison.Ordinal) || NotPlaceable.ContainsKey(model.ActivityTypeKey))
-                continue;
-            entries.Add(FromClr(model, type, kernel));
-        }
-
-        foreach (var descriptor in new IntrinsicAuthoringDescriptorProvider().GetDescriptors())
-            entries.Add(FromBuiltIn(descriptor));
+        var registrations = EngineRules.Load();
+        var byKey = registrations.ToDictionary(registration => registration.Descriptor.Type, StringComparer.Ordinal);
+        var source = new ClrActivityReconciliationSource(Microsoft.Extensions.Options.Options.Create(new ClrReconciliationOptions()), new ActivityRegistry(registrations));
+        var entries = source.Read(CancellationToken.None).GetAwaiter().GetResult()
+            .Select(model => FromClr(model, byKey[model.ActivityTypeKey]))
+            .Concat(BuiltIns().Select(FromBuiltIn))
+            .ToArray();
 
         var duplicates = entries.GroupBy(entry => entry.TypeKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
         if (duplicates.Length > 0)
             throw new GeneratorException($"More than one activity declares the type key(s) {string.Join(", ", duplicates)}.");
-
-        // Every activity the kernel runs, and every engine step it applies, has a page.
-        var documented = entries.Select(entry => entry.TypeKey).ToHashSet(StringComparer.Ordinal);
-        var undocumented = KernelRules.NativeKeys.Concat(KernelRules.IntrinsicKeys).Where(key => !documented.Contains(key)).Order(StringComparer.Ordinal).ToArray();
-        if (undocumented.Length > 0)
-            throw new GeneratorException(
-                "The workflow kernel runs these activities, but the reference has no page for them, because no referenced " +
-                "assembly or built-in provider describes them: " + string.Join(", ", undocumented) + ". Reference the project " +
-                "that declares each in tools/docs/reference/Elsa.Docs.Reference/Elsa.Docs.Reference.csproj, or describe it there.");
 
         return entries
             .OrderBy(entry => entry.Category, StringComparer.Ordinal)
@@ -112,141 +75,85 @@ internal static class ActivityReader
             .ToArray();
     }
 
-    private static ActivityEntry FromClr(ActivityVersionReconciliationModel model, Type type, KernelRules kernel)
+    // The provider of the engine's own steps is internal to the design API.
+    private static IEnumerable<ActivityAuthoringDescriptorView> BuiltIns()
     {
-        var facets = model.DesignFacets.ToArray();
-        var palette = Facet(facets, "elsa.activity-palette");
-        var displayName = ReadString(palette, "displayName") ?? model.DisplayName ?? model.ActivityTypeKey;
-        var description = ReadString(palette, "description") ?? model.Description;
-        // Studio orders inputs by their declared order; equal orders keep the order the class declares them in.
-        var inputs = model.Inputs.OrderBy(input => input.Order).ToArray();
-        var outputs = model.Outputs.ToArray();
-        var resultType = ResultType(type);
-        var host = kernel.Describe(model.ActivityTypeKey, type,
-            inputs.Select(input => new AuthoredInput(input.ReferenceKey, input.Name,
-                input.DefaultValue is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } declared ? System.Text.Json.Nodes.JsonNode.Parse(declared.GetRawText()) : null,
-                DefaultText(input.DefaultValue, input.DefaultSyntax))).ToArray(),
-            outputs.Select(output => output.ReferenceKey).ToArray(),
-            resultType is not null);
-        var findings = new List<string>();
-        if (host.Refused)
-            findings.Add("Studio offers it, but the default host does not run it.");
+        var providers = typeof(IBuiltInAuthoringDescriptorProvider).Assembly.GetTypes()
+            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IBuiltInAuthoringDescriptorProvider).IsAssignableFrom(type) &&
+                           type.GetConstructor(Type.EmptyTypes) is not null)
+            .ToArray();
+        if (providers.Length == 0)
+            throw new GeneratorException($"{typeof(IBuiltInAuthoringDescriptorProvider).Assembly.GetName().Name} has no provider of the engine's own steps, such as Set Variable.");
+        return providers.SelectMany(type => ((IBuiltInAuthoringDescriptorProvider)Activator.CreateInstance(type)!).GetDescriptors());
+    }
 
-        var inputEntries = inputs.Select(input =>
+    private static ActivityEntry FromClr(ActivityVersionReconciliationModel model, ActivityRegistration registration)
+    {
+        var type = registration.ImplementationType!;
+        var descriptor = registration.Descriptor;
+        var facets = model.DesignFacets.ToArray();
+        var defaults = EngineRules.Defaults(registration);
+        var findings = new List<string>();
+        if (registration.Unavailable is { } refusal)
+            findings.Add($"Studio offers it, but publication refuses it: {refusal}");
+
+        // Studio orders inputs by their declared order; equal orders keep the order the class declares them in.
+        var inputs = model.Inputs.OrderBy(input => input.Order).Select(input =>
         {
-            var kernelInput = host.Inputs[input.ReferenceKey];
+            // The declared default comes first: an activity can apply it in its own code, where its class shows no value.
+            var engineDefault = defaults[input.ReferenceKey];
             var studioDefault = DefaultText(input.DefaultValue, input.DefaultSyntax);
-            if (kernelInput.Refused)
-                findings.Add($"Input **{input.DisplayName}** (`{input.ReferenceKey}`): Studio offers it, but the default host refuses a value on it.");
-            else if (kernelInput.Ignored)
-                findings.Add($"Input **{input.DisplayName}** (`{input.ReferenceKey}`): Studio offers it, but the kernel ignores it.");
-            else if (host.Kind == KernelRules.NativeKind && Differs(studioDefault, kernelInput))
-                findings.Add($"Input **{input.DisplayName}** (`{input.ReferenceKey}`): Studio fills in {Shown(studioDefault)}; the kernel uses {Shown(kernelInput.Default)}" +
-                             (kernelInput.Condition is { } condition ? $" when `{condition}` is set" : "") + " when it is not set.");
+            var shown = studioDefault is "[]" or "{}" ? null : studioDefault ?? engineDefault;
+            if (shown is null && descriptor.Background is { DefaultTimeoutMilliseconds: > 0 } background && background.TimeoutInput == input.ReferenceKey)
+                shown = EngineRules.Duration(background.DefaultTimeoutMilliseconds);
+            if (Differs(studioDefault, engineDefault))
+                findings.Add($"Input **{input.DisplayName}** (`{input.ReferenceKey}`): Studio fills in `{studioDefault}`; its class starts with `{engineDefault}`.");
             return new InputEntry(
                 input.DisplayName,
                 input.ReferenceKey,
                 TypeText(input.Type) + (input.ConnectionType is { } connection ? $" ({connection} connection)" : ""),
                 input.IsRequired,
-                kernelInput.Default is { } value ? kernelInput.Condition is { } when ? $"`{value}` when `{when}` is set" : $"`{value}`" : null,
+                shown is null ? null : $"`{shown}`",
                 input.Description,
                 Options(input.UISpecifications),
                 input.IsCredential == true,
-                input.IsSensitive == true,
-                kernelInput.Refused,
-                kernelInput.Ignored);
+                input.IsSensitive == true);
         }).ToArray();
-
-        var outputEntries = outputs.Select(output =>
-        {
-            var verdict = host.Outputs[output.ReferenceKey];
-            if (verdict.Refused)
-                findings.Add($"Output **{output.DisplayName}** (`{output.ReferenceKey}`): Studio offers it, but the default host refuses a read of it.");
-            else if (verdict.Members is { } members)
-                findings.Add($"Output **{output.DisplayName}** (`{output.ReferenceKey}`): the default host lets a workflow read only {string.Join(", ", members.Select(member => $"`{member}`"))} of it.");
-            return new OutputEntry(output.DisplayName, output.ReferenceKey, TypeText(output.Type), output.Description, verdict.Refused, verdict.Members);
-        }).ToArray();
-
-        if (host.WholeResultReadable == false)
-            findings.Add("The whole result: the default host refuses a read of it; read its outputs instead.");
 
         var outcomesFacet = Facet(facets, "elsa.outcomes");
-        var (ports, notes) = Outcomes(outcomesFacet, inputEntries, slot => SlotDisplayName(facets, slot));
+        var (ports, notes) = Outcomes(outcomesFacet, inputs, slot => SlotDisplayName(facets, slot));
         var outcomes = ports.ToList();
-        if (host.OnlyOutcomes is { } only)
-            foreach (var outcome in outcomes.Where(outcome => !only.Contains(outcome, StringComparer.Ordinal)).ToArray())
-            {
-                outcomes.Remove(outcome);
-                findings.Add($"Outcome **{outcome}**: Studio lists it, but the kernel never ends on it.");
-            }
-        var listed = ports.Concat(DynamicOutcomeNames(outcomesFacet)).ToHashSet(StringComparer.Ordinal);
-        foreach (var outcome in host.Outcomes.Where(outcome => !listed.Contains(outcome)))
+        if (descriptor.Background?.TimeoutOutcome is { } timeout && !outcomes.Contains(timeout, StringComparer.Ordinal))
         {
-            outcomes.Add(outcome);
-            findings.Add($"Outcome **{outcome}**: the kernel can end on it, but Studio does not list it.");
-        }
-
-        // The catalog describes per-case outcomes itself (`labelPerCase`); the kernel's note is a finding only when it does not,
-        // or when its every-match mode differs from the kernel's.
-        var caseOutcomes = CaseOutcomes(outcomesFacet);
-        foreach (var note in host.OutcomeNotes)
-        {
-            if (caseOutcomes is null)
-                findings.Add($"Outcomes: {note[..1].ToLowerInvariant()}{note[1..].TrimEnd('.')}. Studio's catalog does not describe this.");
-            else if (caseOutcomes.Value.EveryMatchMode is { } mode && !note.Contains($"`{mode}`", StringComparison.Ordinal))
-                findings.Add($"Outcomes: Studio's catalog selects every matching case in the mode `{mode}`; the kernel: {note[..1].ToLowerInvariant()}{note[1..].TrimEnd('.')}.");
+            outcomes.Add(timeout);
+            findings.Add($"Outcome **{timeout}**: the engine can end on it, but Studio does not list it.");
         }
 
         return new ActivityEntry(
-            displayName,
+            model.DisplayName ?? model.ActivityTypeKey,
             model.ActivityTypeKey,
             model.Category ?? "Other",
             model.Version == PackageVersion(type.Assembly) ? PackageVersionText : model.Version,
             type.Assembly.GetName().Name!,
-            description,
-            StartsWorkflow(type, inputEntries),
-            host.Refused,
-            host.Runs,
-            host.Background,
-            inputEntries,
-            host.HostInputs,
-            outputEntries,
-            resultType,
-            host.WholeResultReadable != false,
+            descriptor.Presentation.Palette?.Description ?? model.Description,
+            StartsWorkflow(descriptor, inputs),
+            registration.Unavailable is not null,
+            registration.Unavailable is null ? EngineRules.Runs(descriptor) : "Not run by the default host",
+            descriptor.Background,
+            inputs,
+            model.Outputs.Select(output => new OutputEntry(output.DisplayName, output.ReferenceKey, TypeText(output.Type), output.Description)).ToArray(),
+            ResultType(descriptor),
             outcomes,
-            caseOutcomes is null ? [.. notes, .. host.OutcomeNotes] : notes,
+            notes,
             Slots(facets),
             findings);
     }
 
-    private static string Shown(string? value) => value is null ? "no value" : $"`{value}`";
-
-    // An empty list or object is no value, whichever side gives it. A default the host or the activity chooses, and one
-    // the catalog fills in, differ when their values differ.
-    private static bool Differs(string? studio, KernelInput kernel)
-    {
-        static string? Empty(string? value) => value is "[]" or "{}" ? null : value;
-        var studioValue = Empty(studio);
-        var kernelValue = Empty(kernel.Default);
-        if (studioValue == kernelValue)
-            return false;
-        return studioValue is not null || kernel.Notable;
-    }
-
-    private static (string Slot, string? EveryMatchMode)? CaseOutcomes(JsonElement? facet) =>
-        facet is { ValueKind: JsonValueKind.Object } payload && TryGet(payload, "dynamicOutcomes", out var dynamic) &&
-        ReadString(dynamic, "kind") == "labelPerCase" && ReadString(dynamic, "slot") is { } slot
-            ? (slot, ReadString(dynamic, "everyMatchMode"))
-            : null;
-
-    private static IEnumerable<string> DynamicOutcomeNames(JsonElement? facet) =>
-        facet is { ValueKind: JsonValueKind.Object } payload && TryGet(payload, "dynamicOutcomes", out var dynamic) && ReadString(dynamic, "unmatched") is { } unmatched
-            ? [unmatched]
-            : [];
+    private static bool Differs(string? studio, string? engine) =>
+        studio is not null && engine is not null && !string.Equals(studio, engine, StringComparison.OrdinalIgnoreCase);
 
     private static ActivityEntry FromBuiltIn(ActivityAuthoringDescriptorView descriptor)
     {
-        var runs = KernelRules.RunsIntrinsic(descriptor.ActivityTypeKey);
         var inputs = descriptor.Inputs.OrderBy(input => input.Order).Select(input => new InputEntry(
             input.DisplayName ?? input.ReferenceKey,
             input.ReferenceKey,
@@ -256,8 +163,7 @@ internal static class ActivityReader
             input.Description,
             Options(input.UiSpecifications),
             input.IsCredential,
-            input.IsSensitive,
-            RefusedByDefaultHost: false)).ToArray();
+            input.IsSensitive)).ToArray();
 
         return new ActivityEntry(
             descriptor.DisplayName,
@@ -267,19 +173,17 @@ internal static class ActivityReader
             BuiltInPackageText,
             descriptor.Description,
             "No",
-            !runs,
-            runs ? "The host applies it within the workflow's turn" : "Not run by the default host",
+            RefusedByDefaultHost: false,
+            "The host applies it within the workflow's turn",
             null,
             inputs,
-            [],
             descriptor.Outputs.Select(output => new OutputEntry(output.DisplayName ?? output.Name, output.ReferenceKey ?? output.Name,
-                TypeText(new TypeReference(output.Type, output.CollectionKind)), output.Description, false, null)).ToArray(),
+                TypeText(new TypeReference(output.Type, output.CollectionKind)), output.Description)).ToArray(),
             ResultType: null,
-            ResultReadable: true,
             descriptor.Ports.Select(port => port.DisplayName ?? port.Name).ToArray(),
             descriptor.Ports.Count == 0 ? ["None: the workflow ends here."] : [],
             [],
-            runs ? [] : ["Studio offers it, but the default host does not run it."]);
+            []);
     }
 
     // Studio applies "Done" to an activity that declares no outcomes.
@@ -360,33 +264,21 @@ internal static class ActivityReader
         return [];
     }
 
-    private static string StartsWorkflow(Type type, IReadOnlyList<InputEntry> inputs)
+    private static string StartsWorkflow(ActivityDescriptor descriptor, IReadOnlyList<InputEntry> inputs)
     {
-        if (!type.GetCustomAttributesData().Any(attribute => attribute.AttributeType.FullName == "Elsa.Activities.Runtime.Core.Attributes.TriggerActivityAttribute"))
+        if (!descriptor.IsTrigger)
             return "No";
 
-        return inputs.FirstOrDefault(input => input.Key == Kernel.Native.NativeStartTriggers.Input) is { } option
+        return inputs.FirstOrDefault(input => input.Key == "CanStartWorkflow") is { } option
             ? $"Yes, when **{option.DisplayName}** is on"
             : "Yes";
     }
 
-    // The type publication pins for the whole result ($result): TResult of Activity<TResult>.
-    private static string? ResultType(Type type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            if (!current.IsGenericType || current.GetGenericTypeDefinition().FullName != "Elsa.Activities.Runtime.Core.Models.Activity`1")
-                continue;
-            var result = current.GetGenericArguments()[0];
-            // ActivityUnit is the result of an activity that returns no value.
-            if (result.FullName == "Elsa.Activities.Runtime.Core.Models.ActivityUnit")
-                return null;
-            var reference = TypeReferenceFactory.FromClrType(result, TypeAliasConvention.CanonicalAlias);
-            return TypeText(new TypeReference(reference.Alias, reference.CollectionKind));
-        }
-
-        return null;
-    }
+    // ActivityUnit is the result of an activity that returns no value.
+    private static string? ResultType(ActivityDescriptor descriptor) =>
+        descriptor.Result is { } result && result.Type != TypeReferenceFactory.FromClrType(typeof(ActivityUnit), TypeAliasConvention.CanonicalAlias).Alias
+            ? TypeText(new TypeReference(result.Type, result.CollectionKind is { } kind ? Enum.Parse<CollectionKind>(kind, ignoreCase: true) : CollectionKind.Single, result.Element))
+            : null;
 
     private static string PackageVersion(Assembly assembly)
     {
@@ -466,41 +358,5 @@ internal static class ActivityReader
 
         value = default;
         return false;
-    }
-}
-
-/// <summary>The loaded CLR activity types, by the type key the scanner gives them.</summary>
-internal static class ClrActivityTypes
-{
-    private const string ActivityAttribute = "Elsa.Activities.Runtime.Core.Attributes.ActivityAttribute";
-
-    public static IReadOnlyDictionary<string, Type> Load()
-    {
-        var byKey = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(AppContext.BaseDirectory, "Elsa.*.dll"))
-        {
-            Assembly assembly;
-            try { assembly = Assembly.LoadFrom(file); }
-            catch (BadImageFormatException) { continue; }
-
-            Type[] types;
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException error) { types = error.Types.OfType<Type>().ToArray(); }
-
-            foreach (var type in types)
-            {
-                if (type is not { IsClass: true, IsAbstract: false } || type.ContainsGenericParameters)
-                    continue;
-                var declaration = type.GetCustomAttributesData().FirstOrDefault(attribute => attribute.AttributeType.FullName == ActivityAttribute);
-                var isActivity = declaration is not null ||
-                    type.GetInterfaces().Any(contract => contract.FullName == "Elsa.Activities.Runtime.Core.Contracts.IActivity");
-                if (!isActivity)
-                    continue;
-                var key = declaration?.ConstructorArguments is [{ Value: string declared }] ? declared : type.FullName!;
-                byKey.TryAdd(key, type);
-            }
-        }
-
-        return byKey;
     }
 }

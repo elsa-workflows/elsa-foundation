@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.UploadFile` |
+| Type key | `Slack.UploadFile` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -20,11 +20,11 @@
 | Title | `Title` | String | No |  |  |
 | Initial comment | `InitialComment` | String | No |  |  |
 | Thread ts | `ThreadTs` | String | No |  |  |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Slack.Models.SlackFileUploadResult.
+Result type: Elsa.Integrations.Connectors.Slack.SlackFileUploadResult.
 
 It declares no named outputs.
 

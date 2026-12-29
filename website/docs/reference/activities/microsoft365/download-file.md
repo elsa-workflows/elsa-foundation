@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile` |
+| Type key | `Microsoft365.DownloadFile` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -18,12 +18,12 @@
 | Item id | `ItemId` | String | No |  | Drive item id. Use this or Item path. Requires Files.Read. |
 | Item path | `ItemPath` | String | No |  | Path under the drive root, for example /Reports/note.txt. |
 | User id | `UserId` | String | No |  | User id or UPN when Drive id is empty. Default /me/drive. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Microsoft365.Models.GraphFileDownload.
+Result type: Elsa.Integrations.Connectors.Microsoft365.GraphFileDownload.
 
 It declares no named outputs.
 

@@ -8,21 +8,13 @@
 | Version | The version of its package |
 | Package | `Elsa.Activities.Scheduling` |
 | Can start a workflow | Yes |
-| Runs | Waits until what it waits for arrives |
+| Runs | Within the workflow's turn |
 
 ## Inputs
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Expression | `Expression` | String | Yes |  |  |
-
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `DesignerResult` | `true` |
 
 ## Outputs
 

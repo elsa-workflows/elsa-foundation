@@ -27,8 +27,15 @@ This page lists each activity that you can place in a workflow, in the categorie
 | [For Each](control-flow/for-each.md) | `Elsa.ForEach` |  |
 | [If](control-flow/if.md) | `Elsa.If` |  |
 | [Parallel](control-flow/parallel.md) | `Elsa.Parallel` |  |
+| [Parallel For Each](control-flow/parallel-for-each.md) | `Elsa.ParallelForEach` |  |
 | [Switch](control-flow/switch.md) | `Elsa.Switch` |  |
 | [While](control-flow/while.md) | `Elsa.While` |  |
+
+## Decisions
+
+| Activity | Type key | Description |
+|---|---|---|
+| [Evaluate Decision](decisions/evaluate-decision.md) | `Elsa.EvaluateDecision` |  |
 
 ## Flowchart
 
@@ -48,21 +55,20 @@ This page lists each activity that you can place in a workflow, in the categorie
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Create Event](microsoft365/create-event.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.CreateEvent` |  |
-| [Download File](microsoft365/download-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.DownloadFile` |  |
-| [Get User](microsoft365/get-user.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.GetUser` |  |
-| [List Events](microsoft365/list-events.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents` |  |
-| [List Messages](microsoft365/list-messages.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListMessages` |  |
-| [Post Teams Channel Message](microsoft365/post-teams-channel-message.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage` |  |
-| [Send Mail](microsoft365/send-mail.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.SendMail` |  |
-| [Upload File](microsoft365/upload-file.md) | `Elsa.Integrations.Connectors.Microsoft365.Activities.UploadFile` |  |
+| [Create Event](microsoft365/create-event.md) | `Microsoft365.CreateEvent` |  |
+| [Download File](microsoft365/download-file.md) | `Microsoft365.DownloadFile` |  |
+| [Get User](microsoft365/get-user.md) | `Microsoft365.GetUser` |  |
+| [List Events](microsoft365/list-events.md) | `Microsoft365.ListEvents` |  |
+| [List Messages](microsoft365/list-messages.md) | `Microsoft365.ListMessages` |  |
+| [Post Teams Channel Message](microsoft365/post-teams-channel-message.md) | `Microsoft365.PostTeamsChannelMessage` |  |
+| [Send Mail](microsoft365/send-mail.md) | `Microsoft365.SendMail` |  |
+| [Upload File](microsoft365/upload-file.md) | `Microsoft365.UploadFile` |  |
 
 ## Primitives
 
 | Activity | Type key | Description |
 |---|---|---|
 | [Break](primitives/break.md) | `Elsa.Break` |  |
-| [Create User Task](primitives/create-user-task.md) | `Elsa.CreateUserTask` |  |
 | [Event](primitives/event.md) | `Elsa.Event` |  |
 | [Fault](primitives/fault.md) | `Elsa.Fault` |  |
 | [Finish](primitives/finish.md) | `Elsa.Finish` | Completes the workflow with a named outcome. |
@@ -81,10 +87,9 @@ This page lists each activity that you can place in a workflow, in the categorie
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Bulk Dispatch Workflows](runtime/bulk-dispatch-workflows.md) | `Elsa.BulkDispatchWorkflows` | *Not yet run by the default host.* |
+| [Bulk Dispatch Workflows](runtime/bulk-dispatch-workflows.md) | `Elsa.BulkDispatchWorkflows` |  |
 | [Complete](runtime/complete.md) | `Elsa.Complete` | Complete ends an enclosing reusable activity and belongs inside its graph body. |
 | [Dispatch Workflow](runtime/dispatch-workflow.md) | `Elsa.DispatchWorkflow` |  |
-| [Evaluate Decision](runtime/evaluate-decision.md) | `Elsa.EvaluateDecision` |  |
 
 ## Scheduling
 
@@ -110,11 +115,17 @@ This page lists each activity that you can place in a workflow, in the categorie
 
 | Activity | Type key | Description |
 |---|---|---|
-| [Add Reaction](slack/add-reaction.md) | `Elsa.Integrations.Connectors.Slack.Activities.AddReaction` |  |
-| [List Channels](slack/list-channels.md) | `Elsa.Integrations.Connectors.Slack.Activities.ListChannels` |  |
-| [Lookup Channel](slack/lookup-channel.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupChannel` |  |
-| [Lookup User By Email](slack/lookup-user-by-email.md) | `Elsa.Integrations.Connectors.Slack.Activities.LookupUserByEmail` |  |
-| [Reply In Thread](slack/reply-in-thread.md) | `Elsa.Integrations.Connectors.Slack.Activities.ReplyInThread` |  |
-| [Send Message](slack/send-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.SendMessage` |  |
-| [Update Message](slack/update-message.md) | `Elsa.Integrations.Connectors.Slack.Activities.UpdateMessage` |  |
-| [Upload File](slack/upload-file.md) | `Elsa.Integrations.Connectors.Slack.Activities.UploadFile` |  |
+| [Add Reaction](slack/add-reaction.md) | `Slack.AddReaction` |  |
+| [List Channels](slack/list-channels.md) | `Slack.ListChannels` |  |
+| [Lookup Channel](slack/lookup-channel.md) | `Slack.LookupChannel` |  |
+| [Lookup User By Email](slack/lookup-user-by-email.md) | `Slack.LookupUserByEmail` |  |
+| [Reply In Thread](slack/reply-in-thread.md) | `Slack.ReplyInThread` |  |
+| [Send Message](slack/send-message.md) | `Slack.SendMessage` |  |
+| [Update Message](slack/update-message.md) | `Slack.UpdateMessage` |  |
+| [Upload File](slack/upload-file.md) | `Slack.UploadFile` |  |
+
+## User Tasks
+
+| Activity | Type key | Description |
+|---|---|---|
+| [Create User Task](user-tasks/create-user-task.md) | `Elsa.CreateUserTask` |  |

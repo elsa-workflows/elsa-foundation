@@ -14,15 +14,7 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Value | `Value` | String | No |  | Used by retained literal-match cases. Configure new cases with their own conditions. |
-
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `Mode` | The mode of the Switch: `MatchAny`, or no value for `MatchFirst` |
+| Value | `Value` | String | No |  | Compared with the label of each case that has no condition of its own. |
 
 ## Outputs
 

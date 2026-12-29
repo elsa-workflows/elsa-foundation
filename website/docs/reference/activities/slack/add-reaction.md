@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Slack.Activities.AddReaction` |
+| Type key | `Slack.AddReaction` |
 | Category | Slack |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Slack` |
@@ -17,7 +17,7 @@
 | Channel | `Channel` | String | No |  |  |
 | Message ts | `Ts` | String | No |  |  |
 | Emoji name | `EmojiName` | String | No |  | Emoji name without colons. Requires reactions:write. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 
 ## Outputs
 

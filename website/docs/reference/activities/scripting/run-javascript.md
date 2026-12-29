@@ -15,7 +15,7 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Script | `script` | String | Yes |  |  |
-| Arguments | `arguments` | System.Text.Json.JsonElement | No | `{}` |  |
+| Arguments | `arguments` | System.Text.Json.JsonElement | No |  |  |
 | Possible Outcomes | `possibleOutcomes` | List of String | No |  |  |
 
 ## Outputs

@@ -101,7 +101,7 @@ When you ask for a recording activity, give the list of business events and the 
 - **Incidents**: the failures of a run and their state.
 - **Variable write history**: every applied write per variable, with the step that wrote it, and the writes that overwrote a concurrent path, in the Variables tab of a run. *Not yet run by the default host.*
 - **User task history**: person, operation, action and time.
-- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: the result and the rules that produced it. The host pins the version of the decision table when you publish the workflow.
+- **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**: the result and the rules that produced it. The host pins the version of the decision table when you publish the workflow.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **[Log](../reference/activities/primitives/log.md)**: message, level, category, arguments and attributes. The host writes it to its logging with the run id. A failure to write the entry never makes the step fail.
 - **[Compensation Scope](../reference/activities/compensation/compensation-scope.md)**: runs the steps inside it. If a later step fails, it undoes the completed ones. *Not yet run by the default host.*

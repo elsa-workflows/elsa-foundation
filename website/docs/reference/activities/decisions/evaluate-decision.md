@@ -4,9 +4,9 @@
 | | |
 |---|---|
 | Type key | `Elsa.EvaluateDecision` |
-| Category | Runtime |
+| Category | Decisions |
 | Version | The version of its package |
-| Package | `Elsa.Decisions.Workflows.Actor` |
+| Package | `Elsa.Decisions.Workflows` |
 | Can start a workflow | No |
 | Runs | Within the workflow's turn |
 
@@ -15,7 +15,7 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Decision | `Decision` | String | Yes |  |  |
-| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No | `{}` |  |
+| Inputs | `Inputs` | Dictionary of Elsa.Decisions.Core.DecisionValue | No |  |  |
 | Operation Budget | `OperationBudget` | Int32 | No | `1000000` |  |
 
 ## Outputs

@@ -20,14 +20,6 @@ Complete ends an enclosing reusable activity and belongs inside its graph body.
 | Outcomes | `outcomes` | List of String | No |  |  |
 | Computed outcome | `computedOutcome` | Any | No |  | An expression returning the outcome to complete with: an outcome name, a list of them, or null for Done. Leave Outcome and Outcomes empty. |
 
-### Set by the host
-
-The activity in the kernel also reads these inputs. A workflow cannot set them. The host gives them these values.
-
-| Kernel input | Value |
-|---|---|
-| `Computed` | `false` |
-
 ## Outputs
 
 None.

@@ -914,6 +914,9 @@
     <Project Path="tools/Analyzers/Elsa.Architecture.Analyzers.csproj" />
     <Project Path="tools/endurance/Elsa.Endurance.csproj" />
   </Folder>
+  <Folder Name="/tools/docs/">
+    <Project Path="tools/docs/reference/Elsa.Docs.Reference/Elsa.Docs.Reference.csproj" />
+  </Folder>
   <Folder Name="/tools/ef/">
     <Project Path="tools/ef/Elsa.EntityFrameworkCore.Tooling/Elsa.EntityFrameworkCore.Tooling.csproj" />
   </Folder>

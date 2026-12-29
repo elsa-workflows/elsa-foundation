@@ -87,7 +87,7 @@ The entry point can be a small API in front of the trigger, a gateway that the h
 
 - **Typed, required workflow inputs**: hold the caller facts.
 - **Standalone HTTP trigger**: the entry point that the trusted intake calls. Its source access is authenticated. It maps values from the request to the inputs.
-- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: evaluates a decision table on caller facts.
+- **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**: evaluates a decision table on caller facts.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **Evaluate Decision inputs from run data**: a decision input that comes from a variable, a step result or an expression. The host takes a literal or an unprotected workflow input. *Not yet run by the default host.*
 - **Outcomes**: carry the business rejection.

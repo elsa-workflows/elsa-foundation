@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.ListEvents` |
+| Type key | `Microsoft365.ListEvents` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -14,17 +14,17 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Start date time | `StartDateTime` | DateTimeOffset | Yes |  | calendarView start, converted to UTC. Requires Calendars.Read. |
-| End date time | `EndDateTime` | DateTimeOffset | Yes |  | calendarView end, converted to UTC. |
+| Start date time | `StartDateTime` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` | calendarView start, converted to UTC. Requires Calendars.Read. |
+| End date time | `EndDateTime` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` | calendarView end, converted to UTC. |
 | Top | `Top` | Int32? | No |  | Page size (1-999). Default 50. |
 | Max items | `MaxItems` | Int32? | No |  | How many events to collect across @odata.nextLink pages. Default 100. |
 | User id | `UserId` | String | No |  | User id or UPN for a shared calendar the signed-in user can access. Default /me. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: List of Elsa.Integrations.Connectors.Microsoft365.Models.GraphEvent.
+Result type: List of Elsa.Integrations.Connectors.Microsoft365.GraphEvent.
 
 It declares no named outputs.
 

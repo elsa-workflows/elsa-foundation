@@ -96,7 +96,7 @@ When you ask for a decision activity, give the question and the answers as outco
 
 - **[If](../reference/activities/control-flow/if.md)** and **[Switch](../reference/activities/control-flow/switch.md)**: paths, with the modes **Match first** and **Match any**.
 - **Decisions**: named decision tables with typed inputs and outputs, ordered rules, a hit policy and saved test cases. A published version does not change. DMN import and export cover the supported table profile.
-- **[Evaluate Decision](../reference/activities/runtime/evaluate-decision.md)**: returns the result, the rules that produced it and a content hash. Its outcomes are Done, NoMatch and Refused. The host pins the version of the decision table when you publish the workflow.
+- **[Evaluate Decision](../reference/activities/decisions/evaluate-decision.md)**: returns the result, the rules that produced it and a content hash. Its outcomes are Done, NoMatch and Refused. The host pins the version of the decision table when you publish the workflow.
 - **Evaluate Decision on every start**: the step runs in a run that an HTTP Endpoint, an Event, a schedule, a standalone trigger or **Dispatch Workflow** starts. *Not yet run by the default host.*
 - **Evaluate Decision inputs from run data**: a decision input that comes from a variable, a step result or an expression. The host takes a literal or an unprotected workflow input. *Not yet run by the default host.*
 - **Outcomes**: activities and reusable activities declare them. **[Complete](../reference/activities/runtime/complete.md)** can give a computed outcome.

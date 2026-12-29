@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| Type key | `Elsa.Integrations.Connectors.Microsoft365.Activities.PostTeamsChannelMessage` |
+| Type key | `Microsoft365.PostTeamsChannelMessage` |
 | Category | Microsoft365 |
 | Version | 1.0.0 |
 | Package | `Elsa.Integrations.Connectors.Microsoft365` |
@@ -19,12 +19,12 @@
 | Content | `Content` | String | No |  |  |
 | Content type | `ContentType` | String | No |  | text or html. Default text. Attachments require html. |
 | Attachments | `Attachments` | String | No |  | Optional JSON array of Teams attachments. Requires Content type html and a matching <attachment id="..."></attachment> tag in Content for each id. |
-| Connection | `Connection` | Elsa.Activities.Runtime.Core.Models.ConnectionReference (http connection) | No |  |  |
+| Connection | `Connection` | Elsa.Activities.ConnectionReference (http connection) | No |  |  |
 | Graph base URL | `GraphBaseUrl` | String | No |  | Microsoft Graph host. Default https://graph.microsoft.com. Use the national-cloud Graph URL when the Entra tenant is not commercial. |
 
 ## Outputs
 
-Result type: Elsa.Integrations.Connectors.Microsoft365.Models.GraphChatMessage.
+Result type: Elsa.Integrations.Connectors.Microsoft365.GraphChatMessage.
 
 It declares no named outputs.
 

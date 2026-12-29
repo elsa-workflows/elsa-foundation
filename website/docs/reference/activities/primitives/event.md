@@ -21,6 +21,8 @@
 
 ## Outputs
 
+Result type: Elsa.Activities.Primitives.Activities.EventResult.
+
 | Output | Key | Type | Description |
 |---|---|---|---|
 | Event Name | `Result` | String |  |
