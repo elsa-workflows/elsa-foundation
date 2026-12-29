@@ -2005,6 +2005,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--studio-space-1) var(--studio-space-2);
+  /* As high as a control, so that the page stays in place when a value or a control replaces "Loading…". */
+  min-height: var(--studio-control-height);
   margin: 0;
   overflow-wrap: anywhere;
 }

@@ -52,6 +52,7 @@ import {
   updateActivityPresentation
 } from "../activities/activityPresentation";
 import { buildDraftFromJson } from "../workflow-model/workflowSerialization";
+import { WorkflowOrganizationFields } from "../definitions/WorkflowOrganizationFields";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
 import { WorkflowCodeView } from "./WorkflowCodeView";
 import { withWorkflowStartEnabled } from "../workflow-model/workflowStartEditing";
@@ -62,7 +63,6 @@ import { assistantUnavailableTitle } from "./constants";
 
 const RanActivityValues = React.lazy(async () => ({ default: (await import("../test-runs/RanActivityValues")).RanActivityValues }));
 const AttachedRunActivityInspector = React.lazy(async () => ({ default: (await import("../test-runs/AttachedRunActivityInspector")).AttachedRunActivityInspector }));
-const WorkflowOrganizationFields = React.lazy(async () => ({ default: (await import("../definitions/WorkflowOrganizationFields")).WorkflowOrganizationFields }));
 
 void loadActivityIconRegistry().catch(() => undefined);
 import type { CanvasView, WorkflowDesignerPanelContext, WorkflowEditorError, WorkflowEditorOperation, WorkflowErrorInput, WorkflowTestDriveSetupState } from "./editorTypes";
@@ -1940,9 +1940,8 @@ export function WorkflowEditor({
               details={details}
               draft={draft}
               context={context}
-              organization={!documentAdapter && <React.Suspense fallback={null}>
-                <WorkflowOrganizationFields context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />
-              </React.Suspense>}
+              organization={!documentAdapter &&
+                <WorkflowOrganizationFields context={context} definitionId={details.definition.id} name={details.definition.name} onSaved={() => notifySuccess("Workflow organization updated")} />}
               readOnly={editorDoc.readOnly}
               onStateChange={updateDraftState}
               onDefinitionMetaChange={updateDefinitionMeta}
