@@ -345,7 +345,14 @@ function Workspace() {
           <Button type="submit" disabled={busy} variant="primary">Create draft</Button></div>
       </form>
     </dialog>}
-    {stale && !creating && <div className="es-warning" role="alert">{stale}</div>}
+    {stale && !creating && <div className="es-warning es-row" role="alert">{stale}
+      {file && <Button disabled={busy} size="sm" onClick={()=>void perform(async ()=>{
+        setLibrary(await request<Publication[]>("publications"));
+        setChecked(undefined);
+        // Re-run the preview effect without reloading the document or resetting edits and inputs.
+        setFile({...file});
+      })}>Refresh preview</Button>}
+    </div>}
     {error && !creating && <div className="es-warning" role="alert">{error}</div>}
     {file && mount ? <>
       <div className="es-bar es-actions">

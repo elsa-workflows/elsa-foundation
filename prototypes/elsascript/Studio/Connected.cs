@@ -11,7 +11,7 @@ internal sealed record DraftRun(string Source, string Entry, string Artifact, Sy
 internal sealed record CancelRun(string Run);
 internal sealed record TaskDecision(string Run, string Task, bool Approve);
 
-internal sealed class PreviewChanged() : InvalidOperationException("The selected workflow or a dependency changed. Reload to review its version.");
+internal sealed class PreviewChanged() : InvalidOperationException("The selected workflow or a dependency changed. Refresh the preview to review its version.");
 
 internal static class Connected
 {
@@ -35,8 +35,7 @@ internal static class Connected
 
         api.MapPost("/draft", (DraftRun req, CancellationToken token) => Author(token, async scripts =>
         {
-            var script = scripts.Compile(req.Source, req.Entry);
-            if (script.ArtifactId != req.Artifact) throw new PreviewChanged();
+            var script = CheckPreview(scripts, req.Source, req.Entry, req.Artifact);
             var bundle = await scripts.ExportDraftAsync(script, token);
             return await DemoHost.InScope(drafts, async services =>
             {
@@ -54,14 +53,22 @@ internal static class Connected
         api.MapPost("/preview", (PreviewRequest req, CancellationToken token) => Author(token, scripts =>
             Task.FromResult(Diagram.Project(req, scripts))));
 
+        static PublishedScript CheckPreview(ScriptDirectory scripts, string source, string entry, string? artifact)
+        {
+            PublishedScript script;
+            try { script = scripts.Compile(source, entry); }
+            catch (ScriptError) when (artifact != null) { throw new PreviewChanged(); }
+            if (script.ArtifactId != artifact) throw new PreviewChanged();
+            return script;
+        }
+
         PublishedScript Checked(ScriptDirectory scripts, RunRequest req)
         {
             var file = workspace.Read(req.Name);
             if (file.Revision != req.Revision) throw new RevisionConflict();
-            PublishedScript script;
-            try { script = scripts.Compile(file.Source, req.Entry); }
-            catch (ScriptError) when (req.Artifact != null) { throw new PreviewChanged(); }
-            if (req.Artifact != script.ArtifactId || req.Published != scripts.Contracts.SingleOrDefault(x => x.Id == script.Id)?.ArtifactId) throw new PreviewChanged();
+            var script = CheckPreview(scripts, file.Source, req.Entry, req.Artifact);
+            if (req.Published != scripts.Contracts.SingleOrDefault(x => x.Id == script.Id)?.ArtifactId)
+                throw new PreviewChanged();
             return script;
         }
 
