@@ -4,16 +4,16 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Map the outputs of the two producer suites and the stored-contract check to [the evidence model](data-model.md). Record input validation cases in `tools/ci/test_backend_coverage.py`.
+- [X] T001 Map the outputs of the two producer suites and the stored-contract check to [the evidence model](data-model.md). Record input validation cases in `tools/ci/test_backend_coverage.py`.
 
 ## Phase 2: Foundations
 
-- [ ] T002 Implement revision selection, input validation and independent tree enumeration in `tools/ci/backend_coverage.py`. Reject ambiguous invocations.
+- [X] T002 Implement revision selection, input validation and independent tree enumeration in `tools/ci/backend_coverage.py`. Reject ambiguous invocations.
 
 ## Phase 3: User Story 1 - Find untouched problems
 
-- [ ] T003 [US1] Add two-revision fixtures with legacy and new violations, missing roots, test-only paths, orphan projects and generated sources in `tools/ci/test_backend_coverage.py` (FR-001–002).
-- [ ] T004 [US1] Implement both review modes and stable reporting in `tools/ci/backend_coverage.py`. Compare inventory with solution membership and `tools/ci/test_tiers.py` without limiting coverage to either list.
+- [X] T003 [US1] Add two-revision fixtures with legacy and new violations, missing roots, test-only paths, orphan projects and generated sources in `tools/ci/test_backend_coverage.py` (FR-001–002).
+- [X] T004 [US1] Implement both review modes and stable reporting in `tools/ci/backend_coverage.py`. Compare inventory with solution membership and `tools/ci/test_tiers.py` without limiting coverage to either list.
 
 **Independent check** Seed one old and one new violation in different projects. Run both review modes on the same revision. The seeded change lists one new problem and the full review lists both. Repeated runs with identical inputs produce the same findings in the same order.
 
