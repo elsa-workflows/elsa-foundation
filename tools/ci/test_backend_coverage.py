@@ -39,6 +39,8 @@ class InventoryTests(unittest.TestCase):
             "tools/ci/test-tiers.json": json.dumps(manifest),
             CORE: "<Project/>", ENGINE: "<Project/>", ACTORS: "<Project/>", SHARED: TEST_PROJECT,
             STUDIO: '<Project><ItemGroup><ProjectReference Include="../src/Core/Orders.csproj" /></ItemGroup></Project>',
+            "studio/pnpm-workspace.yaml": 'packages:\n  - "ui"\n  - "../modules/*/studio/Client"\n',
+            "studio/ui/package.json": '{"name":"@elsa/ui"}',
             FIRST: "<Project/>", "hosts/src/Host.cs": "", "samples/Example.cs": "",
             "modules/Orders/src/Core/Order.cs": "class Order { }",
             "engine/src/Runtime/Generated/State.g.cs": "", "tests/Fixtures/Orders/Order.cs": "",
@@ -141,7 +143,11 @@ class InventoryTests(unittest.TestCase):
 
     def test_the_cli_requires_one_mode_and_a_real_head(self):
         for args in [[], ["--full", "--base", self.base, "--head", self.head],
-                     ["--base", self.base], ["--head", self.head]]:
+                     ["--base", self.base], ["--head", self.head],
+                     ["--base", self.base, "--base", self.head, "--head", self.head],
+                     ["--head", self.head, "--head", self.base, "--full"],
+                     ["--full", "--full", "--head", self.head],
+                     ["--full", "--head", self.head, "--evidence", "a", "--evidence", "b"]]:
             with self.subTest(args=args), self.assertRaises(SystemExit) as result, contextlib.redirect_stderr(io.StringIO()):
                 coverage.main(args)
             self.assertEqual(2, result.exception.code)
@@ -155,14 +161,54 @@ class InventoryTests(unittest.TestCase):
     def test_a_workspace_dependency_keeps_the_affected_studio_package_visible(self):
         client = "modules/Orders/studio/Client"
         head = self.commit({
-            "studio/pnpm-workspace.yaml": 'packages:\n  - "ui"\n  - "../modules/*/studio/Client"\n',
-            "studio/ui/package.json": '{"name":"@elsa/ui"}',
             client + "/package.json": '{"name":"orders","dependencies":{"@elsa/ui":"workspace:*"},"scripts":{"test":"vitest"}}',
         })
         tip = self.commit({"studio/ui/button.ts": "export const label = 'Save'"})
         report = coverage.inventory(tip, head)
         self.assertIn(client, report["studio"]["affectedTests"])
         self.assertEqual(["@elsa/ui"], report["studio"]["packages"][client]["uses"])
+
+    def test_an_unreadable_workspace_or_package_cannot_hide_a_consumer(self):
+        client = "modules/Orders/studio/Client/package.json"
+        for name, contents in [(client, value) for value in (
+                "{", "[]", '{"name":[]}', '{"scripts":"test"}', '{"dependencies":[1]}',
+                '{"peerDependencies":false}', '{"devDependencies":{"@elsa/ui":[]}}'
+        )] + [("studio/pnpm-workspace.yaml", "packages: []")]:
+            with self.subTest(contents=contents):
+                head = self.commit({client: "{}", name: contents})
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    self.assertEqual(2, coverage.main(["--full", "--head", head, "--json"]))
+                self.assertIn(name, json.loads(output.getvalue())["incomplete"][0])
+
+    def test_a_mode_only_change_to_shared_tooling_still_selects_affected_projects(self):
+        script = "tools/ci/run.sh"
+        base = self.commit({script: "exit 0"})
+        self.git("update-index", "--chmod=+x", script)
+        self.git("commit", "--quiet", "-m", "Make the script executable")
+        report = coverage.inventory("HEAD", base)
+        self.assertIn(CORE, report["selected"])
+        self.assertEqual("100755", report["files"][script]["mode"])
+
+    def test_an_unsupported_project_is_incomplete_whether_listed_in_a_solution_or_not(self):
+        for suffix, listed in [("fsproj", True), ("vbproj", False)]:
+            project = "modules/Orders/src/Extra/Extra." + suffix
+            files = {project: "<Project/>"}
+            if listed:
+                files["Elsa.Server.slnx"] = solution(CORE, ACTORS, ENGINE, SHARED, project)
+            with self.subTest(project=project):
+                head = self.commit(files)
+                with self.assertRaisesRegex(ValueError, project):
+                    coverage.inventory(head)
+                Path(project).unlink()
+
+    def test_msbuild_namespaces_do_not_hide_test_projects_from_the_tier_check(self):
+        for declaration in (TEST_PROJECT, "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>"):
+            with self.subTest(declaration=declaration):
+                xml = declaration.replace("<Project>", '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">')
+                head = self.commit({CORE: xml})
+                self.assertIn(("missing-tier", CORE),
+                              {(row["rule"], row["path"]) for row in coverage.inventory(head, self.head)["findings"]})
 
     def test_a_broken_tier_row_is_an_incomplete_review_not_a_traceback(self):
         manifest = "tools/ci/test-tiers.json"
@@ -209,7 +255,8 @@ class ProducerTests(unittest.TestCase):
 
     def test_layout_cannot_report_success_for_a_different_revision_or_an_unknown_path(self):
         for change in ({"head": self.report["base"]}, {"mode": "full"}, {"base": None}, {"findings": None},
-                       {"findings": [{"path": "missing.cs"}]}, {"findings": [{"path": CORE, "rule": "namespace"}]}):
+                       {"findings": [self.layout["findings"][0] | {"path": "missing.cs"}]},
+                       {"findings": [{"path": CORE, "rule": "namespace"}]}):
             with self.subTest(change=change):
                 problems = coverage.producer_results(self.report, self.layout | change, self.evidence)
                 self.assertTrue(any("layout" in problem for problem in problems))

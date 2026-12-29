@@ -47,8 +47,8 @@ def executable_test(project: str, text: str) -> bool:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as error:
         raise ValueError(f"Cannot read {project}: {error}") from error
-    return (any(node.get("Include") == "Microsoft.NET.Test.Sdk" for node in root.iter("PackageReference"))
-            or any((node.text or "").strip().lower() == "true" for node in root.iter("IsTestProject")))
+    return (any(node.get("Include") == "Microsoft.NET.Test.Sdk" for node in root.findall(".//{*}PackageReference"))
+            or any((node.text or "").strip().lower() == "true" for node in root.findall(".//{*}IsTestProject")))
 
 
 def kind(path: str) -> str:
@@ -97,18 +97,54 @@ class Snapshot:
     findings: list[dict]
 
 
+def workspace_packages(tree: affected_tests.Tree) -> dict[str, dict]:
+    # The local runner skips unreadable manifests. A coverage report must account for every input.
+    paths = [path for path in tree.files if path.endswith("/package.json") and "/node_modules/" not in path]
+    for path, contents in tree.read_many(paths).items():
+        try:
+            package = json.loads(contents)
+        except ValueError as error:
+            raise ValueError(f"Invalid {path}: {error}") from error
+        if not isinstance(package, dict) or "name" in package and not text(package["name"]):
+            raise ValueError(f"Invalid package in {path}")
+        for key in ("scripts", "dependencies", "devDependencies", "peerDependencies"):
+            entries = package.get(key, {})
+            if not isinstance(entries, dict) or not all(isinstance(value, str) for value in entries.values()):
+                raise ValueError(f"Invalid {key} in {path}")
+    packages = local_tests.studio_packages(tree)
+    if not packages:
+        raise ValueError(f"No Studio packages found via {local_tests.STUDIO_WORKSPACE}")
+    return packages
+
+
+def tracked_inputs(commit: str) -> dict[str, dict]:
+    files = {}
+    for entry in new_mess.git("ls-tree", "-r", "-z", commit).decode().split("\0")[:-1]:
+        details, path = entry.split("\t", 1)
+        mode, object_type, blob = details.split()
+        if object_type != "blob":
+            raise ValueError(f"Cannot inventory {object_type} at {path}")
+        files[path] = dict(mode=mode, blob=blob, kind=kind(path))
+    return files
+
+
 def snapshot(commit: str) -> Snapshot:
     # Every tracked blob is a subject. Neither the server solution nor the test matrix sets the scope.
-    blobs = new_mess.blobs(commit)
+    files = tracked_inputs(commit)
     tree = affected_tests.Tree.revision(commit)
-    if tree.file_set != set(blobs):
-        raise ValueError(f"Partial inventory at {commit}: {sorted(tree.file_set ^ set(blobs))}")
+    if tree.file_set != set(files):
+        raise ValueError(f"Partial inventory at {commit}: {sorted(tree.file_set ^ set(files))}")
     missing = ROOTS - tree.dirs
     if missing:
         raise ValueError(f"Missing roots at {commit}: {', '.join(sorted(missing))}")
     graph = affected_tests.build_graph(tree)
     server = solution(tree, affected_tests.SOLUTION)
     studio = solution(tree, STUDIO)
+    # The shared dependency graph understands C# projects only. Never label other real projects as missing.
+    candidates = {path for path in files if re.search(r"\.\w+proj$", path, re.IGNORECASE)}
+    unsupported = (candidates | ((server | studio) & tree.file_set)) - graph.projects
+    if unsupported:
+        raise ValueError(f"Unsupported projects at {commit}: {', '.join(sorted(unsupported))}")
     manifest = test_tiers.load(tree.read(test_tiers.MANIFEST))
     tiers = {}
     if not isinstance(manifest["projects"], list):
@@ -147,12 +183,9 @@ def snapshot(commit: str) -> Snapshot:
         if project in tiers and not info["test"]:
             record(project, "obsolete-tier", [test_tiers.MANIFEST])
 
-    files = {}
-    for path, (blob, _) in sorted(blobs.items()):
-        owners = graph.owners(path)
-        # Keep shared inputs even when no C# project owns them. Do not silently drop a new root.
-        files[path] = dict(blob=blob, kind=kind(path), projects=sorted(owners))
-    return Snapshot(commit, graph, files, projects, local_tests.studio_packages(tree), findings)
+    for path, info in files.items():
+        info["projects"] = sorted(graph.owners(path))
+    return Snapshot(commit, graph, files, projects, workspace_packages(tree), findings)
 
 
 def inventory(head: str, base: str | None = None) -> dict:
@@ -242,16 +275,20 @@ def run_layout(report: dict) -> dict:
 def main(args=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--full", action="store_true", help="Review the entire head without diff selection.")
-    mode.add_argument("--base", help="Report new findings compared with this revision.")
-    parser.add_argument("--head", required=True, help="Commit to review, independent of the working directory.")
-    parser.add_argument("--evidence", type=Path, help="Revision-specific results from the other checks.")
+    mode.add_argument("--full", action="count", help="Review the entire head without diff selection.")
+    mode.add_argument("--base", action="append", help="Report new findings compared with this revision.")
+    parser.add_argument("--head", action="append", required=True, help="Commit to review, independent of the working directory.")
+    parser.add_argument("--evidence", action="append", type=Path, help="Revision-specific results from the other checks.")
     parser.add_argument("--json", action="store_true", help="Include every tracked input and project.")
     options = parser.parse_args(args)
-    report = {"mode": "full" if options.full else "change", "base": options.base, "head": options.head}
+    if (options.full or 0) > 1 or any(len(values or []) > 1 for values in (options.base, options.head, options.evidence)):
+        parser.error("Specify each mode, revision and evidence path only once")
+    base = options.base[0] if options.base else None
+    head = options.head[0]
+    report = {"mode": "full" if options.full else "change", "base": base, "head": head}
     try:
-        report = inventory(options.head, options.base)
-        evidence = json.loads(options.evidence.read_text(encoding="utf-8")) if options.evidence else {}
+        report = inventory(head, base)
+        evidence = json.loads(options.evidence[0].read_text(encoding="utf-8")) if options.evidence else {}
         report["incomplete"] = producer_results(report, run_layout(report), evidence)
         report["findings"].sort(key=lambda row: (row["path"], row["rule"], row.get("subject", "")))
     except (ValueError, OSError, subprocess.CalledProcessError, test_tiers.ManifestError) as error:
