@@ -56,6 +56,7 @@ public sealed class PublicationActivationTests
     [InlineData(ReferenceState.Missing, 1, PublicationStatus.Failed)]
     [InlineData(ReferenceState.RetiredByFailedActivation, 1, PublicationStatus.Failed)]
     [InlineData(ReferenceState.Retired, 1, PublicationStatus.Retired)] // It served, and its process stopped before it was marked active.
+    [InlineData(ReferenceState.Live, 1, PublicationStatus.Candidate)] // Its own activation is still deciding, and records the outcome.
     [InlineData(ReferenceState.Missing, 2, PublicationStatus.Candidate)] // It expects the slot as it is now, so it can still win.
     public async Task AnActivationClosesTheCandidatesThatCannotServeAnymore(ReferenceState reference, long expectedSlotRevision, PublicationStatus expected)
     {
