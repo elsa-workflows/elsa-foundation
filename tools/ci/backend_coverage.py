@@ -326,13 +326,16 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
     required["studio-journeys"].update(report["studio"]["affectedTests"])
     paths = report["files"] if report["mode"] == "full" else report["changed"]
     for path in paths:
+        if path.lower().endswith((".md", ".mdx", ".rst")):
+            continue  # Keep the document in the inventory without treating it as executable code.
         parts = set(PurePosixPath(path).parts)
         if "studio" in parts:
             required["studio-journeys"].add(path)
         if (path.startswith(("hosts/", "studio/src/apps/", "engine/src/Hosting/"))
                 or any(part.endswith((".Host", ".Hosting")) for part in parts)):
             required["hosts"].add(path)
-        if (parts & {"Api", "Clients", "Endpoints"} or path.endswith(("Endpoint.cs", "Api.cs"))
+        if (parts & {"Api", "Clients", "Endpoints"}
+                or path.endswith(("Endpoint.cs", "Api.cs", "ApiRequest.cs", "ApiResponse.cs", "JsonContext.cs"))
                 or any(part.endswith((".Api", ".Client")) for part in parts)):
             required["generated-clients"].add(path)
         if parts & {"Persistence", "Migrations", "EntityFrameworkCore"} or re.search(
@@ -463,6 +466,8 @@ def test_inventory(projects: dict, other_suites: list[str], suites: dict, commit
     # Preserve the individual display names and parameters. CI's method-level retry list folds theory cases.
     expected = {path for path, info in projects.items() if info["test"] and info.get("solution") != "template"}
     expected.update(other_suites)
+    if not expected:
+        raise ValueError(f"No test suites discovered at {commit}")
     if not isinstance(suites, dict) or expected != suites.keys():
         missing = expected ^ suites.keys() if isinstance(suites, dict) else expected
         raise ValueError(f"{commit}: inconsistent test inventory for {sorted(missing)}")

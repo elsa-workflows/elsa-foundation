@@ -463,6 +463,10 @@ class ReconciliationTests(unittest.TestCase):
                 self.evidence["tests"][self.base][SHARED] = self.old | change
                 self.assertIn(SHARED, self.problems())
 
+    def test_empty_inventories_do_not_amount_to_a_clean_review(self):
+        with self.assertRaisesRegex(ValueError, "No test suites"):
+            coverage.test_inventory({CORE: {"test": False}}, [], {}, self.head)
+
     def test_a_wholly_skipped_suite_does_not_count_as_exercised(self):
         self.old["skipped"] = self.old["cases"]
         self.new["skipped"] = self.new["cases"]
@@ -600,6 +604,8 @@ class ProducerTests(unittest.TestCase):
             ("studio-journeys", "studio/src/apps/Elsa.Studio.Workbench.Host/Program.cs"),
             ("studio-journeys", "modules/Secrets/studio/Elsa.Studio.Secrets/SecretsStudioFeature.cs"),
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretEndpoint.cs"),
+            ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretApiRequest.cs"),
+            ("generated-clients", "modules/Secrets/src/Elsa.Secrets/SecretsJsonContext.cs"),
         ]:
             with self.subTest(name=name, path=path):
                 self.report["changed"] = [path]
@@ -607,6 +613,15 @@ class ProducerTests(unittest.TestCase):
                          "reviewer": "reviewer", "proof": "review/9"}
                 evidence = self.evidence | {"checks": self.evidence["checks"] | {name: check}}
                 self.assertIn(name, " ".join(coverage.producer_results(self.report, self.layout, evidence)))
+
+    def test_documentation_in_runtime_or_studio_folders_allows_a_reviewed_reason(self):
+        self.report["changed"] = ["engine/src/Persistence/Sqlite/README.md", "studio/README.md", "hosts/README.md"]
+        for name in ("execution", "providers", "performance", "studio-journeys", "hosts"):
+            with self.subTest(name=name):
+                check = {"status": "inapplicable", "head": self.report["head"], "reason": "Only prose changed",
+                         "reviewer": "reviewer", "proof": "review/9"}
+                evidence = self.evidence | {"checks": self.evidence["checks"] | {name: check}}
+                self.assertEqual([], coverage.producer_results(self.report, self.layout, evidence))
 
     def test_one_provider_receipt_needs_to_name_each_changed_provider_it_covers(self):
         sqlite = "engine/src/Persistence/Sqlite/SqliteFileStore.cs"
