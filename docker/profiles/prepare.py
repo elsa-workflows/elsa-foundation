@@ -305,6 +305,10 @@ def pin(args):
         feed = feeds["elsa-4" if package_id.lower() in versions else "nuget"]
         feed.setdefault("IncludePatterns", []).append(f"{package_id} [{version}]")
     write_json(settings, configuration)
+    # Package numbers differ from the image's. Whoever builds an own image on this one reads here which packages fit it.
+    # Elsa.Cli is the project of the migration tool, which the image carries itself.
+    write_json(args.host / "package-versions.json",
+               {package: version for package, version in sorted(versions.values()) if package != "Elsa.Cli"})
     print(f"The host downloads {sum(len(feed['IncludePatterns']) for feed in feeds.values())} packages by default")
 
 

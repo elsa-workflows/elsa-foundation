@@ -161,7 +161,7 @@ internal static class ElsaCli
         var skewAllowance = new Option<string?>("--skew-allowance")
         {
             Description = "The skew allowance the cluster members' liveness is judged with, as a time span such as 00:00:02. " +
-                          $"Default: the host's '{HostMembershipSettings.SkewAllowanceKey}' in its appsettings for --environment, else 00:00:05. " +
+                          $"Default: the host's '{HostMembershipSettings.SkewAllowanceKey}' in its settings files for --environment, else 00:00:05. " +
                           "A host configured through its process environment (for example --fast-membership) is not visible here; name its value."
         };
         Option[] extra = name switch

@@ -25,7 +25,9 @@ class FoundationPackagesTests(unittest.TestCase):
             with mock.patch.object(assembler, "restore_graph", return_value=(graph, None)):
                 assembler.pin(argparse.Namespace(packages=host / "packages.txt", host=host, nuget_config=host / "NuGet.config"))
             feeds = json.loads((host / "appsettings.json").read_text())["Nuplane"]["Setup"]["Feeds"]
+            listed = json.loads((host / "package-versions.json").read_text())
 
+        self.assertEqual(listed, {"Elsa.Tasks": "4.0.2"})
         self.assertEqual(feeds, [{"Name": "nuget", "IncludePatterns": ["Cronos [0.13.0]"]},
                                  {"Name": "elsa-4", "IncludePatterns": ["Elsa.Tasks [4.0.2]"]}])
 

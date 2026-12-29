@@ -65,9 +65,10 @@ docker compose up --detach --wait
 ```
 
 An image of your own gets the fix from the base image with that version, such as
-`elsaworkflows/elsa-foundation-host:4.0.0-preview.4001.1`, which names the exact packages. Name exact versions for the Elsa
-packages you add too; the announcement of the fix lists the ones that changed. A range is no help: `4.0.*-*` goes to the
-next preview, and NuGet takes the lowest version that a plain range allows, which is the one without the fix.
+`elsaworkflows/elsa-foundation-host:4.0.0-preview.4001.1`, whose `/app/package-versions.json` names the exact version of
+every Elsa package. Pin that whole list, also for packages that only another package brings in: NuGet takes the lowest
+version that a dependency allows, which is the one without the fix. A range such as `4.0.*-*` goes to the next preview.
+[Build your own image](../docker/profiles/README.md#build-your-own-image-on-the-foundation-base-image) says how.
 
 ## Add your own activities
 

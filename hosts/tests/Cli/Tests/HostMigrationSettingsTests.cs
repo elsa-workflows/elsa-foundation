@@ -31,6 +31,16 @@ public sealed class HostMigrationSettingsTests
         Assert.Equal(TimeSpan.FromMinutes(30), Read(host.Directory, "Other"));
     }
 
+    /// <summary>The host layers its shells files over its appsettings, so a setting written there counts for the tool too.</summary>
+    [Fact]
+    public void The_bound_in_the_shells_file_wins_over_the_appsettings()
+    {
+        using var host = new TempHost("""{ "Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter": "00:30:00" }""", null);
+        File.WriteAllText(Path.Join(host.Directory, "shells.json"), """{ "Elsa:Persistence:EntityFramework:Migrate:SqliteMigrationLockStaleAfter": "00:02:00" }""");
+
+        Assert.Equal(TimeSpan.FromMinutes(2), Read(host.Directory, "Staging"));
+    }
+
     [Fact]
     public void A_host_that_configures_no_bound_leaves_it_to_the_persistence_default()
     {

@@ -59,6 +59,28 @@ Edit the recipe in your checkout and [build it](#build-essentials-from-your-chec
 
 The build generates `/app/profile-desired.json` from the verified Nuplane lock. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
 
+## Build your own image on the Foundation base image
+
+A published `elsa-foundation-host` image starts from `/app/profile` when that folder holds a `profile-desired.json`: the packages in `packages`, their lock `nuplane.lock.json` and the shell settings in `shells.json`. It then contacts no feed. The image's `package-versions.json` names the version of every Elsa package that belongs to it:
+
+```sh
+docker run --rm --entrypoint cat "elsaworkflows/elsa-foundation-host:$version" /app/package-versions.json
+```
+
+Restore exactly those versions, the dependencies you don't name included: NuGet would take the lowest version a dependency allows, which can be one without a fix. The label `io.valenceworks.image-profile.versions` names the file, and Rivetline 1.6 or later reads it.
+
+For another database than SQLite, choose it in that `shells.json`: `Elsa:Persistence:EntityFramework:Provider` and `Nuplane:Capabilities:ef-provider`, both `PostgreSql` for example. The features `WorkflowsRuntimeHosting` and `FoundationIdentityOpenIddict` each need it as their own `Provider` too. The migration tool doesn't see environment variables, so it refuses a provider that is only set there.
+
+The image also carries the [migration tool](../../hosts/src/Cli/Elsa.Cli/README.md), which takes the modules and settings from the same profile. Apply the migrations with your own image before its first start. The engine needs a run of its own, because it can have a separate database:
+
+```sh
+export ELSA_EF_CONNECTION="<database>"
+docker run --rm -e ELSA_EF_CONNECTION --entrypoint sh "$image" -ec '
+  apply="dotnet-elsa persistence apply --host /app --provider PostgreSql --restore"
+  $apply --all
+  $apply --modules Engine'
+```
+
 ## Configure a deployment
 
 Copy the profile's `shells.json` from source or from `/app/shells.json` in the built image. Edit the copy, then mount it at the **same path**. The mount replaces the complete file, including its feature lists. Omit the mount to use the shipped defaults. Environment variables override individual settings; command-line settings take precedence. Restart the container to apply a revised mount.
