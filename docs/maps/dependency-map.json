@@ -5570,7 +5570,7 @@
         {
           "type": "external",
           "id": "DistributedLock.MySql",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "type": "external",
@@ -10414,7 +10414,7 @@
         {
           "type": "pinned-transitive",
           "id": "DistributedLock.MySql",
-          "version": "1.0.2"
+          "version": "1.0.3"
         },
         {
           "type": "pinned-transitive",
