@@ -291,6 +291,7 @@ public sealed class CapabilityBoundaryTests
     [InlineData("record.State = 1", "State")]
     [InlineData("record.Revision++", "Revision")]
     [InlineData("(record.State, _) = (1, 2)", "State")]
+    [InlineData("(record.Revision, _) = (1, 2)", null)]
     [InlineData("_ = nameof(record.Revision)", null)]
     [InlineData("_ = record[0]", "this")]
     [InlineData("record[1] = 2", null)]
@@ -329,20 +330,41 @@ public sealed class CapabilityBoundaryTests
     }
 
     [Theory]
-    [InlineData("internal class Report : Management.Job { }")]
-    [InlineData("internal class Report : Management.Job { public Report() { } }")]
-    public async Task Leaving_the_base_call_implicit_does_not_change_its_owner(string declaration)
+    [InlineData("internal Job() { }", "", true)]
+    [InlineData("internal Job() { }", "public Report() { }", true)]
+    [InlineData("internal Job(int id = 0) { }", "", true)]
+    [InlineData("internal Job(params int[] ids) { }", "public Report() { }", true)]
+    [InlineData("internal Job(int id = 0) { } public Job() { }", "", false)]
+    [InlineData("private protected Job(int id) { }", "public Report() : base(1) { }", true)]
+    [InlineData("private protected Job() { }", "", true)]
+    public async Task Only_the_selected_base_constructor_counts_as_a_dependency(string constructors, string caller, bool restricted)
     {
-        var findings = await AnalyzeAsync($"namespace Example.Core.Reporting; {declaration}",
-            "namespace Example.Core.Management; public class Job { internal Job() { } }");
-        AssertFinding(findings, "ELSAARCH001", "Management.Job");
+        var findings = await AnalyzeAsync(
+            $"namespace Example.Core.Reporting; internal class Report : Management.Job {{ {caller} }}",
+            $"namespace Example.Core.Management; public class Job {{ {constructors} }}");
+        if (restricted)
+            AssertFinding(findings, "ELSAARCH001", "Management.Job");
+        else
+            Assert.Empty(findings);
+    }
+
+    [Fact]
+    public async Task A_private_protected_getter_is_still_private_to_the_capability()
+    {
+        var findings = await AnalyzeAsync(
+            "namespace Example.Core.Reporting; internal class Report : Management.Job { public int Get() => State; }",
+            "namespace Example.Core.Management; public class Job { public int State { private protected get; set; } }");
+        AssertFinding(findings, "ELSAARCH001", "Management.Job.State");
     }
 
     [Theory]
-    [InlineData("Resolve<Management.SecretAdministration>()")]
-    [InlineData("(Management.SecretAdministration)Resolve<object>()")]
-    [InlineData("Resolve<object>() is Management.SecretAdministration")]
-    public async Task A_registration_factory_cannot_resolve_a_private_service(string expression)
+    [InlineData("Resolve<Management.SecretAdministration>()", false)]
+    [InlineData("(Management.SecretAdministration)Resolve<object>()", false)]
+    [InlineData("Resolve<object>() is Management.SecretAdministration", false)]
+    [InlineData("{ _ = new Management.SecretAdministration(); return new object(); }", false)]
+    [InlineData("new Management.SecretAdministration()", true)]
+    [InlineData("{ return new Management.SecretAdministration(); }", true)]
+    public async Task A_registration_factory_can_create_only_the_private_default_it_returns(string expression, bool registersDefault)
     {
         var reference = Compile("Microsoft.Extensions.DependencyInjection.Abstractions", ("DI.cs", """
             namespace Microsoft.Extensions.DependencyInjection;
@@ -360,7 +382,10 @@ public sealed class CapabilityBoundaryTests
                 private static T Resolve<T>() => throw new System.NotSupportedException();
             }
             """, Management, reference: reference);
-        AssertFinding(findings, "ELSAARCH001", "Management.SecretAdministration");
+        if (registersDefault)
+            Assert.Empty(findings);
+        else
+            AssertFinding(findings, "ELSAARCH001", "Management.SecretAdministration");
     }
 
     private static void AssertFinding(ImmutableArray<Diagnostic> findings, string id, string target)

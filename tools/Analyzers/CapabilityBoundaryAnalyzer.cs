@@ -70,7 +70,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (node is BaseObjectCreationExpressionSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax &&
-                model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol { DeclaredAccessibility: Accessibility.Internal } constructor)
+                model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol constructor && IsRestricted(constructor))
                 Check(node, constructor);
 
             if (node is SimpleBaseTypeSyntax baseType &&
@@ -143,10 +143,18 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         CancellationToken cancellationToken)
     {
         if (model.GetTypeInfo(baseType.Type, cancellationToken).Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } parent ||
-            parent.InstanceConstructors.FirstOrDefault(constructor => constructor.Parameters.IsEmpty) is not
-                { DeclaredAccessibility: Accessibility.Internal } initializer ||
+            !parent.InstanceConstructors.Any(IsRestricted) ||
             baseType.Parent?.Parent is not TypeDeclarationSyntax declaration ||
             model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol derived)
+            return null;
+
+        // An omitted base() prefers an exact overload, then optional parameters, then expanded params.
+        var initializer = parent.InstanceConstructors
+            .Where(candidate => candidate.Parameters.All(parameter => parameter.IsOptional || parameter.IsParams) &&
+                model.Compilation.IsSymbolAccessibleWithin(candidate, derived))
+            .OrderBy(candidate => candidate.Parameters.IsEmpty ? 0 : candidate.Parameters.Last().IsParams ? 2 : 1)
+            .FirstOrDefault();
+        if (!IsRestricted(initializer))
             return null;
 
         foreach (var constructor in derived.InstanceConstructors)
@@ -163,8 +171,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
     private static IMethodSymbol? RestrictedAccessor(SemanticModel model, SyntaxNode name,
         IPropertySymbol property, CancellationToken cancellationToken)
     {
-        if (property.GetMethod?.DeclaredAccessibility != Accessibility.Internal &&
-            property.SetMethod?.DeclaredAccessibility != Accessibility.Internal)
+        if (!IsRestricted(property.GetMethod) && !IsRestricted(property.SetMethod))
             return null;
 
         var access = name.Parent is MemberAccessExpressionSyntax member && member.Name == name ? (SyntaxNode)member : name;
@@ -175,11 +182,11 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             return null;
         var writes = operation?.Parent is IIncrementOrDecrementOperation ||
             operation?.Parent is IAssignmentOperation assignment && assignment.Target == operation;
-        if (writes && property.SetMethod?.DeclaredAccessibility == Accessibility.Internal)
+        if (writes && IsRestricted(property.SetMethod))
             return property.SetMethod;
-        if (writes && operation?.Parent is ISimpleAssignmentOperation)
+        if (writes && operation?.Parent is ISimpleAssignmentOperation or IDeconstructionAssignmentOperation)
             return null;
-        return property.GetMethod?.DeclaredAccessibility == Accessibility.Internal ? property.GetMethod : null;
+        return IsRestricted(property.GetMethod) ? property.GetMethod : null;
     }
 
     private static IEnumerable<INamedTypeSymbol> TypeArguments(ITypeSymbol type)
@@ -248,16 +255,32 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                 arguments.Parent == (invocation.Expression as MemberAccessExpressionSyntax)?.Name,
             TypeOfExpressionSyntax type => type.Parent is ArgumentSyntax argument &&
                 argument.Parent == invocation.ArgumentList,
-            ObjectCreationExpressionSyntax creation => creation == name || creation.Type.Span.Contains(name.Span),
-            ImplicitObjectCreationExpressionSyntax creation => creation == name,
+            ObjectCreationExpressionSyntax creation => (creation == name || creation.Type.Span.Contains(name.Span)) &&
+                SuppliesDefault(creation, invocation),
+            ImplicitObjectCreationExpressionSyntax creation => creation == name && SuppliesDefault(creation, invocation),
             _ => false
         };
     }
 
+    private static bool SuppliesDefault(BaseObjectCreationExpressionSyntax creation, InvocationExpressionSyntax invocation)
+    {
+        if (creation.Parent is ArgumentSyntax argument)
+            return argument.Parent == invocation.ArgumentList;
+
+        var factory = creation.Ancestors().FirstOrDefault(node =>
+            node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+        return factory is AnonymousFunctionExpressionSyntax lambda &&
+            lambda.Parent is ArgumentSyntax parameter && parameter.Parent == invocation.ArgumentList &&
+            (lambda.Body == creation || creation.Parent is ReturnStatementSyntax);
+    }
+
+    private static bool IsRestricted(ISymbol? symbol) =>
+        symbol?.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal;
+
     private static bool IsInternal(ISymbol symbol)
     {
         for (ISymbol? current = symbol; current != null; current = current.ContainingType)
-            if (current.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedAndInternal)
+            if (IsRestricted(current))
                 return true;
         return false;
     }
