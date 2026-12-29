@@ -1,7 +1,7 @@
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore.Conformance;
 
 /// <summary>
-/// A take shortens the lock timeout of its session on SQL Server and MySQL (EfStore.BeginNodeTakeAsync). The application may use the same
+/// A take shortens the lock timeout of its session on SQL Server and MySQL (EfStore.TakeInTransactionAsync). The application may use the same
 /// pooled session next, so the timeout must be back at its default after the take.
 /// </summary>
 internal static class LockTimeoutChecks
