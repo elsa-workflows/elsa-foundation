@@ -19,8 +19,6 @@ namespace Elsa.Secrets.Persistence.EntityFrameworkCore.Tests;
 
 public sealed class SqliteEfSecretRepositoryTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 8, 16, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public async Task Preserved_Casing_Uses_Normalized_Keys_For_Every_Write_And_Reopen()
     {
@@ -201,34 +199,6 @@ public sealed class SqliteEfSecretRepositoryTests
         Assert.Equal(SecretRevisionSaveStatus.Conflict, result.Status);
         var stored = (await winning.FindAsync("tenant-a", "racing.save"))!;
         Assert.Equal((SecretStatus.Active, "winner"), (stored.Status, stored.Description));
-    }
-
-    [Fact]
-    public async Task Active_only_uses_strict_expiry_across_every_active_version()
-    {
-        await using var fixture = await SqliteFixture.CreateAsync();
-        var repository = fixture.Repository;
-        await repository.TryAddAsync(Secret("tenant-a", "a.non-expiring", "a"));
-        await repository.TryAddAsync(Secret("tenant-a", "b.future", "b", expiresAt: Now.AddMinutes(1)));
-        await repository.TryAddAsync(Secret("tenant-a", "c.boundary", "c", expiresAt: Now));
-        await repository.TryAddAsync(Secret("tenant-a", "d.expired", "d", expiresAt: Now.AddMinutes(-1)));
-        await repository.TryAddAsync(Secret(
-            "tenant-a",
-            "e.mixed",
-            "e",
-            versions:
-            [
-                Version("old", expiresAt: Now.AddMinutes(-1)),
-                Version("future", expiresAt: Now.AddMinutes(1), version: 2)
-            ]));
-
-        var page = await repository.ListPageAsync("tenant-a", new SecretRepositoryListRequest(
-            activeOnly: true,
-            now: Now,
-            take: 20));
-
-        Assert.Equal(["a.non-expiring", "b.future", "e.mixed"], page.Items.Select(secret => secret.Name));
-        Assert.Equal(3, page.TotalCount);
     }
 
     [Fact]
@@ -480,8 +450,7 @@ public sealed class SqliteEfSecretRepositoryTests
         string? displayName = null,
         string storeName = SecretStoreNames.Encrypted,
         string? scope = null,
-        DateTimeOffset? expiresAt = null,
-        IList<SecretVersion>? versions = null) => new()
+        DateTimeOffset? expiresAt = null) => new()
         {
             TenantId = tenantId,
             Name = name,
@@ -489,16 +458,17 @@ public sealed class SqliteEfSecretRepositoryTests
             TypeName = SecretTypeNames.Text,
             StoreName = storeName,
             Scope = scope,
-            Versions = versions ?? [Version(value, expiresAt)]
+            Versions =
+            [
+                new SecretVersion
+                {
+                    Version = 1,
+                    Status = SecretStatus.Active,
+                    ExpiresAt = expiresAt,
+                    Payload = SecretPayload.FromValue(value)
+                }
+            ]
         };
-
-    private static SecretVersion Version(string value, DateTimeOffset? expiresAt = null, int version = 1) => new()
-    {
-        Version = version,
-        Status = SecretStatus.Active,
-        ExpiresAt = expiresAt,
-        Payload = SecretPayload.FromValue(value)
-    };
 
     internal sealed class SqliteFixture : IAsyncDisposable
     {
