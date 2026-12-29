@@ -742,8 +742,8 @@ Park decision.
 - **Restored rows are delivered by the ordinary poll.** They are unseen, due rows that keep their id, sender, kind,
   payload, creations and `seq`, so an authenticated kind still passes its check: a child completion to a
   creation-qualified parent needs its terminal-notice id, `Sender` and creations (`WorkflowInstance.cs`, the
-  `ChildFinished` check), and a copy under a new id would be refused by `CreationProtocol.Refuse`
-  ([Creation.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Creation.cs)). Nothing is handed over in memory
+  `ChildFinished` check), and a copy under a new id would be refused by `TurnOutcome.Refuse`
+  ([Turns.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Turns.cs)). Nothing is handed over in memory
   ahead of the disk, so invariant 9 holds.
 - **Eligibility during a recover drain: released rows only.** The instance runs from the open commit. While the
   recover Resolution is open, the owner gives the instance a row only when the row is a control kind (below) or its

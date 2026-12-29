@@ -34,7 +34,7 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
     {
         var (row, first) = (input.Row, input.Taken[input.From]);
         if (first.Message.CascadeOrigin && !CreationProtocol.MatchesCascadeParent(row, first.Message))
-            return CreationProtocol.Refuse(input.Actor, row, input.Taken, "WrongParent");
+            return TurnOutcome.Refuse(input.Actor, row, input.Taken, "WrongParent");
         // The persisted protocol remains authoritative when a cold model drops either metadata interface.
         // Refuse before controls or the ordinary terminal drain can consume a protected query/Delete.
         if (row is { IdentityMetadataRequired:true } && _models[row.Model] is not IStateFreeTerminalMetadata)
@@ -48,10 +48,10 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
                     || first.Message.TargetCreation != row.Creation || first.Message.SenderCreation != finished.Creation
                     || finished.Child != first.Message.Sender || finished.Creation <= 0
                     || finished.Status is not (InstanceStatus.Finished or InstanceStatus.Cancelled or InstanceStatus.Faulted))
-                    return CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidChildCompletion");
+                    return TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidChildCompletion");
                 var children = ChildRegistry.Read(row.Children);
                 if (!children.Remove(new(finished.Child, finished.Creation)))
-                    return CreationProtocol.Refuse(input.Actor, row, input.Taken, "UnknownChildCreation");
+                    return TurnOutcome.Refuse(input.Actor, row, input.Taken, "UnknownChildCreation");
                 if (row.Status != InstanceStatus.Running)
                 {
                     // Exhaustion is a host failure: retain the genuine pending input and registry, with no model/Park entry.
@@ -62,7 +62,7 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
                         Consumed = [first], Journal = Journal(row.History, [WorkflowKinds.ChildFinished]) };
                 }
             }
-            catch (System.Text.Json.JsonException) { return CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidChildCompletion"); }
+            catch (System.Text.Json.JsonException) { return TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidChildCompletion"); }
         }
         if (row is { } current && Kinds.IsControl(first.Message.Kind) && (current.Status == InstanceStatus.Running || current.Children is not null || first.Message.Kind == Kinds.Terminate && current.Jobs is not null || first.Message.Kind == Kinds.Delete))
             return Control(input, first);       // a terminate still goes on to the children of a finished instance

@@ -240,10 +240,10 @@ internal sealed partial class ActorAdapter
             input.Taken is not [{ Durable: true, Message: { Operator.RootParkMark: not null } control }] ||
             !IsRootControl(control) || control.Target.Id != row.Id) return null;
         if (row.Status != Elsa.Workflows.Engine.Durable.InstanceStatus.Running)
-            return header.Terminal is not null ? Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection") : null;
+            return header.Terminal is not null ? Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection") : null;
         if (header.Terminal is not null ||
             control is not { Kind: Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete, Operator.RootParkClear: false }) return null;
-        var refused = Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+        var refused = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         refused.Revision = checked(row.Revision + 1);
         refused.Expected = row.Revision;
         refused.Row = row with { Revision = refused.Revision };
@@ -334,17 +334,17 @@ internal sealed partial class ActorAdapter
             row.Parent is not null && (roots?.SupportsChildren != true || row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running) ||
             RootActor(row.Model) is null || row.Id != message.Target.Id || message.TargetCreation != row.Creation ||
             (command.RootThenDelete ? command.DeleteTarget != header.Reference : header.Terminal is null || header.Terminal != command.QualifiedTerminal))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         if (row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running)
-            return command.RootThenDelete ? null : Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return command.RootThenDelete ? null : Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         if (header.Terminal is null)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
         var current = RootHeader(row);
         var now = input.Services.Now;
         var externalGuard = RootActor(row.Model) as Contract.IActorTerminalDeletionGuard;
         if (externalGuard is not { HasExternalDeletionGuard: true } && DeletionRefusal(current, row.State, now) is { } protection)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, protection);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
         var marker = Elsa.Workflows.Engine.Durable.CreationProtocol.Retire(row);
         var outcome = new Elsa.Workflows.Engine.Durable.TurnOutcome(input.Actor)
         {
@@ -365,7 +365,7 @@ internal sealed partial class ActorAdapter
                     refusal = "ProtectionUnavailable";
                 }
 
-                return refusal is null ? outcome : Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, refusal);
+                return refusal is null ? outcome : Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, refusal);
             };
         outcome.ReplyTo(input.Taken[0], "deleted");
         return outcome;
@@ -378,7 +378,7 @@ internal sealed partial class ActorAdapter
 
     private Elsa.Workflows.Engine.Durable.TurnOutcome RefuseRootInput(Elsa.Workflows.Engine.Durable.TurnInput input, string reason)
     {
-        var refused = Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, reason);
+        var refused = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, reason);
         // A creator rejected before its first checkpoint and an auxiliary direct input both need a
         // fenced inbox disposition without running any actor or editing its checkpoint.
         if (auxiliaryActor is not null && input.Taken is [{ Durable: true, Message: var message }] &&

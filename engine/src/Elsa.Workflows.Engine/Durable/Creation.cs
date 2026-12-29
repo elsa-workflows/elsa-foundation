@@ -126,15 +126,6 @@ public static class CreationProtocol
     internal static bool MatchesCascadeParent(InstanceRow? row, Message message) =>
         row?.Parent is { } parent && message.Sender == parent && message.SenderCreation == row.ParentCreation;
 
-    internal static TurnOutcome Refuse(string actor, InstanceRow? row, IReadOnlyList<Delivery> taken, string reason, string? owningOperation = null)
-    {
-        var outcome = new TurnOutcome(actor) { Consumed = [.. taken], Status = row?.Status, CreationRefused = true };
-        foreach (var item in taken)
-            outcome.ReplyTo(item, new CreationResult(actor, reason, item.Message.TargetCreation ?? item.Message.Start?.Creation?.Generation, row?.Creation)
-                { OwningOperation = owningOperation }, creationRefusal: true);
-        return outcome;
-    }
-
     public static InstanceRow Retire(InstanceRow row) => Retire(row, null);
 
     internal static InstanceRow Retire(InstanceRow row, CascadeRegistry? obligation)

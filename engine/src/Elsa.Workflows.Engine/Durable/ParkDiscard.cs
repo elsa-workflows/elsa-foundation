@@ -12,7 +12,7 @@ internal sealed partial class ActorAdapter
             message is { Kind: Contract.Kinds.Terminate, Operator: { Selection: null, DeleteTarget: null } };
         var refusal = consume
             ? new Elsa.Workflows.Engine.Durable.TurnOutcome(input.Actor) { Consumed = [.. input.Taken], Status = row.Status }
-            : Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "ResolutionOpen");
+            : Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "ResolutionOpen");
         if (row.Cascade is not null || !store.AuthorizesDrainingTerminate(row, message)) return refusal;
         var entries = Elsa.Workflows.Engine.Durable.CascadeRegistry.From(row);
         if (entries.Count == 0) return refusal;
@@ -29,10 +29,10 @@ internal sealed partial class ActorAdapter
         if (input.Row is not { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted } row ||
             message.Operator?.Selection is not { } selection ||
             store.FoundationTurnHeader(row).Park is not { } park)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
         var identity = store.FoundationIdentity(row.Id, row.Creation);
         if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, selection))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
 
         var expiry = store.FoundationExpiry(row);
         var outcome = BeginClear(input, row, park, expiry, Elsa.Workflows.Engine.Durable.ParkClearKind.Discard);
@@ -45,7 +45,7 @@ internal sealed partial class ActorAdapter
     {
         var message = input.Taken[input.From].Message;
         if (!store.AuthorizesDrainingTerminate(row, message))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, message.Operator is null ? "ResolutionUnavailable" : "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, message.Operator is null ? "ResolutionUnavailable" : "StaleSelection");
 
         var expiry = store.FoundationExpiry(row);
         var outcome = BeginClear(input, row, park, expiry, Elsa.Workflows.Engine.Durable.ParkClearKind.Terminate);
@@ -63,7 +63,7 @@ internal sealed partial class ActorAdapter
         var header = Header(checkpoint);
         var protection = DeletionRefusal(header, row.State, input.Services.Now);
         if (protection is not null)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, protection);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
 
         var expiry = store.FoundationExpiry(row);
         var outcome = BeginClear(input, row, checkpoint.Park!, expiry, Elsa.Workflows.Engine.Durable.ParkClearKind.Delete);
@@ -76,10 +76,10 @@ internal sealed partial class ActorAdapter
     {
         var drain = row.ParkDiscard!;
         if (drain.DeletesAtComplete)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InProgress", drain.DeleteOperation);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InProgress", drain.DeleteOperation);
         var protection = DeletionRefusal(Header(store.FoundationTurnHeader(row)), row.State, input.Services.Now);
         if (protection is not null)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, protection);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
 
         var delivery = input.Taken[input.From];
         var attached = drain with { Deletion = new(delivery.Message.Id, selection) };
@@ -102,11 +102,11 @@ internal sealed partial class ActorAdapter
         if (input.Row is not { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted, ParkDiscard: null } row ||
             store.FoundationTurnHeader(row).Park is not { } park ||
             store.FoundationExpiry(row) is not { } expiry)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
 
         var envelope = Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(row, park);
         if (!envelope.MatchesExpiry(message, row, expiry))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
         if (input.Services.Now >= expiry.At)
             return BeginClear(input, row, park, expiry, Elsa.Workflows.Engine.Durable.ParkClearKind.Expiry);
 
@@ -134,11 +134,11 @@ internal sealed partial class ActorAdapter
         if (input.Row is not { ParkDiscard: { } drain } row ||
             store.FoundationTurnHeader(row).Park is not { } park ||
             !Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(row, park).Matches(message, row, drain.Control))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
 
         var page = store.ReadFoundationKeptPage(new(row.Id, row.Creation), park, drain.Cursor);
         if (page is null)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
         if (page.Count > 0)
             return AdvanceClear(input, row, row, park, drain.Operation, page, checked(drain.Cleared + page.Count), checked(drain.Serial + 1), drain.Kind, drain.ThenDelete, drain.Deletion);
 
