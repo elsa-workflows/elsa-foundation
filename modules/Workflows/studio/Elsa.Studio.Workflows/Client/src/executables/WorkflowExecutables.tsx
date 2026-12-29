@@ -128,7 +128,7 @@ export function WorkflowExecutables({ context, ai, runInputEditors, browse, onBr
         { id: "version", header: "Version", render: executable => executable.artifactVersion },
         { id: "root", header: "Root activity", priority: "low", render: formatExecutableRoot },
         { id: "status", header: "Status", kind: "status", render: executable => <ExecutableStatus executable={executable} /> },
-        { id: "published", header: "Published", priority: "low", render: executable => <StudioTimestamp value={executable.publishedAt} format="date-time" fallback="–" /> }
+        { id: "published", header: "Published", priority: "low", render: executable => <StudioTimestamp value={executable.publishedAt} format="short" fallback="–" /> }
       ]} />
     {unpublishTarget ? <UnpublishExecutableDialog context={context} {...unpublishTarget} definitionNames={names} onClose={() => setUnpublishTarget(null)}
       onUnpublished={async ({ definitionId, slot }) => {

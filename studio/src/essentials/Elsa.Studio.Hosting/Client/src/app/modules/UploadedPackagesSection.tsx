@@ -24,7 +24,7 @@ export function UploadedPackagesSection({ uploads, actions }: { uploads: Uploade
       columns={[
         { id: "file", header: "File", render: file => file.fileName },
         { id: "size", header: "Size", render: file => formatSize(file.size) },
-        { id: "uploaded", header: "Uploaded", render: file => <StudioTimestamp value={file.lastWriteTimeUtc} /> }
+        { id: "uploaded", header: "Uploaded", render: file => <StudioTimestamp value={file.lastWriteTimeUtc} format="short" /> }
       ]}
       rowActions={canUpload ? {
         getLabel: file => file.fileName,

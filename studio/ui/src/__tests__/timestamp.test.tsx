@@ -61,6 +61,25 @@ describe("StudioTimestamp", () => {
     }
   });
 
+  it("moves a short date from today to yesterday while it stays on screen", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-20T23:59:50.000Z") });
+    try {
+      setStudioTimeZonePreference("UTC");
+      const host = document.createElement("div"); document.body.append(host);
+      const root = createRoot(host); mounted.push({ root, host });
+      const value = "2026-11-20T22:59:15.000Z";
+      flushSync(() => root.render(<StudioTimestamp value={value} format="short" />));
+      const time = host.querySelector("time")!;
+      const dayName = (days: number) => new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(days, "day");
+      expect(time.textContent!.toLocaleLowerCase()).toContain(`${dayName(0)}, `);
+      expect(time.title).toBe(formatStudioDateParts(new Date(value), "UTC").dateTime);
+      flushSync(() => vi.advanceTimersByTime(30_000));
+      expect(time.textContent!.toLocaleLowerCase()).toContain(`${dayName(-1)}, `);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses the caller fallback for missing or invalid values", () => {
     expect(renderToStaticMarkup(<StudioTimestamp fallback="Unavailable" />)).toBe("Unavailable");
     expect(renderToStaticMarkup(<StudioTimestamp value="not-a-date" fallback="Unavailable" />)).toBe("Unavailable");

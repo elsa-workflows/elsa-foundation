@@ -334,6 +334,7 @@ html[data-theme-appearance="high-contrast"] .studio-tabs[data-variant="segmented
 }
 
 .studio-timestamp--inline,
+.studio-timestamp--short,
 .studio-timestamp--relative {
   display: inline;
 }

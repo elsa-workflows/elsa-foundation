@@ -65,5 +65,5 @@ export function TriggersPage({ api, client, initialCreateOpen, navigate }: {
 
 function TriggerEntryPoint({ trigger: { http, schedule } }: { trigger: TriggerView }) {
   if (http) return <>{http.proposedEndpoint || "No route"}{http.reservationState === "Reserved" ? null : ` (${label(http.reservationState)})`}</>;
-  return schedule?.nextDueUtc ? <>Next: <StudioTimestamp value={schedule.nextDueUtc} format="date-time" /></> : null;
+  return schedule?.nextDueUtc ? <>Next: <StudioTimestamp value={schedule.nextDueUtc} format="short" /></> : null;
 }

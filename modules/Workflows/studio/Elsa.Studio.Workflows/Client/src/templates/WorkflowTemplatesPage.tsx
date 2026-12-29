@@ -143,7 +143,7 @@ export function WorkflowTemplatesPage(props: Props) {
         { id: "description", header: "Description", priority: "low", render: template => template.description },
         { id: "status", header: "Status", kind: "status", render: template => templateAvailabilityReason(template, catalog)
           ? <StatusChip tone="warning">Unavailable</StatusChip> : <StatusChip tone="success">Ready</StatusChip> },
-        { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="date-time" /> }
+        { id: "modified", header: "Modified", priority: "low", render: template => <StudioTimestamp value={template.lastModifiedAt} format="short" /> }
       ]} />
     {dialog ? <Suspense fallback={<p role="status">Loading template dialog…</p>}><CreateWorkflowDialog context={context} title={dialog.kind === "template" ? "New template" : "New workflow"} draft={dialog.draft} catalog={catalog} creating={busy} submitError={error} ai={ai} onChange={draft => setDialog({ ...dialog, draft })} onClose={() => setDialog(null)} onSubmit={() => void submit()} /></Suspense> : null}
   </>;
