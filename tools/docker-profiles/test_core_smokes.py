@@ -198,7 +198,7 @@ class CoreServerSmokeTests(unittest.TestCase):
         self.assertFalse(hasattr(smoke, "LEAN"))
         self.assertEqual(smoke.ESSENTIALS_PRESETS, ROOT / "docker/profiles/essentials/presets")
         self.assertEqual(sorted(path.name for path in smoke.ESSENTIALS_PRESETS.iterdir()), ["postgresql.env", "sqlite.env"])
-        self.assertEqual(smoke.ENGINE_PROFILES, {"essentials", "elsa3-import", "core"})
+        self.assertEqual(smoke.ENGINE_PROFILES, {"essentials", "elsa3-import", "core", "foundation"})
         image = json.dumps({"Id": "sha256:image", "Config": {"Labels": {}}})
         for variant in ("essentials", "elsa3-import", "core"):
             with self.subTest(variant=variant), \

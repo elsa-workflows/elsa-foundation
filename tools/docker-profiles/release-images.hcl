@@ -39,7 +39,7 @@ target "elsa-foundation-host" {
   inherits   = ["_release"]
   context    = "."
   dockerfile = "hosts/src/Elsa.Foundation.Host/Dockerfile"
-  contexts   = DOTNET
+  contexts   = merge(DOTNET, { packagefeed = "${INPUTS}/feed" })
   args       = { ELSA_PACKAGE_VERSIONS = PACKAGE_VERSIONS }
   output     = ["type=oci,dest=${OUTPUT}/elsa-foundation-host.oci.tar"]
 }

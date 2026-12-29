@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise one immutable profile image through its authenticated workflow API."""
+"""Exercise one immutable server image through its authenticated workflow API."""
 
 import argparse
 import base64
@@ -27,9 +27,13 @@ ESSENTIALS_PRESETS = Path(__file__).resolve().parents[2] / "docker/profiles/esse
 POSTGRES_IMAGE = "postgres:17-alpine"
 SHELL_FEATURES = "CShells__Shells__default__Features__"
 POSTGRES_ENGINE_CONNECTION = f"{SHELL_FEATURES}WorkflowsRuntimeHosting__ConnectionString"
+RECOVERY_KEY = "WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"
 SMOKE_TLS_DIRECTORY = "/run/elsa-smoke-tls"
+PACKAGES_DIRECTORY = "/run/elsa-smoke-packages"
 CORE = "core"
-ENGINE_PROFILES = {ESSENTIALS, "elsa3-import", CORE}
+# The image below the profiles. It downloads its packages.
+FOUNDATION = "foundation"
+ENGINE_PROFILES = {ESSENTIALS, "elsa3-import", CORE, FOUNDATION}
 WRITE_LINE = "Elsa.WriteLine"
 WRITE_LINE_NODE = "write-line"
 LOGIN_PATH = "/_elsa/identity/login"
@@ -440,6 +444,8 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
             create.extend(["-e", "Elsa__Persistence__EntityFramework__Migrate__Policy=AutoMigrate"])
     if args.shells:
         create.extend(["--mount", f"type=bind,source={args.shells.resolve()},target={args.shell_settings},readonly"])
+    if args.packages:
+        create.extend(["--mount", f"type=bind,source={args.packages.resolve()},target={PACKAGES_DIRECTORY},readonly"])
     if migrated_directory:
         create.extend(["--env-file", str(ESSENTIALS_PRESETS.parent / "converted-workflows.env"),
                        "--mount", f"type=bind,source={migrated_directory},target=/app/migrated,readonly"])
@@ -456,11 +462,11 @@ def smoke(args, migrated_directory=None, *, preset=None, network="none", verify_
         docker("start", container)
         ready_seconds, readiness = wait_ready(container, started, args.timeout)
         results = {"image": args.image, "imageId": args.image_id, "mountedShells": args.shells is not None,
-                   "network": "none" if network == "none" else "internal", "initialNuplaneCacheEmpty": True,
+                   "network": network if network in ("none", "bridge") else "internal", "initialNuplaneCacheEmpty": True,
                    "readySeconds": ready_seconds, "readiness": readiness}
         if preset:
             results["databasePreset"] = preset
-        if args.variant:
+        if args.pinned_package_count:
             results["pinnedPackageCount"] = args.pinned_package_count
         if not migrated_directory:
             results.update({"expectedActivities": args.expect_activity, "omittedActivities": args.omit_activity,
@@ -734,6 +740,24 @@ def disposable_signing_key():
     return base64.b64encode(encoded.stdout).decode("ascii")
 
 
+def verify_foundation(args):
+    """Start the image with its default configuration in Development, plus the key that every deployment must supply.
+
+    With --packages the host takes the Elsa packages from that folder, so only a run without it proves the Elsa feed.
+    """
+    feeds = json.loads(read_image_file(args.image_id, "/app/appsettings.json"))["Nuplane"]["Setup"]["Feeds"]
+    args.pinned_package_count = sum(len(feed["IncludePatterns"]) for feed in feeds)
+    settings = {f"{SHELL_FEATURES}{RECOVERY_KEY}": secrets.token_hex(32)}
+    if args.packages:
+        feed = f"Nuplane__Setup__Feeds__{len(feeds)}__"
+        settings |= {f"{feed}Name": "smoke-packages", f"{feed}DirectoryPath": PACKAGES_DIRECTORY,
+                     f"{feed}Directory__Role": "Cache", f"{feed}Directory__Watch": "false"}
+    with tempfile.TemporaryDirectory(prefix="elsa-profile-smoke-") as temporary:
+        args.env_file = Path(temporary) / "smoke.env"
+        args.env_file.write_text("".join(f"{name}={value}\n" for name, value in settings.items()))
+        smoke(args, network="bridge")
+
+
 def verify_profile(args):
     providers = ("microsoft.entityframeworkcore.sqlite", "npgsql.entityframeworkcore.postgresql") if args.variant == ESSENTIALS else ()
     if args.variant == CORE:
@@ -748,7 +772,7 @@ def verify_profile(args):
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__SeedAdminPassword": args.password,
             "FoundationIdentityAspNetCoreIdentityEntityFrameworkCore__IsDevelopmentOrDemo": "true",
         }
-        settings["WorkflowsRuntimeArtifactsEntityFrameworkCorePersistence__RecoveryContinuationSigningKey"] = secrets.token_hex(32)
+        settings[RECOVERY_KEY] = secrets.token_hex(32)
         if args.variant == CORE:
             settings["FoundationIdentityOpenIddict__SigningKey"] = disposable_signing_key()
             settings["FoundationIdentityOpenIddict__EncryptionKey"] = secrets.token_hex(32)
@@ -782,8 +806,9 @@ def main():
     parser.add_argument("image", help="locally available image reference")
     parser.add_argument("--env-file", type=Path, help="Docker env file with local test configuration")
     parser.add_argument("--username", default="admin", help="local seeded username")
-    parser.add_argument("--variant", choices=(ESSENTIALS, "elsa3-import", CORE),
-                        help="verify a built profile with generated local test configuration")
+    parser.add_argument("--variant", choices=(ESSENTIALS, "elsa3-import", CORE, FOUNDATION),
+                        help="verify a built image with generated local test configuration")
+    parser.add_argument("--packages", type=Path, help="folder with packages that the foundation variant cannot download yet")
     parser.add_argument("--shells", type=Path, help="read-only shells.json override")
     parser.add_argument("--expect-activity", action="append", default=[], help="CLR type key required in the catalog")
     parser.add_argument("--omit-activity", action="append", default=[], help="CLR type key required absent from the catalog")
@@ -801,12 +826,17 @@ def main():
     args = parser.parse_args()
     if args.variant and (args.env_file or args.shells or args.ready_only):
         parser.error("--variant generates its own test configuration and always runs a workflow")
+    if args.packages and args.variant != FOUNDATION:
+        parser.error("--packages needs --variant foundation: a profile image carries its packages")
+    args.pinned_package_count = 0
     args.password = os.environ.get("ELSA_SMOKE_PASSWORD", "Password123!")
     try:
         image = json.loads(docker("image", "inspect", "--format", "{{json .}}", args.image))
         args.image_id = image["Id"]
         args.shell_settings = "/app/shells.json"
-        if args.variant:
+        if args.variant == FOUNDATION:
+            verify_foundation(args)
+        elif args.variant:
             verify_profile(args)
         else:
             smoke(args)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble a locked Foundation package feed."""
+"""Resolve the packages of a Foundation host: into a locked feed of their own, or as versions the host downloads."""
 
 import argparse
 import base64
@@ -211,16 +211,20 @@ def restore_graph(directory, pins, roots, config, reviewed_lock):
     return json_data(directory / "obj" / "project.assets.json"), lock
 
 
+def runtime_packages(graph, host):
+    """Every resolved package except the ones the host supplies at that version."""
+    target = graph["targets"]["net10.0"]
+    for identity, package_id, version in sorted(package_identities(target), key=lambda package: package[0].lower()):
+        provided = host.get(package_id.lower())
+        if not provided or provided[1].lower() != version.lower():
+            yield identity, package_id, version
+
+
 def stage_libraries(graph, host, restore_packages, output):
     feed = output / FEED_NAME
     feed.mkdir()
     lock_entries = []
-    target = graph["targets"]["net10.0"]
-    for identity, package_id, version in sorted(package_identities(target), key=lambda package: package[0].lower()):
-        package_key = package_id.lower()
-        provided = host.get(package_key)
-        if provided and provided[1].lower() == version.lower():
-            continue
+    for identity, package_id, version in runtime_packages(graph, host):
         library = graph["libraries"][identity]
         package_directory = restore_packages / library["path"]
         filename = f"{package_id.lower()}.{version.lower()}.nupkg"
@@ -284,6 +288,24 @@ def stage_manifest(runtime_lock, output):
             for package in runtime_lock["packages"]
         ],
     })
+
+
+def pin(args):
+    """Name the exact packages in the feeds of the host's appsettings.json. The host downloads them at startup."""
+    versions = read_versions(TOOL_DIRECTORY / "package-versions.props")
+    roots = read_roots(args.packages, versions, TOOL_DIRECTORY / "packs")
+    settings = args.host / "appsettings.json"
+    configuration = json_configuration(settings)
+    production = json_configuration(args.host / "appsettings.Production.json")
+    host, shared = foundation_pins(args.host, versions, roots, configuration, production)
+    with tempfile.TemporaryDirectory(prefix="elsa-profile-restore-") as temporary:
+        graph, _ = restore_graph(Path(temporary), {**shared, **versions, **roots}, roots, args.nuget_config.resolve(), None)
+    feeds = {feed["Name"]: feed for feed in configuration["Nuplane"]["Setup"]["Feeds"]}
+    for _, package_id, version in runtime_packages(graph, host):
+        feed = feeds["elsa-4" if package_id.lower() in versions else "nuget"]
+        feed.setdefault("IncludePatterns", []).append(f"{package_id} [{version}]")
+    write_json(settings, configuration)
+    print(f"The host downloads {sum(len(feed['IncludePatterns']) for feed in feeds.values())} packages by default")
 
 
 def assemble(args):
@@ -355,9 +377,15 @@ def main():
     command.add_argument("--appsettings-directory", type=Path, help="merge the profile's appsettings and Production overrides")
     command.add_argument("--locked", action="store_true", help="require both locks beside packages.txt and reproduce them")
     command.add_argument("--nuget-config", type=Path, help="override build-time NuGet sources")
+    command.set_defaults(run=assemble)
+    command = commands.add_parser("pin", help="name the packages in the feeds the host downloads from")
+    command.add_argument("--packages", required=True, type=Path, help="the list of packages")
+    command.add_argument("--host", required=True, type=Path, help="the published host, whose appsettings.json is changed")
+    command.add_argument("--nuget-config", required=True, type=Path, help="build-time NuGet sources")
+    command.set_defaults(run=pin)
     args = parser.parse_args()
     try:
-        assemble(args)
+        args.run(args)
     except (OSError, ValueError, KeyError, ET.ParseError, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             print(error.stderr.strip(), file=sys.stderr)

@@ -66,7 +66,8 @@ The environment `release` must require the owner's approval, because nothing els
 10. Run **Release images** on the branch with those two run ids. It builds the Essentials Server and Studio, and the two
     Foundation images under them, from those packages. On AMD64 and ARM64 it starts the pair offline, migrates
     PostgreSQL with the candidate's own `dotnet-elsa`, and runs the trigger, task and form journeys in a browser;
-    screenshots are in the `evidence-*` artifacts. On a release branch it pushes nothing: its `release-images` artifact
+    screenshots are in the `evidence-*` artifacts. It also starts the server Foundation image and runs a workflow
+    on it. That image downloads its packages at startup; until they are published, the check hands it the candidate's. On a release branch it pushes nothing: its `release-images` artifact
     holds one multi-platform OCI archive per image, SBOM and provenance included, and `images.json` with each image's
     repository, tags and digest.
 11. Qualify exactly those files: install, migrate, upgrade, run in a cluster, and the Studio journeys, on every supported

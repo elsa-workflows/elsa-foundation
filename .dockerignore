@@ -68,6 +68,10 @@ studio/artifacts/
 
 # --- Docker / compose assets ------------------------------------------------
 docker/
+# The Foundation host image resolves its default packages with these.
+!docker/profiles/prepare.py
+!docker/profiles/foundation/packages.txt
+!docker/profiles/packs/
 **/Dockerfile
 **/.dockerignore
 **/docker-compose*.yml

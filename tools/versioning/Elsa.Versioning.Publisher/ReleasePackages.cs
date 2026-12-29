@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Elsa.Versioning.Calculator;
@@ -15,12 +14,9 @@ internal static partial class ReleasePackages
     public const string AdditionsPath = "tools/versioning/release-packages.txt";
     public const string ProfilesDirectory = "docker/profiles/";
     public const string HostProjectPath = "hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj";
-    public const string HostSettingsPath = "hosts/src/Elsa.Foundation.Host/appsettings.json";
 
-    private static readonly JsonDocumentOptions SettingsJson = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-
-    /// <summary>The packages the profiles install, the ones the Foundation host is compiled with, and the additions.</summary>
-    public static IReadOnlyList<string> ReadBuiltFromSource(GitRepository git, string commit)
+    /// <summary>The packages the profiles install or download, the ones the Foundation host is compiled with, and the additions.</summary>
+    public static IReadOnlyList<string> Read(GitRepository git, string commit)
     {
         var manifests = git.ListTree(commit).Select(entry => entry.Path)
             .Where(path => path.StartsWith(ProfilesDirectory, StringComparison.Ordinal) && path.EndsWith(".txt", StringComparison.Ordinal));
@@ -31,20 +27,6 @@ internal static partial class ReleasePackages
             .Concat(hostReferences)
             .Concat(PackageIds(ReadText(git, commit, AdditionsPath)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
-
-    /// <summary>
-    /// The packages the Foundation host downloads by default. It pins published versions, so between releases it can
-    /// name a package the source no longer has.
-    /// </summary>
-    public static IReadOnlyList<string> ReadDefaultFeed(GitRepository git, string commit)
-    {
-        using var settings = JsonDocument.Parse(ReadText(git, commit, HostSettingsPath), SettingsJson);
-        return settings.RootElement.GetProperty("Nuplane").GetProperty("Setup").GetProperty("Feeds").EnumerateArray()
-            .SelectMany(feed => feed.GetProperty("IncludePatterns").EnumerateArray())
-            .Select(pattern => pattern.GetString()!.Split(' ')[0])
-            .Where(IsOurs)
             .ToArray();
     }
 

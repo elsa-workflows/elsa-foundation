@@ -154,6 +154,23 @@ RUN set -- \
         "$@" \
         -o /app/publish
 
+# ---- Default packages -------------------------------------------------------
+# Release images passes the packages of the run as the build context `packagefeed`, with the NuGet.config that restores
+# from it. The host then downloads the packages of its default shell at exactly those versions. Without that context the
+# image has no default packages: a commit can't name versions that are published after it.
+FROM scratch AS packagefeed
+
+FROM build AS packages
+WORKDIR /opt/elsa-profile
+COPY global.json docker/profiles/prepare.py docker/profiles/foundation/packages.txt ./
+COPY docker/profiles/packs/ packs/
+RUN --mount=type=bind,from=packagefeed,target=/package-feed \
+    if [ -f /package-feed/NuGet.config ]; then \
+        apt-get update && apt-get install -y --no-install-recommends python3 \
+        && cp /tmp/elsa/package-versions.props . \
+        && python3 prepare.py pin --packages packages.txt --host /app/publish --nuget-config /package-feed/NuGet.config; \
+    fi
+
 # ---- Runtime stage ----------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
@@ -170,7 +187,7 @@ RUN apt-get update \
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
-COPY --from=build /app/publish ./
+COPY --from=packages /app/publish ./
 
 # Runtime write locations under the content root:
 #   /app/packages   Nuplane directory feed (watched; mount a volume here to drop .nupkg files)

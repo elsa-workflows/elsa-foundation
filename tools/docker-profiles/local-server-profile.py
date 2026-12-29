@@ -74,8 +74,9 @@ def prepare_profile(source, lab, profile, versions):
 
     assembler = load_assembler(source / PROFILE_ROOT / "prepare.py")
     profile_source = source / PROFILE_ROOT / profile
-    roots = assembler.read_roots(profile_source / "packages.txt", assembler.read_versions(versions),
-                                 source / PROFILE_ROOT / "packs")
+    # Foundation, the image below the profile, has packages of its own.
+    roots = {key for recipe in ("foundation", profile) for key in assembler.read_roots(
+        source / PROFILE_ROOT / recipe / "packages.txt", assembler.read_versions(versions), source / PROFILE_ROOT / "packs")}
     pending = [by_package[key]["path"] for key in roots if key in by_package]
     pending.append((FOUNDATION / "Elsa.Foundation.Host.csproj").as_posix())
     selected = set()
@@ -169,7 +170,7 @@ def build(repo, profile, platform, output_root, env):
     docker = ("docker", "build", "--platform", platform)
     encoded_versions = base64.b64encode(gzip.compress(versions.read_bytes(), mtime=0)).decode("ascii")
     print("Building Foundation from the local source snapshot with the generated package versions.", flush=True)
-    run(*docker, "--build-arg", f"ELSA_PACKAGE_VERSIONS={encoded_versions}", "-f",
+    run(*docker, "--build-arg", f"ELSA_PACKAGE_VERSIONS={encoded_versions}", "--build-context", f"packagefeed={feed}", "-f",
         FOUNDATION / "Dockerfile", "-t", foundation, ".", cwd=source, echo=False, env=env)
     run(*docker, "--build-arg", f"FOUNDATION_IMAGE={foundation}", "--build-context",
         f"versions={versions_dir}", "-f", PROFILE_ROOT / "builder.Dockerfile", "-t", builder, ".", cwd=source, env=env)
