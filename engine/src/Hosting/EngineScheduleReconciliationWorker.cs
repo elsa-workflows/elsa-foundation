@@ -74,12 +74,8 @@ internal sealed class EngineScheduleReconciliationWorker
 
     internal IScheduleOccurrenceAcceptor CreateAcceptor() =>
         new EngineScheduleOccurrenceAcceptor(_controlScope, _actors, _readScheduleClock, (occurrence, material, attemptDeadline, readClock, token) =>
-            WithRuntimeAsync(services =>
-            {
-                var store = services.GetRequiredService<IRuntimeScheduleOccurrenceStore>();
-                return material is null ? store.TryAcceptAttemptAsync(occurrence, attemptDeadline, readClock, token) :
-                    store.TryAcceptSelectedAttemptAsync(occurrence, material, attemptDeadline, readClock, token);
-            }), TryHandoffAsync);
+            WithRuntimeAsync(services => services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
+                .TryAcceptSelectedAttemptAsync(occurrence, material, attemptDeadline, readClock, token)), TryHandoffAsync);
 
     private ValueTask<RuntimeScheduleAttemptOutcome> TryHandoffAsync(ScheduleOccurrence job,
         RuntimeScheduleOccurrence origin, string continuity, DateTimeOffset attemptDeadline,
@@ -101,12 +97,11 @@ internal sealed class EngineScheduleReconciliationWorker
                 services.GetRequiredService<IPersistenceAccessContextAccessor>(), _clock, token,
                 services.GetService<Elsa.Activities.IActivityRegistry>(), services.GetRequiredService<IRuntimePersistenceModeResolver>().Resolve);
             if (header?.Authority is not { } authority ||
-                EngineScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors, out _, out var material) is not { } successor ||
-                material is null)
+                EngineScheduleAuthority.ReadOffer(job with { Authority = authority }, _controlScope, _actors) is not { } successor)
                 return RuntimeScheduleAttemptOutcome.Retry;
 
             return await services.GetRequiredService<IRuntimeScheduleOccurrenceStore>()
-                .TryHandoffSelectedAttemptAsync(origin, successor, material, continuity, attemptDeadline, readClock, token);
+                .TryHandoffSelectedAttemptAsync(origin, successor.Occurrence, successor.Material, continuity, attemptDeadline, readClock, token);
         });
 
     internal async Task RunAsync(CancellationToken token)
@@ -225,7 +220,7 @@ internal sealed class EngineScheduleReconciliationWorker
             return;
         }
         var start = EngineScheduleAuthority.ReadPinnedStart(occurrence.PinnedStart, _actors.Tenant, occurrence.Executable,
-            occurrence.TriggerNode, occurrence.ScheduleKey) ?? throw new InvalidDataException("A committed occurrence has an invalid pinned workflow start.");
+            occurrence.TriggerNode, occurrence.ScheduleKey)?.Start ?? throw new InvalidDataException("A committed occurrence has an invalid pinned workflow start.");
         var result = await _provider.AdmitOccurrenceAsync(occurrence, start, token);
         if (result.Reason == RefusalReason.AlreadyRunning)
         {
