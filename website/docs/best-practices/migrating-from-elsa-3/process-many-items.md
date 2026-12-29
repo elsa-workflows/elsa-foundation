@@ -65,7 +65,7 @@ Then list the jobs: what each job selects, what it does for each item, its sched
 
 - Cron and Timer convert, as start triggers only. The Cron expression must be a literal. The converter refuses an expression (`ELS3-ACTIVITY-VALUE-OUTSIDE-CONTRACT`), and it refuses a missing or blank value (`ELS3-ACTIVITY-NULL-UNCONVERTIBLE`). A Timer interval must be a positive literal.
 - Several start triggers stay in one flowchart. A run starts at the trigger that fired. The converter refuses a start trigger in a place where a run cannot begin (`ELS3-ACTIVITY-GRAPH-START-TRIGGER-MISPLACED`).
-- The converter keeps the built-in activation strategies: singleton, correlated singleton and correlation. It refuses a custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`).
+- The converter keeps the built-in activation strategies: singleton, correlated singleton and correlation. It gives a warning (`ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER`), because Elsa 4 also applies the strategy to dispatched runs. It refuses a custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`).
 - BulkDispatchWorkflows converts. Each conversion gives a warning about the limits (`ELS3-BEHAVIOUR-BULK-DISPATCH-CAPPED`) and about what a child receives (`ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS`).
 - A branch that writes a variable declared outside the activity gets `ELS3-BEHAVIOUR-BULK-DISPATCH-OUTER-WRITE`.
 - The converter refuses a branch that reads the result of the child (`ELS3-ACTIVITY-BULK-DISPATCH-CHILD-RESULT-READ`). It also refuses a target that is not in the import and not published (`ELS3-ACTIVITY-BULK-DISPATCH-TARGET-UNKNOWN`).

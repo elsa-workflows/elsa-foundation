@@ -1444,7 +1444,7 @@
         {
           "name": "\"Open job run\" with the outcomes Opened and Already running, and a job run record behind it",
           "kind": "Activity",
-          "neededWhen": "Two runs of one job overlap. Or a job depends on a setting that allows one run at a time"
+          "neededWhen": "Two runs of one job overlap. Or the process must act on a second start, and Singleton only refuses it"
         },
         {
           "name": "\"Record item result\", which stores the result with the job reference",
@@ -2039,7 +2039,7 @@
         "A warning exists for open incidents.",
         "A warning exists for parked runs.",
         "No faulted run of the workflow is older than the repair period in the description of the workflow.",
-        "For each faulted or cancelled run of the workflow, nobody started a second run for the same case by hand.",
+        "For each faulted or cancelled run of the workflow, only the operator started a new run for the same case, after the repair.",
         "The operator holds `workflows/runtime:manage`.",
         "The operator does not hold the right to publish."
       ]
@@ -2301,7 +2301,7 @@
         "After every wait, the workflow reads again the values that can change.",
         "The run holds no reservation while it waits.",
         "No run is older than the longest duration that the deadlines of the workflow allow.",
-        "Nobody started a second run for a case whose first run stopped on a fault.",
+        "Only the operator started a new run for a case whose first run stopped on a fault, after the repair.",
         "For every change of the process, the release note says what happens to runs in flight."
       ]
     }

@@ -79,7 +79,7 @@ flowchart LR
 
 ## Elsa 4 capabilities used
 
-- **Correlation id**: the run gets it when **Dispatch Workflow** starts it, from the step or from the caller, when a start through the runtime API or an event gives one, or from **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** or a Run JavaScript step. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
+- **Correlation id**: **Dispatch Workflow** gives one to the run that it starts, from the step or from the caller. A start through the runtime API or an event can also give one. In a run, **[Set Correlation Id](../reference/activities/primitives/set-correlation-id.md)** or a Run JavaScript step sets it. Dispatched workflows get it unless they get another one. You can see it on the run and filter the list of runs on it.
 - **Correlation id on a start through the runtime API**: the caller gives the correlation id in the start request.
 - **Workflow instance parameters**: an expression declares a parameter that reads the correlation id or the id of the run. The correlation id is empty if the run has none.
 - **Variables**: typed values that you declare on the workflow.
@@ -88,7 +88,7 @@ flowchart LR
 - **Lost-update warning**: the host reports a lost update on the step when a write replaces a newer value.
 - **Variable changes per step**: when the workflow records values, the inspection of a step lists the variables that it changed. The Variables tab of a run shows the current values. If a write replaces a newer value, the step gets a warning that names both writers.
 - **Run history**: the steps that ran and their order.
-- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run records them without this setting. The host withholds secrets and sensitive values. An Ephemeral run never records inputs and outputs.
 
 ## Checks
 

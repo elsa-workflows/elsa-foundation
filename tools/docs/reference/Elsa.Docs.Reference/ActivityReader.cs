@@ -58,6 +58,7 @@ internal static class ActivityReader
     public static IReadOnlyList<ActivityEntry> ReadAll()
     {
         var registrations = EngineRules.Load();
+        RequireUniqueKeys(registrations.Select(registration => registration.Descriptor.Type));
         var byKey = registrations.ToDictionary(registration => registration.Descriptor.Type, StringComparer.Ordinal);
         var source = new ClrActivityReconciliationSource(Microsoft.Extensions.Options.Options.Create(new ClrReconciliationOptions()), new ActivityRegistry(registrations));
         var entries = source.Read(CancellationToken.None).GetAwaiter().GetResult()
@@ -65,14 +66,19 @@ internal static class ActivityReader
             .Concat(BuiltIns().Select(FromBuiltIn))
             .ToArray();
 
-        var duplicates = entries.GroupBy(entry => entry.TypeKey, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
-        if (duplicates.Length > 0)
-            throw new GeneratorException($"More than one activity declares the type key(s) {string.Join(", ", duplicates)}.");
+        RequireUniqueKeys(entries.Select(entry => entry.TypeKey));
 
         return entries
             .OrderBy(entry => entry.Category, StringComparer.Ordinal)
             .ThenBy(entry => entry.DisplayName, StringComparer.Ordinal)
             .ToArray();
+    }
+
+    private static void RequireUniqueKeys(IEnumerable<string> keys)
+    {
+        var duplicates = keys.GroupBy(key => key, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
+        if (duplicates.Length > 0)
+            throw new GeneratorException($"More than one activity declares the type key(s) {string.Join(", ", duplicates)}.");
     }
 
     // The provider of the engine's own steps is internal to the design API.
@@ -106,6 +112,9 @@ internal static class ActivityReader
             var shown = studioDefault is "[]" or "{}" ? null : studioDefault ?? engineDefault;
             if (shown is null && descriptor.Background is { DefaultTimeoutMilliseconds: > 0 } background && background.TimeoutInput == input.ReferenceKey)
                 shown = EngineRules.Duration(background.DefaultTimeoutMilliseconds);
+            // Publication refuses a required input without a value, so what its class starts with is never used.
+            if (input.IsRequired && studioDefault is null)
+                shown = null;
             if (Differs(studioDefault, engineDefault))
                 findings.Add($"Input **{input.DisplayName}** (`{input.ReferenceKey}`): Studio fills in `{studioDefault}`; its class starts with `{engineDefault}`.");
             return new InputEntry(

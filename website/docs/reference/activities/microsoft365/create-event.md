@@ -15,8 +15,8 @@
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
 | Subject | `Subject` | String | No |  | Requires Calendars.ReadWrite. |
-| Start | `Start` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` |  |
-| End | `End` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` |  |
+| Start | `Start` | DateTimeOffset | Yes |  |  |
+| End | `End` | DateTimeOffset | Yes |  |  |
 | Time zone | `TimeZone` | String | No |  | Windows or IANA time zone. Default UTC. Start and End are converted into this zone before they are sent. |
 | Body | `Body` | String | No |  |  |
 | Location | `Location` | String | No |  |  |

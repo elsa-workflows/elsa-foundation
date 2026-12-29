@@ -49,7 +49,7 @@ Then ask the owners of the calling systems one question: what do you do when you
 ## What the converter does
 
 - The Elsa 3 activity that sets the correlation id converts to Set Correlation Id. A script call `getCorrelationId()` converts to a read of the correlation id of the run.
-- The converter keeps the built-in activation strategies: singleton, correlated singleton and correlation. It refuses a custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`).
+- The converter keeps the built-in activation strategies: singleton, correlated singleton and correlation. It gives a warning (`ELS3-BEHAVIOUR-ACTIVATION-STRATEGY-LIMITS-DIFFER`), because Elsa 4 also applies the strategy to dispatched runs. It refuses a custom activation strategy (`ELS3-ACTIVITY-WORKFLOW-OPTION-UNSUPPORTED`).
 - If Dispatch Workflow has an empty correlation id, it gives the child the correlation id of the parent. A converted bulk dispatch without a correlation function does the same. The warning `ELS3-BEHAVIOUR-BULK-DISPATCH-ITEM-INPUTS` names this difference.
 - The converter adds no idempotency key and no business check. Callers must start to send a key.
 - The conversion does not apply the practice.

@@ -97,7 +97,7 @@ When you ask for a recording activity, give the list of business events and the 
 ## Elsa 4 capabilities used
 
 - **Run timeline**: every run keeps the order of its steps, their times and their status.
-- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run records them without this setting. The host withholds secrets and sensitive values. An Ephemeral run never records inputs and outputs.
 - **Incidents**: the failures of a run and their state.
 - **Variable changes per step**: when the workflow records values, the inspection of a step lists the variables that it changed. The Variables tab of a run shows the current values. If a write replaces a newer value, the step gets a warning that names both writers.
 - **User task history**: person, operation, action and time.

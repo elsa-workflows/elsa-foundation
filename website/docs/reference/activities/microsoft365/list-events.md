@@ -14,8 +14,8 @@
 
 | Input | Key | Type | Required | Default when not set | Description |
 |---|---|---|---|---|---|
-| Start date time | `StartDateTime` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` | calendarView start, converted to UTC. Requires Calendars.Read. |
-| End date time | `EndDateTime` | DateTimeOffset | Yes | `"0001-01-01T00:00:00+00:00"` | calendarView end, converted to UTC. |
+| Start date time | `StartDateTime` | DateTimeOffset | Yes |  | calendarView start, converted to UTC. Requires Calendars.Read. |
+| End date time | `EndDateTime` | DateTimeOffset | Yes |  | calendarView end, converted to UTC. |
 | Top | `Top` | Int32? | No |  | Page size (1-999). Default 50. |
 | Max items | `MaxItems` | Int32? | No |  | How many events to collect across @odata.nextLink pages. Default 100. |
 | User id | `UserId` | String | No |  | User id or UPN for a shared calendar the signed-in user can access. Default /me. |

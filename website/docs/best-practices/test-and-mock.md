@@ -101,7 +101,7 @@ When you ask for a stand-in, give the system and the operations that the workflo
 
 ## Elsa 4 capabilities used
 
-- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run records them without this setting. The host withholds secrets and sensitive values. An Ephemeral run never records inputs and outputs.
 - **Test Run**: runs the draft from the designer without publication. The run is temporary and is not in the list of normal runs. You cannot schedule it or start it as a published workflow.
 - **Send HTTP test request**: calls a published endpoint from the designer and shows the real response.
 - **Runtime API**: starts a published workflow with inputs and an idempotency key (not for an Ephemeral workflow), and returns the id of the run. It reads the status of a run. It reads the history of the run per completed activity.

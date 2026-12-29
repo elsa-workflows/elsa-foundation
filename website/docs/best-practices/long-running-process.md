@@ -43,7 +43,7 @@ The persistence mode decides how frequently the host saves, or commits, the data
 |---|---|---|
 | **Durable** | After every activity | A process with people in it, and a process in which a repeat after a crash must be as rare as possible. A step that writes still needs an operation key |
 | **Balanced** | At every wait, fault and completion, and after a number of activities. After a crash, the activities since the last save run again | A process in which it is safe to repeat each step |
-| **Ephemeral** | At every long wait, fault and completion. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. In this mode, a **Create User Task** step faults, the host refuses an Event start, and a standalone trigger does not start the workflow |
+| **Ephemeral** | At a fault and at a long wait. Also from the moment that the run starts background work or a child run, or uses an event. A run that completes in memory leaves no record. A short wait stays in memory for up to 5 seconds | Short runs that need no history. Not for a process that waits. In this mode, a **Create User Task** step faults, the host refuses an Event, Timer or Cron start, and a standalone trigger does not start the workflow |
 
 ## Why
 
@@ -60,19 +60,19 @@ The persistence mode decides how frequently the host saves, or commits, the data
 3. **The run holds nothing across a wait**: no reservation, no token, no open result of another system that can change. See [Protect an entity from concurrent change](protect-an-entity.md).
 4. **After every wait, read again the values that can have changed.** Read them from the owning system with the reference that you kept.
 5. **A run keeps the version that it started with.** A new published version changes only new runs. Before each change, decide what happens to the runs in flight. See [Change a process that has runs in flight](change-a-running-process.md).
-6. **A fault in a long run goes to the operator, not to a second run.** The run keeps its history and its incident. The operator decides how the run continues. See [Operate and recover runs](operate-and-recover.md).
+6. **A fault in a long run goes to the operator, not to a second run.** The run keeps its history and its incident. The operator decides if the run can continue or the case starts again. See [Operate and recover runs](operate-and-recover.md).
 
 ## In the workflow
 
 1. Draw each point where the process depends on another party as a wait. Use an event, a call-back, a task for a person or a Delay. See [Wait for something outside the workflow](wait-for-an-event.md) and [Hand a case to a person and continue](people-in-the-process.md).
-2. Open the **Properties** of the workflow. Choose the **Persistence mode**: **Durable**, **Balanced** or **Ephemeral**, as in the table above. In every mode, the host saves a fault, a completion and a long wait. In Ephemeral, a short wait stays in memory for up to 5 seconds, a **Create User Task** step faults, the host refuses an Event start, and a standalone trigger does not start the workflow. The mode is part of the published version. A run keeps the mode that it started with.
+2. Open the **Properties** of the workflow. Choose the **Persistence mode**: **Durable**, **Balanced** or **Ephemeral**, as in the table above. In every mode, the host saves a fault and a long wait. In Ephemeral, a run that completes in memory leaves no record. A short wait stays in memory for up to 5 seconds, a **Create User Task** step faults, the host refuses an Event, Timer or Cron start, and a standalone trigger does not start the workflow. The mode is part of the published version. A run keeps the mode that it started with.
 3. After every wait, read again the values that can have changed. Read them from the owning system with the reference that you kept. Do not trust a copy from before the wait.
 4. Keep the variables few and small. The host writes the data of the run at every save.
 5. Give every wait a deadline path. A run without one can stay open for ever.
 6. Before a wait, release what you hold. After the wait, take it again. The order is: finish the reserved part, release, wait, reserve again.
 7. Put the reason for the chosen persistence mode in the description of the workflow.
 
-**When a run stops on a fault:** do not start a second run for the same case yourself. The first run did part of the work already. The operator opens the [incidents](../glossary.md#incident) of the run. The operator reads the suggested next step and uses the recovery actions of the host. See [Operate and recover runs](operate-and-recover.md) and [Tell failure from rejection](fail-and-reject.md).
+**When a run stops on a fault:** do not start a second run for the same case yourself. The first run did part of the work already. The operator opens the [incidents](../glossary.md#incident) of the run. The operator reads the suggested next step and uses the recovery actions of the host. If the run has ended, the operator checks what it did and starts the case again. See [Operate and recover runs](operate-and-recover.md) and [Tell failure from rejection](fail-and-reject.md).
 
 **When the process changes** while runs are open, see [Change a process that has runs in flight](change-a-running-process.md).
 
@@ -108,5 +108,5 @@ A run needs no building block to stay alive. These building blocks keep it healt
 - [ ] After every wait, the workflow reads again the values that can change.
 - [ ] The run holds no reservation while it waits.
 - [ ] No run is older than the longest duration that the deadlines of the workflow allow.
-- [ ] Nobody started a second run for a case whose first run stopped on a fault.
+- [ ] Only the operator started a new run for a case whose first run stopped on a fault, after the repair.
 - [ ] For every change of the process, the release note says what happens to runs in flight.

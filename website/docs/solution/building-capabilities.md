@@ -280,7 +280,7 @@ The tables below come from the "Building blocks" section of every page. Each tab
 |---|---|---|
 | A selection activity per source, which returns a batch of at most 1,000 item keys and the outcome "No more items" | Activity | A script in the job workflow moves a page number or a cursor forward |
 | A selection that marks the items it gives out, or that selects by a state that the per-item workflow changes | Activity | A second run takes the same items as the first |
-| "Open job run" with the outcomes Opened and Already running, and a job run record behind it | Activity | Two runs of one job overlap. Or a job depends on a setting that allows one run at a time |
+| "Open job run" with the outcomes Opened and Already running, and a job run record behind it | Activity | Two runs of one job overlap. Or the process must act on a second start, and Singleton only refuses it |
 | "Record item result", which stores the result with the job reference | Activity | The job workflow adds results to a list variable after every item |
 | "Summarise job run", which returns the totals for a job reference | Activity | The only report of a job is "started" |
 | Standalone triggers in the host, with permissions for who may manage, enable and pause them | Host setting | A script reads a schedule or an "enabled" flag from a setting. Or a schedule is far in the future to mean "off" |

@@ -466,7 +466,7 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] A warning exists for open incidents.
 - [ ] A warning exists for parked runs.
 - [ ] No faulted run of the workflow is older than the repair period in the description of the workflow.
-- [ ] For each faulted or cancelled run of the workflow, nobody started a second run for the same case by hand.
+- [ ] For each faulted or cancelled run of the workflow, only the operator started a new run for the same case, after the repair.
 - [ ] The operator holds `workflows/runtime:manage`.
 - [ ] The operator does not hold the right to publish.
 
@@ -530,5 +530,5 @@ Some checks need no judgement. A script that reads the definitions can find:
 - [ ] After every wait, the workflow reads again the values that can change.
 - [ ] The run holds no reservation while it waits.
 - [ ] No run is older than the longest duration that the deadlines of the workflow allow.
-- [ ] Nobody started a second run for a case whose first run stopped on a fault.
+- [ ] Only the operator started a new run for a case whose first run stopped on a fault, after the repair.
 - [ ] For every change of the process, the release note says what happens to runs in flight.

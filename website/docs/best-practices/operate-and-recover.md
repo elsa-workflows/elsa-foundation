@@ -20,7 +20,7 @@ Elsa does not do this for you: nobody gets a message when a run faults, and nobo
 
 ## Practice
 
-**The activity retries a technical failure, not the diagram. If the retry does not help, the run stops with an incident. A named team repairs the cause, and the same run continues. The caller does not send the request again.**
+**The activity retries a technical failure, not the diagram. If the retry does not help, the run stops with an incident. A named team repairs the cause. Then the operator recovers the run, or starts the case again if the run has ended. The caller does not send the request again.**
 
 ```mermaid
 flowchart LR
@@ -28,13 +28,13 @@ flowchart LR
     B -->|Yes| C[Run goes on.<br/>Nothing to see in the diagram]
     B -->|No| D[Fault: the run stops<br/>with an incident]
     D --> E[The operator sees it<br/>and repairs the cause]
-    E --> F[Operator retries or recovers<br/>the same run]
+    E --> F[Operator recovers the run,<br/>or starts the case again]
     F --> C
 ```
 
 | Situation | Use |
 |---|---|
-| Later steps depend on the failed step | Incident strategy **Fault**: the run waits for the operator at the step that failed |
+| Later steps depend on the failed step | Incident strategy **Fault**: the run ends as Faulted at the step that failed, with an incident |
 | The remaining work does not depend on the failed step | Incident strategy **Continue with incidents** |
 | The case must end for a business reason | A business path in the diagram, such as "Withdraw application" |
 | A run must stop, and the workflow has no business path for it | **Cancel run** by an operator |
@@ -52,7 +52,7 @@ flowchart LR
 1. **The activity or the host sets the number of attempts and the timeouts.** Do not draw a loop, a counter or a Delay to retry a call.
 2. **A failure that a retry did not solve is a fault.** The run stops where it failed and keeps the work that it did. See [Tell failure from rejection](fail-and-reject.md).
 3. **Each incident has an owner.** A named team looks at open incidents each working day. The team knows what to do for each fault code.
-4. **Recover a run. Do not replace it.** The operator repairs the cause and retries the failed step in the same run. A new request for the same case is the last choice.
+4. **Recover a run if the host offers it.** The operator repairs the cause first. If the run ended as Faulted, only the operator starts the case again.
 5. **Each step can run a second time without harm.** Recovery repeats steps. See [Survive a repeated request](repeat-safely.md).
 6. **A business path ends a case. Cancel stops a run.** Do not delete a run to stop it.
 
@@ -68,14 +68,14 @@ The [workflow engineer](../glossary.md#workflow-engineer):
 6. Before you depend on recovery, make each step safe to repeat. A write carries an [operation key](../glossary.md#operation-key) that the other system recognises. See [Survive a repeated request](repeat-safely.md).
 7. Put writes that a later failure must undo in a **Compensation Scope**. See [Undo partial work](undo-partial-work.md).
 8. Give a long workflow its own business path to stop a case, for example "Withdraw application". To end a case is a business decision, so it belongs in the diagram. See [Keep a process alive for days or months](long-running-process.md).
-9. In the description of the workflow, write who owns its incidents and how soon the team repairs an incident. Also write what the caller gets as an answer while a run waits for repair.
+9. In the description of the workflow, write who owns its incidents and how soon the team repairs an incident. Also write what the caller gets as an answer until the case is repaired.
 
 The operator:
 
-1. Open the list of runs each working day. Use **Needs attention**. Or, under **More filters**, set **Status** to Faulted.
+1. Open the list of runs each working day. Use **Needs attention**. Or set the filter **Status** to Faulted.
 2. Open the run. The **Timeline** shows the committed steps. The **Issues** tab lists the incidents. **Open incident details** shows a next step, the message and the technical details.
 3. Repair the cause first: the system that was not available, the connection or the data.
-4. If the incident offers **Retry**, use it. It does so for a failed item of **Bulk Dispatch Workflows** with **Retry failed items** on. Any other fault ends the run: start the case again, or complete it by hand.
+4. If the incident offers **Retry**, use it. It does so for a failed item of **Bulk Dispatch Workflows** with **Retry failed items** on. With the incident strategy **Fault**, any other fault ends the run. Check which writes that run did. Then start the case again, or complete it by hand.
 5. A compensation that waits for a person offers **Retry**, **Resolve…** and **Abandon recovery…**. Give a reason for each. The reason stays on the run.
 6. If a run shows "This run is parked", choose **Recover**.
 7. A running or suspended run must sometimes stop. To stop it, choose **Cancel run** in the header of the run. Or choose it in the row menu of the Runs list. Then confirm.
@@ -141,6 +141,6 @@ When you ask for a connector activity, say which failures of the system can pass
 - [ ] A warning exists for open incidents.
 - [ ] A warning exists for parked runs.
 - [ ] No faulted run of the workflow is older than the repair period in the description of the workflow.
-- [ ] For each faulted or cancelled run of the workflow, nobody started a second run for the same case by hand.
+- [ ] For each faulted or cancelled run of the workflow, only the operator started a new run for the same case, after the repair.
 - [ ] The operator holds `workflows/runtime:manage`.
 - [ ] The operator does not hold the right to publish.

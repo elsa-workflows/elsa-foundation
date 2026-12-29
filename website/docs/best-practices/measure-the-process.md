@@ -101,7 +101,7 @@ When you ask for the business dataset, give the questions of the owner and the f
 
 - **Run status and times**: every run has a status, a start time, a completion time, a run kind and a correlation id.
 - **Runs**: the list of runs with filters for status, correlation and date.
-- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run always records them. The host withholds secrets and sensitive values. An Ephemeral run records nothing.
+- **Recorded step values and outcomes**: the outcome of each step in the inspection of a run. The inspection also shows its inputs and outputs if you turn on value recording in the **Properties** of the workflow. A Test Run records them without this setting. The host withholds secrets and sensitive values. An Ephemeral run never records inputs and outputs.
 - **Timeline and activity inspection**: started, completed, faulted and cancelled events per step, with their times. Each event also shows the place of the step inside blocks and reusable activities.
 - **Workflow run health**: a Studio widget with counts and failure share per period. It does not count incidents.
 - **Dashboards and Questions**: saved, shared queries over the kept runs, and over any dataset that a module adds.
