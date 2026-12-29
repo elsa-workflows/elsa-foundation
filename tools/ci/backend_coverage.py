@@ -224,6 +224,7 @@ def inventory(head: str, base: str | None = None) -> dict:
         findings = [item for item in findings if item not in previous.findings]
     packages = {name: package | {"uses": sorted(package["uses"])} for name, package in current.packages.items()}
     return dict(mode="change" if previous else "full", base=previous.commit if previous else None,
+                previousProjects=previous.projects if previous else None,
                 studio=dict(packages=packages, affectedTests=studio_tests),
                 head=current.commit, files=current.files, projects=current.projects, selected=sorted(selected),
                 findings=sorted(findings, key=lambda row: (row["path"], row["rule"])))
@@ -273,6 +274,166 @@ def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
     return incomplete
 
 
+def names(value, *, empty=False) -> bool:
+    return (isinstance(value, list) and (empty or bool(value))
+            and all(text(name) and name != "*" for name in value) and len(value) == len(set(value)))
+
+
+def project_history(report: dict, changes: dict) -> dict[str, list[str]]:
+    before, after = report["previousProjects"], report["projects"]
+    if not isinstance(changes, dict) or changes.keys() - before.keys():
+        raise ValueError("Project changes must name a project in the previous inventory")
+    successors = {}
+    predecessors = {path: [] for path in after}
+    for path in sorted(before):
+        if path not in changes:
+            if path not in after:
+                raise ValueError(f"{path}: missing move or retirement evidence")
+            targets = [path]
+        else:
+            change = changes[path]
+            if not isinstance(change, dict) or not text(change.get("proof")) or not names(change.get("to"), empty=True):
+                raise ValueError(f"{path}: invalid project mapping or missing proof")
+            targets = sorted(change["to"])
+            if not targets and not text(change.get("reason")):
+                raise ValueError(f"{path}: missing retirement reason")
+            if path in after and path not in targets:
+                raise ValueError(f"{path}: cannot retire a project still in the tree")
+        successors[path] = targets
+        for target in targets:
+            if target not in after:
+                raise ValueError(f"{path}: missing successor {target}")
+            predecessors[target].append(path)
+
+    for path, sources in predecessors.items():
+        after[path]["predecessors"] = sources
+    report["addedProjects"] = sorted(path for path, sources in predecessors.items() if not sources)
+    report["retiredProjects"] = sorted(path for path, targets in successors.items() if not targets)
+    report["projectChanges"] = changes
+    return successors
+
+
+@dataclass
+class Case:
+    project: str
+    name: str
+    skipped: bool
+    observations: set[tuple[str, str, str]]
+
+
+def test_inventory(projects: dict, suites: dict, commit: str) -> dict[str, Case]:
+    # Preserve the individual display names and parameters. CI's method-level retry list folds theory cases.
+    expected = {path for path, info in projects.items() if info["test"] and info.get("solution") != "template"}
+    if not isinstance(suites, dict) or expected != suites.keys():
+        missing = expected ^ suites.keys() if isinstance(suites, dict) else expected
+        raise ValueError(f"{commit}: inconsistent test inventory for {sorted(missing)}")
+    cases = {}
+    for project, suite in sorted(suites.items()):
+        if (not isinstance(suite, dict) or suite.get("status") != "passed"
+                or not text(suite.get("proof")) or not names(suite.get("cases"))
+                or type(suite.get("count")) is not int or len(suite["cases"]) != suite["count"]
+                or not names(suite.get("skipped", []), empty=True) or not isinstance(suite.get("observations", []), list)):
+            raise ValueError(f"{project}: invalid or incomplete test discovery at {commit}")
+        skipped = set(suite.get("skipped", []))
+        if not skipped.issubset(suite["cases"]):
+            raise ValueError(f"{project}: skipped case missing from discovery at {commit}")
+        for name in suite["cases"]:
+            cases[f"{project}::{name}"] = Case(project, name, name in skipped, set())
+        for item in suite.get("observations", []):
+            if (not isinstance(item, dict) or not names(item.get("cases"))
+                    or not all(text(item.get(key)) for key in ("risk", "input", "assertion"))):
+                raise ValueError(f"{project}: invalid test observation at {commit}")
+            for name in item["cases"]:
+                key = f"{project}::{name}"
+                if key not in cases:
+                    raise ValueError(f"{key}: no such case at {commit}")
+                cases[key].observations.add((item["risk"], item["input"], item["assertion"]))
+    return cases
+
+
+def removed_cases(before: dict[str, Case], after: dict[str, Case], successors: dict, moves: dict) -> set[str]:
+    if not isinstance(moves, dict) or moves.keys() - before.keys():
+        raise ValueError("A test move must name an original test")
+    lost, retained = set(), set()
+    for identity, case in sorted(before.items()):
+        candidates = [f"{project}::{case.name}" for project in successors[case.project]]
+        if identity in moves:
+            move = moves[identity]
+            if (not isinstance(move, dict) or not text(move.get("proof")) or not text(move.get("to"))
+                    or move["to"] not in after or after[move["to"]].project not in successors[case.project]):
+                raise ValueError(f"{identity}: invalid move, missing target or missing proof")
+            candidates = [move["to"]]
+        matches = [key for key in candidates if key in after and (case.skipped or not after[key].skipped)
+                   and case.observations <= after[key].observations]
+        if not matches:
+            if identity in moves:
+                raise ValueError(f"{identity}: move loses test coverage")
+            lost.add(identity)
+        elif len(matches) > 1 or matches[0] in retained:
+            raise ValueError(f"{identity}: ambiguous test move, identify the surviving case")
+        else:
+            retained.add(matches[0])
+    return lost
+
+
+def retirement_gaps(groups: list, removed: set[str], before: dict, after: dict) -> list[str]:
+    if not isinstance(groups, list):
+        raise ValueError("Expected a list of retirement records")
+    gaps, accounted = [], set()
+    for group in groups:
+        if (not isinstance(group, dict) or not text(group.get("behavior")) or not text(group.get("proof"))
+                or not names(group.get("removed"))):
+            gaps.append("A retirement needs a behavior, explicit case names and proof")
+            continue
+        behavior = group["behavior"]
+        cases = set(group["removed"])
+        unexpected = cases - (removed - accounted)
+        if unexpected:
+            gaps.append(f"{behavior}: repeated or unremoved cases {sorted(unexpected)}")
+            continue
+        accounted.update(cases)
+        for key in sorted(cases):
+            if not before[key].observations:
+                gaps.append(f"{key}: missing original risk, input and assertion")
+        if "decision" in group:
+            if not text(group["decision"]) or "survivors" in group:
+                gaps.append(f"{behavior}: provide either surviving cases or an explicit retirement decision")
+            continue
+        if not names(group.get("survivors")):
+            gaps.append(f"{behavior}: missing surviving proof or retirement decision")
+            continue
+        covered = set()
+        for key in sorted(group["survivors"]):
+            if key not in after or after[key].skipped:
+                gaps.append(f"{behavior}: missing or skipped survivor {key}")
+            else:
+                covered.update(after[key].observations)
+        for key in sorted(cases):
+            for risk, value, assertion in sorted(before[key].observations - covered):
+                gaps.append(f"{key}: no surviving proof for {risk}, {value}, {assertion}")
+    return gaps + [f"{key}: uncovered removal" for key in sorted(removed - accounted)]
+
+
+def reconcile(report: dict, evidence: dict) -> list[str]:
+    if not same_revision(report, evidence) or not isinstance(evidence.get("tests"), dict):
+        return ["Missing or stale test inventories for this comparison"]
+    try:
+        successors = project_history(report, evidence.get("projectChanges", {}))
+        base, head = report["base"], report["head"]
+        before = test_inventory(report["previousProjects"], evidence["tests"].get(base), base)
+        after = test_inventory(report["projects"], evidence["tests"].get(head), head)
+        report["testMoves"] = evidence.get("testMoves", {})
+        removed = removed_cases(before, after, successors, report["testMoves"])
+        report["removedTests"] = sorted(removed)
+        report["testProof"] = {commit: {path: suite["proof"] for path, suite in evidence["tests"][commit].items()}
+                               for commit in (base, head)}
+        report["retainedTestCount"] = len(before) - len(removed)
+        report["retirements"] = evidence.get("retirements", [])
+        return retirement_gaps(report["retirements"], removed, before, after)
+    except ValueError as error:
+        return [str(error)]
+
+
 def run_layout(report: dict) -> dict:
     command = [sys.executable, str(Path(__file__).with_name("module_layout.py")), "--json", "--head", report["head"]]
     command.extend(["--base", report["base"]] if report["base"] else ["--full"])
@@ -307,6 +468,8 @@ def main(args=None) -> int:
         report = inventory(head, base)
         evidence = json.loads(options.evidence[0].read_text(encoding="utf-8")) if options.evidence else {}
         report["incomplete"] = producer_results(report, run_layout(report), evidence)
+        if report["mode"] == "change":
+            report["incomplete"].extend(reconcile(report, evidence))
         report["findings"].sort(key=lambda row: (row["path"], row["rule"], row.get("subject", "")))
     except (ValueError, OSError, subprocess.CalledProcessError, test_tiers.ManifestError) as error:
         report["incomplete"] = [str(error)]

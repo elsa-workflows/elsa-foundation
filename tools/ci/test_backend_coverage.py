@@ -247,12 +247,44 @@ class InventoryTests(unittest.TestCase):
             self.assertEqual(2, coverage.main(["--full", "--head", head, "--json"]))
         self.assertIn("tier", json.loads(output.getvalue())["incomplete"][0])
 
+    def test_the_cli_follows_a_project_and_namespace_move_and_reports_a_lost_case(self):
+        target = "tests/Orders/New.csproj"
+        Path(SECOND).unlink()
+        tip = self.commit({target: TEST_PROJECT})
+        receipt = {"base": self.head, "head": tip, "mode": "change"}
+        evidence = receipt | {
+            "checks": {name: {"status": "passed", "proof": f"{name}.trx", "examined": 1} for name in coverage.CHECKS},
+            "projectChanges": {SECOND: {"to": [target], "proof": "review/moved"}},
+            "testMoves": {SECOND + "::Previous.read": {"to": target + "::Orders.read", "proof": "review/names"}},
+            "tests": {self.head: {SHARED: suite("keep"), SECOND: suite("Previous.read")},
+                      tip: {SHARED: suite("keep"), target: suite("Orders.read")}},
+        }
+        args = ["--base", self.head, "--head", tip, "--json", "--evidence", "tests.json"]
+        for lost in (False, True):
+            with self.subTest(lost=lost), mock.patch.object(coverage, "run_layout", return_value=receipt | {"findings": []}):
+                if lost:
+                    evidence["tests"][self.head][SECOND] = suite("Previous.read", "Previous.write")
+                Path("tests.json").write_text(json.dumps(evidence))
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    outcome = coverage.main(args)
+                report = json.loads(output.getvalue())
+                if lost:
+                    self.assertEqual(2, outcome)
+                    self.assertIn("Previous.write", " ".join(report["incomplete"]))
+                else:
+                    self.assertEqual(1, outcome)  # The unlisted project remains visible at its new location.
+                    self.assertEqual([SECOND], report["projects"][target]["predecessors"])
+                    self.assertEqual([], report["removedTests"])
+
     def test_the_complete_cli_distinguishes_open_and_clean_from_unexamined(self):
         for base, expected in ((self.base, 1), (self.head, 0)):
             receipt = {"base": base, "head": self.head, "mode": "change"}
             layout = receipt | {"findings": []}
             evidence = receipt | {"checks": {name: {"status": "passed", "proof": f"{name}.trx", "examined": 1}
                                              for name in coverage.CHECKS}}
+            current = {SHARED: suite("keep"), SECOND: suite("new")}
+            evidence["tests"] = {base: {SHARED: suite("keep")}, self.head: current}
             Path("results.json").write_text(json.dumps(evidence))
             output = io.StringIO()
             args = ["--base", base, "--head", self.head, "--json", "--evidence", "results.json"]
@@ -260,6 +292,143 @@ class InventoryTests(unittest.TestCase):
                     contextlib.redirect_stdout(output):
                 self.assertEqual(expected, coverage.main(args))
                 self.assertEqual(["clean", "open"][expected], json.loads(output.getvalue())["outcome"])
+
+
+def suite(*cases, observations=()):
+    return {"status": "passed", "proof": "results.trx", "count": len(cases), "cases": list(cases), "observations": list(observations)}
+
+
+def observation(case, provider, value="cancelled", assertion="no result committed"):
+    return {"cases": [case], "input": value, "assertion": assertion, "risk": provider}
+
+
+class ReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.base = "a" * 40
+        self.head = "b" * 40
+        self.report = {"base": self.base, "head": self.head, "mode": "change",
+                       "previousProjects": {SHARED: {"test": True}, CORE: {"test": False}},
+                       "projects": {SHARED: {"test": True}, CORE: {"test": False}}}
+        self.old = suite("cancel(1)", "cancel(2)", "keep", observations=[
+            observation("cancel(1)", "SQLite"), observation("cancel(2)", "PostgreSQL")])
+        self.new = suite("cancel_by_provider", "keep", observations=[
+            observation("cancel_by_provider", "SQLite"), observation("cancel_by_provider", "PostgreSQL")])
+        self.group = {"behavior": "Cancellation before storage", "proof": "review/11",
+                      "removed": [SHARED + "::cancel(1)", SHARED + "::cancel(2)"],
+                      "survivors": [SHARED + "::cancel_by_provider"]}
+        self.evidence = {"base": self.base, "head": self.head, "mode": "change",
+                         "tests": {self.base: {SHARED: self.old}, self.head: {SHARED: self.new}},
+                         "retirements": [self.group]}
+
+    def problems(self):
+        return "\n".join(coverage.reconcile(self.report, self.evidence))
+
+    def test_one_record_covers_both_providers_and_the_unchanged_test_needs_no_form(self):
+        self.assertEqual("", self.problems())
+        self.assertEqual(self.group["removed"], self.report["removedTests"])
+        self.assertEqual(1, self.report["retainedTestCount"])
+
+    def test_a_group_cannot_drop_a_case_or_name_every_case_with_a_wildcard(self):
+        self.group["removed"].pop()
+        self.assertIn("cancel(2)", self.problems())
+        self.group["removed"] = ["*"]
+        self.assertIn("cancel(1)", self.problems())
+
+    def test_surviving_proof_must_cover_the_actual_provider_input_and_assertion(self):
+        for key in ("risk", "input", "assertion"):
+            with self.subTest(key=key):
+                item = self.new["observations"][1]
+                prior = item[key]
+                item[key] = "different"
+                self.assertIn("PostgreSQL", self.problems())
+                item[key] = prior
+
+    def test_same_test_name_with_a_different_provider_still_loses_coverage(self):
+        self.evidence["tests"][self.head][SHARED] = self.old | {"observations": [
+            observation("cancel(1)", "MySQL"), observation("cancel(2)", "PostgreSQL")]}
+        self.evidence["retirements"] = []
+        self.assertIn("cancel(1)", self.problems())
+        self.assertNotIn(SHARED + "::cancel(2)", self.report["removedTests"])
+
+    def test_one_explicit_retirement_decision_can_remove_a_behavior(self):
+        self.group.pop("survivors")
+        self.assertIn("decision", self.problems())
+        self.group["decision"] = "The engine no longer supports cancelling this operation"
+        self.assertEqual("", self.problems())
+        self.group["proof"] = "  "
+        self.assertIn("proof", self.problems())
+
+    def test_unavailable_discovery_or_stale_proof_never_means_zero_removals(self):
+        for change in ({"head": self.base}, {"tests": {}}, {"tests": {self.head: {SHARED: self.new}}}):
+            with self.subTest(change=change):
+                self.assertTrue(coverage.reconcile(self.report, self.evidence | change))
+        for change in ({"status": "failed"}, {"count": 4}, {"cases": ["keep", "keep", "cancel(1)"]}, {"proof": ""},
+                       {"cases": []}, {"count": True}, {"cases": ["*"]}):
+            with self.subTest(change=change):
+                self.evidence["tests"][self.base][SHARED] = self.old | change
+                self.assertIn(SHARED, self.problems())
+
+    def test_skipped_or_unknown_cases_cannot_be_surviving_proof(self):
+        self.new["skipped"] = ["cancel_by_provider"]
+        self.assertIn("cancel_by_provider", self.problems())
+        self.group["survivors"] = [SHARED + "::missing"]
+        self.assertIn("missing", self.problems())
+
+    def test_duplicate_retirements_or_a_retained_case_in_a_group_are_errors(self):
+        self.evidence["retirements"].append(self.group)
+        self.assertIn("cancel(1)", self.problems())
+        self.evidence["retirements"].pop()
+        self.group["removed"].append(SHARED + "::keep")
+        self.assertIn("keep", self.problems())
+
+    def test_a_move_tracks_the_same_cases_once_even_when_the_project_splits(self):
+        self.report["projects"] = {SECOND: {"test": True}, FIRST: {"test": True}, ENGINE: {"test": False}}
+        self.evidence["tests"][self.head] = {SECOND: suite("keep"),
+            FIRST: suite("cancel(1)", "cancel(2)", observations=self.old["observations"])}
+        self.evidence["retirements"] = []
+        self.evidence["projectChanges"] = {
+            SHARED: {"to": [SECOND, FIRST], "proof": "review/split"},
+            CORE: {"to": [], "proof": "review/removal", "reason": "The standalone feature was retired"}}
+        self.assertEqual("", self.problems())
+        self.assertEqual([ENGINE], self.report["addedProjects"])
+        self.assertEqual([CORE], self.report["retiredProjects"])
+        self.assertEqual([SHARED], self.report["projects"][FIRST]["predecessors"])
+        self.assertEqual(3, self.report["retainedTestCount"])
+        self.evidence["tests"][self.head][FIRST] = suite("keep", "cancel(1)", "cancel(2)",
+                                                         observations=self.old["observations"])
+        self.assertIn("keep", self.problems())
+
+    def test_a_missing_project_mapping_or_a_stale_target_is_reported_by_name(self):
+        del self.report["projects"][CORE]
+        self.assertIn(CORE, self.problems())
+        self.evidence["projectChanges"] = {CORE: {"to": [FIRST], "proof": "review/12"}}
+        self.assertIn(FIRST, self.problems())
+        self.evidence["projectChanges"] = {CORE: {"to": [], "proof": "review/12"}}
+        self.assertIn(CORE, self.problems())
+
+    def test_an_explicit_move_needs_a_real_destination_proof_and_the_same_observations(self):
+        self.evidence["retirements"] = []
+        self.evidence["tests"][self.head][SHARED] = suite("cancel(2)", "renamed", "keep", observations=[
+            observation("cancel(2)", "PostgreSQL"), observation("renamed", "SQLite")])
+        move = {"to": SHARED + "::renamed", "proof": "review/rename"}
+        self.evidence["testMoves"] = {SHARED + "::cancel(1)": move}
+        self.assertEqual("", self.problems())
+        for change in ({"to": SHARED + "::missing"}, {"proof": " "}, {"to": SHARED + "::keep"}):
+            with self.subTest(change=change):
+                self.evidence["testMoves"] = {SHARED + "::cancel(1)": move | change}
+                self.assertIn("cancel(1)", self.problems())
+
+    def test_a_group_requires_the_original_observations_even_for_a_retired_behavior(self):
+        self.group.pop("survivors")
+        self.group["decision"] = "The engine no longer supports cancelling this operation"
+        self.old["observations"].pop()
+        self.assertIn("cancel(2)", self.problems())
+
+    def test_two_predecessors_cannot_silently_count_one_survivor_twice(self):
+        self.report["previousProjects"][FIRST] = {"test": True}
+        self.evidence["tests"][self.base][FIRST] = suite("keep")
+        self.evidence["projectChanges"] = {FIRST: {"to": [SHARED], "proof": "review/merge"}}
+        self.assertIn("keep", self.problems())
 
 
 class ProducerTests(unittest.TestCase):
