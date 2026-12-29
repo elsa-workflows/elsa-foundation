@@ -2338,13 +2338,13 @@
       "edges": [
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine.Core",
-          "path": "engine/src/Core/Elsa.Workflows.Engine.Core.csproj"
+          "id": "Elsa.Workflows.Engine",
+          "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
         },
         {
           "type": "internal",
-          "id": "Elsa.Workflows.Engine",
-          "path": "engine/src/Elsa.Workflows.Engine/Elsa.Workflows.Engine.csproj"
+          "id": "Elsa.Actors.Core",
+          "path": "foundation/Actors/src/Core/Elsa.Actors.Core.csproj"
         }
       ]
     },
