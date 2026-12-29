@@ -29,7 +29,7 @@ import {
   type ActivityDataSelectionHost,
   type ActivityResultReference
 } from "./activityDataSelection";
-import { activityDataBreadcrumbs, describeActivityDataMember, describeActivityDataMemberFinding, isPlainMemberName, plainMemberNameGuidance,
+import { activityDataBreadcrumbs, activityDataTypeLabel, describeActivityDataMember, describeActivityDataMemberFinding, isPlainMemberName, plainMemberNameGuidance,
   readActivityDataMemberReference } from "./activityDataPickerModel";
 import { useWorkflowReferenceAuthoring } from "./workflowReferenceAuthoring";
 import { ActivityDataMemberBrowser } from "./ActivityDataMemberBrowser";
@@ -159,6 +159,7 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
   const panelRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
   const consumerLabel = host.describeActivity(target.nodeId)?.label ?? "this activity";
+  const targetType = !docked && view.status === "answered" ? activityDataTypeLabel(view.result.target?.type) : null;
   const groups = view.status === "answered" && listsSources(view.result)
     ? groupActivityOutputSources(view.result.sources, nodeId => host.describeActivity(nodeId))
     : [];
@@ -258,7 +259,7 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
       onClose(event.shiftKey ? "previous" : "next");
       return;
     }
-    if (memberEnabled && event.target instanceof HTMLInputElement && !(docked && event.key === "ArrowDown")) return;
+    if (memberEnabled && event.target instanceof HTMLInputElement && event.key !== "ArrowDown") return;
     const options = [...(panelRef.current?.querySelectorAll<HTMLElement>("[role='option']") ?? [])];
     if (options.length === 0) return;
     const index = options.findIndex(option => option === event.target);
@@ -287,7 +288,7 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
     >
       <div className="wf-data-chooser-heading">
         <span id={headingId}>{docked ? "Data" : `Choose data for ${inputLabel}`}</span>
-        <small>{memberEnabled ? "Earlier outputs, workflow inputs and variables." : <>Outputs of activities that run before {consumerLabel}.</>}</small>
+        <small>{memberEnabled ? targetType ? `Input type: ${targetType}` : "Earlier outputs, workflow inputs and variables." : <>Outputs of activities that run before {consumerLabel}.</>}</small>
       </div>
       {memberEnabled && view.status === "answered" ? <ActivityDataMemberBrowser
         host={host} target={target} result={view.result} current={!!currentListing && view.result.baseRevision === host.baseRevision}
@@ -318,11 +319,18 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
     anchorRef={anchorRef}
     open={open}
     className="wf-data-chooser"
-    minWidth={288}
-    maxHeight={360}
+    minWidth={360}
+    maxHeight={420}
     keepAnchorVisible
+    keepHeight
+    beside={propertyRowOf}
     onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
   >{panel}</AnchoredPopover> : panel;
+}
+
+/** The fields stay in view beside the data that is chosen for them. */
+function propertyRowOf(anchor: HTMLElement) {
+  return anchor.closest(".wf-property-row");
 }
 
 const typingPause = 400;

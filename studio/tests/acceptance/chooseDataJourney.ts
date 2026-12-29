@@ -109,10 +109,10 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const trigger = () => fieldMenu(page, "Text");
   const chooser = () => page.getByRole("dialog", { name: "Choose data for Text", exact: true });
   const option = (producer: string, output: string): Locator => {
-    if (!enhanced) return chooser().getByRole("group", { name: producer, exact: true }).getByRole("option", { name: new RegExp(`^${output}`) });
-    const [label, nodeId] = producer.split(" · ");
-    const matches = chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: `${label} › ${output}` }) });
-    return nodeId ? matches.filter({ hasText: nodeId }) : matches;
+    const name = new RegExp(`^${output}`);
+    const inGroup = chooser().getByRole("group", { name: producer, exact: true }).getByRole("option", { name });
+    // An output with the type of the input stands in the first group, which names the producer in the row.
+    return inGroup.or(chooser().getByRole("group", { name: "Same type as this input", exact: true }).getByRole("option", { name }).filter({ hasText: producer }));
   };
   const reference = () => page.locator(".wf-data-reference");
 
@@ -162,7 +162,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   const loop = await seed("loop", flowchart([["producer", "consumer"], ["consumer", "producer"]]));
   await openConsumer(loop.definition.id);
   await chooseFieldAction(page, "Text", "Choose data…");
-  const loopGroup = chooser().getByRole("group", { name: enhanced ? "Activity outputs" : "Timer", exact: true });
+  const loopGroup = chooser().getByRole("group", { name: "Timer", exact: true });
   const blocked = loopGroup.getByRole("option");
   await expect(blocked).toHaveCount(2);
   // Each unavailable output is described by a reason; the whole output's differs from the declared output's.
@@ -199,11 +199,12 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(page.getByRole("menuitem", { name: /^Choose data/ })).toBeFocused();
   await page.keyboard.press("Enter");
   // Nearest producer first; same-named producers are told apart by their node id.
-  const second = enhanced ? chooser().getByRole("option").filter({ has: page.locator(".wf-data-chooser-option-label", { hasText: /^Timer ›/ }) }).filter({ hasText: "second" })
-    : chooser().getByRole("group", { name: "Timer · second", exact: true }).getByRole("option");
-  await expect(second.first()).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(second.nth(1)).toBeFocused();
+  const interval = option("Timer · second", "Interval");
+  if (!enhanced) {
+    await expect(option("Timer · second", "Whole output")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(interval).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(chooser()).toHaveCount(0);
   const replace = page.getByRole("button", { name: "Replace data for Text", exact: true });
@@ -213,7 +214,7 @@ export async function chooseDataJourney(page: Page, info: TestInfo, capture: Cap
   await expect(reference().locator(".wf-data-reference-source")).toContainText("Timer · second");
   await replace.press("Enter");
   // Legacy list marks the selected whole source; enhanced list keeps navigation separate from selection.
-  await expect(second.nth(1)).toHaveAttribute("aria-selected", enhanced ? "false" : "true");
+  await expect(interval).toHaveAttribute("aria-selected", enhanced ? "false" : "true");
   expect(await storedText(twice.draftId)).toEqual(outputBinding("second", "Result"));
   await settledCapture("replace-chooser");
   await option("Timer · producer", "Whole output").click();
