@@ -52,6 +52,9 @@
   --studio-danger: #b3261e;
   --studio-danger-text: #ffffff;
   --studio-danger-fg: #b3261e;
+  --studio-info: #0b5cb8;
+  --studio-info-text: #ffffff;
+  --studio-info-fg: #0b5cb8;
 
   /* Categorical series */
   --studio-chart-1: #0b5cb8;
@@ -60,7 +63,7 @@
   --studio-chart-4: #7a4bc2;
   --studio-chart-5: #b3365b;
 
-  /* Main navigation: dark in every mode */
+  /* Main navigation: dark in this look, in every mode */
   --studio-nav-bg: #10202f;
   --studio-nav-text: #dce4ec;
   --studio-nav-muted: #b4c1ce;
@@ -146,6 +149,9 @@ html[data-theme-mode="dark"],
   --studio-danger: #f0776d;
   --studio-danger-text: #0b1016;
   --studio-danger-fg: #ff9c94;
+  --studio-info: #6cb1fa;
+  --studio-info-text: #0b1016;
+  --studio-info-fg: #6cb1fa;
 
   --studio-chart-1: #6cb1fa;
   --studio-chart-2: #7fd6a0;
@@ -212,6 +218,9 @@ html[data-theme-mode][data-theme-appearance="high-contrast"],
   --studio-danger: #ff8a80;
   --studio-danger-text: #000000;
   --studio-danger-fg: #ffb3ac;
+  --studio-info: #7cc4ff;
+  --studio-info-text: #000000;
+  --studio-info-fg: #7cc4ff;
 
   --studio-nav-bg: #000000;
   --studio-nav-text: #ffffff;

@@ -25,8 +25,8 @@
 }
 
 .assistant-session-indicator > span:first-child {
-  border-color: var(--studio-accent);
-  color: var(--studio-accent);
+  border-color: var(--studio-info);
+  color: var(--studio-info-fg);
 }
 
 .assistant-session-indicator > span[data-state="blocked"],

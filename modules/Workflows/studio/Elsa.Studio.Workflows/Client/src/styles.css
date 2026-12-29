@@ -2358,8 +2358,8 @@
 
 .wf-upgrade-available {
   border-radius: var(--wf-radius);
-  background: var(--wf-accent-soft);
-  color: var(--wf-accent);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
   font-weight: var(--studio-title-weight, 700);
   margin: 0;
   padding: 7px 8px;
