@@ -169,7 +169,7 @@ internal static class ParkDrainCascadeChecks
         await Step(worker, child);
         var parked = Checkpoint(child);
         var expiry = store.FoundationExpiry(parked.Row)!.Armed!.Value;
-        const int count = 2 * InMemoryStore.ParkPageLimit + 1;
+        const int count = 2 * ParkLimits.PageRows + 1;
         for (var index = 0; index < count - 1; index++)
             await Send(child, $"kept-{index}", "unexpected");
         await Step(worker, child);
@@ -205,7 +205,7 @@ internal static class ParkDrainCascadeChecks
         await Send(child, "late", "unexpected");
         await Step(worker, child);
         var boundary = Row(child);
-        check(boundary.ParkDiscard is { Cleared: InMemoryStore.ParkPageLimit } && Kept() == count - InMemoryStore.ParkPageLimit &&
+        check(boundary.ParkDiscard is { Cleared: ParkLimits.PageRows } && Kept() == count - ParkLimits.PageRows &&
             store.Messages.Values.Any(row => !row.Done && row.Message.Target.Id == id && row.Message.Id == "late"),
             $"{source}: the first page clears only its bounded kept prefix and withholds later arrivals");
 
@@ -480,7 +480,7 @@ internal static class ParkDrainCascadeChecks
         await Send(child, "park", "park");
         await Step(child);
         var id = Row(child).Id;
-        for (var index = 0; index <= 2 * InMemoryStore.ParkPageLimit; index++)
+        for (var index = 0; index <= 2 * ParkLimits.PageRows; index++)
             await Send(child, $"input-{index}", "unexpected", index == 0 ? new string('x', 5 * 1_024 * 1_024) : null);
         await Step(child);
         var reads = new ActorList(store, 10);
@@ -539,7 +539,7 @@ internal static class ParkDrainCascadeChecks
         var priorOffers = probe.UnexpectedOffers;
         await Send(child, "late", "unexpected");
         await Step(child);
-        var cleared = Row(child) is { Status: InstanceStatus.Running, ParkDiscard.Cleared: InMemoryStore.ParkPageLimit } &&
+        var cleared = Row(child) is { Status: InstanceStatus.Running, ParkDiscard.Cleared: ParkLimits.PageRows } &&
             store.Messages.Values.Any(row => row.Message.Target.Id == id && !row.Done && row.Message.Id == "late");
         check(cleared,
             $"{source}: the first Terminate page clears kept inputs and withholds the late input");
@@ -846,7 +846,7 @@ internal static class ParkDrainCascadeChecks
             check(false, $"WJ-1 {cut} parks the exhausted physical job");
             return;
         }
-        for (var index = 0; index <= 2 * InMemoryStore.ParkPageLimit; index++)
+        for (var index = 0; index <= 2 * ParkLimits.PageRows; index++)
             await Send($"pending-{index}", "unexpected", index == 0 ? new string('x', 5 * 1024 * 1024) : null);
         await Step(owner);
         var park = (await reads.GetAsync(scope, target.Actor))!.Selection!;

@@ -404,7 +404,7 @@ internal static class ServerRootParkOpeningChecks
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "KeptBy")
-                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {InMemoryStore.ParkPageLimit}) n
+                    SELECT 'page-filler-' || n, -4, {before.Actor.Id}, 'ordinary', 0, 0, 0, 0, 0, true, 0, 1 FROM generate_series(1, {ParkLimits.PageRows}) n
                     """, stop);
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Kind", "Partition", "Due", "Seen", "Attempts", "Trial", "Done", "JobGeneration", "Seq")
@@ -417,7 +417,7 @@ internal static class ServerRootParkOpeningChecks
             recoveryQuote.ObserveNext = true;
             await using (var pager = await Own("recover-page"))
                 await Drive(pager, row => row is { Revision: 5 });
-            Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == InMemoryStore.ParkPageLimit + 1 && recoveryQuote.ArrivalsUseKeptIndex,
+            Check(!ServerDatabase.IsPostgreSql || recoveryQuote.Quoted == ParkLimits.PageRows + 1 && recoveryQuote.ArrivalsUseKeptIndex,
                 $"the row-limit refusal skips 8192 earlier pending rows through the actor-and-reason index " +
                 $"(quoted {recoveryQuote.Quoted}, kept index {recoveryQuote.ArrivalsUseKeptIndex})");
             Check((await store.ReadJournalOfAsync(0, before.Actor.Id, 0, stop))[^1] is { Revision: 5, Entries: """{"Outcome":"refused","Operation":"recover-page","Reason":"page"}""" } &&

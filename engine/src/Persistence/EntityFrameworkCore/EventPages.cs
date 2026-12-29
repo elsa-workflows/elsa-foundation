@@ -15,7 +15,7 @@ internal static class EventPages
     {
         SubscriptionPosition? after = dispatch.LiveThroughActor is { } actor ? new(actor, dispatch.LiveThroughWait!) : null;
         var eventId = DurableKeyJson.Read<string>(publication.EventId);
-        var waits = await EventWaits.HoldAsync(db, engine, publication.Tenant, publication.Key, eventId, after, InMemoryStore.ParkPageLimit, token);
+        var waits = await EventWaits.HoldAsync(db, engine, publication.Tenant, publication.Key, eventId, after, ParkLimits.PageRows, token);
         var (messages, bytes) = (new List<InboxRow>(waits.Count), 0L);
         foreach (var wait in waits)
         {
@@ -28,7 +28,7 @@ internal static class EventPages
             bytes += size;
             (dispatch.LiveThroughActor, dispatch.LiveThroughWait) = (wait.Actor, wait.Wait);
         }
-        dispatch.LiveComplete = messages.Count == waits.Count && waits.Count < InMemoryStore.ParkPageLimit;
+        dispatch.LiveComplete = messages.Count == waits.Count && waits.Count < ParkLimits.PageRows;
         if (dispatch.LiveComplete && !await RootEventStarts.HasStagedMatchesAsync(engine, publication.Occurrence, token))
             dispatch.Status = (int)Contract.PublicationStatus.Matched;
 

@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Durable;
 internal readonly record struct ParkRecoveryCredit(bool GateReady, int Rows, long Bytes)
 {
     internal const int LimitBytes = 4 * 1024 * 1024;
-    internal bool CanRead => GateReady && Rows < InMemoryStore.ParkPageLimit && Bytes < LimitBytes;
+    internal bool CanRead => GateReady && Rows < ParkLimits.PageRows && Bytes < LimitBytes;
     internal static bool IsTicket(string kind) => kind is Kinds.Job or Kinds.Meet or Kinds.Publish;
 
     // The in-memory projection charges the full metadata allowance until providers report stored sizes.
@@ -22,7 +22,7 @@ internal readonly record struct ParkRecoveryCredit(bool GateReady, int Rows, lon
             var body = message.Payload;
             var size = body is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(body);
             bytes += StoredBytes(body is not null && (body.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(body)) ? 3 * size : size);
-            if (++count > InMemoryStore.ParkPageLimit || count > 1 && bytes > LimitBytes) return false;
+            if (++count > ParkLimits.PageRows || count > 1 && bytes > LimitBytes) return false;
         }
         return true;
     }
@@ -65,7 +65,7 @@ internal sealed partial class InMemoryStore
                     continue;
                 rows++;
                 bytes += ParkRecoveryCredit.StoredBytes(row.PayloadLength);
-                if (rows >= ParkPageLimit || bytes >= ParkRecoveryCredit.LimitBytes) break;
+                if (rows >= ParkLimits.PageRows || bytes >= ParkRecoveryCredit.LimitBytes) break;
             }
             return new(ready, rows, bytes);
         }
@@ -125,7 +125,7 @@ internal sealed partial class InMemoryStore
         var jobs = turn.FoundationRecoveryJobs;
         var subscriptionRecipes = turn.FoundationRecoverySubscriptions ?? [];
         if (jobs is null || jobs.Registry != next.Jobs || jobs.NextGeneration != next.NextJobGeneration || jobs.Restarts != next.ParkRestartedJobs ||
-            (long)timers.Recipes.Count + jobs.Recipes.Count + subscriptionRecipes.Count > MaxRestoreWaits)
+            (long)timers.Recipes.Count + jobs.Recipes.Count + subscriptionRecipes.Count > ParkLimits.MaxRestoreWaits)
             throw InvalidDrain();
         var checkedJobs = PlanFoundationJobs(previous, mode, jobs.Recipes, checkedTimers.Bytes, retry);
         if (checkedJobs is null || checkedJobs.Registry != jobs.Registry || checkedJobs.NextGeneration != jobs.NextGeneration ||

@@ -26,7 +26,7 @@ internal sealed record ParkPageRow(ParkPageCursor Cursor, string Kind, string? S
     internal ParkPageRow? PairedJobInput { get; init; }
 }
 
-internal sealed record ParkPageClear(InMemoryStore.FoundationParkMark Park, IReadOnlyList<ParkPageRow> Rows);
+internal sealed record ParkPageClear(FoundationParkMark Park, IReadOnlyList<ParkPageRow> Rows);
 
 internal sealed record ParkRecoveryDeletion(string Operation, string? Selection, bool ThenDelete = false);
 
@@ -50,7 +50,7 @@ internal sealed record ParkRecoveryDrain(string Operation, ParkRecoveryMode Mode
         Mode == ParkRecoveryMode.Retry && reason == ParkKeepReason.Selected;
 }
 
-internal sealed record ParkRecoveryPage(InMemoryStore.FoundationParkMark Park, IReadOnlyList<ParkPageRow> Rows, bool TerminalInputs = false)
+internal sealed record ParkRecoveryPage(FoundationParkMark Park, IReadOnlyList<ParkPageRow> Rows, bool TerminalInputs = false)
 {
     internal IEnumerable<ParkPageRow> Writes()
     {
@@ -64,27 +64,25 @@ internal sealed record ParkRecoveryPage(InMemoryStore.FoundationParkMark Park, I
 
 internal sealed partial class InMemoryStore
 {
-    internal const int ParkPageLimit = 170;
-
     // The reference store scans its dictionary but retains at most one page of keys. Providers seek on
     // the target and tuple. The projection cannot carry the message or its payload into a drain turn.
     internal IReadOnlyList<ParkPageRow>? ReadFoundationKeptPage(CreationAddress address, FoundationParkMark park,
-        ParkPageCursor? after, int limit = ParkPageLimit) =>
+        ParkPageCursor? after, int limit = ParkLimits.PageRows) =>
         ReadFoundationParkPage(address, park, after, limit, recoveryGeneration: null);
 
     internal IReadOnlyList<ParkPageRow>? ReadFoundationRecoveryPage(CreationAddress address, FoundationParkMark park,
-        long generation, ParkPageCursor? after, int limit = ParkPageLimit) =>
+        long generation, ParkPageCursor? after, int limit = ParkLimits.PageRows) =>
         ReadFoundationParkPage(address, park, after, limit, generation);
 
     internal IReadOnlyList<ParkPageRow>? ReadEndedFoundationRecoveryPage(CreationAddress address, FoundationParkMark park,
-        long generation, int limit = ParkPageLimit) =>
+        long generation, int limit = ParkLimits.PageRows) =>
         ReadFoundationParkPage(address, park, after: null, limit, generation, terminalInputs: true);
 
     private IReadOnlyList<ParkPageRow>? ReadFoundationParkPage(CreationAddress address, FoundationParkMark park,
         ParkPageCursor? after, int limit, long? recoveryGeneration, bool terminalInputs = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, ParkPageLimit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, ParkLimits.PageRows);
         lock (_gate)
         {
             if (Instances.GetValueOrDefault(address.Id) is not { Retired: false } current ||
@@ -139,7 +137,7 @@ internal sealed partial class InMemoryStore
                     : recoveryGeneration is not null && current.Status != InstanceStatus.Running &&
                         row.Message.Kind == Kinds.Job && currentJobs?.Contains(cursor.Key) == true
                         ? ReadTerminalJobDeadline(current, row, cursor, terminalInputs ? recoveryGeneration : null) : null;
-                if (paired is not null && result.Count + 2 > ParkPageLimit) break;
+                if (paired is not null && result.Count + 2 > ParkLimits.PageRows) break;
                 var isJob = row.Message.Kind == Kinds.Job || row.Message is { Kind: Kinds.JobFinished, FoundationJobResult: true };
                 result.Add(new(cursor, row.Message.Kind, row.Message.Sender, row.KeptBy, row.PayloadLength)
                 {

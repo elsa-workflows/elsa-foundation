@@ -418,7 +418,7 @@ internal static class EventIdentityChecks
         var now = initial;
         var store = new InMemoryStore(1, () => now);
         var scope = ContractScopes.Bind("authored-step");
-        var count = paged ? InMemoryStore.ParkPageLimit + 1 : 1;
+        var count = paged ? ParkLimits.PageRows + 1 : 1;
         var probe = new Probe(Enumerable.Range(0, count).Select(index => ("Order-7", $"wait-{index:D3}")).ToArray(), restoreKeep: true);
         var lost = false;
         var failSteps = loseAfter is null;
@@ -500,7 +500,7 @@ internal static class EventIdentityChecks
             await first.MeetAsync();
             check(lost && !first.Owns && store.FoundationEvents.Count == 1 &&
                 (store.Messages[key].Message.FoundationPublish?.After is not null) == loseAfter.Value &&
-                store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == (loseAfter.Value ? InMemoryStore.ParkPageLimit : 0),
+                store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == (loseAfter.Value ? ParkLimits.PageRows : 0),
                 "loss at a nonfinal match page preserves the original cursor or the exact committed delivery prefix");
         }
         else check(lost && !first.Owns && (store.FoundationEvents.Count == 1) == loseAfter.Value &&
@@ -529,7 +529,7 @@ internal static class EventIdentityChecks
             ParkedRetentionWindow = clear == ParkClearKind.Expiry ? TimeSpan.FromMilliseconds(1) : null
         };
         var scope = ContractScopes.Bind("partial-publication");
-        var count = 2 * InMemoryStore.ParkPageLimit + 1;
+        var count = 2 * ParkLimits.PageRows + 1;
         var waits = Enumerable.Range(0, count).Select(index => ("Order-7", $"wait-{index:D3}")).ToArray();
         var probe = new Probe(waits, restoreKeep: false, separatePublisher: true);
         var fail = false;
@@ -556,7 +556,7 @@ internal static class EventIdentityChecks
         {
             // Admit the first recovery page before the publication advances to its new stored sequence.
             await edge.SendAsync(scope, target, "end-first", "end-model");
-            for (var index = 1; index < InMemoryStore.ParkPageLimit; index++)
+            for (var index = 1; index < ParkLimits.PageRows; index++)
                 await edge.SendAsync(scope, target, $"earlier-{index:D3}", "ordinary");
         }
         var key = store.Messages.Values.Single(row => row.Message.Kind == Kinds.Publish).Message.InboxKey;
@@ -565,7 +565,7 @@ internal static class EventIdentityChecks
         var page = store.Messages[key].Message.FoundationPublish;
         var prefix = store.Messages.Values.Count(message => message.Message.Kind == Kinds.Event);
         var label = clear?.ToString() ?? $"{mode}, takeover={takeover}, select-ticket={selectPublication}, earlier-end={endBeforeTicket}";
-        check(page?.After is not null && store.FoundationEvents.Count == 1 && prefix == InMemoryStore.ParkPageLimit &&
+        check(page?.After is not null && store.FoundationEvents.Count == 1 && prefix == ParkLimits.PageRows &&
             store.Subscriptions.Count == count,
             $"KP-1 {label}: first page commits before a separate publisher parks");
         if (page?.After is null) return;

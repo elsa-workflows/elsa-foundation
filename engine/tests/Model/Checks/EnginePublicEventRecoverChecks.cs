@@ -46,14 +46,14 @@ internal static partial class EngineAuthoredEventChecks
                 Check(!await db.Subscriptions.AnyAsync(wait => wait.Key == qualified, token), "Park removes both waits");
 
             // A page with no eligible publication still advances. Zero-window publications expire before Recover.
-            for (var index = 0; index <= InMemoryStore.ParkPageLimit; index++)
+            for (var index = 0; index <= ParkLimits.PageRows; index++)
             {
                 var expired = await ingress.SendAsync(scope, topic, "expired-" + index, "ignored", null, cancellationToken: token);
                 if (expired.Outcome != ActorCore.AdmissionOutcome.Accepted)
                     throw new InvalidOperationException($"Zero-window event {index} was refused: {expired}");
             }
 
-            const int retainedCount = 2 * InMemoryStore.ParkPageLimit + 1;
+            const int retainedCount = 2 * ParkLimits.PageRows + 1;
             var retain = new ActorCore.AddOptions(KeepFor: TimeSpan.FromMinutes(5));
             for (var index = 0; index < retainedCount; index++)
             {

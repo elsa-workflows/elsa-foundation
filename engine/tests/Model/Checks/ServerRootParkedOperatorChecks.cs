@@ -1944,7 +1944,7 @@ internal static class ServerRootParkedOperatorChecks
 
             var exhausted = await set.StartAsync("composed-paged-delete");
             await ParkLargeAsync(exhausted, "exhausted", copied: 169);
-            await CheckProtectionCeilingAsync(set, exhausted, await set.ImageAsync(exhausted), cleared: InMemoryStore.ParkPageLimit);
+            await CheckProtectionCeilingAsync(set, exhausted, await set.ImageAsync(exhausted), cleared: ParkLimits.PageRows);
 
             // A Park selection the owner finds stale is refused there as "selection", and the held caller answered once.
             Check(await set.SendAsync(stale, "del-stale-fail", "fail"), "the Delete set admits a failing input for the stale root");

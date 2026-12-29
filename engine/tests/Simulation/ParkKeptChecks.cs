@@ -163,7 +163,7 @@ internal static class ParkKeptChecks
         await ingress.SendAsync(scope, target, "fault", "poison");
         await Pump(activation);
 
-        const int keptCount = InMemoryStore.ParkPageLimit + 3;
+        const int keptCount = ParkLimits.PageRows + 3;
         var widePayload = new string('p', 5 * 1024 * 1024);
         for (var index = 0; index < keptCount - 2; index++)
             await ingress.SendAsync(scope, target, $"arrived-{index}", "update", index == 0 ? widePayload : null);
@@ -213,8 +213,8 @@ internal static class ParkKeptChecks
 
         await Step(drainer);
         var firstPage = store.Instances[id].ParkDiscard;
-        var paged = firstPage is { Cursor: not null, Serial: 2, Cleared: InMemoryStore.ParkPageLimit } advanced &&
-            OnlyOutstanding(advanced.Control) && store.Messages.Values.Count(item => item.KeptBy is not null) == keptCount - InMemoryStore.ParkPageLimit;
+        var paged = firstPage is { Cursor: not null, Serial: 2, Cleared: ParkLimits.PageRows } advanced &&
+            OnlyOutstanding(advanced.Control) && store.Messages.Values.Count(item => item.KeptBy is not null) == keptCount - ParkLimits.PageRows;
         check(paged, "one real drain turn clears one page and commits the cursor with its successor control");
         if (!paged) return;
 
@@ -328,7 +328,7 @@ internal static class ParkKeptChecks
         await Pump(initialOwner);
         await ingress.SendAsync(scope, target, "trip", phase == RecoveryPhase.Reparked ? "poison" : "advance");
         if (phase == RecoveryPhase.Reparked)
-            for (var index = 0; index < InMemoryStore.ParkPageLimit - 1; index++)
+            for (var index = 0; index < ParkLimits.PageRows - 1; index++)
                 await ingress.SendAsync(scope, target, $"kept-{index:D3}", "advance");
         await Pump(initialOwner);
 
@@ -774,7 +774,7 @@ internal static class ParkKeptChecks
             if (!changedPark) return;
         }
         await ingress.SendAsync(scope, target, "advance", "advance");
-        for (var index = 0; index < 2 * InMemoryStore.ParkPageLimit; index++)
+        for (var index = 0; index < 2 * ParkLimits.PageRows; index++)
             await ingress.SendAsync(scope, target, $"kept-{index:D4}", "terminal-pending");
         await Pump(active);
 
@@ -1159,7 +1159,7 @@ internal static class ParkKeptChecks
         await ingress.SendAsync(scope, target, "fault", "fault");
         await Pump(owner);
         var id = store.Instances.Values.Single().Id;
-        var count = landedBeforeLoss || secondPage ? InMemoryStore.ParkPageLimit + 1 : 1;
+        var count = landedBeforeLoss || secondPage ? ParkLimits.PageRows + 1 : 1;
         for (var index = 0; index < count; index++)
             await StoreMatchedEvent(store, scope, "approval", $"owed-{index:D3}", "payload", now + 20);
         var mark = (await new ActorList(store, 10).GetAsync(scope, target.Actor))!.Selection!;
@@ -1190,7 +1190,7 @@ internal static class ParkKeptChecks
             var advanced = successor is not null && successor.InboxKey != key &&
                 successor.ParkCatchUp!.Chain == first.Chain &&
                 successor.Id == FoundationEventIdentity.CatchUpSuccessor(first.Chain, 1) &&
-                store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == InMemoryStore.ParkPageLimit;
+                store.Messages.Values.Count(row => row.Message.Kind == Kinds.Event) == ParkLimits.PageRows;
             check(advanced, "CC-1 step one consumes its ticket and stores a distinct successor in the same chain");
             if (!advanced) return;
             key = successor!.InboxKey;
@@ -1527,9 +1527,9 @@ internal static class ParkKeptChecks
             return;
         }
 
-        if (count > InMemoryStore.ParkPageLimit || byteCut)
+        if (count > ParkLimits.PageRows || byteCut)
         {
-            var firstPageSize = byteCut ? 1 : InMemoryStore.ParkPageLimit;
+            var firstPageSize = byteCut ? 1 : ParkLimits.PageRows;
             if (verifyCollisions)
             {
                 await Reserve(originalTicket);
@@ -1559,7 +1559,7 @@ internal static class ParkKeptChecks
             if (comparisons is not null)
             {
                 var used = comparisons.Count - comparisonsBefore;
-                check(paged && used <= 2 * InMemoryStore.ParkPageLimit + 4,
+                check(paged && used <= 2 * ParkLimits.PageRows + 4,
                     $"a folded-key page over 4,096 events uses its index ({used} equality probes)");
                 return;
             }
@@ -1578,9 +1578,9 @@ internal static class ParkKeptChecks
         else await Complete(owner);
 
         await store.SweepAsync();
-        if (count > InMemoryStore.ParkPageLimit)
+        if (count > ParkLimits.PageRows)
         {
-            check(store.FoundationEvents.Count == count - InMemoryStore.ParkPageLimit,
+            check(store.FoundationEvents.Count == count - ParkLimits.PageRows,
                 "a tenant sweep removes at most one page of uncovered publications per call");
             await store.SweepAsync();
         }
@@ -1698,7 +1698,7 @@ internal static class ParkKeptChecks
         var firstPark = store.ReadFoundationActor(scope.Tenant, target.Actor.Id).Actor!;
         var firstExpiry = store.FoundationExpiry(firstPark.Row);
         now++;
-        for (var i = 0; i < InMemoryStore.ParkPageLimit; i++)
+        for (var i = 0; i < ParkLimits.PageRows; i++)
             await ingress.SendAsync(scope, target, $"input-{i}", "update");
         var exhausted = store.Messages.Values.Single(row => row.Message.Id == "input-0");
         exhausted.Attempts = 3;
@@ -1718,7 +1718,7 @@ internal static class ParkKeptChecks
             $"{label}: re-park keeps the original armed timer and deadline");
         var original = store.Messages[expiry!.Armed!.Value].Message;
         var id = parked.Row.Id;
-        var keptCount = InMemoryStore.ParkPageLimit + 1;
+        var keptCount = ParkLimits.PageRows + 1;
         var oldEpoch = first.Fences.Single().Epoch;
 
         now = expiry.At - 1;
@@ -1784,7 +1784,7 @@ internal static class ParkKeptChecks
         store.Messages.Add(original.InboxKey, new(original, long.MaxValue - 1, 0));
         now = expiry.At;
         await Step(second);
-        check(store.Instances[id].ParkDiscard is { Cleared: InMemoryStore.ParkPageLimit } &&
+        check(store.Instances[id].ParkDiscard is { Cleared: ParkLimits.PageRows } &&
             store.Messages.Values.Count(row => row.KeptBy is not null) == 1,
             $"{label}: a single committed page leaves a bounded suffix");
 
@@ -2294,7 +2294,7 @@ internal static class ParkKeptChecks
     }
 
     private static async Task<bool> CheckDiscardPageAuthority(InMemoryStore store, PartitionFence fence, InstanceRow open,
-        InMemoryStore.FoundationParkMark park, Action<bool, string> check)
+        FoundationParkMark park, Action<bool, string> check)
     {
         var drain = open.ParkDiscard!;
         var page = store.ReadFoundationKeptPage(new(open.Id, open.Creation), park, drain.Cursor)!;
@@ -2350,7 +2350,7 @@ internal static class ParkKeptChecks
         var park = store.ReadFoundationActor(identity.Tenant, identity.Reference).Actor!.Park!;
         const int wideBytes = 5 * 1024 * 1024;
         var widePayload = new string('x', wideBytes);
-        var input = Enumerable.Range(0, InMemoryStore.ParkPageLimit + 2).Reverse().Select(index =>
+        var input = Enumerable.Range(0, ParkLimits.PageRows + 2).Reverse().Select(index =>
             new Message("page-tie", new(id), "update", index == 0 ? widePayload : null, TargetCreation: creation)
                 .WithInboxScope(index / 2, index % 2 == 0 ? null : "match"))
             .ToArray();
@@ -2370,7 +2370,7 @@ internal static class ParkKeptChecks
         var after = new ParkPageCursor(sharedSeq - 1, new InboxKey("\uffff"));
         var front = store.ReadFoundationKeptPage(address, park, after)!;
         var start = keys[^1];
-        check(front.Count == InMemoryStore.ParkPageLimit && front[0] == new ParkPageRow(new(sharedSeq, start), "update", null, ParkKeepReason.Arrived, wideBytes),
+        check(front.Count == ParkLimits.PageRows && front[0] == new ParkPageRow(new(sharedSeq, start), "update", null, ParkKeepReason.Arrived, wideBytes),
             "the page starts with an oversized payload's metadata and enforces its row limit");
         var tail = store.ReadFoundationKeptPage(address, park, front[^1].Cursor)!;
         check(front.Concat(tail).Select(item => item.Cursor.Key).SequenceEqual(keys.Reverse()) &&
@@ -2391,7 +2391,7 @@ internal static class ParkKeptChecks
     }
 
     private static async Task CheckInterruptedPage(InMemoryStore store, PartitionFence fence, string id,
-        InMemoryStore.FoundationParkMark park, InboxKey[] keys, ParkPageCursor after, Action<bool, string> check)
+        FoundationParkMark park, InboxKey[] keys, ParkPageCursor after, Action<bool, string> check)
     {
         // Seed the durable row state of a previous recovery interrupted after one page. This fixture exercises
         // the bounded store read. The operator-to-Worker recovery fixture exercises the real transition separately.
@@ -3021,7 +3021,7 @@ internal static class ParkKeptChecks
         var probe = new ParkedJobProbe("continued", timed)
         {
             BeforeDeadline = endBeforeTicket ? (releaseTicketBeforeEnd ? 0 : 1) :
-                timed && !missingDeadline ? InMemoryStore.ParkPageLimit - 1 : 0,
+                timed && !missingDeadline ? ParkLimits.PageRows - 1 : 0,
             EndBeforeTicket = endBeforeTicket
         };
         var scheduler = new HeldScheduler();
@@ -3085,7 +3085,7 @@ internal static class ParkKeptChecks
             else
                 check(originalDeadline is { KeptBy: ParkKeepReason.Arrived } && originalDeadline.Seq < store.Messages[key].Seq &&
                     store.Messages.Values.Count(message => message.KeptBy == ParkKeepReason.Arrived && message.Seq < originalDeadline.Seq) ==
-                        InMemoryStore.ParkPageLimit - 1,
+                        ParkLimits.PageRows - 1,
                     "the expired deadline sorts at the page boundary ahead of its kept consumed ticket");
         }
         if (doneDeadlineMarker)
@@ -3148,7 +3148,7 @@ internal static class ParkKeptChecks
                     doneDeadlineMarker ? $"{mode} replaces a payload-free deadline marker at the original absolute time and exact key" :
                         $"{mode} re-arms the absent deadline at its original absolute time and exact key");
             else
-                check(pairedPages == 1 && largestPage == InMemoryStore.ParkPageLimit - 1,
+                check(pairedPages == 1 && largestPage == ParkLimits.PageRows - 1,
                     "the deadline and its later ticket share one fenced page within the row limit");
             return;
         }

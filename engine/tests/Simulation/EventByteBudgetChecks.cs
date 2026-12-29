@@ -15,7 +15,7 @@ internal static class EventByteBudgetChecks
     private static async Task MatchPages(Action<bool, string> check, bool authored)
     {
         const long start = 1_702_702_000_000;
-        const int count = InMemoryStore.ParkPageLimit;
+        const int count = ParkLimits.PageRows;
         var now = start;
         var tag = authored ? "turn" : "outside";
         var store = new InMemoryStore(1, () => now);
@@ -189,7 +189,7 @@ internal static class EventByteBudgetChecks
                 switch (message)
                 {
                     case { Kind: ActorCore.Kinds.Start } when turn.Header.TypeData == "subscriber":
-                        for (var i = 0; i < InMemoryStore.ParkPageLimit; i++) turn.Subscribe("wide", Wait(i));
+                        for (var i = 0; i < ParkLimits.PageRows; i++) turn.Subscribe("wide", Wait(i));
                         break;
                     case { Kind: ActorCore.Kinds.Start } when turn.Header.TypeData == "catch-up":
                         turn.Subscribe("history", "restored", keep: true);

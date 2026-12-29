@@ -63,7 +63,7 @@ internal static class RootEventStarts
         var (staged, complete) = await BoundedPage.ReadAsync(engine.Set<PagedEventStartEntity>().Where(row => row.Occurrence == publication.Occurrence)
                 .OrderBy(row => row.Slot).ThenBy(row => row.Node)
                 .Select(row => new SizedRow<PagedEventStartEntity> { Row = row, Bytes = EngineDbContext.ByteCount(row.Authority) + shared }),
-            InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes, token);
+            ParkLimits.PageRows, ParkRecoveryCredit.LimitBytes, token);
         engine.AddRange(staged.Select(row => new EventStartTargetEntity
         {
             Tenant = row.Tenant, Id = EventStartRules.Id(row.Tenant, eventId, row.Slot, row.Node), Slot = row.Slot, Node = row.Node, Revision = row.Revision, Key = row.Key,

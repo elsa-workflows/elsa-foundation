@@ -34,7 +34,7 @@ internal sealed partial class DeliveryTransaction
         // The contents can be large, so they stay behind.
         var page = await publications
             .Where(row => row.Tenant == unseen.Tenant && row.Key == unseen.Key && row.Ordinal > unseen.After && row.Ordinal <= unseen.Through)
-            .OrderBy(row => row.Ordinal).Take(InMemoryStore.ParkPageLimit).Select(row => new { row.Ordinal, row.KeepUntil, row.CleanupAt }).ToListAsync(token);
+            .OrderBy(row => row.Ordinal).Take(ParkLimits.PageRows).Select(row => new { row.Ordinal, row.KeepUntil, row.CleanupAt }).ToListAsync(token);
         if (page.Find(row => row.KeepUntil >= unseen.RetainFrom && row.CleanupAt == row.KeepUntil) is not { } next)
             return (null, page.LastOrDefault()?.Ordinal ?? unseen.Through);
         var publication = await publications.SingleAsync(row => row.Ordinal == next.Ordinal, token);

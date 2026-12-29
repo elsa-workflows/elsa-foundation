@@ -153,7 +153,7 @@ internal sealed partial class InMemoryStore
         var after = work.After;
         var cut = false;
         var match = FoundationEventIdentity.Match(publication, work.Incarnation);
-        foreach (var wait in FoundationWaits(tenant, publication.Key, work.After).Take(ParkPageLimit))
+        foreach (var wait in FoundationWaits(tenant, publication.Key, work.After).Take(ParkLimits.PageRows))
         {
             var deliveryKey = new InboxKey(FoundationEventIdentity.DeliveryId(publication, wait, work.Incarnation), InboxKey.EventDeliveryScope, match);
             if (!Messages.ContainsKey(deliveryKey) && !keys.Contains(deliveryKey))
@@ -178,7 +178,7 @@ internal sealed partial class InMemoryStore
         }
 
         Message? next = null;
-        if (cut || matched == ParkPageLimit)
+        if (cut || matched == ParkLimits.PageRows)
             next = (source with { FoundationPublish = work with { After = after } }).AsEngineTicket();
         _ = checked(_seq + writes.Count + (serial - _eventSerial) + (next is null ? 0 : 1));
         return new(stored, writes, serial, next);

@@ -126,7 +126,7 @@ public static class StoreBatchRules
             if (turn.FoundationRetry is { } retry)
             {
                 selected ??= [];
-                if (retry.Marked.Count > InMemoryStore.MaxRetryHandles || retry.Marked.Any(row => !selected.Add(row.Key)))
+                if (retry.Marked.Count > ParkLimits.MaxRetryHandles || retry.Marked.Any(row => !selected.Add(row.Key)))
                     throw new StoreException(Failure.Definite, "A Park retry must mark a bounded set of distinct keys.");
             }
             if (turn.FoundationRecoveryTimers is { Preserved.Count: > 0 } observedTimers)
@@ -158,7 +158,7 @@ public static class StoreBatchRules
             if (rows is null) continue;
             changed ??= [];
             if ((turn.FoundationParkClear is not null && turn.FoundationRecoveryPage is not null) ||
-                turn.OpensPark || turn.Delete || rows.Count is 0 or > InMemoryStore.ParkPageLimit ||
+                turn.OpensPark || turn.Delete || rows.Count is 0 or > ParkLimits.PageRows ||
                 rows.Any(row => !changed.Add(row.Cursor.Key)))
                 throw new StoreException(Failure.Definite, "A Park page must write a bounded set of distinct keys.");
         }

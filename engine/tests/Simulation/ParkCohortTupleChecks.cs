@@ -52,13 +52,13 @@ internal static class ParkCohortTupleChecks
         await Pump(first);
         await ingress.SendAsync(scope, target, "park", "fault");
         await Pump(first);
-        var count = InMemoryStore.ParkPageLimit - 2;
+        var count = ParkLimits.PageRows - 2;
         var expected = Enumerable.Range(0, count).Select(i => $"restored-{i:D3}").ToArray();
         await ingress.SendAsync(scope, target, "trip", "fault");
         foreach (var id in expected)
             await ingress.SendAsync(scope, target, id, "hold", id);
         await ingress.SendAsync(scope, target, "suffix", "finish-recovery");
-        for (var pass = 0; pass < InMemoryStore.ParkPageLimit + 10 && Delivery("suffix").KeptBy is null; pass++)
+        for (var pass = 0; pass < ParkLimits.PageRows + 10 && Delivery("suffix").KeptBy is null; pass++)
             await Pump(first, passes: 1);
 
         await Open("release-first");

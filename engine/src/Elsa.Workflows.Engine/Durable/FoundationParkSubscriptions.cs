@@ -24,7 +24,7 @@ internal sealed partial class InMemoryStore
                 !FoundationMetadataLimits.FitsName(recipe.Key) || !FoundationMetadataLimits.FitsName(recipe.Wait))
                 return null;
             bytes += recipe.Keep ? KeepingRestoreAllowance : SubscriptionRestoreAllowance;
-            if (bytes > MaxRestoreBytes) return null;
+            if (bytes > ParkLimits.MaxRestoreBytes) return null;
             if (!distinct.TryGetValue(recipe.Key, out var waits))
                 distinct.Add(recipe.Key, waits = new(_foundationEventEquality));
             if (!waits.Add(recipe.Wait)) return null;

@@ -265,11 +265,11 @@ internal sealed partial class ActorAdapter
             if (plan.Subscriptions.Count != 0)
             {
                 if (roots is null ||
-                    plan.Subscriptions.Count > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreWaits - plan.Timers.Count - plan.Jobs.Count)
+                    plan.Subscriptions.Count > ParkLimits.MaxRestoreWaits - plan.Timers.Count - plan.Jobs.Count)
                     return false;
                 var keeping = plan.Subscriptions.Count(subscription => subscription.Keep);
                 subscriptionBytes = Elsa.Workflows.Engine.Durable.InMemoryStore.SubscriptionRestoreBytes(plan.Subscriptions.Count, keeping);
-                if (timerBytes + subscriptionBytes > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreBytes)
+                if (timerBytes + subscriptionBytes > ParkLimits.MaxRestoreBytes)
                     return false;
                 var distinct = new HashSet<(string Key, string Wait)>();
                 foreach (var subscription in plan.Subscriptions)
@@ -284,7 +284,7 @@ internal sealed partial class ActorAdapter
             var registered = Elsa.Workflows.Engine.Durable.JobRegistry.Read(row.Jobs);
             if (registered.Count == 0) return plan.Jobs.Count == 0;
             if (roots is not null)
-                return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreWaits &&
+                return plan.Jobs.Count == registered.Count && plan.Jobs.Count <= ParkLimits.MaxRestoreWaits &&
                     Elsa.Workflows.Engine.Durable.InMemoryStore.FitsRegisteredParkJobRecipes(row, registered,
                         plan.Jobs.Select(job => new Elsa.Workflows.Engine.Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)),
                         timerBytes + subscriptionBytes);
@@ -301,7 +301,7 @@ internal sealed partial class ActorAdapter
         bytes = 0;
         if (timers.Count == 0) return true;
         if (roots is null || issueSelf is not { } issuer || facts.Timers is null ||
-            timers.Count > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreWaits - jobs) return false;
+            timers.Count > ParkLimits.MaxRestoreWaits - jobs) return false;
 
         var kept = facts.Timers.ToDictionary(timer => timer.Id, StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -320,7 +320,7 @@ internal sealed partial class ActorAdapter
             }
             else if (Elsa.Workflows.Engine.Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Elsa.Workflows.Engine.Durable.CreationProtocol.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
             else return false;
-            if (bytes > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreBytes) return false;
+            if (bytes > ParkLimits.MaxRestoreBytes) return false;
         }
         return true;
     }

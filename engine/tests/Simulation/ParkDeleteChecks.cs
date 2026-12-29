@@ -53,7 +53,7 @@ internal static class ParkDeleteChecks
         var selected = (await reads.GetAsync(scope, child))!.Selection!;
         var previous = Checkpoint(child);
         var expiry = store.FoundationExpiry(previous.Row)!.Armed!.Value;
-        const int count = 2 * InMemoryStore.ParkPageLimit + 1;
+        const int count = 2 * ParkLimits.PageRows + 1;
         for (var index = 0; index < count - 1; index++)
             await Send(child, $"wait-{index}", "pending");
         await Step(worker, child);
@@ -85,7 +85,7 @@ internal static class ParkDeleteChecks
               store.Instances[id].ParkDiscard is { Operation: "delete", Cleared: 0 },
             "another qualified Delete reports the operation already owning this drain");
         await Step(worker, child);
-        check(Row(child).ParkDiscard?.Cleared == InMemoryStore.ParkPageLimit && Kept() == count - InMemoryStore.ParkPageLimit,
+        check(Row(child).ParkDiscard?.Cleared == ParkLimits.PageRows && Kept() == count - ParkLimits.PageRows,
             "Delete clears one bounded page and leaves a durable cursor for its successor");
         await first.DisposeAsync();
 
@@ -197,7 +197,7 @@ internal static class ParkDeleteChecks
         await Send(child, "park", "park");
         await Step(first, child);
         await Step(first, parent); // Settle the Park notice before isolating the child after takeover.
-        for (var index = 0; index <= 2 * InMemoryStore.ParkPageLimit; index++)
+        for (var index = 0; index <= 2 * ParkLimits.PageRows; index++)
             await Send(child, $"kept-{index:D4}", "pending");
         await Step(first, child);
         var selection = (await reads.GetAsync(scope, child))!.Selection!;
@@ -236,7 +236,7 @@ internal static class ParkDeleteChecks
         var prefixed = Row(child);
         var retainedBefore = Kept();
         var firstEpoch = first.Fences.Single().Epoch;
-        check(request is not null && prefixed.ParkDiscard?.Cleared == (beforeFirstPage ? 0 : InMemoryStore.ParkPageLimit) &&
+        check(request is not null && prefixed.ParkDiscard?.Cleared == (beforeFirstPage ? 0 : ParkLimits.PageRows) &&
               retainedBefore.Length > 0,
             $"{scenario}: Delete is queued before the next clear page");
         if (request is null) return;
@@ -301,7 +301,7 @@ internal static class ParkDeleteChecks
             : final.Retired && final.Status == status && journals.Length == 1 && finish?.Revision == -1;
         check(cold.Fences.Single().Epoch > firstEpoch && Kept().Length == 0 && preservedNotice && finish is not null &&
               finish.Entries.Contains(InMemoryStore.ParkClearOutcome(kind), StringComparison.Ordinal) && validOutcome &&
-              pages.Length == 2 * InMemoryStore.ParkPageLimit + 2 && pages.Distinct().Count() == pages.Length &&
+              pages.Length == 2 * ParkLimits.PageRows + 2 && pages.Distinct().Count() == pages.Length &&
               pages.SequenceEqual(pages.Order()),
             $"{scenario}: the cold owner clears each key once and completes the original disposition with one notice");
 

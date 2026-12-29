@@ -161,7 +161,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
     /// <summary>How many of <paramref name="kept"/> one commit can settle: as many as fit, and always the first.</summary>
     private static async Task<FoundationParkPage> ReadPageAsync(IQueryable<StoredMessage> kept, CancellationToken token)
     {
-        var page = await BoundedPage.MeasureAsync(kept.OrderBy(row => row.Seq).Select(StoredSize), InMemoryStore.ParkPageLimit, ParkRecoveryCredit.LimitBytes,
+        var page = await BoundedPage.MeasureAsync(kept.OrderBy(row => row.Seq).Select(StoredSize), ParkLimits.PageRows, ParkRecoveryCredit.LimitBytes,
             token);
         return new(page.Rows, page.Bytes, page.Complete);
     }
@@ -170,9 +170,9 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
     private async Task<IReadOnlyList<Message>?> ReadTimersAsync(FoundationSelfIssuer issuer, CancellationToken token)
     {
         var timers = _inbox.Messages.Where(row => row.InboxScope == RootSelfScope && row.Kind == RootSelfTimerWire && (!row.Done || row.KeptBy != null));
-        var sizes = await timers.Take(InMemoryStore.MaxRestoreWaits + 1).Select(StoredSize).ToListAsync(token);
+        var sizes = await timers.Take(ParkLimits.MaxRestoreWaits + 1).Select(StoredSize).ToListAsync(token);
         if (sizes.Count == 0) return [];
-        if (sizes.Count > InMemoryStore.MaxRestoreWaits || sizes.Sum(size => size + InMemoryStore.RestoreWaitAllowance) > InMemoryStore.MaxRestoreBytes)
+        if (sizes.Count > ParkLimits.MaxRestoreWaits || sizes.Sum(size => size + ParkLimits.RestoreWaitAllowance) > ParkLimits.MaxRestoreBytes)
             return null;
         var rows = await timers.AsNoTracking().ToListAsync(token);
         return rows.ConvertAll(row => DecodeRootSelf(WorkflowInbox.ToEngine(row), issuer));

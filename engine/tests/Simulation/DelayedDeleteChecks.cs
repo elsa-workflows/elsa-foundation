@@ -203,7 +203,7 @@ internal static class DelayedDeleteChecks
 
         await fixture.Send(current, "park-second", "park");
         await Step(worker, running.Id);
-        for (var index = 0; index <= 4 * InMemoryStore.ParkPageLimit; index++)
+        for (var index = 0; index <= 4 * ParkLimits.PageRows; index++)
             await fixture.Send(current, $"retained-{index:D4}", "ordinary");
         await Step(worker, running.Id);
         await Step(worker, running.Id);

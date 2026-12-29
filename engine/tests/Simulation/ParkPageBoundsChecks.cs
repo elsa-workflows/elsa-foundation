@@ -47,7 +47,7 @@ internal static class ParkPageBoundsChecks
         {
             privateTrial |= batch.Trial.Any(key => key.Scope == ParkDrainEnvelope.Scope);
             var cut = !lostPage && landed == cutAfterPage &&
-                batch.Turns.Any(turn => turn.FoundationRecoveryPage?.Rows.Count == InMemoryStore.ParkPageLimit);
+                batch.Turns.Any(turn => turn.FoundationRecoveryPage?.Rows.Count == ParkLimits.PageRows);
             if (cut && !landed) LosePage();
             if (!landed) return;
             if (aboveHighWater && store.Partitions[0].DueBacklog == 5 &&
@@ -62,7 +62,7 @@ internal static class ParkPageBoundsChecks
         }, async batch =>
         {
             if (arrival == LateArrival.BeforePage && pages.Count == 0 &&
-                batch.Turns.FirstOrDefault(turn => turn.FoundationRecoveryPage?.Rows.Count == InMemoryStore.ParkPageLimit)
+                batch.Turns.FirstOrDefault(turn => turn.FoundationRecoveryPage?.Rows.Count == ParkLimits.PageRows)
                     ?.FoundationRecoveryPage?.Rows is { } page)
                 await AdmitEarlier(page[^1].Cursor);
         });
@@ -83,7 +83,7 @@ internal static class ParkPageBoundsChecks
         await Pump(initial, 5);
         var checkpoint = Read();
         var selection = (await new ActorList(store, 10).GetAsync(scope, actor))!.Selection!;
-        var firstBoundary = InMemoryStore.ParkPageLimit;
+        var firstBoundary = ParkLimits.PageRows;
         var smallArrivals = payloadBounds ? firstBoundary - 1 : firstBoundary;
         for (var i = 1; i <= smallArrivals; i++)
             await ingress.SendAsync(scope, target, WideId(i), kind, "value");
@@ -131,7 +131,7 @@ internal static class ParkPageBoundsChecks
         }
         for (var i = 0; i < 12 && pages.Count == 0 && !lostPage; i++)
             await Pump(initial, 1);
-        var firstLanded = pages is [{ Count: InMemoryStore.ParkPageLimit }] &&
+        var firstLanded = pages is [{ Count: ParkLimits.PageRows }] &&
             pages[0][0].Cursor.Key == kept.MinBy(row => row.Seq)!.Message.InboxKey;
         if (cutAfterPage is { } after)
         {
@@ -169,9 +169,9 @@ internal static class ParkPageBoundsChecks
         var expected = kept.OrderBy(item => item.Seq).Select(item => item.Message.InboxKey);
         int[] expectedPageSizes = (payloadBounds, resolution) switch
         {
-            (true, Resolution.Resume) => [InMemoryStore.ParkPageLimit, 1, 1, 1, 1],
-            (true, _) => [InMemoryStore.ParkPageLimit, largeBodies.Length],
-            _ => [InMemoryStore.ParkPageLimit, 1]
+            (true, Resolution.Resume) => [ParkLimits.PageRows, 1, 1, 1, 1],
+            (true, _) => [ParkLimits.PageRows, largeBodies.Length],
+            _ => [ParkLimits.PageRows, 1]
         };
         var complete = pages.Select(page => page.Count).SequenceEqual(expectedPageSizes) && actual.SequenceEqual(expected) &&
               pages.All(page => Encoding.UTF8.GetByteCount(Json.Write(page)) <= ParkRecoveryCredit.LimitBytes) &&

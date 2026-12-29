@@ -10,7 +10,6 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed partial class InMemoryStore
 {
     private sealed record ReferenceBinding(string Tenant, string Reference, CreationAddress Address, InboxKey Creator, string Fingerprint, string Model);
-    internal sealed record FoundationParkMark(long Revision, long At);
     internal sealed record FoundationTerminalMark(long Revision, long At);
     internal sealed record ActorCheckpoint(string Reference, InstanceRow Row, FoundationTerminalMark? Terminal, FoundationHeaderChange Header, FoundationParkMark? Park)
     {
