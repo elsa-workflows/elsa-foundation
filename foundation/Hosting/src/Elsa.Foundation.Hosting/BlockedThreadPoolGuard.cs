@@ -47,17 +47,21 @@ internal sealed class BlockedThreadPoolGuard(ILogger<BlockedThreadPoolGuard> log
         var checksWithoutProgress = 0;
         var completed = ThreadPool.CompletedWorkItemCount;
         var worked = Environment.CpuUsage.TotalTime;
+        var threads = ThreadPool.ThreadCount;
         while (!_disposed.Wait(CheckEvery))
         {
-            var (completedBefore, workedBefore) = (completed, worked);
-            (completed, worked) = (ThreadPool.CompletedWorkItemCount, Environment.CpuUsage.TotalTime);
+            var (completedBefore, workedBefore, threadsBefore) = (completed, worked, threads);
+            (completed, worked, threads) = (ThreadPool.CompletedWorkItemCount, Environment.CpuUsage.TotalTime, ThreadPool.ThreadCount);
 
             // Threads that compute don't complete anything either for a while, but more threads would only slow them down.
             var isBlocked = completed == completedBefore && ThreadPool.PendingWorkItemCount > 0 && worked - workedBefore < CheckEvery / 2;
-            checksWithoutProgress = isBlocked ? checksWithoutProgress + 1 : 0;
+            if (isBlocked) checksWithoutProgress++;
+            // A thread that the pool adds first completes the timers that are due, and only then blocks like the others. So work
+            // that completes while threads are added doesn't show that the pool goes on.
+            else if (threads <= threadsBefore) checksWithoutProgress = 0;
 
             // Once can be chance: an idle pool that gets its first work item during the check.
-            if (checksWithoutProgress > 1)
+            if (isBlocked && checksWithoutProgress > 1)
             {
                 keepUntil = Environment.TickCount64 + (long)KeepFor.TotalMilliseconds;
                 AddThreads();
