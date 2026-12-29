@@ -1,3 +1,4 @@
+using System.Net;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
@@ -75,10 +76,13 @@ public sealed class RestoreRefusedByHostEndpointTests : IAsyncLifetime
         _hostRefuses = true;
         using var restore = await SendAsync(HttpMethod.Post, $"/publishing/workflows/{DefinitionId}/slots/default/restore", "{}");
 
-        Assert.False(restore.IsSuccessStatusCode, $"{(int)restore.StatusCode}: {await restore.Content.ReadAsStringAsync()}");
+        var problem = await restore.Content.ReadAsStringAsync();
+        CodedProblemAssertions.AssertCodedProblem(restore, problem, HttpStatusCode.Conflict, "trigger_conflict");
+        Assert.Contains("The host no longer serves this workflow.", problem);
         Assert.Equal(saved.Identity.ArtifactHash, Assert.Single(await _executables.ListAllAsync()).Identity.ArtifactHash);
         var slot = await _host.Services.GetRequiredService<IWorkflowActivationAuthority>().FindAsync(DefinitionId, "default");
-        Assert.Null(slot?.ActiveActivationId);
+        Assert.NotNull(slot);
+        Assert.Null(slot.ActiveActivationId);
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string route, string? body)

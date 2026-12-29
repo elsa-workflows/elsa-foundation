@@ -3,8 +3,6 @@ using System.Text.Json;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Testing;
 using Elsa.Workflows.Design.Core.Models;
-using Elsa.Workflows.Design.Persistence.Core.Entities;
-using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Validations.Core.Contracts;
 using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
@@ -18,7 +16,7 @@ using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Recovery;
+using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -92,14 +90,16 @@ internal sealed record JournalDatabases(PublishingNativeProvider Provider, strin
 /// so the new publication serves; no journal write ran, so its record is still a candidate and the one it replaced is still
 /// active. Each scenario then works through another process over the same databases, publishing through the real
 /// <see cref="PublishWorkflowRequestHandler"/>, and checks the journal, the slot and what serves.
+/// <para>
+/// The switch and the stores are the real EF ones. The coordinator is <see cref="SlotActivationCoordinator"/>, a stand-in
+/// that moves the slot through that switch: what a host's own coordinator does around the switch is the engine's to prove.
+/// </para>
 /// </remarks>
 internal static class PublicationJournalConvergence
 {
     private const string DefinitionId = "definition-journal";
     private const string SlotName = "default";
     private const string NodeId = "node-start";
-    private const string StimulusType = "Event";
-    private const string StimulusHash = "journal";
     private static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
 
     private static readonly Dictionary<string, Func<JournalDatabases, Task>> All = new()
@@ -112,8 +112,6 @@ internal static class PublicationJournalConvergence
         ["same-version-republish-of-a-slot-whose-publication-does-not-serve-is-refused"] = SameVersionRepublishOfASlotWhosePublicationDoesNotServeIsRefusedAsync,
         ["a-stop-before-the-last-journal-write-leaves-the-candidate-lagging-until-the-next-completion"] = AStopBeforeTheLastJournalWriteLeavesTheCandidateLaggingAsync,
         ["two-nodes-completing-one-slot-converge-to-one-journal-state"] = TwoNodesCompletingOneSlotConvergeAsync,
-        ["a-publish-whose-switch-commits-and-then-throws-converges-the-journal"] = APublishWhoseSwitchCommitsAndThenThrowsConvergesAsync,
-        ["a-publish-whose-switch-commits-and-then-throws-beside-a-leaked-leftover-retires-the-replaced-record"] = APublishWhoseSwitchCommitsAndThenThrowsBesideALeakedLeftoverAsync,
         ["a-same-version-publish-that-read-the-slot-before-it-moved-is-answered-with-the-slots-publication"] = SameVersionPublishThatReadTheSlotBeforeItMovedAsync,
         ["two-same-version-publishes-racing-leave-one-active-record"] = TwoSameVersionPublishesRacingAsync,
         ["an-unpublish-that-stopped-halfway-is-finished-by-the-next-one"] = UnpublishAfterAnInterruptedUnpublishAsync,
@@ -306,52 +304,6 @@ internal static class PublicationJournalConvergence
     }
 
     /// <summary>
-    /// A switch that commits and then throws, as one whose connection drops after the commit does. The slot names the new
-    /// publication and it serves, so the runtime reports it activated rather than compensating it (#2251), and the publish
-    /// succeeds. The coordinator reports the publication it replaced, so the activator retires that record. Otherwise both
-    /// would stay active, and no completion would correct it, because the record the slot names would not lag.
-    /// </summary>
-    private static async Task APublishWhoseSwitchCommitsAndThenThrowsConvergesAsync(JournalDatabases databases)
-    {
-        var first = await PublishAsync(databases, "version-1");
-        await using var node = new PublishingNode(databases, wrapSwitch: (inner, _) => new ThrowAfterSwitch(inner));
-
-        var published = (await node.PublishAsync("version-2")).PublicationId;
-
-        await node.AssertConvergedAsync(published, first);
-        await node.AssertServingAsync(published);
-    }
-
-    /// <summary>
-    /// The same publish beside a leaked leftover: the publication two back, switched off with a reference made live again.
-    /// The coordinator reports the publication the new one replaced, read from the slot the switch moved from, not the
-    /// leftover, so the activator retires the replaced record and leaves the leftover's as it was. Reporting the leftover
-    /// would leave the replaced record active beside the new one for good, because the record the slot names does not lag.
-    /// </summary>
-    private static async Task APublishWhoseSwitchCommitsAndThenThrowsBesideALeakedLeftoverAsync(JournalDatabases databases)
-    {
-        var leftover = await PublishAsync(databases, "version-1");
-        var replaced = await PublishAsync(databases, "version-2");
-        await using var other = new PublishingNode(databases);
-        var leftoverRecord = await other.Records.FindAsync(leftover);
-        var leaked = false;
-        await using var node = new PublishingNode(
-            databases,
-            wrapSwitch: (inner, _) => new ThrowAfterSwitch(inner, afterCommit: async () =>
-            {
-                await other.LeakReferenceAsync(leftover);
-                leaked = true;
-            }));
-
-        var published = (await node.PublishAsync("version-3")).PublicationId;
-
-        Assert.True(leaked);
-        await node.AssertConvergedAsync(published, replaced, leftover);
-        Assert.Equal(leftoverRecord, await node.Records.FindAsync(leftover));
-        await node.AssertServingAsync(published);
-    }
-
-    /// <summary>
     /// The loser of a same-version race preflights before the winner's slot transition and so skips the handler's early
     /// return; its candidate then reaches a coordinator that finds the artifact already serving. It is answered with the
     /// winner's publication, and its own record is failed: a second active record would hold a source reference nothing
@@ -386,7 +338,7 @@ internal static class PublicationJournalConvergence
 
         var published = outcomes.Select(outcome => outcome.View).OfType<PublishedWorkflowView>().ToList();
         Assert.All(outcomes.Select(outcome => outcome.Refusal).OfType<PublicationActivationException>(), refusal =>
-            Assert.Contains(refusal.Code, new[] { PublicationFailureCodes.SlotRevisionConflict, PublicationFailureCodes.ProjectionActivationFailed }));
+            Assert.Equal(PublicationFailureCodes.SlotRevisionConflict, refusal.Code));
         Assert.NotEmpty(published);
         var slot = (await one.SlotPublicationAsync())!;
         Assert.All(published, view => Assert.Equal(slot, view.PublicationId));
@@ -481,17 +433,20 @@ internal static class PublicationJournalConvergence
     private static async Task RestoreBesideAnUnpublishBeingUndoneAsync(JournalDatabases databases)
     {
         var serving = await PublishAsync(databases, "version-1");
-        var observer = new FailWhenResumedObserver();
-        await using var unpublishing = new PublishingNode(databases, observer: observer);
+        DeactivationUndoneWhenResumed? undone = null;
+        await using var unpublishing = new PublishingNode(databases, wrapSwitch: (inner, _, bindings) => undone = new DeactivationUndoneWhenResumed(inner, bindings));
         var unpublish = unpublishing.UnpublishAsync();
-        Assert.Same(observer.Paused, await Task.WhenAny(unpublish, observer.Paused));
-        await using var restoring = new PublishingNode(databases, wrapSwitch: (inner, _) => new BeforeActivation(inner, async () =>
+        Assert.Same(undone!.Paused, await Task.WhenAny(unpublish, undone.Paused));
+        await using var restoring = new PublishingNode(databases, wrapSwitch: (inner, _, _) => new BeforeActivation(inner, async () =>
         {
-            observer.Resume();
-            await Assert.ThrowsAsync<InvalidOperationException>(() => unpublish);
+            undone.Resume();
+            await Task.WhenAny(unpublish);
         }));
 
-        await Assert.ThrowsAsync<PublicationActivationException>(restoring.RestoreAsync);
+        var refusal = await Assert.ThrowsAsync<PublicationActivationException>(restoring.RestoreAsync);
+
+        Assert.Equal(PublicationFailureCodes.SlotRevisionConflict, refusal.Code);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unpublish);
 
         await using var node = new PublishingNode(databases);
         await node.AssertConvergedAsync(serving);
@@ -523,7 +478,7 @@ internal static class PublicationJournalConvergence
     private static async Task<string> StopAfterSwitchAsync(JournalDatabases databases, string versionId, bool slotOnly = false)
     {
         PauseAfterSwitch? stopping = null;
-        await using (var stopped = new PublishingNode(databases, wrapSwitch: (inner, authority) => stopping = new PauseAfterSwitch(slotOnly ? new SlotOnlySwitch(inner, authority) : inner)))
+        await using (var stopped = new PublishingNode(databases, wrapSwitch: (inner, authority, _) => stopping = new PauseAfterSwitch(slotOnly ? new SlotOnlySwitch(inner, authority) : inner)))
         {
             var publish = stopped.PublishAsync(versionId);
             Assert.Same(stopping!.Paused, await Task.WhenAny(publish, stopping.Paused));
@@ -560,45 +515,28 @@ internal static class PublicationJournalConvergence
 
         public PublishingNode(
             JournalDatabases databases,
-            Func<IWorkflowActivationSwitch, IWorkflowActivationAuthority, IWorkflowActivationSwitch>? wrapSwitch = null,
+            Func<IWorkflowActivationSwitch, IWorkflowActivationAuthority, IWorkflowTriggerBindingStore, IWorkflowActivationSwitch>? wrapSwitch = null,
             Func<IPublicationRecordStore, IPublicationRecordStore>? wrapRecords = null,
-            Func<IWorkflowExecutableStore, IWorkflowExecutableStore>? wrapExecutables = null,
-            bool preflightSlotsBeforeTheyMoved = false,
-            IWorkflowTriggerIndexObserver? observer = null)
+            bool preflightSlotsBeforeTheyMoved = false)
         {
             _publishing = databases.Provider.Publishing(databases.Publishing, []);
             _runtime = databases.Provider.Runtime(databases.Runtime, []);
             var access = TestAccess.Scoped("tenant-journal");
-            Access = access;
             var time = TimeProvider.System;
-            var innerExecutables = new EfWorkflowExecutableStore(_runtime, access);
-            var executables = wrapExecutables?.Invoke(innerExecutables) ?? innerExecutables;
-            Executables = executables;
-            var extractor = new OneTriggerExtractor();
+            Executables = new EfWorkflowExecutableStore(_runtime, access);
             Records = new EfPublicationRecordStore(_publishing, access);
             Authority = new EfWorkflowActivationAuthority(_runtime, access);
             Bindings = new EfWorkflowTriggerBindingStore(_runtime, access);
             References = new EfWorkflowExecutableSourceReferenceStore(_runtime, access, ActivityPublicationScope.RecoveryCodec);
-            var indexer = RuntimeDefaults.TriggerIndexer(extractor, Bindings);
             var activationSwitch = new EfWorkflowActivationSwitch(Authority, Bindings, References, access, time);
             var records = wrapRecords?.Invoke(Records) ?? Records;
-            var coordinator = new WorkflowActivationCoordinator(
-                Authority,
-                wrapSwitch?.Invoke(activationSwitch, Authority) ?? activationSwitch,
-                References,
-                RuntimeDefaults.RootWriteLeases(executables, time),
-                time,
-                indexer,
-                Bindings,
-                triggerObservers: observer is null ? [] : [observer],
-                logger: NullLogger<WorkflowActivationCoordinator>.Instance);
-            Coordinator = coordinator;
-            Activator = new PublicationActivator(coordinator, records, Authority, References, time, Log);
+            Coordinator = new(Authority, wrapSwitch?.Invoke(activationSwitch, Authority, Bindings) ?? activationSwitch, References, time, Bindings);
+            Activator = new PublicationActivator(Coordinator, records, Authority, References, time, Log);
             _handler = new PublishWorkflowRequestHandler(
                 new FixedCompiler(),
-                executables,
+                Executables,
                 References,
-                extractor,
+                new WorkflowTriggerBindingExtractor([]),
                 Bindings,
                 new EmptyWorkflowDefinitionVersionLayoutStore(),
                 preflightSlotsBeforeTheyMoved ? new SlotsBeforeTheyMoved(Authority) : Authority,
@@ -615,15 +553,13 @@ internal static class PublicationJournalConvergence
         }
 
         public RecordingLogger<PublicationActivator> Log { get; } = new();
-        public WorkflowActivationCoordinator Coordinator { get; }
-        public PublicationActivator Activator { get; }
-        public EfPublicationRecordStore Records { get; }
-        public EfWorkflowActivationAuthority Authority { get; }
-        public EfWorkflowTriggerBindingStore Bindings { get; }
-        public EfWorkflowExecutableSourceReferenceStore References { get; }
-        public IWorkflowExecutableStore Executables { get; }
-        public TestAccess Access { get; }
-        public RuntimeDbContext Runtime => _runtime;
+        private SlotActivationCoordinator Coordinator { get; }
+        private PublicationActivator Activator { get; }
+        private EfPublicationRecordStore Records { get; }
+        private EfWorkflowActivationAuthority Authority { get; }
+        private EfWorkflowTriggerBindingStore Bindings { get; }
+        private EfWorkflowExecutableSourceReferenceStore References { get; }
+        private IWorkflowExecutableStore Executables { get; }
 
         public Task<PublishedWorkflowView> PublishAsync(string versionId) =>
             _handler.Handle(new PublishWorkflow(versionId), CancellationToken.None);
@@ -653,25 +589,18 @@ internal static class PublicationJournalConvergence
 
         public async Task<IReadOnlyCollection<PublicationRecord>> JournalAsync() => await Records.ListBySlotAsync(SlotId);
 
-        /// <summary>
-        /// Makes a replaced publication's retired source reference live again: a leftover that an earlier version's
-        /// completion could leak when it could not retire one.
-        /// </summary>
-        public async Task LeakReferenceAsync(string publicationId)
-        {
-            var retired = await ReferenceAsync(publicationId);
-            Assert.True(await References.TryRestoreAsync(retired, retired with { DeletedAt = null, DeletedReason = null }));
-        }
-
         public async Task<WorkflowExecutableSourceReference> ReferenceAsync(string publicationId) =>
             await References.FindAsync(WorkflowActivationReferenceIdentity.Create(publicationId))
             ?? throw new InvalidOperationException($"Publication '{publicationId}' has no source reference.");
 
-        /// <summary>Asserts which activations serve, through the query the stimulus router uses.</summary>
+        /// <summary>Asserts which of the journal's publications serve: those whose activation the switch has switched on.</summary>
         public async Task AssertServingAsync(params string[] activationIds)
         {
-            var bindings = await Bindings.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery(StimulusType, StimulusHash));
-            Assert.Equal(activationIds.Order(StringComparer.Ordinal), bindings.Items.Select(binding => binding.ActivationId!).Order(StringComparer.Ordinal));
+            var serving = new List<string>();
+            foreach (var publication in await JournalAsync())
+                if (await Bindings.FindActivationStateAsync(publication.PublicationId) == WorkflowActivationProjectionState.Active)
+                    serving.Add(publication.PublicationId);
+            Assert.Equal(activationIds.Order(StringComparer.Ordinal), serving.Order(StringComparer.Ordinal));
         }
 
         /// <summary>
@@ -720,20 +649,28 @@ internal static class PublicationJournalConvergence
             await Records.FindAsync(publicationId) ?? throw new InvalidOperationException($"Publication '{publicationId}' has no record.");
     }
 
-    /// <summary>Stops at the first notification until it is resumed, and then fails it.</summary>
-    private sealed class FailWhenResumedObserver : IWorkflowTriggerIndexObserver
+    /// <summary>
+    /// A deactivation that fails once it has committed, as a host's does when a trigger observer fails after an unpublish:
+    /// it stops there until it is resumed, then switches the activation back on at the revision it produced and throws.
+    /// </summary>
+    private sealed class DeactivationUndoneWhenResumed(IWorkflowActivationSwitch inner, IWorkflowTriggerBindingStore bindings) : ForwardingActivationSwitch(inner)
     {
         private readonly TaskCompletionSource _paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _resumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task Paused => _paused.Task;
-        public void Resume() => _resumed.SetResult();
+        public void Resume() => _resumed.TrySetResult();
 
-        public async ValueTask OnTriggersIndexedAsync(WorkflowTriggerIndexSnapshot snapshot, CancellationToken cancellationToken = default)
+        public override async ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default)
         {
-            if (!_paused.TrySetResult()) return;
+            var transition = await base.TryDeactivateAsync(request, cancellationToken);
+            _paused.TrySetResult();
             await _resumed.Task;
-            throw new InvalidOperationException("Observer projection failed.");
+            var activationId = transition.ReplacedActivationId!;
+            await bindings.PrepareActivationAsync(activationId, [], CancellationToken.None);
+            await base.TryActivateAsync(new(request.WorkflowDefinitionId, request.SlotName, activationId, request.Source,
+                transition.Slot.Revision, request.UpdatedAt), CancellationToken.None);
+            throw new InvalidOperationException("The trigger observers failed.");
         }
     }
 
@@ -775,30 +712,6 @@ internal static class PublicationJournalConvergence
             ValueTask.FromResult(Executable(request.VersionId));
     }
 
-    /// <summary>One trigger per artifact, all on the same stimulus, so every publication's binding serves the same route.</summary>
-    private sealed class OneTriggerExtractor : IWorkflowTriggerBindingExtractor
-    {
-        public IReadOnlyCollection<WorkflowTriggerBinding> Extract(WorkflowExecutable executable)
-        {
-            var identity = executable.Identity;
-            return
-            [
-                new WorkflowTriggerBinding(
-                    WorkflowTriggerBinding.BuildId(identity.ArtifactId, NodeId, StimulusHash),
-                    identity.ArtifactId,
-                    identity.DefinitionId,
-                    identity.ArtifactVersion,
-                    identity.ArtifactHash,
-                    NodeId,
-                    StimulusType,
-                    StimulusHash,
-                    null,
-                    new Dictionary<string, string>(),
-                    executable.CreatedAt)
-            ];
-        }
-    }
-
     private sealed class ValidExpressions : IExpressionDraftSemanticValidator
     {
         public ValueTask<ExpressionDraftValidationResult> ValidateAsync(WorkflowDefinitionState state, string documentScope, CancellationToken cancellationToken) =>
@@ -830,25 +743,6 @@ internal static class PublicationJournalConvergence
         public ValueTask SaveAsync(PublicationRecord publication, CancellationToken cancellationToken = default) => inner.SaveAsync(publication, cancellationToken);
         public ValueTask<PublicationRecord?> FindAsync(string publicationId, CancellationToken cancellationToken = default) => inner.FindAsync(publicationId, cancellationToken);
         public ValueTask<IReadOnlyCollection<PublicationRecord>> ListBySlotAsync(string slotId, CancellationToken cancellationToken = default) => inner.ListBySlotAsync(slotId, cancellationToken);
-    }
-
-    /// <summary>
-    /// Commits the first switch and then throws, as one whose connection drops after the commit does. Runs
-    /// <c>afterCommit</c>, when given, in between.
-    /// </summary>
-    private sealed class ThrowAfterSwitch(IWorkflowActivationSwitch inner, Func<Task>? afterCommit = null) : ForwardingActivationSwitch(inner)
-    {
-        private int _thrown;
-
-        public override async ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default)
-        {
-            var transition = await base.TryActivateAsync(request, cancellationToken);
-            if (!transition.Succeeded || Interlocked.Exchange(ref _thrown, 1) != 0)
-                return transition;
-            if (afterCommit is not null)
-                await afterCommit();
-            throw new InvalidOperationException("The connection was lost after the switch committed.");
-        }
     }
 
     /// <summary>

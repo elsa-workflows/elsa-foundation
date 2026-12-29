@@ -9,10 +9,17 @@ namespace Elsa.Workflows.Publishing.Testing;
 /// <summary>
 /// Stands in for a host's activation coordinator where a test follows what Publishing does with its answers. It answers
 /// from the slot when the slot already serves the same version of the artifact, and otherwise stores the candidate's
-/// source reference and moves the slot through the runtime's activation switch. A deactivation whose switch fails is its
-/// answer, not an exception, unless the database is away for a moment. It maps, indexes and serves nothing, so it accepts any
-/// executable and treats every occupied slot as serving; <see cref="FailAt"/> makes it answer as a host that cannot
-/// activate.
+/// source reference and moves the slot through the runtime's activation switch. It maps, indexes and serves nothing, so
+/// it accepts any executable; <see cref="FailAt"/> makes it answer as a host that cannot activate.
+/// <para>
+/// A deactivation whose switch fails is its answer, not an exception, unless the database is away for a moment; an
+/// activation's goes on to the caller. An empty slot is not modelled, because Publishing never asks to deactivate one.
+/// </para>
+/// <para>
+/// Given the binding store the switch writes to, which <see cref="Register"/> and <see cref="From"/> always pass, an
+/// occupied slot serves only when that switch has switched its activation on. Built without one, every occupied slot
+/// serves, so such a test can seed a slot through the authority alone.
+/// </para>
 /// </summary>
 internal sealed class SlotActivationCoordinator(
     IWorkflowActivationAuthority authority,
@@ -41,41 +48,33 @@ internal sealed class SlotActivationCoordinator(
         return this;
     }
 
-    public ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default) =>
-        ActivateAsync(command.Executable.Identity.DefinitionId, command.Executable.Identity.ArtifactId, command.Reference, command.SlotName,
-            command.ActivationId, command.Source, command.ExpectedRevision, command.OwnershipIntent, cancellationToken);
-
-    public ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default) =>
-        ActivateAsync(command.WorkflowDefinitionId, command.Material.Identity.ArtifactId, command.Reference, command.SlotName,
-            command.ActivationId, command.Source, command.ExpectedRevision, command.OwnershipIntent, cancellationToken);
-
-    public ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default) =>
-        DeactivateAsync(command.Executable.Identity.DefinitionId, command.SlotName, command.Source, command.ExpectedRevision, cancellationToken);
-
-    public ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default) =>
-        DeactivateAsync(command.WorkflowDefinitionId, command.SlotName, command.Source, command.ExpectedRevision, cancellationToken);
-
     public async ValueTask<WorkflowActivationResult> EnsureServingAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default)
     {
         var slot = await SlotAsync(workflowDefinitionId, slotName, cancellationToken);
-        return new(true, slot.ActiveActivationId is null ? WorkflowActivationOutcome.AlreadyInactive : WorkflowActivationOutcome.AlreadyActive, slot);
+        if (slot.ActiveActivationId is not { } activationId)
+            return new(true, WorkflowActivationOutcome.AlreadyInactive, slot);
+        if (bindings is not null && await bindings.FindActivationStateAsync(activationId, cancellationToken) != WorkflowActivationProjectionState.Active)
+            return new(false, WorkflowActivationOutcome.Failed, slot, Diagnostic: $"Activation '{activationId}' is not switched on.",
+                FailedStep: WorkflowActivationStep.ProjectionActivation);
+        return new(true, WorkflowActivationOutcome.AlreadyActive, slot);
     }
 
-    private async ValueTask<WorkflowActivationResult> ActivateAsync(string definitionId, string artifactId, WorkflowExecutableSourceReference candidate,
-        string slotName, string activationId, WorkflowActivationSource source, long expectedRevision, WorkflowActivationOwnershipIntent intent,
-        CancellationToken cancellationToken)
+    public async ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default)
     {
-        var slot = await SlotAsync(definitionId, slotName, cancellationToken);
+        var identity = command.Executable.Identity;
+        var slot = await SlotAsync(identity.DefinitionId, command.SlotName, cancellationToken);
         if (_failure is { } failure)
             return new(false, WorkflowActivationOutcome.Failed, slot, Diagnostic: failure.Diagnostic, FailedStep: failure.Step);
         // A takeover from another owner moves the slot even when it serves the same version.
-        var takesOver = intent == WorkflowActivationOwnershipIntent.TakeOver && slot.Source is { } incumbent && !incumbent.IsSameOwnerAs(source);
-        if (!takesOver && await ServedReferenceAsync(slot, cancellationToken) is { } served && served.ArtifactId == artifactId &&
-            served.TenantId == candidate.TenantId && WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(served, candidate))
+        var takesOver = command.OwnershipIntent == WorkflowActivationOwnershipIntent.TakeOver && slot.Source is { } incumbent &&
+            !incumbent.IsSameOwnerAs(command.Source);
+        if (!takesOver && await ServedReferenceAsync(slot, cancellationToken) is { } served && served.ArtifactId == identity.ArtifactId &&
+            served.TenantId == command.Reference.TenantId && WorkflowExecutableSourceReferenceComparer.SameVersionAndSidecars(served, command.Reference))
             return new(true, WorkflowActivationOutcome.AlreadyActive, slot, served);
 
         var now = clock.GetUtcNow();
-        var reference = candidate with
+        var activationId = command.ActivationId;
+        var reference = command.Reference with
         {
             SourceReferenceId = WorkflowActivationReferenceIdentity.Create(activationId),
             ActivationId = activationId,
@@ -88,7 +87,7 @@ internal sealed class SlotActivationCoordinator(
             await bindings.PrepareActivationAsync(activationId, [], cancellationToken);
 
         var transition = await activationSwitch.TryActivateAsync(
-            new(definitionId, slotName, activationId, source, expectedRevision, now, intent), cancellationToken);
+            new(identity.DefinitionId, command.SlotName, activationId, command.Source, command.ExpectedRevision, now, command.OwnershipIntent), cancellationToken);
         if (transition.Succeeded)
             return new(true, WorkflowActivationOutcome.Activated, transition.Slot, reference, transition.ReplacedActivationId);
 
@@ -96,17 +95,15 @@ internal sealed class SlotActivationCoordinator(
         return new(false, WorkflowActivationOutcome.Conflict, transition.Slot, Conflict: transition.Conflict, Diagnostic: transition.Diagnostic);
     }
 
-    private async ValueTask<WorkflowActivationResult> DeactivateAsync(string definitionId, string slotName, WorkflowActivationSource source,
-        long expectedRevision, CancellationToken cancellationToken)
+    public async ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default)
     {
-        var slot = await SlotAsync(definitionId, slotName, cancellationToken);
-        if (slot.ActiveActivationId is not { } activationId)
-            return new(true, WorkflowActivationOutcome.AlreadyInactive, slot);
-
+        var definitionId = command.Executable.Identity.DefinitionId;
+        var slot = await SlotAsync(definitionId, command.SlotName, cancellationToken);
         WorkflowActivationTransition transition;
         try
         {
-            transition = await activationSwitch.TryDeactivateAsync(new(definitionId, slotName, source, expectedRevision, clock.GetUtcNow()), cancellationToken);
+            transition = await activationSwitch.TryDeactivateAsync(
+                new(definitionId, command.SlotName, command.Source, command.ExpectedRevision, clock.GetUtcNow()), cancellationToken);
         }
         // A cancelled call and a database that is away for a moment say nothing about the slot: they go on to the caller.
         catch (Exception exception) when (exception is not OperationCanceledException && !DatabaseFailures.IsTemporary(exception))
@@ -114,9 +111,16 @@ internal sealed class SlotActivationCoordinator(
             return new(false, WorkflowActivationOutcome.Failed, slot, Diagnostic: exception.Message, FailedStep: WorkflowActivationStep.SlotTransition);
         }
         return transition.Succeeded
-            ? new(true, WorkflowActivationOutcome.Deactivated, transition.Slot, ReplacedActivationId: activationId)
+            ? new(true, WorkflowActivationOutcome.Deactivated, transition.Slot, ReplacedActivationId: transition.ReplacedActivationId)
             : new(false, WorkflowActivationOutcome.Conflict, transition.Slot, Conflict: transition.Conflict, Diagnostic: transition.Diagnostic);
     }
+
+    // No test on this stand-in publishes model material or one executable under two definitions, which is all Publishing sends here.
+    public ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("The stand-in activates executables only.");
+
+    public ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("The stand-in deactivates executables only.");
 
     private async ValueTask<WorkflowExecutableSourceReference?> ServedReferenceAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken) =>
         slot.ActiveActivationId is { } activationId &&
