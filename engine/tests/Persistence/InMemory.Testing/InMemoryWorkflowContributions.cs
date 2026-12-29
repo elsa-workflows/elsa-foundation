@@ -1,10 +1,11 @@
 using System.Collections.Immutable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 
-namespace Elsa.Workflows.Engine.Actors;
+namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 
 /// <summary>The reference provider keeps immutable copies of workflow rows with the actor creation.</summary>
 internal static class InMemoryWorkflowContributions

@@ -15,8 +15,6 @@ internal static class WorkflowContributions
 
     internal static ReadOnlySpan<ContributionRule> Supported => Rules;
 
-    internal static ReadOnlySpan<InMemoryContributionMapping> InMemory => InMemoryWorkflowContributions.Supported;
-
     private static WorkflowOutputProjection SnapshotOutput(WorkflowOutputProjection output)
     {
         if (string.IsNullOrEmpty(output.Names) || !FoundationMetadataLimits.FitsContent(output.Names, FoundationMetadataLimits.RootContentBytes) ||

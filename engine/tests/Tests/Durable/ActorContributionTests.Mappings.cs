@@ -1,6 +1,7 @@
 using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Core;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Xunit;
 using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
@@ -82,11 +83,11 @@ public sealed partial class ActorContributionTests
         var declaring = new Contributor(_ => { });
         var ordinary = new Actor(declaring.Type, _ => { });
         _ = new ActorAdapter(store, contributes ? declaring : ordinary,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         _ = new ActorAdapter(store, contributes ? declaring : ordinary,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring,
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
     }
 

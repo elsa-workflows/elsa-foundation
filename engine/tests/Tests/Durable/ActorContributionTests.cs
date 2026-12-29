@@ -4,6 +4,7 @@ using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Commit;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
+using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
@@ -273,7 +274,7 @@ public sealed partial class ActorContributionTests
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor,
                 supported: WorkflowContributions.Supported));
             Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor,
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported));
         }
     }
 

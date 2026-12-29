@@ -13,7 +13,7 @@ internal sealed class InMemoryActorFixture(Durable.InMemoryStore store, string i
     public IActorReads Reads { get; } = new ActorList(store, pageSize);
 
     public Durable.IActorType Bind(Elsa.Actors.Core.IActorType actor) =>
-        new Durable.ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+        new Durable.ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported);
 
     public IActorReads OpenReads(int pageSize) => new ActorList(store, pageSize);
 

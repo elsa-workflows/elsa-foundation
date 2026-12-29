@@ -11,5 +11,6 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Migration.SqliteFixture" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
+    <InternalsVisibleTo Include="Elsa.Workflows.Engine.Tests" />
   </ItemGroup>
 </Project>

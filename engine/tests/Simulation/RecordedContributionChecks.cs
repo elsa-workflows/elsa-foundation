@@ -17,7 +17,7 @@ internal static class RecordedContributionChecks
         var requests = new Requests("recorder");
         var actor = new Recorder();
         var worker = new Worker("recorder", 0, store, new ActorAdapter(store, actor, (requests, "recorder"),
-            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
+            supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported),
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         ActorCore.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker.InMemoryStarts);

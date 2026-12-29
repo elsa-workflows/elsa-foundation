@@ -66,7 +66,7 @@ internal static class EventIdentityChecks
         var router = new ActorTypeRouter(adapter, new Dictionary<string, IActorType>
         {
             [native.Type] = new ActorAdapter(store, native,
-                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory)
+                supported: WorkflowContributions.Supported, mappings: InMemoryWorkflowContributions.Supported)
         });
         var worker = new Worker("native-publication", 0, store, router, new WorkerOptions { Monotonic = () => 0 });
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);
