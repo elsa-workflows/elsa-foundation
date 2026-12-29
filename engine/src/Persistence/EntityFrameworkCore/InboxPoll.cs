@@ -75,6 +75,7 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         // What a workflow takes in order of arrival once it is due. The results of its jobs have no place in this order.
         var due = Pending(snapshot.Dialect.MessagesByTarget(snapshot.Engine)).Where(other => other.Row.Due <= snapshot.Now &&
             (other.Row.InboxScope == InboxKey.OccurrenceScope || other.Row.InboxScope == RootSelfScope));
+        var commands = Pending(snapshot.Dialect.CommandsByTarget(snapshot.Engine)).Where(other => other.IsCommand && other.Row.Due <= snapshot.Now);
         return (
             from message in Pending(messages)
             let row = message.Row
@@ -103,10 +104,9 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
                             (!earlier.IsFromFamily || earlier.IsEnd && earlier.Row.Sender == workflow.Parent && waitsForNothing)))
                         // A suspended workflow takes nothing but commands.
                         : !workflow.Suspended || workflow.Status != (int)InstanceStatus.Running) &&
-                    // Nothing passes an earlier command. MySQL reads all that waits for the workflow to find one, so this comes last. It also names
-                    // the workflow and not the message, or MySQL would test it for messages that the other conditions leave out.
-                    !due.Any(earlier => earlier.Row.Partition == workflow.Partition && earlier.Row.Target == workflow.Id && earlier.Row.Seq < row.Seq &&
-                        earlier.IsCommand))
+                    // Nothing passes an earlier command. This comes last and names the workflow, not the message, or MySQL would test it for messages
+                    // that the other conditions leave out.
+                    !commands.Any(earlier => earlier.Row.Partition == workflow.Partition && earlier.Row.Target == workflow.Id && earlier.Row.Seq < row.Seq))
             select row);
     }
 

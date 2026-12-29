@@ -173,11 +173,11 @@ internal static class ServerRootInboxChecks
         await PollCrowdedInboxAsync();
         return 0;
 
-        // To find an earlier command, MySQL reads all that waits for the workflow. An owner that looks for one for each of these messages needs
-        // longer than a database command may take, and then never gets past them.
+        // An owner that reads all of these to find an earlier command for each message needs longer than a database command may take, and then
+        // never gets past them.
         async Task PollCrowdedInboxAsync()
         {
-            const int waiting = 10_000, limit = 500;
+            const int waiting = 75_000, limit = 500;
             var target = (await store.ReadFirstRootAsync(blue.Tenant, sibling.Id, stop))!.Actor.Id;
             await using var db = Open();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
