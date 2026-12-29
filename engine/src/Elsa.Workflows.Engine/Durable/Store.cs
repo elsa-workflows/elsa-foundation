@@ -150,7 +150,6 @@ public sealed record TurnCommit(
     internal ParkRecoveryPage? FoundationRecoveryPage { get; init; }
     internal ParkRetryOpen? FoundationRetry { get; init; }
     internal ParkTimerOpen? FoundationRecoveryTimers { get; init; }
-    internal ParkTimerRecipe[]? FoundationRootTimerRearms { get; init; }
     internal ParkJobOpen? FoundationRecoveryJobs { get; init; }
     internal IReadOnlyList<ParkSubscriptionRecipe>? FoundationRecoverySubscriptions { get; init; }
     internal InboxKey? FoundationCatchUpStep { get; init; }
@@ -199,7 +198,7 @@ public sealed record CommitBatch(
     /// </summary>
     public bool HandsOver(Message message) => HandOver && (message.Due ?? 0) <= HandOverDue;
 
-    internal FoundationPublicationReservation? PublicationReservation { get; init; }
+    internal PublicationAttempt? PublicationReservation { get; init; }
 
     /// <summary>Optional due-depth estimates written under the exact fences of this batch.</summary>
     internal IReadOnlyDictionary<int, int>? DueBacklog { get; init; }

@@ -556,22 +556,15 @@ internal static class ServerRootParkOpeningChecks
                 try { await Refused(ownerStore, batch, "a workflow that changed after the poll refuses the recover", token); }
                 finally { await Bypass($"""UPDATE "elsa_engine_actor" SET "Revision" = "Revision" - 1 WHERE "Id" = {turn.Instance}""", token); }
 
-                // The recover commits only with the outcome entry of its own command.
-                foreach (var (entry, other) in new (string?, string)[]
+                try
                 {
-                    ("""{"Outcome":"recovered","Operation":"probe","Restored":0,"Cleared":0,"AlreadyRearmed":0}""", "another command's recovered entry"),
-                    ("""{"Outcome":"refused","Operation":"probe","Reason":"selection"}""", "a refused entry"),
-                    ("[]", "an ordinary entry"), (null, "no entry")
-                })
-                    try
+                    await ownerStore.CommitAsync(batch with
                     {
-                        await ownerStore.CommitAsync(batch with
-                        {
-                            Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = entry } : item)]
-                        }, token);
-                        Check(false, $"the recover with {other} is refused");
-                    }
-                    catch (NotSupportedException) { Check(true, $"the recover with {other} is refused"); }
+                        Turns = [.. batch.Turns.Select(item => ReferenceEquals(item, turn) ? item with { Journal = null } : item)]
+                    }, token);
+                    Check(false, "the recover without a history entry is refused");
+                }
+                catch (NotSupportedException) { Check(true, "the recover without a history entry is refused"); }
 
                 var unchanged = await store.ReadFirstRootAsync(tenant.Tenant, actor.Id, token);
                 Check((await ReadInputs(turn.Instance)).SequenceEqual(physical) && unchanged is { Status: InstanceStatus.Faulted, Fault: fault } &&

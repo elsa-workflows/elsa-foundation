@@ -152,7 +152,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
     /// <summary>How often this deletion could not read whether something protects the workflow, since it began to clear what the workflow keeps.</summary>
     private Task<int> CountProtectionRefusalsAsync(string operation, CancellationToken token)
     {
-        var refusal = FoundationRootParkFacts.ProtectionRefusal(operation);
+        var refusal = OperatorRefusal.Unavailable.Entry(operation);
         var journal = engine.Set<JournalEntryEntity>().Where(row => row.Partition == workflow.Partition && row.Actor == workflow.Id);
         var beginnings = journal.Where(row => row.Entries.StartsWith("{\"Outcome\":\"clearing\","));
         return journal.CountAsync(row => row.Entries == refusal && row.Revision > beginnings.Max(began => began.Revision), token);
