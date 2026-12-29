@@ -19,7 +19,8 @@ import { ActivityDefinitionDraftDialog, isActionAllowed } from "./ActivityDefini
 import "./activityDefinitionOverview.css";
 import { ActivityDefinitionForkDialog } from "./ActivityDefinitionForkDialog";
 import { displayActivityDefinitionVersion, hasMigrationProviderChoice } from "./activityDefinitionDraftManagementShared";
-import { ActivityDefinitionListTimestamp, formatActivityDefinitionDate as formatDate } from "../shared/workflowFormatting";
+import { ActivityDefinitionListTimestamp } from "./ActivityDefinitionListTimestamp";
+import { formatActivityDefinitionDate as formatDate } from "../shared/workflowFormatting";
 import { StudioLink } from "../shared/StudioLink";
 import { useMayEditActivities } from "../shared/useMayManageActivities";
 import { ActivityVersionDownload } from "./ActivityVersionDownload";

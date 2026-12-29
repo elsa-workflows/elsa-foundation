@@ -22,7 +22,8 @@ import {
 } from "./activityDefinitionTypes";
 import { newUpgradePath, upgradePlanPath, upgradesPath } from "../activity-upgrades/upgradePaths";
 import { defaultStudioPathNavigation } from "../shared/StudioLink";
-import { ActivityDefinitionListTimestamp, formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
+import { ActivityDefinitionListTimestamp } from "./ActivityDefinitionListTimestamp";
+import { formatActivityVersion, resolveActivityDefinitionTitle } from "../shared/workflowFormatting";
 import { activityDesignKeys, archiveActivityDefinition, classifyActivityDefinitionReadFailure, isInvalidActivityDefinitionCursor, redactActivityDefinitionManagementCache, restoreActivityDefinition, useActivityAuthoringCapabilities, useActivityDefinitions } from "./activityDesignApi";
 import { activityDefinitionDurationBucket, activityDefinitionResultBand, observeActivityDefinitions } from "./activityDefinitionObservability";
 import { WorkflowLazyBoundary } from "../shared/WorkflowLazyBoundary";
