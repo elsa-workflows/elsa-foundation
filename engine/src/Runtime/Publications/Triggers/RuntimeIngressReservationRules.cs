@@ -40,7 +40,7 @@ internal static partial class RuntimeIngressReservationRules
         // Resource owners remain tenant-scoped; a different slot or owner kind never inherits the route.
         if (existing.OwnerKind != candidate.OwnerKind || existing.OwnerId != candidate.OwnerId ||
             existing.Scope.TenantId != candidate.Scope.TenantId && existing.OwnerKind != RuntimeIngressReservation.PublicationSlotOwner)
-            throw new TriggerOperationException("route-conflict", "Another source owns this endpoint reservation.");
+            throw OwnedByAnother(existing, candidate);
     }
 
     internal static void CheckAdmission(RuntimeIngressAdmissionRequest request, RuntimeIngressReservation? actual)

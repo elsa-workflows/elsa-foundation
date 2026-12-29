@@ -3,7 +3,6 @@ using Elsa.Http.Core.Routing;
 using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Http;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -13,23 +12,15 @@ public sealed partial class StandaloneTriggerManagementTests
 {
     [Theory]
     [InlineData("resource", "POST", false)] [InlineData("publication", "POST", false)]
-    [InlineData("resource", "GET", true)] [InlineData("legacy", null, false)]
-    public async Task HTTP_review_uses_the_registered_semantic_owner_for_distinct_original_hashes_and_legacy_wildcards(string owner, string? method, bool allowed)
+    [InlineData("resource", "GET", true)] [InlineData("publication", "GET", true)]
+    public async Task HTTP_review_uses_the_registered_semantic_owner_for_distinct_original_hashes(string owner, string method, bool allowed)
     {
         IServiceCollection services = new ServiceCollection(); new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
-        using var provider = services.BuildServiceProvider(); var reader = new ReservationReader(); var bindings = new InMemoryWorkflowTriggerBindingStore();
-        var fixture = HttpPreviewFixture(reader, provider.GetServices<IIngressReservationPolicy>(), bindings, [new SemanticPlanner()]);
-        var metadata = RouteMetadata("orders/{id}", method);
-        if (owner == "legacy")
-        {
-            await bindings.PrepareActivationAsync("private-activation", [new("legacy-route", "artifact", "private-definition", "1", "hash", "root",
-                HttpEndpointRouting.StimulusType, "old-original", null, metadata, fixture.Clock.Now, "private-activation", "private-slot")]); // The default cardinality remains FanOut.
-            await bindings.ActivateAsync("private-activation", null);
-        }
-        else
-            reader.Row = new("reservation", fixture.Access.Scope, HttpEndpointRouting.StimulusType, "old-original",
-                owner == "resource" ? RuntimeIngressReservation.StandaloneTriggerOwner : RuntimeIngressReservation.PublicationSlotOwner,
-                "private-owner", 1, 1, metadata);
+        using var provider = services.BuildServiceProvider(); var reader = new ReservationReader();
+        var fixture = HttpPreviewFixture(reader, provider.GetServices<IIngressReservationPolicy>(), [new SemanticPlanner()]);
+        reader.Row = new("reservation", fixture.Access.Scope, HttpEndpointRouting.StimulusType, "old-original",
+            owner == "resource" ? RuntimeIngressReservation.StandaloneTriggerOwner : RuntimeIngressReservation.PublicationSlotOwner,
+            "private-owner", 1, 1, RouteMetadata("orders/{id}", method));
         var preview = await fixture.Management.PreviewAsync("trigger-a", JsonSerializer.SerializeToElement(new
             { expectedRevision = 1, command = new { kind = "EnableTrigger" } }), default);
         Assert.Equal(allowed, preview.CanApply);
@@ -42,7 +33,7 @@ public sealed partial class StandaloneTriggerManagementTests
     {
         IServiceCollection services = new ServiceCollection(); new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(services);
         using var provider = services.BuildServiceProvider(); var reader = new PagedSemanticReader();
-        var fixture = HttpPreviewFixture(reader, provider.GetServices<IIngressReservationPolicy>(), new InMemoryWorkflowTriggerBindingStore(), [new SemanticPlanner()]);
+        var fixture = HttpPreviewFixture(reader, provider.GetServices<IIngressReservationPolicy>(), [new SemanticPlanner()]);
         var preview = await fixture.Management.PreviewAsync("trigger-a", JsonSerializer.SerializeToElement(new
             { expectedRevision = 1, command = new { kind = "EnableTrigger" } }), default);
         Assert.False(preview.CanApply); Assert.Equal(2, reader.Reads);
@@ -66,11 +57,8 @@ public sealed partial class StandaloneTriggerManagementTests
         public ValueTask<RuntimeIngressReservationPage> ListAsync(TriggerScope scope, RuntimeIngressReservationQuery query, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
-    private static Dictionary<string, string> RouteMetadata(string route, string? method)
-    {
-        var values = new Dictionary<string, string> { [HttpEndpointRouting.TemplateMetadataKey] = route };
-        if (method is not null) values[HttpEndpointRouting.MethodMetadataKey] = method; return values;
-    }
+    private static Dictionary<string, string> RouteMetadata(string route, string method) => new()
+        { [HttpEndpointRouting.TemplateMetadataKey] = route, [HttpEndpointRouting.MethodMetadataKey] = method };
     private sealed class SemanticPlanner : ITriggerReservationPlanner
     {
         public string TypeKey => "http";

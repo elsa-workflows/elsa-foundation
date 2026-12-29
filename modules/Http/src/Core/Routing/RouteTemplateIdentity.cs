@@ -5,7 +5,10 @@ namespace Elsa.Http.Core.Routing;
 /// <summary>The shape of a route template without its parameter names, to find two routes at one address.</summary>
 public static class RouteTemplateIdentity
 {
-    /// <summary>Erases parameter names for collision checks while preserving constraints, defaults and catch-all shape.</summary>
+    /// <summary>
+    /// Erases parameter names for collision checks and keeps constraints and defaults. <c>{*rest}</c> and <c>{**rest}</c>
+    /// have one shape: they match the same requests and differ only in the links that ASP.NET Core makes from them.
+    /// </summary>
     public static string Canonicalize(string route)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(route);
@@ -35,7 +38,7 @@ public static class RouteTemplateIdentity
             {
                 if (character == '*')
                 {
-                    builder.Append(character);
+                    if (builder[^1] != '*') builder.Append(character);
                     continue;
                 }
 

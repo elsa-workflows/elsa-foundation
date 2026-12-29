@@ -23,7 +23,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// the activation's source reference, runs each sequence under a root-write lease, enforces the
 /// channel policy, answers an unchanged republish as <see cref="WorkflowActivationOutcome.AlreadyActive"/>, checks that
 /// the slot serves, and discards an activation that fails before the switch and reverts one that fails after it. It
-/// moves the slot through <see cref="IWorkflowActivationSwitch"/> with reservation claims for recurring start triggers. What
+/// moves the slot through <see cref="IWorkflowActivationSwitch"/> with claims on its schedules, events and request addresses. What
 /// serves is its <see cref="EngineServing"/>:
 /// <list type="number">
 /// <item>Map: the executable becomes a Native workflow (<see cref="NativeExecutableMapper"/>), or the activation fails at
@@ -285,7 +285,10 @@ internal sealed class EngineActivationCoordinator(
                     PersistenceModes.Resolve(command.Executable), publishStarts);
             EventPublications?.Validate(plan, command.Identity, reference, checked(command.ExpectedRevision + 1), events);
             await PrepareProjectionsAsync(command.ActivationId,
-                [.. ScheduleClaims(plan, command.Identity, command.ActivationId, reference.CreatedAt), .. events],
+                [
+                    .. ScheduleClaims(plan, command.Identity, command.ActivationId, reference.CreatedAt),
+                    .. EnginePublicationClaim.CreateForRequests(plan, command.Identity, command.ActivationId, reference.CreatedAt), .. events
+                ],
                 cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
         }
@@ -1180,8 +1183,7 @@ internal sealed class EngineActivationCoordinator(
     private async ValueTask PrepareProjectionsAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> claims,
         CancellationToken cancellationToken)
     {
-        // The activation switch claims each logical schedule in the same transaction as the slot change.
-        // These bindings stay out of stimulus routing.
+        // The activation switch reserves these claims in the same transaction as the slot change.
         await triggerBindingStore.PrepareActivationAsync(activationId, claims, cancellationToken);
         if (recurringScheduleStore is not null)
             await recurringScheduleStore.PrepareActivationAsync(activationId, [], cancellationToken);

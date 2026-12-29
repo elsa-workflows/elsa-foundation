@@ -36,7 +36,11 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
                     return new(starts, [new("http.route.conflict", ConflictMessage(conflicting, route))]);
                 routes.Add(route);
                 if (route.StartsRun)
-                    starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Start(route.Methods, route.Template.Text), TriggerReach.Request));
+                    starts.Add(trigger.ActivityId, new(HttpWorkflowKeys.Start(route.Methods, route.Template.Text), TriggerReach.Request)
+                    {
+                        Addresses = HttpEndpointStimulus.Describe("/" + route.Template.Text, route.Methods)
+                            .Select(address => new TriggerAddress(address.StimulusType, address.StimulusHash, address.Metadata)).ToArray()
+                    });
             }
         }
         catch (InvalidRoute invalid)
