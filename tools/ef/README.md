@@ -40,7 +40,7 @@ model no longer matches its migration. So a model change that needs another tabl
   snapshots as they are: EF compares tables, not classes.
 - If 4.0 can't ship without a schema change, the owner of the release decides. That pull request takes the check out of
   `ci.yml` and regenerates the context on the providers whose schema changes, `bash tools/ef/generate-module-migrations.sh
-  'Secrets.*DbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
+  'EngineMySqlDbContext'`; the next one puts the check back. A regenerated `Initial` has a new id, so every database of
   an earlier build on such a provider has to be created again.
 - The OpenIddict contexts of Identity are frozen too. The generator doesn't know them: run `dotnet ef` with their own
   design-time factories. `OpenIddictStoreEnginesTests` compares their models with their migrations, also after an update
