@@ -70,10 +70,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
                 Payload = payload, Sender = creator.Sender
             });
         }
-        // The children of a workflow that a schedule started belong to that schedule's run as well.
-        if (await engine.Set<ScheduleLineageEntity>().Where(row => row.Tenant == tenant && row.Reference == parent)
-                .Select(row => row.RootReference).SingleOrDefaultAsync(token) is { } scheduled)
-            engine.AddRange(starts.Select(start => new ScheduleLineageEntity { Tenant = tenant, Reference = start.Reference, RootReference = scheduled }));
+        await ScheduleLineage.StageChildrenAsync(engine, tenant, parent, starts.Select(start => start.Reference), token);
     }
 
     /// <summary>Sends messages to children. A child that ended does not get them any more, but one that has not taken its first turn does.</summary>
