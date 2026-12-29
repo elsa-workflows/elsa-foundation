@@ -10,7 +10,7 @@ namespace Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore;
 /// <summary>
 /// Host-composed wiring for OpenIddict's vendor Entity Framework Core store.
 /// The OpenIddict feature itself remains provider-neutral and shell-composable; this host chooses the vendor
-/// persistence implementation and owns its startup lifecycle explicitly.
+/// persistence implementation explicitly.
 /// </summary>
 internal static class OpenIddictVendorStoreRegistration
 {
@@ -20,12 +20,6 @@ internal static class OpenIddictVendorStoreRegistration
     {
         services.Configure<OpenIddictIdentityOptions>(
             configuration.GetSection("CShells:Shells:default:Features:FoundationIdentityOpenIddict"));
-        services.AddOptions<OpenIddictEntityFrameworkCoreOptions>()
-            .Configure<IOptions<OpenIddictIdentityOptions>>((options, identityOptions) =>
-            {
-                options.ConnectionString = identityOptions.Value.ConnectionString;
-                options.AutoMigrate = identityOptions.Value.AutoMigrate;
-            });
 
         services.AddDbContext<OpenIddictIdentityDbContext>((serviceProvider, builder) =>
         {
@@ -36,9 +30,8 @@ internal static class OpenIddictVendorStoreRegistration
                 return;
             }
 
-            var options = serviceProvider.GetRequiredService<IOptions<OpenIddictEntityFrameworkCoreOptions>>().Value;
             builder.UseSqlite(
-                options.ConnectionString ?? OpenIddictEntityFrameworkCoreDefaults.DefaultConnectionString,
+                identityOptions.ConnectionString ?? OpenIddictEntityFrameworkCoreDefaults.DefaultConnectionString,
                 sqlite => sqlite
                     .MigrationsAssembly(typeof(OpenIddictIdentityDbContext).Assembly)
                     .MigrationsHistoryTable(
@@ -48,13 +41,6 @@ internal static class OpenIddictVendorStoreRegistration
 
         services.AddOpenIddict()
             .AddCore(core => core.UseEntityFrameworkCore().UseDbContext<OpenIddictIdentityDbContext>());
-
-        // Root hosted services run once for the host process. CShells copies these root descriptors into shell
-        // providers, so registering this initializer again as an IShellInitializer would race durable migrations
-        // during shell activation. The context, migrations, and lifecycle remain host-owned vendor infrastructure.
-        services.AddSingleton<OpenIddictIdentityStoreInitializer>();
-        services.AddHostedService(serviceProvider =>
-            serviceProvider.GetRequiredService<OpenIddictIdentityStoreInitializer>());
 
         return services;
     }

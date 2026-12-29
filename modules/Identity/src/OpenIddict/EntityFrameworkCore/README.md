@@ -15,7 +15,16 @@ It reads the default shell's `FoundationIdentityOpenIddict` settings:
 | `IsDevelopmentOrDemo` | `true` uses an in-memory store: per node, lost on stop. |
 | `ConnectionString` | The store's database. SQLite defaults to `Data Source=identity.db`; another engine falls back to `ConnectionStrings:Elsa`. |
 | `Provider` | `Sqlite` (default), `SqlServer` or `PostgreSql`. The store moves off SQLite only when this is set. Nodes share tokens only when they share the store. |
-| `AutoMigrate` | Migrate at start (default `true`). A stale SQLite migration lock fails the start with the way to clear it. |
 | `Prune:Enabled`, `Prune:Interval`, `Prune:MinimumAge`, `Prune:Timeout` | Removes expired, redeemed and revoked entries older than `MinimumAge` (14 days), every `Interval` (1 hour), on every node. |
 
 `Elsa.Foundation.Identity.OpenIddict` itself carries no EF dependency; a host that wants another OpenIddict store (for example `OpenIddict.MongoDb`) composes that instead of this package.
+
+## Migrations
+
+The store is the EF module `Identity.OpenIddict`. It follows the host's policy, `Elsa:Persistence:EntityFramework:Migrate:Policy`: under `AutoMigrate` the host migrates it at start, under `Validate` the start is refused until its migrations are applied. `dotnet elsa persistence apply --all` includes it when it shares the main database. A store with a database of its own needs its own run:
+
+```bash
+dotnet elsa persistence apply --host "<host directory>" --modules Identity.OpenIddict --provider PostgreSql --connection-env ELSA_EF_CONNECTION
+```
+
+The tables and their history table are always in the schema `Identity`, whatever schema the host or `--schema` names.

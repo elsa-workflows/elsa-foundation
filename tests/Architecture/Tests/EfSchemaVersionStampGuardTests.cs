@@ -14,8 +14,8 @@ namespace Elsa.Architecture.Tests;
 /// The guard reads each module's model snapshots, the per-provider record of the schema its migrations create,
 /// because that is what a database gets. Which snapshots it must read comes independently from the
 /// compiled <see cref="EfModuleAttribute"/> declarations of the runtime libraries, so a provider context whose snapshot the scan cannot
-/// find fails rather than passing unexamined. Contexts that are no EF module, such as the OpenIddict token store's
-/// context (Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore), which maps OpenIddict's own entity types, are outside the rule.
+/// find fails rather than passing unexamined. The OpenIddict token store is outside the rule: it maps OpenIddict's own entity
+/// types, which OpenIddict reads and writes itself.
 /// </para>
 /// <para>
 /// An owner decision on #2119: every stamp also carries a non-unique index of its own, so the rows still at a given
@@ -25,6 +25,8 @@ namespace Elsa.Architecture.Tests;
 public sealed class EfSchemaVersionStampGuardTests
 {
     private const string StampColumn = "SchemaVersion";
+
+    private const string ThirdPartyModule = "Identity.OpenIddict";
 
     /// <summary>One table of each module whose stamp #2119 added, both of Publishing's.</summary>
     private static readonly string[] TablesStampedByIssue2119 =
@@ -344,6 +346,7 @@ public sealed class EfSchemaVersionStampGuardTests
             .ToLookup(file => Path.GetFileName(file)[..^"ModelSnapshot.cs".Length], StringComparer.Ordinal);
         var contexts = RuntimeLibraries.Assemblies
             .SelectMany(assembly => assembly.GetCustomAttributes<EfModuleAttribute>())
+            .Where(module => module.Name != ThirdPartyModule)
             .SelectMany(module => new[] { module.Sqlite, module.SqlServer, module.PostgreSql, module.MySql })
             .OfType<Type>()
             .Select(context => context.Name)
