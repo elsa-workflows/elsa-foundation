@@ -1380,7 +1380,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     async ValueTask<Committed> ObserveParkEndAsync(EfStore backing, Worker writer, CommitBatch batch, CancellationToken ct)
                     {
                         if (!batch.Turns.Any(turn => turn.Instance == parent.Actor.Id &&
-                            turn.FoundationRootOperator is not null && turn.Row?.Status == InstanceStatus.Cancelled))
+                            turn.Command?.Operator is not null && turn.Row?.Status == InstanceStatus.Cancelled))
                             return await backing.CommitAsync(batch, ct);
                         if (rollback && !rolledBack)
                         {
@@ -1591,7 +1591,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         expectedRollback = true;
                     }
                 }
-                if (abortRetirement is { } stop && batch.Turns.Any(turn => turn.FoundationRootOperator?.Kind == Kinds.Terminate))
+                if (abortRetirement is { } stop && batch.Turns.Any(turn => turn.Command?.Operator?.Kind == Kinds.Terminate))
                 {
                     observe.AbortRemoval = true;
                     try

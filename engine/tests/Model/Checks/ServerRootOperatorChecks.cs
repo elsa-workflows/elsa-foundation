@@ -277,7 +277,7 @@ internal static class ServerRootOperatorChecks
             {
                 var row = (await store.LoadAsync([before.Actor.Id], ct)).Single();
                 var turn = new TurnCommit(row.Id, row with { Revision = before.Revision + 1 }, before.Revision, [], [input.InboxKey], [], [], [],
-                    """["application"]""");
+                    """["application"]""") { Command = new ContinueActor() };
                 return (await store.CommitAsync(new(fence.Partition, fence.Epoch, fence.Position, duration, false, [turn], [], []), ct)).Landed;
             }
             catch (StoreException e) when (e.Failure == Failure.Definite) { return false; }

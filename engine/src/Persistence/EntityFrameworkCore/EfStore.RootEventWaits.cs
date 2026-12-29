@@ -29,7 +29,7 @@ public sealed partial class EfStore
         internal static void CollectPublications(WorkerRoot root, TurnCommit turn, IReadOnlyList<Message> tickets,
             FoundationSelfIssuer issuer, List<AuthoredRootPublication> publications)
         {
-            if (turn.Row is not { Retired: false, Creation: 1 } row || turn.FoundationRootOperator is not null ||
+            if (turn.Row is not { Retired: false, Creation: 1 } row || turn.Command?.Operator is not null ||
                 turn.OpensPark || tickets.Count is 0 or > FoundationMetadataLimits.MaxTurnSends) throw RootShape();
             var origin = CreationAddress.Origin(root.Actor, row.Creation);
             var previousOrdinal = -1;

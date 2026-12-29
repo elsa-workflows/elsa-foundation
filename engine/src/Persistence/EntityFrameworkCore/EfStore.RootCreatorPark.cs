@@ -8,6 +8,7 @@ public sealed partial class EfStore
     {
         var key = new InboxKey("root:" + root.Actor);
         if (turn.Row is not { Fault: { } fault, FoundationDispatchHeader: { } dispatch } row || turn.Header is not { } header || turn.Journal is null ||
+            park.Operator is not null ||
             turn.FoundationKept is not { Count: 1 } kept || !kept.TryGetValue(key, out var reason) || reason != ParkKeepReason.Consumed ||
             turn.Done is not [var consumed] || consumed != key || turn.Consumed.Count != 0 || turn.Sent.Count != 0 ||
             turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||

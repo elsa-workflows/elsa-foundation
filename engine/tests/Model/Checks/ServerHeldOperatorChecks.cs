@@ -101,7 +101,7 @@ internal static class ServerHeldOperatorChecks
         var retirementOptions = new DbContextOptionsBuilder<EngineDb>().UseServer(connection).AddInterceptors(retirement).Options;
         await using (var owner = await Own("successor", (turn, _, _) =>
         {
-            if (turn.FoundationRootOperator is not { ReplyTo: { } address, Id: "remove" or "keep" }) return;
+            if (turn.Command?.Operator is not { ReplyTo: { } address, Id: "remove" or "keep" }) return;
             if (transport.RepliedTo(ReplyTo.Parse(address).Request) || removal.IsCompleted || kept.IsCompleted)
                 throw new InvalidOperationException("The waiting callers received a result before commit.");
             prepared++;
