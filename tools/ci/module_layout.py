@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 import json
 from pathlib import PurePosixPath
+import posixpath
 import re
 import subprocess
 import sys
@@ -30,10 +31,53 @@ CONSTRAINTS = re.compile(r"\bwhere\s.*", re.DOTALL)
 NESTED = re.compile(r"\([^()]*\)|<[^<>]*>")
 
 
+def is_backend_test(path: str) -> bool:
+    return re.match(r"^(?:engine|(?:foundation|modules)/[^/]+)/tests/", path) is not None
+
+
+def logical_path(item: ElementTree.Element, include: str) -> str | None:
+    for key in ("Link", "LinkBase"):
+        metadata = item.findall("{*}" + key)
+        if metadata and (key in item.attrib or len(metadata) != 1 or "Condition" in metadata[0].attrib):
+            return None
+        value = item.get(key, metadata[0].text if metadata else None)
+        if value:
+            path = value.replace("\\", "/")
+            return path if key == "Link" else posixpath.join(path, posixpath.basename(include))
+    return posixpath.basename(include)
+
+
+def explicit_test_links(folder: PurePosixPath, xml: ElementTree.Element) -> Iterator[tuple[str, str]]:
+    """Only unconditional, literal Compile items can prove ownership without evaluating MSBuild."""
+    indirect = re.compile(r"[*?$%@;:]")
+    overrides = set()
+    for item in xml.findall(".//{*}ItemGroup/{*}Compile"):
+        target = item.get("Remove") or item.get("Update")
+        if target:
+            if indirect.search(target):
+                return  # The effective Compile list requires MSBuild evaluation.
+            overrides.add(posixpath.normpath(target.replace("\\", "/")))
+    for group in xml.findall("./{*}ItemGroup"):
+        if "Condition" in group.attrib:
+            continue
+        for item in group.findall("{*}Compile"):
+            if "Condition" in item.attrib or "Exclude" in item.attrib:
+                continue
+            include = item.get("Include", "").replace("\\", "/")
+            if (not include.endswith(".cs") or include.startswith("/") or indirect.search(include)
+                    or posixpath.normpath(include) in overrides):
+                continue
+            link = logical_path(item, include)
+            if not link or link.startswith("/") or indirect.search(link) or ".." in PurePosixPath(link).parts:
+                continue
+            yield posixpath.normpath(str(folder / include)), posixpath.normpath(link)
+
+
 @dataclass(frozen=True)
 class Project:
     path: PurePosixPath
     root: str
+    links: tuple[tuple[str, str], ...]
 
     @classmethod
     def parse(cls, path: str, text: str) -> Project:
@@ -45,7 +89,8 @@ class Project:
         if len(roots) > 1 or any("$" in root for root in roots):
             raise ValueError(f"{path}: cannot determine a single RootNamespace")
         project = PurePosixPath(path)
-        return cls(project, next(iter(roots), project.stem))
+        links = tuple(explicit_test_links(project.parent, xml)) if is_backend_test(path) else ()
+        return cls(project, next(iter(roots), project.stem), links)
 
     def namespace(self, folder: PurePosixPath) -> str:
         return ".".join([self.root, *folder.relative_to(self.path.parent).parts])
@@ -95,29 +140,43 @@ def declarations(source: str) -> Iterator[Declaration]:
             containers.pop()
         parameters = match["parameters"]
         arity = "<" + "," * parameters.count(",") + ">" if parameters else ""
-        name = match["name"] + arity
+        identifier = match["name"].removeprefix("@")
+        name = identifier + arity
         qualified = ".".join([parent for _, parent in containers] + [name])
         exposed = {"public", "internal"}.intersection(match["modifiers"].split())
         contract = match["kind"] == "interface" and exposed and re.match(r"I[A-Z]", name)
-        yield Declaration(namespace, qualified, match["name"] if contract else None)
+        yield Declaration(namespace, qualified, identifier if contract else None)
         if source[match.end():match.end() + 1] == "{":
             containers.append((block_end(source, match.end()), name))
+
+
+@dataclass(frozen=True)
+class ProtectedContract:
+    """A tested registration is valid only for the exact fixture, including project and generated inputs."""
+    project: str
+    namespace: str
+    name: str
+    inputs: frozenset[tuple[str, str]]
 
 
 class Layout:
     """Source, ownership and extension evidence from a single revision."""
 
-    def __init__(self, texts: dict[str, str]):
+    def __init__(self, texts: dict[str, str], *, protected: tuple[ProtectedContract, ...] = ()):
         self.sources = {path: COMMENT_OR_LITERAL.sub(blank, text) for path, text in texts.items()
                         if is_production(path) or is_backend_file(path)}
         self.catalogs = {word for path, text in texts.items() if path.endswith("EXTENSION_POINTS.md")
                          for word in re.findall(r"\w+", text)}
         folders = defaultdict(list)
+        links = defaultdict(set)
         for path, text in sorted(texts.items()):
             if path.endswith(".csproj"):
                 project = Project.parse(path, text)
                 folders[project.path.parent].append(project)
+                for source, link in project.links:
+                    links[source].add((path, link))
         self.owners = {}
+        self.linked = {}
         self.unresolved = {}
         self.subjects = {}
         self.declarations = defaultdict(list)
@@ -125,7 +184,9 @@ class Layout:
         for path, source in self.sources.items():
             projects = next((folders[folder] for folder in PurePosixPath(path).parents if folder in folders), [])
             self.owners[path] = projects[0] if len(projects) == 1 else None
-            if len(projects) != 1:
+            if not projects and is_backend_test(path) and path in links:
+                self.linked[path] = sorted(links[path])
+            elif len(projects) != 1:
                 self.unresolved[path] = ", ".join(str(project.path) for project in projects) or "No enclosing project"
             self.subjects[path] = tuple(declarations(source))
             owner = self.owners[path]
@@ -139,6 +200,10 @@ class Layout:
                 for key in keys:
                     self.declarations[key].append(path)
 
+        # Match the entire fixture before stripping comments, literals or generated sources.
+        self.protected = {(proof.project, proof.namespace, proof.name)
+                          for proof in protected if proof.inputs == texts.items()}
+
         production = {path: source for path, source in self.sources.items() if is_production(path)}
         self.subtypes = subtypes(production)
         self.slices = defaultdict(dict)
@@ -146,6 +211,10 @@ class Layout:
             if path.endswith("Endpoint.cs") and (owner := self.owners[path]):
                 folder = PurePosixPath(path).parent
                 self.slices[folder.parent][owner.namespace(folder)] = folder
+
+    @property
+    def linked_owners(self) -> dict[str, list[str]]:
+        return {source: sorted({project for project, _ in links}) for source, links in sorted(self.linked.items())}
 
     def implementations(self, name: str) -> list[str]:
         """Include indirect implementations through an abstract base."""
@@ -188,29 +257,36 @@ def findings(layout: Layout) -> list[Finding]:
                   key=lambda item: (item.path, item.rule, item.subject, item.observed))
 
 
+def check_folder(layout: Layout, path: str, owner: str, groups: tuple[str, ...], expected: str | None) -> Iterator[Finding]:
+    subjects = layout.subjects[path]
+    if not subjects:
+        namespace = NAMESPACE.search(layout.sources[path])
+        subjects = [Declaration(namespace[1] if namespace else "", PurePosixPath(path).stem)]
+    for subject in subjects:
+        actual, name = subject.namespace, subject.name
+        if groups and groups[0] in TYPE_FOLDERS:
+            yield Finding(path, "root-group", owner, name, groups[0],
+                          f"Move {name} under its capability. Keep {groups[0]}/ local to that capability if useful.")
+        if expected and actual != expected and (actual or layout.subjects[path]):
+            yield Finding(path, "namespace", owner, name, f"{actual or '<global>'} -> {expected}",
+                          f"The namespace is {actual or '<global>'}, but the folder says {expected}.")
+
+
 def check_source(layout: Layout, path: str) -> Iterator[Finding]:
     project = layout.owners[path]
     owner = str(project.path) if project else None
     folder = PurePosixPath(path).parent
     if is_backend_file(path):
-        if not project:
+        if path in layout.unresolved:
             yield Finding(path, "ownership", None, path, layout.unresolved[path],
-                          "Identify a single owning project for this file.")
+                          "Review the enclosing projects or identify the test projects that compile this shared file.")
+        elif path in layout.linked:
+            # A shared file has no single project-relative namespace. Check the logical path in each project.
+            for consumer, link in layout.linked[path]:
+                yield from check_folder(layout, path, consumer, PurePosixPath(link).parent.parts, None)
         else:
-            groups = folder.relative_to(project.path.parent).parts
-            expected = project.namespace(folder)
-            subjects = layout.subjects[path]
-            if not subjects:
-                namespace = NAMESPACE.search(layout.sources[path])
-                subjects = [Declaration(namespace[1] if namespace else "", PurePosixPath(path).stem)]
-            for subject in subjects:
-                actual, name = subject.namespace, subject.name
-                if groups and groups[0] in TYPE_FOLDERS:
-                    yield Finding(path, "root-group", owner, name, groups[0],
-                                  f"Move {name} under its capability. Keep {groups[0]}/ local to that capability if useful.")
-                if actual != expected and (actual or layout.subjects[path]):
-                    yield Finding(path, "namespace", owner, name, f"{actual or '<global>'} -> {expected}",
-                                  f"The namespace is {actual or '<global>'}, but the folder says {expected}.")
+            yield from check_folder(layout, path, owner, folder.relative_to(project.path.parent).parts,
+                                    project.namespace(folder))
 
     if not is_production(path):
         return
@@ -223,10 +299,12 @@ def check_source(layout: Layout, path: str) -> Iterator[Finding]:
                 yield Finding(path, "sibling-import", owner, PurePosixPath(path).stem, used,
                               f"This slice uses the slice {siblings[used]}. Move what both need to {folder.parent}.")
     for subject in layout.subjects[path]:
-        if (name := subject.contract) and not layout.earns_its_place(name, path):
+        if not (name := subject.contract) or (owner, subject.namespace, subject.name) in layout.protected:
+            continue
+        if not layout.earns_its_place(name, path):
             yield Finding(path, "interface", owner, subject.name, name,
-                          f"{name} has at most one implementation, in its own project, and is in no "
-                          "EXTENSION_POINTS.md. Use the class itself.")
+                          f"{name} has no proven consumer boundary. Use the class directly, document the "
+                          "extension point or show the protected registration and denial tests.")
 
 
 def split_origin(base: Layout, head: Layout, destinations: dict[str, str], item: Finding) -> str | None:
@@ -246,16 +324,19 @@ def split_origin(base: Layout, head: Layout, destinations: dict[str, str], item:
 
 def changes(base: Layout, head: Layout, moved: dict[str, str]) -> list[Finding]:
     """Pair each previous finding at most once. Never give a copy its source's history."""
-    prior = Counter((item.path, item.identity) for item in findings(base))
+    # Several projects can place the same test file differently at the same time.
+    prior = Counter((item.path, item.identity, item.owner if item.path in base.linked else None)
+                    for item in findings(base))
     destinations = {old: new for new, old in moved.items()}
     result = []
     for item in findings(head):
         previous = moved.get(item.path, item.path)
         if previous in head.sources:
             previous = item.path
-        key = previous, item.identity
+        consumer = moved.get(item.owner, item.owner) if item.path in head.linked else None
+        key = previous, item.identity, consumer
         if not prior[key] and (origin := split_origin(base, head, destinations, item)):
-            key = origin, item.identity
+            key = origin, item.identity, consumer
         if prior[key]:
             prior[key] -= 1
         else:
@@ -270,6 +351,7 @@ def read_layouts(commits: list[str]) -> Iterator[Layout]:
         sources = {path for path in tree if is_production(path) or is_backend_file(path)}
         folders = {parent for path in sources for parent in PurePosixPath(path).parents}
         trees.append({path: blob for path, (blob, _) in tree.items() if path in sources
+                      or (path.endswith(".csproj") and is_backend_test(path))
                       or (path.endswith((".csproj", "EXTENSION_POINTS.md")) and PurePosixPath(path).parent in folders)})
     texts = read_blobs(sorted({blob for tree in trees for blob in tree.values()}), errors="surrogateescape")
     for commit, tree in zip(commits, trees):
@@ -307,7 +389,7 @@ def main() -> int:
 
     if arguments.json:
         print(json.dumps({"mode": "full" if arguments.full else "change", "head": head, "base": base,
-                          "findings": [asdict(item) for item in result]}, indent=2))
+                          "linkedOwners": current.linked_owners, "findings": [asdict(item) for item in result]}, indent=2))
     else:
         for item in result:
             print(f"::error file={item.path}::[{item.rule}] {item.subject} ({item.owner or 'unresolved'}) "
