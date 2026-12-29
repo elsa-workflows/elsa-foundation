@@ -8,7 +8,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Entities;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>PrepareActivationAsync</c> creates a state at <see cref="CreationRevision"/>, and only <c>ActivateAsync</c> advances
+/// <c>PrepareActivationAsync</c> creates a state at <see cref="CreationRevision"/>, and only the slot's switch advances
 /// it, switching it on or, when its activation is replaced, off. Switching off requires the state to serve, so an
 /// inactive state past the creation revision has served and been replaced.
 /// </para>
@@ -39,6 +39,6 @@ internal static class ActivationProjectionStateLifecycle
     {
         if (Read(isActive, revision) != WorkflowActivationProjectionState.Prepared)
             throw new InvalidOperationException(
-                $"Activation '{activationId}' cannot be prepared again: its {projection} projection serves or has served, and is still stored. Delete it (DeleteByActivationAsync) first.");
+                $"Activation '{activationId}' cannot be prepared again: its {projection} projection serves or has served, and is still stored.");
     }
 }

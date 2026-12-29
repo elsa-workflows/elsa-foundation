@@ -9,11 +9,11 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// <summary>What staging a change to an activation projection in the caller's transaction did (#2230).</summary>
 internal enum ProjectionStaging
 {
-    /// <summary>The change is tracked, for the caller to save and commit.</summary>
+    /// <summary>
+    /// What had to change is tracked, for the caller to save and commit. That is nothing when the switch is already made,
+    /// or when there is no projection to delete.
+    /// </summary>
     Staged,
-
-    /// <summary>Nothing needed to change: the switch is made, or there is no projection to delete.</summary>
-    Unchanged,
 
     /// <summary>A projection state moved while it was read; the caller rolls back and reads again.</summary>
     Moved,
@@ -24,16 +24,6 @@ internal enum ProjectionStaging
 
 internal static class EfRuntimeOperationalStoreSupport
 {
-    /// <summary>
-    /// The retry an activation projection switch of either EF projection store runs through, and the trigger-binding
-    /// store's read of a projection's state (#2265). An attempt that read a state that moved asks for another itself. One
-    /// whose write lost to a revision another writer moved, or that the provider chose as a deadlock victim, is retried
-    /// once its own transaction has rolled back (<see cref="TryCommitAndClearAsync"/>). Each call says what running out means.
-    /// </summary>
-    public static readonly EfWriteRetry ProjectionSwitches = new(
-        EfWriteRetry.DefaultMaxAttempts,
-        exception => EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.Concurrency | EfWriteConflict.Transient));
-
     /// <summary>
     /// The retry for a store's own serializable transaction. PostgreSQL can refuse one for what another transaction read and
     /// wrote at any statement, the commit included, so a transient conflict counts as a lost race also outside a save.
@@ -108,10 +98,6 @@ internal static class EfRuntimeOperationalStoreSupport
             return retry?.ShouldRetry(context, exception) == true ? exception : throw CommitFailure(operation, exception);
         }
     }
-
-    /// <summary>Commits the store's own transaction once, with no retry (<see cref="TryCommitAndClearAsync"/>).</summary>
-    public static Task CommitMutationAndClearAsync(this DbContext context, IDbContextTransaction transaction, string operation, CancellationToken ct) =>
-        context.TryCommitAndClearAsync(transaction, retry: null, operation, ct);
 
     /// <summary>
     /// What <paramref name="operation"/> reports for a commit that failed with <paramref name="failure"/>, or for a retry that
