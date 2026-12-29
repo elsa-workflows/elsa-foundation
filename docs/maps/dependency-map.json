@@ -11299,6 +11299,11 @@
         },
         {
           "type": "internal",
+          "id": "ApiActivities",
+          "path": "samples/ApiActivities/ApiActivities.csproj"
+        },
+        {
+          "type": "internal",
           "id": "HelloElsa",
           "path": "samples/HelloElsa/HelloElsa.csproj"
         },
@@ -23330,6 +23335,11 @@
           "type": "internal",
           "id": "Elsa.Secrets.Core",
           "path": "modules/Secrets/src/Core/Elsa.Secrets.Core.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Design.CodeGeneration",
+          "path": "modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
         },
         {
           "type": "external",
