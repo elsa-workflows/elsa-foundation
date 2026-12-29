@@ -2110,7 +2110,7 @@ internal static class ServerRootParkedOperatorChecks
                 await set.ExecuteAsync($"""
                     INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "ReplyTo",
                         "Seen", "Attempts", "Trial", "Done")
-                    VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, 0, {parked.Actor.Id}, {Kinds.Terminate}, {header}, 0, {until},
+                    VALUES ({InboxKey.OccurrenceScope}, {id}, 0, {parked.Actor.Id}, {Kinds.Terminate}, {header}, 0, {until},
                         {reply}, 0, 0, 0, false)
                     """);
             }

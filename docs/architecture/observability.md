@@ -1862,7 +1862,7 @@ calls one new model hook.
         the collation ignores is refused too (a condition, qualified at K4). So the two producers never claim one
         `(Q(t, key), id)` row. Lookups, digests, the `pub:` id and the sweep keep their shape, outside retries and
         post-sweep reuse keep their rules, and no cross-producer duplicate rule exists. `~` is a plain character in
-        the stored rows: the engine's key codec tags a leading `~` only in a JSON property name (`DurableKeyJson.cs`
+        the stored rows: the actor store's key codec tags a leading `~` only in a JSON property name (`DurableKeyJson.cs`
         18–25), and an event id is written as a value (`EventRow`, `Store.cs` 36–37). The prefix adds one code unit
         to a generated id, two bytes on SQL Server, so EM-4's figures move by that, measured at K4. Case MX-1.
       - **Receipt and retries.** The ticket is an outside add, so its consumption leaves a `Done` row for the standard

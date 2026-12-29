@@ -218,7 +218,7 @@ internal static partial class EngineAuthoredEventChecks
                 }
             }
             Sb7Require(delivery.Seq == ++sequence, $"delivery {count + 1} breaks the exact {Sb7Page}-delivery page order");
-            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.FoundationOccurrenceScope && page.Remove(delivery.Id, out var target) && delivery.Target == target &&
+            Sb7Require(delivery.Done && delivery.InboxScope == InboxKey.OccurrenceScope && page.Remove(delivery.Id, out var target) && delivery.Target == target &&
                 receipts.Remove(delivery.Id),
                 $"delivery {count + 1} must consume the receipt of a wait of its page");
             count++;

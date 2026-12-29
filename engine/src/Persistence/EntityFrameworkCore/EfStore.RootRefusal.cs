@@ -18,7 +18,7 @@ public sealed partial class EfStore
         var matches = key.Scope switch
         {
             0 => consumes && refusal.FoundationRootBinding == (root.Actor, root.Tenant, root.Reference),
-            InboxKey.FoundationOccurrenceScope => (consumes || marksDone) && refusal is { Operator: null, Start: null },
+            InboxKey.OccurrenceScope => (consumes || marksDone) && refusal is { Operator: null, Start: null },
             _ => false
         };
         // A no-turn disposition may only settle the one witnessed physical envelope.

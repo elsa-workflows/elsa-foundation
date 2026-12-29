@@ -112,10 +112,10 @@ internal static class LongHistoryReadChecks
             if (engine.Database.IsSqlServer()) await engine.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT elsa_engine_message ON", token);
             engine.AddRange(Workflow(Actor, Long), Workflow("0/copy", "copy"), Birth(Actor, Long), Birth("0/copy", "copy"),
                 new ActorListItemEntity { Tenant = Tenant, Reference = "copy", Status = (int)InstanceStatus.Finished, Type = type, Labels = "[]", EndedAt = 1, TerminalRevision = 1 },
-                new StoredMessage { Id = "unread", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message", Seq = 5 * Rows },
+                new StoredMessage { Id = "unread", InboxScope = InboxKey.OccurrenceScope, Target = Actor, Kind = "message", Seq = 5 * Rows },
                 new StoredMessage
                 {
-                    Id = "kept", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message", Seq = 1, Done = true, KeptBy = (short)ParkKeepReason.Consumed
+                    Id = "kept", InboxScope = InboxKey.OccurrenceScope, Target = Actor, Kind = "message", Seq = 1, Done = true, KeptBy = (short)ParkKeepReason.Consumed
                 },
                 new JournalEntryEntity { Actor = Actor, Entries = "[1,2]", EntryBytes = 5, RecordedAt = 1, FirstSequence = 1, LastSequence = 2 },
                 new PlaybackActivityEntity { Actor = Actor, Activity = Composite, Sequence = 1, Revision = 1, Observation = "{}", RecordedAt = 1 },
@@ -123,7 +123,7 @@ internal static class LongHistoryReadChecks
             // Only the messages that the check reads need a header. They stand in the middle of the others.
             engine.AddRange(Enumerable.Range(1, Limit).Select(number => new StoredMessage
             {
-                Id = $"{Long}/{FoundationRootCreator.OperationDigest($"message-{number}")}/{Guid.NewGuid():N}", InboxScope = InboxKey.FoundationOccurrenceScope, Target = Actor, Kind = "message",
+                Id = $"{Long}/{FoundationRootCreator.OperationDigest($"message-{number}")}/{Guid.NewGuid():N}", InboxScope = InboxKey.OccurrenceScope, Target = Actor, Kind = "message",
                 Seq = Page + number, Start = RootAdmissionWire.EncodeDirect($"message-{number}", 1, "message", null, due: null, held: false).Header
             }));
             await engine.SaveChangesAsync(token);

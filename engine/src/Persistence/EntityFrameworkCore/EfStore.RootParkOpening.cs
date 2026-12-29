@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 public sealed partial class EfStore
 {
     internal static long ParkStorageScope(Message input) => input.FoundationJobResult ? RootTimedJobScope :
-        input.InboxKey.Scope == InboxKey.FoundationOccurrenceScope ? InboxKey.FoundationOccurrenceScope : RootSelfScope;
+        input.InboxKey.Scope == InboxKey.OccurrenceScope ? InboxKey.OccurrenceScope : RootSelfScope;
 
     internal static string ParkStorageId(Message input) => input.FoundationJobResult ? StoredJobId(input.InboxKey) : input.InboxKey.Id;
 
@@ -50,7 +50,7 @@ public sealed partial class EfStore
             turn.Expected is not > 0 || opening && reason != ParkKeepReason.Consumed || turn.Done.Count == 0 && !split && publication is null ||
             turn.FoundationKept is not { } kept || kept.Count != turn.Done.Count ||
             turn.FoundationRootParkInputs is not { } envelopes || !SameInputs(envelopes, turn.Done) ||
-            (!recorded && envelopes.Any(input => input.InboxKey.Scope != InboxKey.FoundationOccurrenceScope &&
+            (!recorded && envelopes.Any(input => input.InboxKey.Scope != InboxKey.OccurrenceScope &&
                 (RootSelfIssuer is null ||
                     !FoundationSelfSend.IsSelfInput(input, root.Actor, 1)))) ||
             turn.Done.Any(key => !root.Owns(key) ||

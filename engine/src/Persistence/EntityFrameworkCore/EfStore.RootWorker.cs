@@ -19,7 +19,7 @@ public sealed partial class EfStore
         {
             0 => key.Id == "root:" + Actor,
             -1 => SelfActor(key) == Actor || DeadlineActor(key) == Actor,
-            InboxKey.FoundationOccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
+            InboxKey.OccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
                 key.Id.StartsWith(OperatorEnvelope.OccurrencePrefix + Reference + "/", StringComparison.Ordinal),
             > 0 => JobActor(key) == Actor,
             _ => false
@@ -82,7 +82,7 @@ public sealed partial class EfStore
         if (SelfActor(key) is { } self) return (self, true);
         if (DeadlineActor(key) is { } deadline) return (deadline, true);
         if (JobActor(key) is { } job) return (job, true);
-        if (key.Match is null && key.Scope == InboxKey.FoundationOccurrenceScope)
+        if (key.Match is null && key.Scope == InboxKey.OccurrenceScope)
         {
             var start = OperatorEnvelope.IsOccurrence(key) ? OperatorEnvelope.OccurrencePrefix.Length : 0;
             var split = key.Id.IndexOf('/', start);
@@ -536,7 +536,7 @@ public sealed partial class EfStore
     }
 
     private static bool InputsMatch(WorkerRoot root, TurnCommit turn) =>
-        turn.Done.All(k => k.Scope == InboxKey.FoundationOccurrenceScope && root.Owns(k)) &&
+        turn.Done.All(k => k.Scope == InboxKey.OccurrenceScope && root.Owns(k)) &&
         turn.Consumed.All(k => (k.Scope == -1 || k.Scope > 0 ||
             IsChildOccurrence(root, k)) && root.Owns(k));
 
@@ -742,7 +742,7 @@ public sealed partial class EfStore
         await using var pinned = owned is null ? null : await Database.BeginHoldingFormatAsync(owned, readOnly: true, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
-            (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
+            (m.InboxScope == InboxKey.OccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
         if (turn.FoundationRootOperator is { } command)

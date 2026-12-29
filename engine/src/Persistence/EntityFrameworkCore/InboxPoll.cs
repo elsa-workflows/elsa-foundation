@@ -70,7 +70,7 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         var waits = snapshot.Engine.Set<StoredWait>();
         // What a workflow takes in order of arrival once it is due. The results of its jobs have no place in this order.
         var due = Pending(snapshot.Dialect.MessagesByTarget(snapshot.Engine)).Where(other => other.Row.Due <= snapshot.Now &&
-            (other.Row.InboxScope == InboxKey.FoundationOccurrenceScope || other.Row.InboxScope == RootSelfScope));
+            (other.Row.InboxScope == InboxKey.OccurrenceScope || other.Row.InboxScope == RootSelfScope));
         return (
             from message in Pending(messages)
             let row = message.Row
@@ -83,7 +83,7 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
                 // An event to publish, and the message that starts a workflow.
                 row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish ||
                 row.InboxScope == 0 && births.Any(birth => birth.Actor == row.Target && birth.Partition == row.Partition && birth.Creator == row.Id) ||
-                workflow != null && (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope || row.InboxScope == RootTimedJobScope) &&
+                workflow != null && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope || row.InboxScope == RootTimedJobScope) &&
                 // A workflow that ended tells its children first.
                 (row.Start == RootChildCascadeWire || !cascades.Any(cascade => cascade.Reference == workflow.Reference)) &&
                 // A parked workflow takes commands, and keeps what arrives without a caller that waits for an answer. Its family has to wait,
@@ -110,10 +110,10 @@ internal sealed class InboxPoll(StoreSnapshot snapshot, long until, int limit)
         .Select(row => new PendingMessage
         {
             Row = row,
-            IsCommand = row.InboxScope == InboxKey.FoundationOccurrenceScope && string.Compare(row.Id, OperatorEnvelope.OccurrencePrefix) >= 0 &&
+            IsCommand = row.InboxScope == InboxKey.OccurrenceScope && string.Compare(row.Id, OperatorEnvelope.OccurrencePrefix) >= 0 &&
                 string.Compare(row.Id, "operator0") < 0,
-            IsFromFamily = row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Start != null && row.Start.StartsWith(ChildWirePrefix),
-            IsEnd = row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Kind == Kinds.Terminate && row.Start != null &&
+            IsFromFamily = row.InboxScope == InboxKey.OccurrenceScope && row.Start != null && row.Start.StartsWith(ChildWirePrefix),
+            IsEnd = row.InboxScope == InboxKey.OccurrenceScope && row.Kind == Kinds.Terminate && row.Start != null &&
                 row.Start.StartsWith(RootChildInputPrefix)
         });
 

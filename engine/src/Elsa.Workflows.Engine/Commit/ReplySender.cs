@@ -39,7 +39,7 @@ internal sealed class ReplySender(WorkerOptions options, Func<long> now)
             // Opening a generated root's Park returns its held control to the durable inbox. Its
             // caller belongs to the later command settlement, while a kept fault input answers here.
             if (unit.OpensPark && unit.Row?.FoundationDispatchHeader is not null &&
-                item.Message is { InboxScope: InboxKey.FoundationOccurrenceScope, Operator.RootHeldReply: true }) continue;
+                item.Message is { InboxScope: InboxKey.OccurrenceScope, Operator.RootHeldReply: true }) continue;
             if (item.ReplyRoute is not { } route || Expired(route.Address) || unit.Replied.Any(r => r.Message == item.Message.InboxKey))
                 continue;
             // An opted-out bound caller already reached its first authored output on the early pass.

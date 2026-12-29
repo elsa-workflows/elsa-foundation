@@ -61,7 +61,7 @@ internal static partial class SqliteHostLifetimeChecks
                 var pendingFault = ingress.RequestAsync(scope, target, "fault", "fail", "\"original\"", null, new(null, due), token).AsTask();
                 await firstActor.FaultEntered.Task.WaitAsync(token);
                 continuationInput = await initialDb.Messages.AsNoTracking().SingleAsync(row => row.Target == running.Actor.Id &&
-                    row.InboxScope == InboxKey.FoundationOccurrenceScope && row.ReplyTo != null && !row.Done, token);
+                    row.InboxScope == InboxKey.OccurrenceScope && row.ReplyTo != null && !row.Done, token);
                 var selection = RootSelection.SealRunning(cursor, scope.Tenant, continuation.Id);
                 var command = Json.Write(new ActorCore.OperatorCommand(selection, ExpectedTarget: continuation));
                 var pendingOperator = ingress.RequestAsync(scope, target, "terminate", ActorCore.Kinds.Terminate, command,

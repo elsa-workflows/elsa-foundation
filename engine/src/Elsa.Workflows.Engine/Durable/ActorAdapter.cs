@@ -154,13 +154,13 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
     // Keep unauthenticated input separate from the auxiliary actor's self timers and job results.
     private bool RefusesAuxiliaryInput(Elsa.Workflows.Engine.Durable.InstanceRow? row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         row is not null && IsAuxiliary(row.Model) &&
-        delivery.Message is { InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, Operator: null, FoundationScheduleControl: null };
+        delivery.Message is { InboxScope: Elsa.Actors.Storage.InboxKey.OccurrenceScope, Operator: null, FoundationScheduleControl: null };
 
     private bool CanKeepRootParkArrival(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Delivery delivery) =>
         roots is not null && IsRootParked(row) && delivery.Durable &&
         delivery.Message.Target.Id == row.Id && CapturesParkArrival(delivery) && !RefusesAuxiliaryInput(row, delivery) &&
         (delivery.Message is
-        { InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, TargetCreation: 1, EventMatch: null, ActorAuthored: false,
+        { InboxScope: Elsa.Actors.Storage.InboxKey.OccurrenceScope, TargetCreation: 1, EventMatch: null, ActorAuthored: false,
             Sender: null, Operator: null, StorageId: not null, ReplyTo: null } ||
         issueSelf is not null && Elsa.Workflows.Engine.Durable.FoundationSelfSend.IsSelfInput(delivery.Message, row.Id, row.Creation));
 

@@ -76,7 +76,7 @@ internal sealed partial class DeliveryTransaction
     public Task EnqueueControlAsync(StoredScheduleRoot root, ScheduleControlMessage message, TimeSpan keepFor, CancellationToken token) =>
         SendAsync(new()
         {
-            Id = message.Id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = root.BirthActor!, Partition = root.BirthPartition!.Value,
+            Id = message.Id, InboxScope = InboxKey.OccurrenceScope, Target = root.BirthActor!, Partition = root.BirthPartition!.Value,
             Kind = message.Kind, Start = message.Header, Payload = message.Payload, KeepUntil = checked(store.Now + (long)keepFor.TotalMilliseconds)
         }, token);
 }

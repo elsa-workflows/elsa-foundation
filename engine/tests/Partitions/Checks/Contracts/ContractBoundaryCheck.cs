@@ -51,6 +51,7 @@ internal static class ContractBoundaryCheck
         Type[] runtimeTypes =
         [
             typeof(InboxKey), typeof(Failure), typeof(StoreException), typeof(StoreFormatException),
+            typeof(DurableKeyJson),
             typeof(InstanceRef), typeof(CreationAddress), typeof(IMembership), typeof(ClusterView), typeof(Lease),
             typeof(PartitionFence), typeof(OwnedLease), typeof(OwnedEpoch), typeof(NodeBeat), typeof(IActorOwnershipStore)
         ];

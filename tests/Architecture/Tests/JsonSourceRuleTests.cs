@@ -19,7 +19,7 @@ public sealed class JsonSourceRuleTests
         ["modules/Activities/src/Testing/ActivityConformance.cs"] = "The activity test kit references only the contract package.",
         ["hosts/src/Cli/Worker/WorkerJson.cs"] = "The CLI worker protocol is shared with a process that loads no Elsa package.",
         ["modules/Activities/src/Primitives/Activities/LogTemplate.cs"] = "Writes log text, not JSON data: characters stay as they are.",
-        ["engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs"] = "The workflow engine owns its storage format and references no serialization package.",
+        ["foundation/Actors/src/Actors/Storage/DurableKeyJson.cs"] = "The actor store preserves the existing encoding of opaque UTF-16 keys without a serialization package.",
         ["engine/src/Elsa.Workflows.Engine/Durable/FoundationRootCreator.cs"] = "The workflow engine references no serialization package; the keyed hash names a new actor.",
         ["engine/src/Elsa.Workflows.Engine/Durable/JobResultEncoding.cs"] = "The workflow engine owns its storage format and references no serialization package.",
         ["engine/src/Persistence/Server/ReplyContent.cs"] = "The workflow engine owns its storage format and references no serialization package.",

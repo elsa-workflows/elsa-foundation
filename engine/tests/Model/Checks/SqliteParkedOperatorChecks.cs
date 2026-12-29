@@ -246,7 +246,7 @@ internal static partial class SqliteHostLifetimeChecks
                         base(seq) AS MATERIALIZED (SELECT coalesce(max("Seq"), 0) FROM "elsa_engine_message")
                     INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Payload", "KeepUntil",
                         "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeptBy")
-                    SELECT {actor} || '/retained-test-' || n, {InboxKey.FoundationOccurrenceScope}, {actor}, 0, base.seq + n, 'fail', 0, printf('%.*c', {bytes}, 'x'), 0,
+                    SELECT {actor} || '/retained-test-' || n, {InboxKey.OccurrenceScope}, {actor}, 0, base.seq + n, 'fail', 0, printf('%.*c', {bytes}, 'x'), 0,
                         1, 0, 0, 0, 0, {(short)ParkKeepReason.Consumed} FROM ids CROSS JOIN base
                     """, token) == count, "the fixture adds retained inputs for a row- or byte-limited Park");
             }

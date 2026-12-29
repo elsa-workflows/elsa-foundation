@@ -223,7 +223,7 @@ internal static class PostgresRootPollPlanChecks
             {
                 await using (var set = new NpgsqlCommand($"SET plan_cache_mode = {mode}", session)) await set.ExecuteNonQueryAsync(stop);
                 await using var execute = new NpgsqlCommand(FormattableString.Invariant(
-                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.FoundationOccurrenceScope}, {EfStore.RootSelfScope}, {HostClock.Now})"), session);
+                    $"EXECUTE settle('{target}', {parked % Partitions}, {InboxKey.OccurrenceScope}, {EfStore.RootSelfScope}, {HostClock.Now})"), session);
                 return await PollPlans.ExplainAsync(execute, stop);
             }
             return (await Explain("force_custom_plan"), await Explain("force_generic_plan"));
