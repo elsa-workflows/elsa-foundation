@@ -10,16 +10,16 @@ const evidence = path.resolve(process.argv[2] || fs.mkdtempSync(path.join(os.tmp
 const host = path.resolve(process.argv[3] || path.join(__dirname, "bin/Release/net10.0/ElsaScript.Studio.dll"));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "studio-host-"));
 
-async function serve(options, test) {
-  const child = spawn("dotnet", [host, ...options], { cwd: temp, stdio: ["ignore", "pipe", "inherit"] });
+async function serve(options, test, { executable = false } = {}) {
+  const child = spawn(executable ? host : "dotnet", executable ? options : [host, ...options], { cwd: temp, stdio: ["ignore", "pipe", "inherit"] });
   const exited = once(child, "exit");
   try {
     let output = "";
     const url = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Studio startup timed out: " + output)), 30000);
+      const timer = setTimeout(() => reject(new Error("Studio startup timed out: " + output)), executable ? 90000 : 30000);
       child.stdout.on("data", chunk => {
         output += chunk;
-        const match = output.match(/ElsaScript Studio (http:\/\/127\.0\.0\.1:\d+\/elsascript)/);
+        const match = output.match(/(?:ElsaScript Studio |"url":")(http:\/\/127\.0\.0\.1:\d+\/elsascript)/);
         if (match) { clearTimeout(timer); resolve(match[1]); }
       });
       child.once("exit", () => { clearTimeout(timer); reject(new Error(output)); });

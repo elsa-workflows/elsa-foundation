@@ -168,7 +168,7 @@ public static class LocalElsa
             var current = (await runs.GetAsync(actor, token)).Run;
             if (current == null)
             {
-                if (operation != "start") throw new InvalidOperationException("Run not found.");
+                if (operation is not ("start" or "admitted")) throw new InvalidOperationException("Run not found.");
                 continue;
             }
             var (view, header) = current.Value;
@@ -197,7 +197,7 @@ public static class LocalElsa
                 .Any(group => group.Last().Step is { Name: "delay", Phase: "scheduled" });
             var ready = operation switch
             {
-                "show" or "cancel" => true,
+                "show" or "cancel" or "admitted" => true,
                 "start" => pending.Length > 0 && (afterStep == null ||
                     history.Any(e => e.Step!.Name == afterStep && e.Step.Phase == "completed")),
                 "approve" or "reject" => waiting || pending.Any(t => t.Id != answered),

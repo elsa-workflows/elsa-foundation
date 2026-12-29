@@ -1,6 +1,29 @@
-# ElsaScript 0.10 · Innovation
+# ElsaScript 0.11 · Innovation
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
+
+## Run a file from a terminal
+
+Start with [the 0.11 CLI walkthrough](Cli.md) or open **Try CLI.command** from the extracted kit. The installable [elsascript tool](Tool/ElsaScript.Cli.csproj) executes standalone files, runs a local worker and opens Studio over the same store. The [manufacturer module](CliPlant/PlantModule.cs) supplies services, activities and a C# child through public contracts. The older **Runner** commands below are separate development tools.
+
+To rebuild from this directory, use the repository SDK, Node, pnpm and Python 3.9+. Use a new private feed and cache. The restore inside the loop refreshes build locks for locally rebuilt packages, whose bytes can change. To verify the original build locks instead, use the exact kit feed and replace `--force-evaluate` with `--locked-mode`.
+
+```sh
+./Studio/build.sh
+dotnet build LocalStudio -c Release
+work=$(mktemp -d)
+feed="$work/packages"
+python3 -B local_feed.py "$feed"
+for p in CliPlant Tool; do
+  dotnet restore "$p" --packages "$work/cache" --force-evaluate --configfile Tool/offline.config --source "$feed" -p:NuGetAudit=false
+  dotnet pack "$p" --no-restore -c Release -o "$feed"
+done
+python3 -B CliSamples/verify.py --feed "$feed" --output "$work/proof"
+dotnet tool install ElsaScript.Cli --tool-path "$work/bin" --version 0.11.0-innovation --configfile Tool/offline.config --add-source "$feed"
+PW_CHANNEL=chrome node Studio/verify-cli.cjs "$work/screens" "$work/bin/elsascript" "$feed"
+```
+
+The two proofs stage the original files from **Manufacturer/Workflows** alongside the sample manifest. The kit includes these files and a precomputed lock in **CliSamples/Plant**. The browser test uses a disposable project and trusts the locally built packages.
 
 ## Embed ElsaScript in a manufacturer application
 
@@ -43,7 +66,7 @@ In **Release.elsa**, change **Reassign after** from 24h to 12h. Check that the c
 
 The JSON example and the compiled C# example are read-only. The latter is a regular `WorkflowDefinition` registered by this host. It never evaluates C# files from the mount. Sequence children render in order. Other opaque structures stay collapsed. The script diagram projects structured blocks and calls, with a single editable literal for the review timeout. The source remains authoritative.
 
-See [Git releases and offline packages](Release.md) to try the entire release in a temporary repository. The CLI has one explicit remote write operation, `release publish`. The Studio host never invokes Git.
+See [Git releases and offline packages](Release.md) to try the entire release in a temporary repository. The older development Runner has one explicit remote write operation, `release publish`. The Studio host never invokes Git.
 
 ## Explore 0.4
 

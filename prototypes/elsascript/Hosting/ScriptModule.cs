@@ -47,6 +47,15 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
         return Build(source, script, definition with { Version = assignedVersion ?? definition.Version });
     }
 
+    /// <summary>Assign a local identity only when the entry has none. Keep the source and all locations intact.</summary>
+    public PublishedScript CompileLocal(string source, string entry, string fallbackId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fallbackId);
+        var script = Script.Compile(source, Language);
+        if (!script.Workflows.TryGetValue(entry, out var definition)) throw new ScriptError(new(1,1), $"Missing entry '{entry}'.");
+        return Build(source, script, definition.Id == null ? definition with { Id = fallbackId } : definition);
+    }
+
     private static readonly ValueProtectionPolicy Inline = ValueProtectionPolicy.InstanceInline;
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 

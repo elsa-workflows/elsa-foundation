@@ -1,0 +1,8 @@
+import { requestApproval } from "HumanTasks"
+
+@id("example.approval")
+workflow Approval(): String {
+    const decision = requestApproval({ title: "Release the order", assignee: "manager" })
+    if (decision.action == "Approve") return "Approved"
+    return "Held"
+}

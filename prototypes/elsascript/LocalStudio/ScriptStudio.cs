@@ -10,7 +10,8 @@ public static class ScriptStudio
 {
     public static async Task RunAsync(IServiceScopeFactory live, IServiceScopeFactory drafts,
         Func<string, JsonObject>? inputs = null, bool writable = false, bool openBrowser = false,
-        IReadOnlyCollection<string>? jsonFiles = null, CancellationToken token = default)
+        IReadOnlyCollection<string>? jsonFiles = null, CancellationToken token = default, Action<string>? listening = null,
+        Func<string, string, string>? localId = null)
     {
         if (ReferenceEquals(live, drafts)) throw new ArgumentException("Supply an independent draft store.");
         var mount = await LocalElsa.InScope(live, services => Task.FromResult(services.GetRequiredService<ScriptMount>()));
@@ -21,7 +22,7 @@ public static class ScriptStudio
         api.MapGet("/file", (string name) => files.Read(name));
         api.MapPost("/save", (SaveRequest req) => files.Save(req));
         api.MapGet("/template", () => new { source = "@id(\"example.hello\")\nworkflow Hello(): String { return \"Hello\" }\n" });
-        api.MapConnected(live, drafts, files, inputs ?? (_ => new()));
-        await Loopback.ServeAsync(app, openBrowser, token);
+        api.MapConnected(live, drafts, files, inputs ?? (_ => new()), localId);
+        await Loopback.ServeAsync(app, openBrowser, token, listening);
     }
 }

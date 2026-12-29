@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>true</IsPackable><Version>0.10.0-innovation</Version></PropertyGroup>
+  <PropertyGroup><IsPackable>true</IsPackable><Version>0.11.0-innovation</Version></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Activities/ElsaScript.Activities.csproj" />
     <ProjectReference Include="../Native/ElsaScript.Native.csproj" />

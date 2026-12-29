@@ -45,12 +45,13 @@ internal static class Loopback
         return app;
     }
 
-    internal static async Task ServeAsync(WebApplication app, bool openBrowser, CancellationToken token = default)
+    internal static async Task ServeAsync(WebApplication app, bool openBrowser, CancellationToken token = default, Action<string>? listening = null)
     {
         app.MapElsaStudio();
         await app.StartAsync(token);
         var url = $"{app.Urls.Single()}/elsascript";
-        Console.WriteLine($"ElsaScript Studio {url}");
+        if (listening == null) Console.WriteLine($"ElsaScript Studio {url}");
+        else listening(url);
         if (openBrowser) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
         await app.WaitForShutdownAsync(token);
     }

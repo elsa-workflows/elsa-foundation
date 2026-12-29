@@ -4,6 +4,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ElsaScript.Hosting;
 
+/// <summary>Optional project composition from a trusted package. No command handler or hosting code is needed.</summary>
+public interface IScriptModule
+{
+    void Configure(IServiceCollection services, string storeDirectory);
+    IEnumerable<PublishedScript> Publications => [];
+}
+
 /// <summary>One trusted, flat source directory. Discovery never changes existing publications.</summary>
 public sealed record ScriptMount(string Directory)
 {

@@ -1,0 +1,11 @@
+{
+  "packages": {
+    "Manufacturer.Activities": "1.0.0-innovation",
+    "Example.Resilience": "1.0.1-innovation"
+  },
+  "activities": ["Plant.StockOnHand", "Plant.PlaceOrder"],
+  "workflows": "Workflows",
+  "storage": ".elsa",
+  "jsonFiles": ["Dispatch.json"],
+  "inputs": { "plant.fulfil": { "order": "po-1042", "units": 6 } }
+}

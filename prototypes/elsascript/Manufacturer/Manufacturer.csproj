@@ -9,8 +9,8 @@
     <Version Condition="'$(PlantVersion)' != ''">$(PlantVersion)</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ElsaScript.Hosting.Sqlite" Version="0.10.0-innovation" />
-    <PackageReference Include="ElsaScript.Studio.Local" Version="0.10.0-innovation" />
+    <PackageReference Include="ElsaScript.Hosting.Sqlite" Version="0.11.0-innovation" />
+    <PackageReference Include="ElsaScript.Studio.Local" Version="0.11.0-innovation" />
     <PackageReference Include="Example.Resilience" Version="1.0.1-innovation" />
     <Content Update="Workflows/Dispatch.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Workflows/*.elsa" CopyToOutputDirectory="PreserveNewest" />

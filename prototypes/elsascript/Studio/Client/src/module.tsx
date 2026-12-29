@@ -289,7 +289,7 @@ function Workspace() {
   function inputText() { return inputs || JSON.stringify(preview?.inputs ?? {}, null, 2); }
   async function draft() {
     if (!valid) return;
-    const result = await request<{run:string}>("draft", { source:text, entry:preview.entry, artifact:preview.artifact,
+    const result = await request<{run:string}>("draft", { name:file?.name, source:text, entry:preview.entry, artifact:preview.artifact,
       inputs:JSON.parse(inputText()) });
     viewRun(result.run,true);
   }

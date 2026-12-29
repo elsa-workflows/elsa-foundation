@@ -13,12 +13,13 @@ internal sealed record Step(string Label, string Kind, Step[] Children, int? Lin
 internal static class ScriptDiagram
 {
     public static object Project(PreviewRequest request, Catalog catalog, ScriptDirectory? host,
-        Func<string, JsonObject> defaults, Action<Script, string>? validate = null)
+        Func<string, JsonObject> defaults, Action<Script, string>? validate = null,
+        Func<string, string, string>? localId = null)
     {
         if (!request.Name.EndsWith(".elsa", StringComparison.Ordinal)) throw new InvalidDataException("Choose an ElsaScript file.");
         var service = new LanguageService(catalog);
         var colors = service.Highlight(request.Source);
-        try { return ProjectScript(request, catalog, colors, host, defaults, validate); }
+        try { return ProjectScript(request, catalog, colors, host, defaults, validate, localId); }
         catch (ScriptError e)
         {
             string? id = null;
@@ -36,22 +37,24 @@ internal static class ScriptDiagram
     }
 
     private static object ProjectScript(PreviewRequest request, Catalog catalog, SpanInfo[] colors, ScriptDirectory? host,
-        Func<string, JsonObject> defaults, Action<Script, string>? validate)
+        Func<string, JsonObject> defaults, Action<Script, string>? validate, Func<string, string, string>? localId)
     {
         var script = Script.Compile(request.Source, catalog);
         var entries = script.Workflows.Values.Where(w => host == null || w.Id != null).Select(w => w.Name).ToArray();
+        if (entries.Length == 0 && localId != null) entries = script.Workflows.Keys.ToArray();
         if (entries.Length == 0) throw new ScriptError(script.Workflows.Values.First().At, "Add @id to publish this workflow.");
         var entry = request.Entry != null && entries.Contains(request.Entry) ? request.Entry : entries[0];
         var definition = script.Workflows[entry];
         validate?.Invoke(script, entry);
-        var compiled = host?.Compile(request.Source, entry);
+        var compiled = localId == null ? host?.Compile(request.Source, entry) :
+            host?.CompileLocal(request.Source, entry, localId(request.Name, entry));
         var dependencies = compiled?.Executable.Dependencies.Select(d => host!.Contracts.Single(c => c.ArtifactId == d.ArtifactId))
             .ToArray();
         return new
         {
-            entry, entries, id = definition.Id, name = definition.Name, parameters = definition.Parameters.Keys,
+            entry, entries, id = compiled?.Id ?? definition.Id, name = definition.Name, parameters = definition.Parameters.Keys,
             signature = script.Signatures[entry], version = compiled?.Executable.Identity.ArtifactVersion ?? definition.Version, artifact = compiled?.ArtifactId, dependencies,
-            inputs = defaults(host == null ? entry : definition.Id!), colors,
+            inputs = defaults(compiled?.Id ?? entry), colors,
             diagrams = script.Workflows.Values.Select(d => new { d.Name, line = d.At.Line,
                 tree = Visit(d.Body, request.Source, script) with { Label = d.Name, Line = d.At.Line, Column = d.At.Column } })
         };

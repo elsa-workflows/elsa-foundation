@@ -1,0 +1,7 @@
+import { upper } from "Text"
+
+@id("example.timer")
+workflow Timer(message: String): String {
+    delay(5s)
+    return upper(message)
+}
