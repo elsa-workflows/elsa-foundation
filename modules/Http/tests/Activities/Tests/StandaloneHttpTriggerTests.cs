@@ -289,7 +289,7 @@ public sealed class StandaloneHttpTriggerTests
         internal readonly Reader Reader;
         internal readonly Port Port;
         internal readonly Observer Observer = new();
-        internal readonly ProcessorProbe Processor = new();
+        internal readonly ProcessorProbe Processor;
         internal readonly RuntimeIngressReservation Reservation;
         internal readonly RuntimeIngressAdmissionReceipt Receipt;
         internal RuntimeStandaloneHttpResponse RetainedResponse { get; set; } = new(RuntimeStandaloneHttpResponseState.Pending);
@@ -324,6 +324,7 @@ public sealed class StandaloneHttpTriggerTests
                 partial ? [new("private-subscription-b", 1, "Admission", "target-unavailable")] : [], [new("recipient", RuntimeRecipientPhase.Pending)]);
             Receipt = new(RuntimePostCommitOutboxItem.CreateStandaloneIngress(source, selection), false);
             Port = new(Receipt);
+            Processor = new(Receipt.Item.OutboxItemId);
             var collection = HttpEndpointAuthorizationFixture.Services().AddPersistenceCore(scope.Persistence.Value);
             new Elsa.Workflows.Runtime.Http.WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(collection);
             if (withProcessor) collection.AddSingleton<IRuntimePostCommitOutboxProcessor>(Processor);
@@ -355,17 +356,20 @@ public sealed class StandaloneHttpTriggerTests
         public HttpRouteMatch? Match(string method, string path) =>
             path == "orders" ? new(Routes[0], new Dictionary<string, string>()) : null;
     }
-    private sealed class ProcessorProbe : IRuntimePostCommitOutboxProcessor
+    private sealed class ProcessorProbe(string acceptedItemId) : IRuntimePostCommitOutboxProcessor
     {
         internal int Calls { get; private set; }
         internal Action? OnProcess { get; set; }
 
-        public ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(int limit, CancellationToken cancellationToken)
+        public ValueTask<RuntimePostCommitOutboxProcessResult> ProcessAsync(int limit, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A request must not deliver whichever request is due first.");
+
+        public ValueTask DeliverAsync(string outboxItemId, CancellationToken cancellationToken)
         {
-            Assert.Equal(1, limit);
+            Assert.Equal(acceptedItemId, outboxItemId);
             Calls++;
             OnProcess?.Invoke();
-            return ValueTask.FromResult(new RuntimePostCommitOutboxProcessResult(0, 0, 0));
+            return ValueTask.CompletedTask;
         }
     }
 

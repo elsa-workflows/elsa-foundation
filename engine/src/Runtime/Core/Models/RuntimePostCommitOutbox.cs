@@ -179,6 +179,9 @@ internal sealed class RuntimePostCommitOutboxClaimRequest
     public DateTimeOffset Now { get; }
     public TimeSpan VisibilityTimeout { get; }
     public int Limit { get; }
+
+    /// <summary>The only item to claim, or <see langword="null"/> for the ones that have been due longest.</summary>
+    public string? OutboxItemId { get; init; }
 }
 
 /// <summary>One deliverer's fenced hold on an item.</summary>

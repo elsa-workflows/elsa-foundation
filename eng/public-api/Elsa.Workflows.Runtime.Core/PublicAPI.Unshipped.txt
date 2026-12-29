@@ -159,6 +159,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Default.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor.DeliverAsync(string! outboxItemId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor.ProcessAsync(int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.Classify(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind

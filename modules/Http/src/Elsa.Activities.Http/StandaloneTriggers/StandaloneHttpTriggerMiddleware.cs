@@ -172,9 +172,9 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, HttpWo
                         await WriteRetainedAsync(context, sourceId, ready, services, deadline.Token);
                         return;
                     }
-                    // Prompt the ordinary bounded processor; recovery and peer workers retain ownership afterwards.
+                    // Deliver this request at once; recovery and peer workers retain ownership afterwards.
                     if (services.GetService<IRuntimePostCommitOutboxProcessor>() is { } processor)
-                        await processor.ProcessAsync(1, deadline.Token);
+                        await processor.DeliverAsync(sourceId, deadline.Token);
                 }
                 var response = await responses.ReadAsync(scope, sourceId, deadline.Token);
                 if (response.State != RuntimeStandaloneHttpResponseState.Pending)
