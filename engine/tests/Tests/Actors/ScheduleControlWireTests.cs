@@ -33,7 +33,7 @@ public sealed class ScheduleControlWireTests
         var stop = ScheduleControlIntent.Managed("orders", "daily", 7, ScheduleControlKind.Stop, null);
         var message = stop.Encode("blue", "schedule", new string('A', 64));
         var stored = DurableKeyJson.Read<StoredDirect>(message.Header[DirectPrefix.Length..]);
-        var unknown = stored.ScheduleControl! with { Kind = 2 };
+        var unknown = stored.ScheduleControl! with { Kind = (StoredScheduleControlKind)2 };
 
         var error = Assert.Throws<StoreException>(() =>
             ScheduleControlIntent.RequireStored(unknown, stored.Operation, message.Kind, message.Payload));

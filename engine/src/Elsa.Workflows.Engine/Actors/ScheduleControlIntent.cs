@@ -79,7 +79,7 @@ internal sealed record ScheduleControlIntent(ScheduleRootKey Key, long Revision,
 
     internal ScheduleControlMessage Encode(string tenant, string actorType, string reference)
     {
-        var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, (int)Kind, Fingerprint(tenant, actorType));
+        var metadata = new StoredScheduleControl(tenant, actorType, Key.Definition, Key.Key, Revision, (StoredScheduleControlKind)Kind, Fingerprint(tenant, actorType));
         var (header, body, kind) = EncodeDirect(Operation, 1, MessageKind, Payload, null, held: false, scheduleControl: metadata);
         if (!FitsEnvelope(header, body))
             throw new Elsa.Workflows.Engine.Durable.MetadataLimitExceeded(nameof(SetHeader), FoundationMetadataLimits.RootContentBytes);
