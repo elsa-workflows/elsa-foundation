@@ -6,7 +6,7 @@ namespace Elsa.Secrets.Tests;
 public sealed class SecretsPermissionsTests
 {
     [Fact]
-    public void Permission_Names_Are_Stable()
+    public void Permission_keys_are_stable()
     {
         Assert.Equal("secrets:read", SecretsPermissions.Read);
         Assert.Equal("secrets:write", SecretsPermissions.Write);
@@ -19,12 +19,13 @@ public sealed class SecretsPermissionsTests
     }
 
     [Fact]
-    public void Contributor_owns_all_stable_permissions()
+    public void The_catalog_lists_each_permission_once_with_its_owner_and_description()
     {
-        var contributor = CreateContributor();
+        IPermissionContributor contributor = new SecretsPermissionContributor();
         var permissions = contributor.Contribute().ToArray();
 
         Assert.Equal("Elsa.Secrets.Api", contributor.OwnerId);
+        Assert.Equal("Elsa.Secrets.SecretsPermissionContributor", contributor.ContributorType);
         Assert.Equal(
             [
                 SecretsPermissions.Read,
@@ -47,52 +48,5 @@ public sealed class SecretsPermissionsTests
         });
 
         Assert.DoesNotContain(permissions, permission => permission.Key == PermissionKey.Wildcard);
-    }
-
-    [Fact]
-    public void Contributor_does_not_duplicate_keys_or_publish_the_administrative_wildcard()
-    {
-        var permissions = CreateContributor().Contribute().ToArray();
-
-        Assert.Equal(permissions.Length, permissions.Select(permission => permission.Key).Distinct(StringComparer.Ordinal).Count());
-        Assert.DoesNotContain(permissions, permission => permission.Key == PermissionKey.Wildcard);
-    }
-
-    [Fact]
-    public void Contributor_provenance_is_stable_and_module_owned()
-    {
-        var contributor = CreateContributor();
-
-        Assert.Equal("Elsa.Secrets.Api", contributor.OwnerId);
-        Assert.Equal(contributor.GetType().FullName, contributor.ContributorType);
-    }
-
-    [Fact]
-    public void Every_http_action_permission_has_one_catalog_owner()
-    {
-        var catalog = CreateContributor().Contribute()
-            .ToDictionary(permission => permission.Key, StringComparer.Ordinal);
-        var endpointPermissions = new[]
-        {
-            SecretsPermissions.Read,
-            SecretsPermissions.Write,
-            SecretsPermissions.UpdateValue,
-            SecretsPermissions.Delete,
-            SecretsPermissions.Test
-        };
-
-        Assert.All(endpointPermissions, permission =>
-        {
-            Assert.True(catalog.TryGetValue(permission, out var definition));
-            Assert.Equal("Elsa.Secrets.Api", definition!.OwnerId);
-        });
-    }
-
-    private static IPermissionContributor CreateContributor()
-    {
-        var type = typeof(SecretsApiFeature).Assembly.GetType(
-            "Elsa.Secrets.SecretsPermissionContributor");
-        Assert.NotNull(type);
-        return Assert.IsAssignableFrom<IPermissionContributor>(Activator.CreateInstance(type!));
     }
 }
