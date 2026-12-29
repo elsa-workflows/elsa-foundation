@@ -89,6 +89,29 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(kind, files[path]["kind"])
                 self.assertTrue(files[path]["blob"])
 
+    def test_an_unchanged_shared_file_tracks_each_linked_owner_in_both_revisions(self):
+        source = "engine/tests/Testing/Clock.cs"
+        other = "engine/tests/Sqlite/Sqlite.Tests.csproj"
+        linked = '<Project><ItemGroup><Compile Include="../Testing/Clock.cs" Link="Clock.cs" /></ItemGroup></Project>'
+        base = self.commit({source: "class Clock {}", SECOND: linked, other: linked})
+        head = self.commit({SECOND: '<Project/>'})
+        self.assertEqual([SECOND, other], coverage.inventory(base)["files"][source]["projects"])
+        report = coverage.inventory(head, base)
+        self.assertEqual([other], report["files"][source]["projects"])
+        self.assertIn(source, report["changed"])
+        self.assertIn(other, report["selected"])
+
+    def test_an_external_link_cannot_claim_a_production_source_or_replace_a_physical_owner(self):
+        source = "engine/tests/Local/Clock.cs"
+        project = "engine/tests/Local/Local.Tests.csproj"
+        production = "engine/src/Runtime/Tick.cs"
+        head = self.commit({source: "class Clock {}", project: TEST_PROJECT, production: "class Tick {}",
+                            SECOND: '<Project><ItemGroup><Compile Include="../Local/Clock.cs" />'
+                                    '<Compile Include="../../src/Runtime/Tick.cs" /></ItemGroup></Project>'})
+        files = coverage.inventory(head)["files"]
+        self.assertEqual([project], files[source]["projects"])
+        self.assertEqual([ENGINE], files[production]["projects"])
+
     def test_change_includes_a_studio_consumer_but_only_new_violations(self):
         report = coverage.inventory(self.head, self.base)
         self.assertIn(STUDIO, report["selected"])
@@ -223,6 +246,171 @@ class InventoryTests(unittest.TestCase):
         required = coverage.evidence_subjects(coverage.inventory(head, base))
         self.assertIn(query, required["generated-clients"])
         self.assertIn(query, required["studio-journeys"])
+
+    def test_nested_contracts_reach_both_consumers_and_stop_at_the_module_boundary(self):
+        root = "modules/Cart/src/"
+        item = root + "Core/Item.cs"
+        detail = root + "Core/Detail.cs"
+        internal = root + "Core/InternalNote.cs"
+        unrelated = "modules/Other/src/Core/Item.cs"
+        base = self.commit({
+            root + "Api/Checkout.cs": "class Checkout : ApiEndpoint<OrderRequest, string> {}",
+            root + "Core/Requests.cs": "public record OrderRequest(IReadOnlyList<Item> Items);",
+            item: "public record Item(Detail Data);",
+            detail: 'public record Detail(Item? Related) { public string Label => "InternalNote"; }',
+            internal: "class InternalNote {}",
+            unrelated: "record Item();",
+        })
+        head = self.commit({item: "public record Item(Detail Value);", detail: "record Detail(); // InternalNote",
+                            internal: "class InternalNote { }", unrelated: "record Item(string Value);"})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        for area in ("generated-clients", "studio-journeys"):
+            self.assertEqual([detail, item], required[area])
+
+    def test_contracts_use_imported_and_fully_qualified_types_across_project_boundaries(self):
+        context = "modules/Orders/src/Api/Context.cs"
+        imported = "foundation/Expressions/src/Core/Expression.cs"
+        qualified = "engine/src/Core/Tasks.cs"
+        nested = "foundation/Expressions/src/Core/Argument.cs"
+        unrelated = "modules/Shipping/src/Core/Expression.cs"
+        base = self.commit({
+            context: "using Elsa.Expressions;\n[JsonSerializable(typeof(Expression))]\n"
+                     "[JsonSerializable(typeof(IReadOnlyList<global::Elsa.Tasks.TaskData>))] class Context {}",
+            imported: "namespace Elsa.Expressions;\npublic record Expression(Argument Value);",
+            qualified: "namespace Elsa.Tasks;\npublic record TaskData(string Label);",
+            nested: "namespace Elsa.Expressions;\npublic record Argument(string Text);",
+            unrelated: "namespace Shipping;\npublic record Expression();",
+        })
+        head = self.commit({path: Path(path).read_text() + "\n" for path in (imported, qualified, nested, unrelated)})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        for area in ("generated-clients", "studio-journeys"):
+            self.assertEqual(sorted([imported, qualified, nested]), required[area])
+
+    def test_member_names_and_enum_values_do_not_reference_unrelated_types(self):
+        context = "modules/Orders/src/Api/Context.cs"
+        message = "engine/src/Core/Message.cs"
+        kinds = "engine/src/Core/Kinds.cs"
+        worker = "engine/src/Core/Worker.cs"
+        base = self.commit({
+            context: "[JsonSerializable(typeof(Engine.Result))] class Context {}",
+            "engine/src/Core/Result.cs": "namespace Engine;\npublic record Result(string Message, State Status) "
+                                         "{ public IReadOnlyList<string> Kinds { get; init; } }",
+            "engine/src/Core/State.cs": "namespace Engine;\npublic enum State { Worker, Host }",
+            message: "record Message();", kinds: "class Kinds {}", worker: "class Worker {}",
+        })
+        head = self.commit({path: Path(path).read_text() + "\n" for path in (message, kinds, worker)})
+        self.assertEqual([], coverage.evidence_subjects(coverage.inventory(head, base))["generated-clients"])
+
+    def test_a_nested_contract_can_use_a_file_local_alias(self):
+        item = "modules/Cart/src/Core/Item.cs"
+        base = self.commit({
+            "modules/Cart/src/Api/Checkout.cs": "class Checkout : ApiEndpoint<OrderRequest, string> {}",
+            "modules/Cart/src/Core/Requests.cs": "using Product = Cart.Core.Item;\n"
+                                                "using Prices = System.Collections.Generic.IReadOnlyList<Cart.Core.Price>;\n"
+                                                "namespace Cart.Core;\n"
+                                                "public record OrderRequest(IReadOnlyList<Product> Items, Prices Values);",
+            item: "namespace Cart.Core;\npublic record Item(string Data);",
+            "modules/Cart/src/Core/Price.cs": "namespace Cart.Core;\npublic record Price(int Amount);",
+        })
+        price = "modules/Cart/src/Core/Price.cs"
+        head = self.commit({item: "namespace Cart.Core;\npublic record Item(string Value);",
+                            price: "namespace Cart.Core;\npublic record Price(double Amount);"})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        self.assertEqual([item, price], required["generated-clients"])
+        self.assertEqual([item, price], required["studio-journeys"])
+
+    def test_an_endpoint_can_bind_a_sibling_request_inside_its_containing_type(self):
+        root = "modules/Orders/src/"
+        item = root + "Core/Item.cs"
+        unrelated = root + "Core/Unrelated.cs"
+        base = self.commit({
+            root + "Orders/Checkout.cs": "namespace Orders;\npublic static class Checkout {\n"
+                                         "    public class Endpoint : ApiEndpoint<Request, string> {}\n"
+                                         "    public record Request(Item Detail);\n}\n"
+                                         "class Store { private record Request(Unrelated Other); }",
+            item: "namespace Orders;\npublic record Item();",
+            unrelated: "namespace Orders;\npublic record Unrelated();",
+        })
+        head = self.commit({path: Path(path).read_text() + "\n" for path in (item, unrelated)})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        for area in ("generated-clients", "studio-journeys"):
+            self.assertEqual([item], required[area])
+
+    def test_a_generic_contract_does_not_select_an_unrelated_private_list_or_other_arity(self):
+        root = "modules/Orders/src/"
+        store = root + "Core/Store.cs"
+        pair = root + "Core/Pair.cs"
+        item = root + "Core/Item.cs"
+        models = root + "Core/Models.cs"
+        base = self.commit({
+            root + "Api/Context.cs": "namespace Orders;\n"
+                                     "[JsonSerializable(typeof(List<Result<Item>>))] class Context {}",
+            store: "namespace Orders;\nclass Store { private class List {} }",
+            pair: "namespace Orders;\npublic record Result<T, U>(T Key, U Value);",
+            models: "namespace Orders;\npublic record Result<T>(T Value);",
+            item: "namespace Orders;\npublic record Item();",
+        })
+        head = self.commit({path: Path(path).read_text() + "\n" for path in (store, pair, models, item)})
+        self.assertEqual([item, models], coverage.evidence_subjects(coverage.inventory(head, base))["generated-clients"])
+
+    def test_a_qualified_contract_and_an_enum_default_do_not_select_unrelated_namesakes(self):
+        namesake = "modules/Orders/src/Core/Result.cs"
+        worker = "engine/src/Core/Worker.cs"
+        base = self.commit({
+            "modules/Orders/src/Api/Context.cs": "namespace Orders;\n"
+                                                "[JsonSerializable(typeof(Engine.Result))] class Context {}",
+            "engine/src/Core/Result.cs": "namespace Engine;\npublic record Result(State Status = State.Worker);",
+            "engine/src/Core/State.cs": "namespace Engine;\npublic enum State { Worker, Host }",
+            namesake: "namespace Orders;\npublic record Result();",
+            worker: "namespace Engine;\npublic class Worker {}",
+        })
+        head = self.commit({path: Path(path).read_text() + "\n" for path in (namesake, worker)})
+        self.assertEqual([], coverage.evidence_subjects(coverage.inventory(head, base))["generated-clients"])
+
+    def test_unrelated_types_beside_an_endpoint_contract_do_not_pull_in_its_service(self):
+        root = "modules/Orders/src/"
+        store = root + "Core/OrderStore.cs"
+        contracts = root + "Orders/Checkout.cs"
+        base = self.commit({
+            contracts: "class Checkout(OrderStore store) : ApiEndpoint<OrderRequest, string> {}\n"
+                       "record OrderRequest(string Name);",
+            store: "class OrderStore {}",
+        })
+        head = self.commit({store: "class OrderStore { }"})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        self.assertEqual([], required["generated-clients"])
+        self.assertEqual([], required["studio-journeys"])
+
+    def test_removing_a_nested_foundation_model_still_requires_evidence_for_both_consumers(self):
+        folder = "foundation/Preferences/src/"
+        model = folder + "Core/Setting.cs"
+        context = folder + "Api/Context.cs"
+        base = self.commit({model: "public record Setting(string Name);",
+                            context: "[JsonSerializable(typeof(Options))] class Context {}",
+                            folder + "Core/Options.cs": "record Options(Setting[] Settings);"})
+        self.git("rm", model)
+        head = self.commit({context: "class Context {}"})
+        required = coverage.evidence_subjects(coverage.inventory(head, base))
+        for area in ("generated-clients", "studio-journeys"):
+            self.assertIn(model, required[area])
+
+    def test_shared_studio_clients_require_journeys_even_without_a_local_studio_folder(self):
+        paths = ["modules/Activities/src/Design/Api/Commands/ActivityUpgradeCommands.cs",
+                 "foundation/Preferences/src/Api/Settings.cs", "foundation/Modularity/src/Api/Features.cs"]
+        head = self.commit({path: "record Request();" for path in paths})
+        required = coverage.evidence_subjects(coverage.inventory(head, self.head))
+        self.assertEqual(sorted(paths), required["generated-clients"])
+        self.assertEqual(sorted(paths), required["studio-journeys"])
+
+    def test_layout_failure_keeps_the_reason_and_the_other_missing_results_in_the_report(self):
+        head = self.commit({CORE: "<Project><RootNamespace>$(Unresolved)</RootNamespace></Project>"})
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(2, coverage.main(["--full", "--head", head, "--json"]))
+        gaps = "\n".join(json.loads(output.getvalue())["incomplete"])
+        self.assertIn(CORE, gaps)
+        self.assertIn("cannot determine a single RootNamespace", gaps)
+        self.assertIn("semantic: missing", gaps)
 
     def test_an_unreadable_workspace_or_package_cannot_hide_a_consumer(self):
         client = "modules/Orders/studio/Client/package.json"
@@ -648,6 +836,14 @@ class ProducerTests(unittest.TestCase):
                                   "modules/Integrations/src/Sdk/Elsa.Integrations.Sdk.Testing/CannedHttpResponse.cs",
                                   "foundation/Actors/src/Core/RetainedRootResponse.cs"]
         self.assertEqual([], coverage.evidence_subjects(self.report)["generated-clients"])
+
+    def test_a_backend_test_in_the_api_module_does_not_change_the_client_contract(self):
+        self.report["changed"] = ["foundation/Api/tests/Compatibility/Tests/CompatibilityJsonTests.cs"]
+        for name in ("generated-clients", "studio-journeys"):
+            self.evidence["checks"][name] = {
+                "status": "inapplicable", "head": self.report["head"], "reason": "Only a test changed",
+                "reviewer": "reviewer", "proof": "review/9"}
+        self.assertEqual([], coverage.producer_results(self.report, self.layout, self.evidence))
 
     def test_documentation_in_runtime_or_studio_folders_allows_a_reviewed_reason(self):
         self.report["changed"] = ["engine/src/Persistence/Sqlite/README.md", "studio/README.md", "hosts/README.md"]

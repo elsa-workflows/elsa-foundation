@@ -7,12 +7,14 @@ import posixpath
 import re
 import subprocess
 import sys
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
 import affected_tests
 import local_tests
+import module_layout
 import new_mess
 import test_tiers
 
@@ -42,12 +44,15 @@ def solution(tree: affected_tests.Tree, name: str) -> set[str]:
     return {posixpath.normpath(posixpath.join(posixpath.dirname(name), path.replace("\\", "/"))) for path in paths}
 
 
-def executable_test(project: str, text: str) -> bool:
-    # TestTierCheck uses the Test SDK. Folders also contain helper libraries and mock providers.
+def project_xml(project: str, text: str) -> ElementTree.Element:
     try:
-        root = ElementTree.fromstring(text)
+        return ElementTree.fromstring(text)
     except ElementTree.ParseError as error:
         raise ValueError(f"Cannot read {project}: {error}") from error
+
+
+def executable_test(root: ElementTree.Element) -> bool:
+    # TestTierCheck uses the Test SDK. Folders also contain helper libraries and mock providers.
     return (any(node.get("Include") == "Microsoft.NET.Test.Sdk" for node in root.findall(".//{*}PackageReference"))
             or any((node.text or "").strip().lower() == "true" for node in root.findall(".//{*}IsTestProject")))
 
@@ -97,7 +102,6 @@ class Snapshot:
     packages: dict[str, dict]
     other_suites: list[str]
     wire_models: set[str]
-    studio_modules: set[str]
     findings: list[dict]
 
 
@@ -188,6 +192,7 @@ def snapshot(commit: str) -> Snapshot:
         record(path, "missing-project", [name for name, members in (
             (affected_tests.SOLUTION, server), (STUDIO, studio), (test_tiers.MANIFEST, tiers)) if path in members])
     texts = tree.read_many(sorted(graph.projects))
+    linked = defaultdict(set)
     for project in sorted(graph.projects):
         info = projects[project] = {"solution": None, "tier": tiers.get(project)}
         if project in server:
@@ -198,39 +203,102 @@ def snapshot(commit: str) -> Snapshot:
             info.update(solution="template", evidence=marker)
         else:
             record(project, "outside-solution", [affected_tests.SOLUTION, STUDIO])
-        info["test"] = executable_test(project, texts[project])
+        xml = project_xml(project, texts[project])
+        if module_layout.is_backend_test(project):
+            for source, _ in module_layout.explicit_test_links(PurePosixPath(project).parent, xml):
+                if module_layout.is_backend_test(source):
+                    linked[source].add(project)
+        info["test"] = executable_test(xml)
         if info["solution"] not in {"studio", "template"} and info["test"] and project not in tiers:
             record(project, "missing-tier", [test_tiers.MANIFEST])
         if project in tiers and not info["test"]:
             record(project, "obsolete-tier", [test_tiers.MANIFEST])
 
     for path, info in files.items():
-        info["projects"] = sorted(graph.owners(path))
+        info["projects"] = sorted(graph.owners(path) or linked.get(path, ()))
     packages = workspace_packages(tree)
-    studio_modules = {path.split("/")[1] for path in tree.dirs
-                      if path.startswith("modules/") and path.endswith("/studio") and path.count("/") == 2}
     return Snapshot(commit, graph, files, projects, packages, other_test_suites(tree, packages),
-                    module_wire_models(tree), studio_modules, findings)
+                    module_wire_models(tree), findings)
+
+
+def contract_names(signature: str):
+    # Use the same generic identities as module_layout.declarations, e.g. Result<,>.
+    arguments = []
+    for token in re.findall(r"\b[A-Z]\w*(?:\.\w+)*(?:\s*<)?|[<>,]", signature):
+        if token.endswith("<"):
+            arguments.append(token[:-1].rstrip() + "<")
+        elif token == ",":
+            if arguments:
+                arguments[-1] += ","
+        elif token == ">":
+            if arguments:
+                yield arguments.pop() + ">"
+        else:
+            yield token
+
+
+def contract_references(signature: str, scopes: set[str], aliases: dict[str, str]):
+    # In "string Message" and "Result[] Items", only the type can lead to another model.
+    signature = re.sub(r"(?<=[\w\]?>])\s+@?\w+(?=\s*[,)=;{])", " ", signature)
+    if aliases:
+        signature = new_mess.WORD.sub(lambda match: aliases.get(match[0], match[0]), signature)
+    for token in contract_names(signature):
+        prefix, _, name = token.rpartition(".")
+        if prefix:
+            yield prefix, name
+        for scope in scopes:
+            yield (scope + "." + prefix if prefix else scope), name
 
 
 def module_wire_models(tree: affected_tests.Tree) -> set[str]:
     # API contracts can live beside their operation or in Core. A context in the API assembly
     # can register a model such as SecretMetadata whose name alone says nothing about its callers.
-    paths = [path for path in tree.files if path.startswith("modules/") and "/src/" in path and path.endswith(".cs")]
-    declarations = {}
-    contracts = set()
+    paths = [path for path in tree.files if re.match(r"^(?:(?:modules|foundation)/[^/]+|engine)/src/.*\.cs$", path)]
+    declarations = defaultdict(list)
+    pending = set()
     for path, source in tree.read_many(paths).items():
-        module = path.split("/")[1]
+        module = path.split("/src/", 1)[0]
         source = new_mess.COMMENT_OR_LITERAL.sub(new_mess.blank, source)
-        # Shared contract files can contain several records. A file name is only one possible match.
-        names = {PurePosixPath(path).stem, *(match[1] for match in new_mess.TYPE.finditer(source))}
-        declarations[path] = {(module, name) for name in names}
+        namespaces = {match[1] for match in module_layout.NAMESPACE.finditer(source)}
+        aliases = dict(re.findall(r"\busing\s+(\w+)\s*=\s*([^;{}]+);", source))
+        scopes = (namespaces or {module}) | set(module_layout.USING.findall(source))
+        for namespace in namespaces:
+            while "." in namespace:
+                namespace = namespace.rpartition(".")[0]
+                scopes.add(namespace)
+        containers = []
+
+        def visible_at(position):
+            return scopes | {name for start, end, name in containers if start <= position < end}
+
+        # An endpoint and its models can share a file. Follow the selected declaration only.
+        for symbol, match in zip(module_layout.declarations(source), module_layout.TYPE.finditer(source), strict=True):
+            parent, _, name = symbol.name.replace("@", "").rpartition(".")
+            end = match.end()
+            if match["kind"] != "enum" and source[end:end + 1] == "{":
+                end = new_mess.block_end(source, end)
+                containers.append((match.start(), end, (symbol.namespace or module) + "." + symbol.name))
+            entry = path, match, end, visible_at(match.start()), aliases
+            for scope in {symbol.namespace or module, module}:
+                owner = scope + "." + parent if parent else scope
+                declarations[owner, name].append(entry)
         # A query bound by the endpoint need never pass through a JSON serializer.
-        registrations = re.findall(r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)", source)
-        bindings = re.findall(r"\b(?:Api)?Endpoint(?:WithoutRequest|WithResult)?\s*<([^;{}]+)>", source)
-        for declared in registrations + bindings:
-            contracts.update((module, name) for name in re.findall(r"\b[A-Z]\w*\b", declared))
-    return {path for path, names in declarations.items() if not names.isdisjoint(contracts)}
+        for pattern in (r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)",
+                        r"\b(?:Api)?Endpoint(?:WithoutRequest|WithResult)?\s*<([^;{}]+)>"):
+            for binding in re.finditer(pattern, source):
+                pending.update(contract_references(binding[1], visible_at(binding.start()) | {module}, aliases))
+
+    # Follow each declaration once, even through cycles, partial types and multiple imports.
+    selected = set()
+    visited = set()
+    while pending:
+        for path, match, end, scopes, aliases in declarations.pop(pending.pop(), ()):
+            if match in visited:
+                continue
+            visited.add(match)
+            selected.add(path)
+            pending.update(contract_references(match.string[match.start("rest"):end], scopes, aliases))
+    return selected
 
 
 def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
@@ -287,6 +355,7 @@ def inventory(head: str, base: str | None = None) -> dict:
     findings = current.findings
     studio_tests = sorted(name for name, package in current.packages.items() if package["test"])
     if previous:
+        # A project move can change who builds a file without changing its blob.
         changed = sorted(path for path in previous.files.keys() | current.files.keys()
                          if previous.files.get(path) != current.files.get(path))
         studio_tests, _ = local_tests.studio_selection(changed, current.packages)
@@ -302,7 +371,6 @@ def inventory(head: str, base: str | None = None) -> dict:
                 ruleSet=rule_set(), changed=changed if previous else None,
                 previousProjects=previous.projects if previous else None,
                 wireModels=sorted(current.wire_models | previous.wire_models if previous else current.wire_models),
-                studioModules=sorted(current.studio_modules | previous.studio_modules if previous else current.studio_modules),
                 otherTestSuites=current.other_suites,
                 previousOtherTestSuites=previous.other_suites if previous else None,
                 studio=dict(packages=packages, affectedTests=studio_tests),
@@ -345,6 +413,14 @@ def reviewed(item: dict) -> bool:
     return all(text(item.get(key)) for key in ("reason", "reviewer", "proof"))
 
 
+def api_input(path: str, parts: set[str]) -> bool:
+    if parts & {"tests", "e2e-tests"}:
+        return False
+    return (bool(parts & {"Api", "Clients", "Endpoints"})
+            or path.endswith(("Endpoint.cs", "Api.cs", "ApiRequest.cs", "ApiResponse.cs", "JsonContext.cs"))
+            or any(part.endswith((".Api", ".Client")) for part in parts))
+
+
 def evidence_subjects(report: dict) -> dict[str, list[str]]:
     # These are minimum subjects, derived independently of the submitted receipts. A shared
     # run can cover several paths. Naming one provider does not cover a second provider.
@@ -362,12 +438,10 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
         if (path.startswith(("hosts/", "studio/src/apps/", "engine/src/Hosting/"))
                 or any(part.endswith((".Host", ".Hosting")) for part in parts)):
             required["hosts"].add(path)
-        if (path in wire_models or parts & {"Api", "Clients", "Endpoints"}
-                or path.endswith(("Endpoint.cs", "Api.cs", "ApiRequest.cs", "ApiResponse.cs", "JsonContext.cs"))
-                or any(part.endswith((".Api", ".Client")) for part in parts)):
+        if path in wire_models or api_input(path, parts):
             required["generated-clients"].add(path)
-            if path.startswith("modules/") and path.split("/")[1] in report.get("studioModules", []):
-                required["studio-journeys"].add(path)
+            # Studio can consume the API through its shared SDK without a module-local client.
+            required["studio-journeys"].add(path)
         if parts & {"Persistence", "Migrations", "EntityFrameworkCore"} or re.search(
                 r"Sqlite|PostgreSQL|Npgsql|MySql|SqlServer|EntityFrameworkCore", path, re.I):
             required["providers"].add(path)
@@ -379,7 +453,9 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
 
 def producer_results(report: dict, layout: dict, evidence: dict) -> list[str]:
     incomplete = []
-    if not same_revision(report, layout):
+    if isinstance(layout, dict) and text(layout.get("error")):
+        incomplete.append(f"layout: {layout['error']}")
+    elif not same_revision(report, layout):
         incomplete.append("layout: missing, invalid or stale result")
     else:
         add_findings(report, layout, "layout", incomplete)
@@ -638,7 +714,7 @@ def run_layout(report: dict) -> dict:
     command.extend(["--base", report["base"]] if report["base"] else ["--full"])
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode not in (0, 1):
-        return {}
+        return {"error": result.stderr.strip() or f"check exited with {result.returncode}"}
     try:
         layout = json.loads(result.stdout)
     except json.JSONDecodeError:
