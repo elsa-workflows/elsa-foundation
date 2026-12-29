@@ -69,7 +69,7 @@ docker run --rm --entrypoint cat "elsaworkflows/elsa-foundation-host:$version" /
 
 Restore exactly those versions, the dependencies you don't name included: NuGet would take the lowest version a dependency allows, which can be one without a fix. The label `io.valenceworks.image-profile.versions` names the file, and Rivetline 1.6 or later reads it.
 
-For another database than SQLite, choose it in that `shells.json`: `Elsa:Persistence:EntityFramework:Provider` and `Nuplane:Capabilities:ef-provider`, both `PostgreSql` for example. The migration tool doesn't see environment variables, so it refuses a provider that is only set there.
+For another database than SQLite, choose it in that `shells.json`: `Elsa:Persistence:EntityFramework:Provider` and `Nuplane:Capabilities:ef-provider`, both `PostgreSql` for example. The features `WorkflowsRuntimeHosting` and `FoundationIdentityOpenIddict` each need it as their own `Provider` too. The migration tool doesn't see environment variables, so it refuses a provider that is only set there.
 
 The image also carries the [migration tool](../../hosts/src/Cli/Elsa.Cli/README.md), which takes the modules and settings from the same profile. Apply the migrations with your own image before its first start. The engine needs a run of its own, because it can have a separate database:
 
