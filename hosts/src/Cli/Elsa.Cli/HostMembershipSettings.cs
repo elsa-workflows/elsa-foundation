@@ -4,12 +4,11 @@ namespace Elsa.Cli;
 
 /// <summary>
 /// The one cluster membership setting <c>persistence status</c> judges liveness with: the skew allowance, which decides
-/// whether a member whose heartbeat has lapsed is still counted. Read from the host's own <c>appsettings.json</c> plus its
-/// <c>--environment</c> overlay, the way <see cref="ShellConfiguration"/> reads the shell files, and nothing else is lifted
-/// out of them: a scalar time span cannot be a connection string.
+/// whether a member whose heartbeat has lapsed is still counted. Read from the host's own
+/// settings files, and nothing else is lifted out of them: a scalar time span cannot be a connection string.
 /// </summary>
 /// <remarks>
-/// Only those two files are read. A host that sets the value through its own process environment
+/// Only those files are read. A host that sets the value through its own process environment
 /// (<c>Elsa__Cluster__Membership__SkewAllowance</c>) is invisible here, exactly as <c>--environment</c> is a flag and never
 /// this process's own environment, so the operator names it with <c>--skew-allowance</c>.
 /// </remarks>
@@ -24,8 +23,8 @@ internal static class HostMembershipSettings
     /// <summary>The host's configured skew allowance for <paramref name="environment"/>, or <see langword="null"/> when it configures none.</summary>
     public static TimeSpan? SkewAllowance(string hostDirectory, string environment)
     {
-        var value = HostAppSettingsValue.Read(hostDirectory, environment, SkewAllowanceKey, " Pass --skew-allowance to judge with a value of your own.");
-        return value is null ? null : Parse(value, $"'{SkewAllowanceKey}' in the host's appsettings");
+        var value = HostConfigurationValue.Read(hostDirectory, environment, SkewAllowanceKey, " Pass --skew-allowance to judge with a value of your own.");
+        return value is null ? null : Parse(value, $"'{SkewAllowanceKey}' in the host's configuration");
     }
 
     /// <summary>A non-negative time span, read as the host's own configuration binder reads one.</summary>

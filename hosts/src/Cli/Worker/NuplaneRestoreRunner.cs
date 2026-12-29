@@ -61,7 +61,7 @@ internal static class NuplaneRestoreRunner
         if (recorded.Count > 0)
             return RestoreOutcome.AlreadyRecorded(recorded.Count, target.StateFile);
 
-        var configuration = HostAppSettings.Read(target.HostDirectory, target.Environment);
+        var configuration = HostConfiguration.Read(target.HostDirectory, target.Environment);
         var options = new NuplaneRestoreOptions
         {
             // Every Nuplane path resolves under the host rather than under this tool, and this one option is

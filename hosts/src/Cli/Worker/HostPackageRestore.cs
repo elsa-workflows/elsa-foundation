@@ -149,12 +149,12 @@ internal static class HostPackageRestore
                 "A host that carries every module in its own dependency file has no package set to populate.");
         }
 
-        if (!HostAppSettings.Exist(hostDirectory, environment))
+        if (!HostConfiguration.Exists(hostDirectory, environment))
         {
             throw WorkerRefusal.Resolution(
                 "restore-configuration-missing",
-                $"--restore reads this host's own Nuplane configuration, and neither '{HostAppSettings.BaseFileName}' nor " +
-                $"'{HostAppSettings.OverlayFileName(environment)}' is beside the host at '{hostDirectory}'. " +
+                $"--restore reads this host's own Nuplane configuration, and no settings file is " +
+                $"beside the host at '{hostDirectory}'. " +
                 "There is nothing that says which feeds to restore from, and no feed is assumed.");
         }
 
@@ -261,7 +261,7 @@ internal static class HostPackageRestore
 
     /// <summary>What an operator does about a capability refusal, whichever verdict reports it.</summary>
     private static string CapabilityRemedy =>
-        $"Set '{HostCapabilitySelection.Key}' in this host's own '{HostAppSettings.BaseFileName}' to one of the " +
+        $"Set '{HostCapabilitySelection.Key}' in this host's own configuration to one of the " +
         "options below, or name an engine package as an explicit root in its package closure — an explicit root " +
         "wins over the selection.";
 

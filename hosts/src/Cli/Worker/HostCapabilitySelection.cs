@@ -16,7 +16,7 @@ namespace Elsa.Cli.Worker;
 /// </para>
 /// <para>
 /// <see cref="Read"/> names a configuration type, so it follows the same isolation rule as
-/// <see cref="HostAppSettings.Read"/>: <see cref="MethodImplOptions.NoInlining"/>, reached only once
+/// <see cref="HostConfiguration.Read"/>: <see cref="MethodImplOptions.NoInlining"/>, reached only once
 /// <see cref="Find"/> has decided — without naming one — that this host is one that could carry a selection
 /// at all.
 /// </para>
@@ -50,7 +50,7 @@ public static class HostCapabilitySelection
 
         var hostDirectory = request.HostDirectory!;
         var environment = request.Environment!;
-        if (!HostAppSettings.Exist(hostDirectory, environment))
+        if (!HostConfiguration.Exists(hostDirectory, environment))
             return null;
 
         return Guarded(hostDirectory, environment);
@@ -75,7 +75,7 @@ public static class HostCapabilitySelection
         {
             throw WorkerRefusal.Resolution(
                 "capability-selection-unreadable",
-                $"This host pins Nuplane and carries {Files(environment)} at '{hostDirectory}', so it may select its " +
+                $"This host pins Nuplane and carries settings files at '{hostDirectory}', so it may select its " +
                 $"provider engine with '{Key}' — and that configuration could not be read, because this host does not " +
                 $"provide all of the configuration assemblies it takes: {failure.Message} " +
                 $"Without it '--provider' cannot be checked against the selection, so nothing is scripted from it.");
@@ -88,17 +88,10 @@ public static class HostCapabilitySelection
         {
             throw WorkerRefusal.Resolution(
                 "capability-selection-unreadable",
-                $"This host's own {Files(environment)} at '{hostDirectory}' could not be read, so '{Key}' could not be " +
+                $"This host's own settings files at '{hostDirectory}' could not be read, so '{Key}' could not be " +
                 $"compared with '--provider': {failure.GetType().Name}: {failure.Message} Nothing is scripted from it.");
         }
     }
-
-    /// <summary>
-    /// The two files the selection could have come from, named together because either can be the one that
-    /// failed to read: the layering is what the host itself does, so the refusal cannot point at one of them.
-    /// </summary>
-    private static string Files(string environment) =>
-        $"'{HostAppSettings.BaseFileName}'/'{HostAppSettings.OverlayFileName(environment)}'";
 
     /// <summary>
     /// The selection exactly as Nuplane's own <c>CapabilitySelectionConfigurationReader</c> reads it: the
@@ -110,7 +103,7 @@ public static class HostCapabilitySelection
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static IReadOnlyList<string>? Read(string hostDirectory, string environment)
     {
-        var section = HostAppSettings.Read(hostDirectory, environment).GetSection(Key);
+        var section = HostConfiguration.Read(hostDirectory, environment).GetSection(Key);
         var value = section.Value;
         var option = section["Option"];
         if (!section.Exists() && value is null && option is null)

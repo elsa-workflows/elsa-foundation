@@ -240,13 +240,15 @@ exactly as it is; the run says so in one line on stderr and proceeds normally. `
 `--packages` is a usage error (exit 2): a `--packages` root is an already-assembled set, with nothing to
 populate it from.
 
-**What it reads.** The host's own `appsettings.json` plus its `appsettings.<environment>.json` overlay
-(`--environment`, default `Production`), through the same JSON configuration providers the host layers at
-startup — the same mechanism the provider-agreement check uses for `shells.json`. Nothing else is layered:
+**What it reads.** The host's own `appsettings.json`, `appsettings.<environment>.json`, `shells.json` and
+`shells.<environment>.json` (`--environment`, default `Production`), layered in that order through the same JSON
+configuration providers the host uses at startup. In a host image with baked packages (a `profile` folder with a
+`profile-desired.json`) `profile/shells.json` takes the place of `shells.json`, and the baked packages and their lock
+replace every configured feed, exactly as when that image starts. Nothing else is layered:
 no environment variables and no command line, because both would be facts about *this* process. A directory
 feed's configured path is resolved relative to the `--host` directory, which is where a started host
 resolves it from — `NuplaneRestoreOptions.BasePath` anchors it, so the pass leaves this process's own
-current directory exactly as the operator had it. Those two files are read **inside the worker**, so a
+current directory exactly as the operator had it. Those files are read **inside the worker**, so a
 feed's configured `Credentials` value never crosses the process boundary — it appears in no process
 argument, no request, and no message.
 
@@ -318,7 +320,7 @@ file records them — and then proceeds exactly as if the state file had been th
 ## Provider agreement
 
 `--provider` is authoritative (D4). Whenever the host's shell configuration is found beside its output —
-`shells.json` plus the `shells.<environment>.json` overlay when that file exists — the tool compares it
+`shells.json` (or that of a baked `profile`) plus the `shells.<environment>.json` overlay when that file exists — the tool compares it
 against `--provider` and exits 3 on any disagreement, under **any** selector and not only `--from-host`.
 
 The comparison is **per feature, not per module**. `Workflows.Runtime` alone is backed by several shell
@@ -339,7 +341,7 @@ Which features are compared is decided by `[UsesEfModule("<module>")]` on the fe
 
 The manifest records `host.providerAgreement` as `checked` whenever that configuration was found, and
 `not-checked` only when none was found at all. What the check cannot see is stated in the tool's own report
-output rather than in the manifest: it reads the host's shell files and `appsettings` files, not the process
+output rather than in the manifest: it reads the host's settings files, not the process
 environment a running host additionally consults, so a live host's effective provider can differ from the
 one verified here.
 

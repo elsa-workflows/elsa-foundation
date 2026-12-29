@@ -59,6 +59,16 @@ Edit the recipe in your checkout and [build it](#build-essentials-from-your-chec
 
 The build generates `/app/profile-desired.json` from the verified Nuplane lock. At startup, Nuplane reads the exact package IDs, versions and feed names from that manifest and verifies the baked archives in `/app/profile-packages` against the lock. Core and Elsa 3 import use only the baked manifest. Essentials also watches its separate add-on directory.
 
+## Build your own image on the Foundation base image
+
+A published `elsa-foundation-host` image starts from `/app/profile` when that folder holds a `profile-desired.json`: the packages in `packages`, their lock `nuplane.lock.json` and the shell settings in `shells.json`. It then contacts no feed. The image's `package-versions.json` names the version of every Elsa package that belongs to it:
+
+```sh
+docker run --rm --entrypoint cat "elsaworkflows/elsa-foundation-host:$version" /app/package-versions.json
+```
+
+[Apply the migrations](../../hosts/src/Cli/Elsa.Cli/README.md#restoring-a-hosts-package-set---restore) with `--restore` before the first start. The tool then takes the modules and settings from the same profile.
+
 ## Configure a deployment
 
 Copy the profile's `shells.json` from source or from `/app/shells.json` in the built image. Edit the copy, then mount it at the **same path**. The mount replaces the complete file, including its feature lists. Omit the mount to use the shipped defaults. Environment variables override individual settings; command-line settings take precedence. Restart the container to apply a revised mount.

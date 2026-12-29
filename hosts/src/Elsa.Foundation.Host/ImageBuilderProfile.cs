@@ -1,3 +1,9 @@
+using Microsoft.Extensions.Configuration;
+
+/// <summary>
+/// The folder an image builder adds to this host's image: the packages, their lock and the shells file the host starts from.
+/// The migration tool compiles this file too, so it prepares the database for the modules the image runs.
+/// </summary>
 internal sealed class ImageBuilderProfile(string directory, string contentRoot)
 {
     private const string FeedName = "baked";
@@ -13,7 +19,7 @@ internal sealed class ImageBuilderProfile(string directory, string contentRoot)
         return File.Exists(Path.Combine(directory, Manifest)) ? new ImageBuilderProfile(directory, contentRoot) : null;
     }
 
-    public IConfiguration Configure(ConfigurationManager configuration)
+    public IConfiguration Configure(IConfiguration configuration)
     {
         var feed = Path.Combine(directory, "packages");
         var lockPath = Path.Combine(directory, Lock);
