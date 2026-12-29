@@ -15,7 +15,7 @@
           "ApiCapabilities": {},
           "ModularityApi": {},
           "Http": {},
-          "KernelActivitiesHttp": {},
+          "ActivitiesHttp": {},
           "ActivitiesPrimitives": {},
           "ActivitiesGraphRuntimeHosting": {},
           "ActivitiesRuntimeHosting": {},
@@ -28,9 +28,9 @@
           "ActivitiesDispatchWorkflowDesign": {},
           "ActivitiesDesignReconciliation": {},
           "ClrActivityReconciliation": {},
-          "WorkflowsRuntimeKernelHosting": {
+          "WorkflowsRuntimeHosting": {
             "Provider": "SQLite",
-            "SqlitePath": "elsa-kernel.db",
+            "SqlitePath": "elsa-engine.db",
             "Tenant": "default",
             "PreparedStandaloneStarts": true
           },
@@ -40,13 +40,12 @@
           },
           "WorkflowsRuntimeTestScopeEntityFrameworkCorePersistence": {},
           "WorkflowsRuntimePublicationEntityFrameworkCorePersistence": {},
-          "WorkflowsRuntimeRetainedAttention": {},
           "WorkflowsDesignApi": {},
           "WorkflowsDesignEntityFrameworkCore": {},
           "WorkflowDesignValidations": {},
           "WorkflowsDashboardRetained": {},
           "WorkflowsDashboardPortfolioEntityFrameworkCore": {},
-          "KernelWorkflowDashboardQueries": {},
+          "WorkflowDashboardQueries": {},
           "WorkflowsPublishing": {},
           "WorkflowsPublishingApi": {},
           "WorkflowsPublishingEntityFrameworkCore": {},
@@ -57,7 +56,7 @@
           "StandaloneEventTriggerAuthoring": {},
           "StandaloneScheduleTriggerAuthoring": {},
           "PreparedStandaloneScheduleTriggers": {},
-          "KernelActivitiesScheduling": {},
+          "ActivitiesScheduling": {},
           "JavaScriptExpressions": {
             "TypeDescriptors": [
               {
@@ -126,7 +125,6 @@
           "JavaScriptActivities": {},
           "JavaScriptWorkflowsDesign": {},
           "JavaScriptEndpoints": {},
-          "HttpJavaScript": {},
           "Secrets": {
             "EncryptionKey": "development-demo-only-secrets-encryption-key"
           },
