@@ -33,16 +33,43 @@ afterEach(() => {
 });
 
 describe("DictionaryValueEditor", () => {
-  it("keeps a newly added blank row as a private draft", () => {
+  it("shows no error on a new row until the author leaves it with a value but no key", () => {
     const onChange = vi.fn();
     renderEditor({ value: {}, onChange });
 
     click(button("Add entry"));
 
-    expect(container.querySelector(".wf-dictionary-empty")).toBeNull();
-    expect(keyInputs()).toHaveLength(1);
+    keyInputs()[0].focus();
+    fill(valueInputs()[0], "text/plain");
+    expect(keyInputs()[0].hasAttribute("aria-invalid")).toBe(false);
+
+    flushSync(() => button("Add entry").focus());
     expect(keyInputs()[0].getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("[role='status']")?.textContent).toContain("Headers are not saved");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("saves the other entries while a row is still empty", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { Accept: "text/plain" }, onChange });
+    click(button("Add entry"));
+
+    fill(valueInputs()[0], "application/json");
+
+    expect(onChange).toHaveBeenLastCalledWith({ Accept: "application/json" });
+    expect(container.querySelector("[aria-invalid='true']")).toBeNull();
+  });
+
+  it("edits an object as JSON instead of overwriting it through the text fallback", () => {
+    const textFallback: StudioActivityPropertyEditorContribution = {
+      id: "studio.property.text-fallback",
+      supports: () => true,
+      component: ({ value }) => <input readOnly value={String(value)} />
+    };
+    renderEditor({ value: { text: "a", payload: { count: 1 } }, valueTypeName: "System.Object", editors: [textFallback], variant: "expanded" });
+
+    expect(valueInputs().map(input => input.value)).toEqual(["a"]);
+    expect(button("Edit value JSON").textContent).toContain("1 property");
   });
 
   it("emits a plain object when a string row is completed", () => {
@@ -67,7 +94,7 @@ describe("DictionaryValueEditor", () => {
     fill(keyInputs()[1], "content-type");
 
     expect(onChange).not.toHaveBeenCalled();
-    expect(container.querySelectorAll(".wf-dictionary-row.invalid")).toHaveLength(2);
+    expect(container.querySelectorAll("[aria-invalid='true']")).toHaveLength(2);
   });
 
   it("limits committed inline rows to five and reports the remainder", () => {

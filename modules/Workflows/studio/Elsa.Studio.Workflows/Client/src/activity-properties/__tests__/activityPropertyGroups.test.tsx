@@ -1380,7 +1380,7 @@ describe("activity property organization", () => {
     expect(tone()).toBe("accent");
     expect(entries()[0]!.hasAttribute("aria-invalid")).toBe(false);
 
-    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-collection-add")!.click());
+    flushSync(() => [...container.querySelectorAll("button")].find(button => button.textContent === " Add item")!.click());
     changeTextInput(entries()[0]!, "invalid before reorder");
     await nextFrame();
     expect(tone()).toBe("danger");
@@ -1469,6 +1469,16 @@ describe("activity property organization", () => {
     expect(container.querySelector<HTMLInputElement>('[aria-label="amount"]')?.value).toBe("950");
   });
 
+  it("names the whole dictionary type and counts its entries", () => {
+    const container = renderPanel([input("Headers", { typeName: "System.String", collectionKind: "Dictionary", isWrapped: true })], {
+      activity: activity({ headers: { typeName: "System.String", expression: { type: "Literal", value: { Accept: "text/plain" } } } })
+    });
+    expect(container.querySelector(".wf-expression-kind")?.textContent).toBe("1 entry");
+
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-open-expanded")!.click());
+    expect(document.querySelector("[role='dialog'] header p")?.textContent).toBe("Dictionary<String, String>");
+  });
+
   it("keeps a new dictionary's blank-key error visible after opening and closing its expanded editor", async () => {
     const container = renderPanel([input("Headers", {
       typeName: "System.String",
@@ -1478,6 +1488,9 @@ describe("activity property organization", () => {
     })]);
     const disclosure = container.querySelector<HTMLElement>(".studio-advanced-section")!;
     flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-actions button[data-dictionary-add]")!.click());
+    await nextFrame();
+    changeTextInput(container.querySelector<HTMLInputElement>(".wf-dictionary-cell.value input")!, "text/plain");
+    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-open-expanded")!.focus());
     await nextFrame();
 
     const trigger = disclosure.querySelector<HTMLButtonElement>(".studio-disclosure-fold-trigger")!;

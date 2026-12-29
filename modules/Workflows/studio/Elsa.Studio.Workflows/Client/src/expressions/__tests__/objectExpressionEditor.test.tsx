@@ -139,7 +139,7 @@ describe("Object Expression Editor Contribution", () => {
     );
 
     await vi.waitFor(() => expect(container.querySelector(".wf-dictionary-editor.inline:not(.wf-dictionary-editor-loading)")).not.toBeNull());
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Key 1']")?.value).toBe("Accept");
+    expect(container.querySelector<HTMLInputElement>(".wf-dictionary-cell.key input")?.value).toBe("Accept");
   });
 
   it("shows a status fallback while the dictionary editor chunk loads", async () => {

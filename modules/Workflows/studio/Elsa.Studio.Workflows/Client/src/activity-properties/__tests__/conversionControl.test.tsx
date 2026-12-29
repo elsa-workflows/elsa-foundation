@@ -28,7 +28,7 @@ describe("ConversionControl", () => {
     const host = mount(
       <ConversionControl
         inputLabel="Value"
-        targetTypeName="System.String"
+        targetType="String"
         wrapped={wrappedValue()}
         profiles={profiles}
         disabled={false}
@@ -64,7 +64,7 @@ describe("ConversionControl", () => {
     const host = mount(
       <ConversionControl
         inputLabel="Text"
-        targetTypeName="System.String"
+        targetType="String"
         wrapped={wrappedValue({ expression: { type: "ActivityResult", value: { producerNodeId: "create-user-task" } } })}
         profiles={profiles}
         disabled={false}
@@ -96,7 +96,7 @@ describe("ConversionControl", () => {
     const host = mount(
       <ConversionControl
         inputLabel="Value"
-        targetTypeName="System.String"
+        targetType="String"
         wrapped={wrappedValue({ conversion: { mode: "Xml" } })}
         profiles={profiles}
         disabled={false}
@@ -152,7 +152,7 @@ function Harness({ initial, onChange, canSerializeJsonString = false }: {
   return (
     <ConversionControl
       inputLabel="Value"
-      targetTypeName="System.String"
+      targetType="String"
       wrapped={wrapped}
       profiles={profiles}
       canSerializeJsonString={canSerializeJsonString}

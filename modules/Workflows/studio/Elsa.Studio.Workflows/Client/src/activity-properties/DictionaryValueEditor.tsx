@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Copy, Maximize2, Plus, Trash2 } from "lucide-react";
-import { StudioActionNotice, StudioButton, StudioSearchInput, useTablistKeyboard } from "@elsa-workflows/studio-ui";
+import {
+  StudioActionNotice,
+  StudioButton,
+  StudioField,
+  StudioFieldAdornmentProvider,
+  StudioIconButton,
+  StudioSearchInput,
+  StudioTabs,
+  tabElementIds
+} from "@elsa-workflows/studio-ui";
 import {
   StudioCodeEditor,
   type StudioCodeDiagnostic,
@@ -32,6 +41,7 @@ import {
 import { getNotifications, useNotificationGuard } from "../shared/notifications";
 import { copyTextToClipboard } from "../editor/editorHelpers";
 
+const textFallbackEditorId = "studio.property.text-fallback";
 const jsonAdapter: StudioCodeLanguageAdapter = { language: "json", displayName: "JSON" };
 let nextRowId = 0;
 let nextStandaloneScopeId = 0;
@@ -103,6 +113,8 @@ export function DictionaryValueEditor({
   );
   const [filter, setFilter] = useState("");
   const [pinnedRowIds, setPinnedRowIds] = useState<Set<string>>(() => new Set());
+  // The author is still filling in this row, so a missing key is not an error yet.
+  const [newRowId, setNewRowId] = useState<string | null>(null);
   const [removed, setRemoved] = useState<RemovedEntry | null>(null);
   const [copyError, setCopyError] = useState("");
   const [pendingTab, setPendingTab] = useState<DictionaryEditorTab | null>(null);
@@ -115,7 +127,7 @@ export function DictionaryValueEditor({
   const mountedRef = useRef(false);
   const keyRefs = useRef(new Map<string, HTMLInputElement>());
   const tableValidation = useMemo(
-    () => validateDictionaryRows(rows, configuration.keyComparison, valueTypeName),
+    () => validateRows(rows, configuration.keyComparison, valueTypeName),
     [configuration.keyComparison, rows, valueTypeName]
   );
   const jsonValidation = useMemo(
@@ -126,9 +138,11 @@ export function DictionaryValueEditor({
     () => new Set(Object.entries(complexDrafts).flatMap(([id, draft]) => parseComplexDraft(draft).valid ? [] : [id])),
     [complexDrafts]
   );
-  const hasPrivateError = effectiveTab === "table"
-    ? !tableValidation.valid || invalidComplexDraftIds.size > 0
-    : !jsonValidation.valid;
+  const tableErrors = tableValidation.valid ? [] : tableValidation.errors
+    .filter(error => error.rowId !== newRowId || error.code !== "blank-key");
+  const tableErrorCount = tableErrors.length + invalidComplexDraftIds.size;
+  const jsonErrorCount = jsonValidation.valid ? 0 : jsonValidation.errors.length;
+  const hasPrivateError = (effectiveTab === "table" ? tableErrorCount : jsonErrorCount) > 0;
 
   useEffect(() => {
     reportValidationChange("dictionary", hasPrivateError);
@@ -173,7 +187,7 @@ export function DictionaryValueEditor({
   }, [activeTab, complexDrafts, externalSignature, jsonDraft, jsonValidation.valid, rows, sessionKey]);
 
   const emitRows = (nextRows: EditorRow[]) => {
-    const validation = validateDictionaryRows(nextRows, configuration.keyComparison, valueTypeName);
+    const validation = validateRows(nextRows, configuration.keyComparison, valueTypeName);
     if (!validation.valid) return;
     const signature = dictionaryValueSignature(validation.value);
     emittedSignature.current = signature;
@@ -198,6 +212,7 @@ export function DictionaryValueEditor({
     setRemoved(null);
     const row: EditorRow = { id: createRowId(), key: "", value: defaultValueForType(valueTypeName) };
     setPinnedRowIds(current => new Set(current).add(row.id));
+    setNewRowId(row.id);
     setRows(current => [...current, row]);
     requestAnimationFrame(() => keyRefs.current.get(row.id)?.focus());
   };
@@ -282,47 +297,32 @@ export function DictionaryValueEditor({
     }
   };
 
-  const visibleRows = filterRows(rows, filter, variant, tableValidation.valid ? [] : tableValidation.errors, pinnedRowIds);
+  const visibleRows = filterRows(rows, filter, variant, row => pinnedRowIds.has(row.id) || tableErrors.some(error => error.rowId === row.id));
   const hiddenCount = variant === "inline" ? Math.max(0, rows.length - visibleRows.length) : 0;
-  const errorMap = groupErrors(rows, tableValidation.valid ? [] : tableValidation.errors);
   const changeComplexDraft = (row: EditorRow, draft: string) => {
     setRemoved(null);
     setComplexDrafts(current => ({ ...current, [row.id]: draft }));
     const parsed = parseComplexDraft(draft);
     if (parsed.valid) updateRow(row.id, { value: parsed.value });
   };
-  const tabIds: DictionaryEditorTab[] = ["table", "json"];
   const tabsId = useId();
-  const onTabKeyDown = useTablistKeyboard(tabIds, activeTab, requestTab);
+  const tableTab = tabElementIds(tabsId, 0);
+  const jsonTab = tabElementIds(tabsId, 1);
 
   return (
     <div ref={rootRef} className={`wf-dictionary-editor ${variant}`} data-dictionary-session={sessionKey}>
       {variant === "expanded" ? (
         <>
-          <div className="wf-dictionary-tabs" role="tablist" aria-label={`${input.displayName || input.name} editor mode`} onKeyDown={onTabKeyDown}>
-            {tabIds.map((tab, index) => {
-              const selected = effectiveTab === tab;
-              const errors = tab === "table"
-                ? (tableValidation.valid ? 0 : tableValidation.errors.length) + invalidComplexDraftIds.size
-                : jsonValidation.valid ? 0 : jsonValidation.errors.length;
-              return (
-                <StudioButton
-                  type="button"
-                  role="tab"
-                  id={`${tabsId}-tab-${index}`}
-                  aria-controls={`${tabsId}-panel-${index}`}
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  data-tab-id={tab}
-                  className={selected ? "active" : ""}
-                  key={tab}
-                  onClick={() => requestTab(tab)}
-                >
-                  {tab === "table" ? "Table" : "JSON"}{errors > 0 ? ` (${errors} errors)` : ""}
-                </StudioButton>
-              );
-            })}
-          </div>
+          <StudioTabs
+            baseId={tabsId}
+            ariaLabel={`${input.displayName || input.name} editor mode`}
+            tabs={[
+              { id: "table", label: `Table${errorSuffix(tableErrorCount)}` },
+              { id: "json", label: `JSON${errorSuffix(jsonErrorCount)}` }
+            ]}
+            activeTab={activeTab}
+            onSelect={requestTab}
+          />
           {pendingTab ? (
             <div className="wf-dictionary-tab-guard" role="alertdialog" aria-label="Discard invalid dictionary draft?">
               <p>Fix the current errors before switching, or discard this private draft.</p>
@@ -337,9 +337,9 @@ export function DictionaryValueEditor({
 
       {effectiveTab === "table" ? (
         <div
-          id={variant === "expanded" ? `${tabsId}-panel-0` : undefined}
+          id={variant === "expanded" ? tableTab.panelId : undefined}
           role={variant === "expanded" ? "tabpanel" : undefined}
-          aria-labelledby={variant === "expanded" ? `${tabsId}-tab-0` : undefined}
+          aria-labelledby={variant === "expanded" ? tableTab.tabId : undefined}
           className="wf-dictionary-table-panel"
         >
           {variant === "expanded" ? (
@@ -350,7 +350,7 @@ export function DictionaryValueEditor({
               onChange={event => setFilter(event.target.value)}
             />
           ) : null}
-          {rows.length === 0 ? <p className="wf-dictionary-empty">No entries.</p> : (
+          {rows.length === 0 ? (variant === "expanded" ? <p className="wf-dictionary-empty">No entries.</p> : null) : (
             <div className="wf-dictionary-table" role="table" aria-label={`${input.displayName || input.name} entries`}>
               <div className="wf-dictionary-head" role="row">
                 <span role="columnheader">{configuration.keyLabel}</span>
@@ -373,7 +373,7 @@ export function DictionaryValueEditor({
                     onDisclosureFallbackChange={reportDisclosureFallback}
                     expanded={variant === "expanded"}
                     configuration={configuration}
-                    errors={errorMap.get(row.id) ?? []}
+                    errors={tableErrors.filter(error => error.rowId === row.id)}
                     complexDraft={complexDrafts[row.id]}
                     keyRef={element => {
                       if (element) keyRefs.current.set(row.id, element);
@@ -384,6 +384,7 @@ export function DictionaryValueEditor({
                     onComplexDraftChange={draft => changeComplexDraft(row, draft)}
                     onAdvance={() => advanceFromValue(visibleRows, visibleIndex, row, addRow, keyRefs)}
                     onRemove={() => removeRow(row.id)}
+                    onLeave={() => setNewRowId(current => current === row.id ? null : current)}
                   />
                 ))}
               </div>
@@ -408,9 +409,9 @@ export function DictionaryValueEditor({
         </div>
       ) : (
         <div
-          id={`${tabsId}-panel-1`}
+          id={jsonTab.panelId}
           role="tabpanel"
-          aria-labelledby={`${tabsId}-tab-1`}
+          aria-labelledby={jsonTab.tabId}
           className="wf-dictionary-json-panel"
         >
           <div className="wf-dictionary-json-actions">
@@ -430,6 +431,11 @@ export function DictionaryValueEditor({
         </div>
       )}
 
+      {hasPrivateError ? (
+        <p className="wf-dictionary-unsaved" role="status">
+          Your changes to {input.displayName || input.name} are not saved until this is fixed.
+        </p>
+      ) : null}
       {removed ? (
         <StudioActionNotice
           key={removed.noticeKey}
@@ -465,7 +471,8 @@ function DictionaryRowEditor({
   onValueChange,
   onComplexDraftChange,
   onAdvance,
-  onRemove
+  onRemove,
+  onLeave
 }: {
   row: EditorRow;
   rowNumber: number;
@@ -487,12 +494,13 @@ function DictionaryRowEditor({
   onComplexDraftChange(value: string): void;
   onAdvance(): void;
   onRemove(): void;
+  onLeave(): void;
 }) {
-  const errorId = `${useId()}-error`;
+  const valueLabel = `${configuration.valueLabel} ${rowNumber}`;
   const valueDescriptor: StudioActivityInputDescriptor = {
     ...input,
     name: `${input.name}.Value`,
-    displayName: configuration.valueLabel,
+    displayName: valueLabel,
     description: null,
     typeName: valueTypeName ?? "System.String",
     isWrapped: false
@@ -502,70 +510,90 @@ function DictionaryRowEditor({
   const keyError = errors.find(error => error.code === "blank-key" || error.code === "duplicate-key");
   const valueError = errors.find(error => error.code === "invalid-value");
   const label = row.key || `row ${rowNumber}`;
+  // A plain text field would show an object as "[object Object]" and overwrite it on the first edit.
+  const editsJson = (!valueEditor || valueEditor.id === textFallbackEditorId) &&
+    ((row.value != null && typeof row.value === "object") || isComplexType(valueTypeName));
 
   return (
-    <div className={errors.length > 0 ? "wf-dictionary-row invalid" : "wf-dictionary-row"} role="row">
-      <label role="cell" className="wf-dictionary-cell key">
-        <span>{configuration.keyLabel}</span>
-        <input
-          ref={keyRef}
-          type="text"
-          aria-label={`${configuration.keyLabel} ${rowNumber}`}
-          aria-invalid={keyError ? true : undefined}
-          aria-describedby={errors.length > 0 ? errorId : undefined}
-          placeholder={configuration.keyPlaceholder}
-          value={row.key}
-          disabled={disabled}
-          onChange={event => onKeyChange(event.target.value)}
-          onKeyDown={event => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
-          }}
-        />
-      </label>
-      <div role="cell" className="wf-dictionary-cell value">
-        <span>{configuration.valueLabel}</span>
-        {valueEditor ? (
-          <ReportedPropertyEditor
-            key={`${validationScopeKey}\u001f${row.id}\u001f${valueEditor.id}`}
-            editor={valueEditor}
-            descriptor={valueDescriptor}
-            value={row.value}
-            disabled={disabled}
-            context={valueContext}
-            onChange={onValueChange}
-            validationInstanceKey={`dictionary:${row.id}`}
-            onValidationChange={onValidationChange}
-            onDisclosureFallbackChange={onDisclosureFallbackChange}
-          />
-        ) : isComplexType(valueTypeName) ? (
-          <ComplexValueEditor
-            label={`${configuration.valueLabel} ${rowNumber}`}
-            value={row.value}
-            disabled={disabled}
-            expanded={expanded}
-            draft={complexDraft}
-            onDraftChange={onComplexDraftChange}
-          />
-        ) : (
-          <FallbackValueEditor
-            typeName={valueTypeName}
-            value={row.value}
-            disabled={disabled}
-            placeholder={configuration.valuePlaceholder}
-            invalid={!!valueError}
-            onChange={onValueChange}
-            onAdvance={onAdvance}
-          />
-        )}
+    <div
+      className="wf-dictionary-row"
+      role="row"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onLeave();
+      }}
+    >
+      <div role="cell" className="wf-dictionary-cell key">
+        <span aria-hidden="true">{configuration.keyLabel}</span>
+        <StudioFieldAdornmentProvider labelHidden>
+          <StudioField label={`${configuration.keyLabel} ${rowNumber}`} error={keyError?.message}>
+            <input
+              ref={keyRef}
+              type="text"
+              placeholder={configuration.keyPlaceholder}
+              value={row.key}
+              disabled={disabled}
+              onChange={event => onKeyChange(event.target.value)}
+              onKeyDown={event => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
+              }}
+            />
+          </StudioField>
+        </StudioFieldAdornmentProvider>
+      </div>
+      <div
+        role="cell"
+        className="wf-dictionary-cell value"
+        onKeyDown={event => {
+          if (event.key !== "Enter" || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
+          event.preventDefault();
+          onAdvance();
+        }}
+      >
+        <span aria-hidden="true">{configuration.valueLabel}</span>
+        <StudioFieldAdornmentProvider labelHidden>
+          {editsJson ? (
+            <ComplexValueEditor
+              label={valueLabel}
+              value={row.value}
+              disabled={disabled}
+              expanded={expanded}
+              draft={complexDraft}
+              onDraftChange={onComplexDraftChange}
+            />
+          ) : valueEditor ? (
+            <ReportedPropertyEditor
+              key={`${validationScopeKey}\u001f${row.id}\u001f${valueEditor.id}`}
+              editor={valueEditor}
+              descriptor={valueDescriptor}
+              value={row.value}
+              disabled={disabled}
+              context={valueContext}
+              onChange={onValueChange}
+              validationInstanceKey={`dictionary:${row.id}`}
+              onValidationChange={onValidationChange}
+              onDisclosureFallbackChange={onDisclosureFallbackChange}
+            />
+          ) : (
+            <FallbackValueEditor
+              label={valueLabel}
+              typeName={valueTypeName}
+              value={row.value}
+              disabled={disabled}
+              placeholder={configuration.valuePlaceholder}
+              invalid={!!valueError}
+              onChange={onValueChange}
+            />
+          )}
+        </StudioFieldAdornmentProvider>
+        {valueError ? <p className="wf-dictionary-value-error">{valueError.message}</p> : null}
       </div>
       <div role="cell" className="wf-dictionary-row-actions">
-        <StudioButton type="button" aria-label={`Remove ${label}`} title="Remove entry" disabled={disabled} onClick={onRemove}>
+        <StudioIconButton size="md" variant="ghost" aria-label={`Remove ${label}`} title="Remove entry" disabled={disabled} onClick={onRemove}>
           <Trash2 size={14} />
-        </StudioButton>
+        </StudioIconButton>
       </div>
-      {errors.length > 0 ? <p id={errorId} className="wf-dictionary-row-error">{errors.map(error => error.message).join(" ")}</p> : null}
     </div>
   );
 }
@@ -625,41 +653,38 @@ function ComplexValueEditor({
 }
 
 function FallbackValueEditor({
+  label,
   typeName,
   value,
   disabled,
   placeholder,
   invalid,
-  onChange,
-  onAdvance
+  onChange
 }: {
+  label: string;
   typeName: string | null;
   value: unknown;
   disabled: boolean;
   placeholder?: string;
   invalid: boolean;
   onChange(value: unknown): void;
-  onAdvance(): void;
 }) {
   const normalized = (typeName ?? "").toLowerCase();
   if (["system.boolean", "boolean", "bool"].includes(normalized)) {
-    return <input type="checkbox" checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)} />;
+    return <StudioField label={label}><input type="checkbox" checked={value === true} disabled={disabled} onChange={event => onChange(event.target.checked)} /></StudioField>;
   }
   const numeric = /(?:byte|sbyte|int16|uint16|int32|uint32|int64|uint64|single|double|decimal|number)$/.test(normalized);
   return (
-    <input
-      type={numeric ? "number" : "text"}
-      value={value == null ? "" : String(value)}
-      disabled={disabled}
-      placeholder={placeholder}
-      aria-invalid={invalid ? true : undefined}
-      onChange={event => onChange(numeric && event.target.value !== "" ? Number(event.target.value) : event.target.value)}
-      onKeyDown={event => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        onAdvance();
-      }}
-    />
+    <StudioField label={label}>
+      <input
+        type={numeric ? "number" : "text"}
+        value={value == null ? "" : String(value)}
+        disabled={disabled}
+        placeholder={placeholder}
+        aria-invalid={invalid ? true : undefined}
+        onChange={event => onChange(numeric && event.target.value !== "" ? Number(event.target.value) : event.target.value)}
+      />
+    </StudioField>
   );
 }
 
@@ -724,34 +749,34 @@ function filterRows(
   rows: EditorRow[],
   filter: string,
   variant: "inline" | "expanded",
-  errors: DictionaryValidationError[],
-  pinnedRowIds: Set<string>
+  isAlwaysVisible: (row: EditorRow) => boolean
 ) {
-  if (variant === "inline") {
-    const first = rows.slice(0, 5);
-    const draftIds = new Set(errors.map(error => error.index == null ? null : rows[error.index]?.id).filter(Boolean));
-    return [...first, ...rows.slice(5).filter(row => draftIds.has(row.id) || pinnedRowIds.has(row.id))];
-  }
+  if (variant === "inline") return rows.filter((row, index) => index < 5 || isAlwaysVisible(row));
   const term = filter.trim().toLowerCase();
   if (!term) return rows;
-  const invalid = new Set(errors.map(error => error.index == null ? null : rows[error.index]?.id).filter(Boolean));
-  return rows.filter(row => invalid.has(row.id) || row.key.toLowerCase().includes(term) || simpleValueText(row.value).includes(term));
+  return rows.filter(row => isAlwaysVisible(row) || row.key.toLowerCase().includes(term) || simpleValueText(row.value).includes(term));
 }
 
 function simpleValueText(value: unknown) {
   return ["string", "number", "boolean"].includes(typeof value) ? String(value).toLowerCase() : "";
 }
 
-function groupErrors(rows: EditorRow[], errors: DictionaryValidationError[]) {
-  const result = new Map<string, DictionaryValidationError[]>();
-  for (const error of errors) {
-    const row = error.index == null ? null : rows[error.index];
-    if (!row) continue;
-    const existing = result.get(row.id);
-    if (existing) existing.push(error);
-    else result.set(row.id, [error]);
-  }
-  return result;
+type RowValidationError = DictionaryValidationError & { rowId: string };
+
+/** Validates the rows as they would be saved. A row nobody has filled in is left out: it holds nothing to save. */
+function validateRows(rows: EditorRow[], comparison: DictionaryKeyComparison, valueTypeName: string | null):
+  { valid: true; value: Record<string, unknown> } | { valid: false; errors: RowValidationError[] } {
+  const defaultValue = dictionaryValueSignature(defaultValueForType(valueTypeName));
+  const entries = rows.filter(row => row.key.trim() !== "" ||
+    (row.value != null && row.value !== "" && dictionaryValueSignature(row.value) !== defaultValue));
+  const validation = validateDictionaryRows(entries, comparison, valueTypeName);
+  return validation.valid
+    ? validation
+    : { valid: false, errors: validation.errors.map(error => ({ ...error, rowId: entries[error.index].id })) };
+}
+
+function errorSuffix(count: number) {
+  return count === 0 ? "" : ` (${count} ${count === 1 ? "error" : "errors"})`;
 }
 
 function jsonDiagnostics(result: ReturnType<typeof parseDictionaryJson>): StudioCodeDiagnostic[] {
@@ -768,6 +793,7 @@ function isComplexType(typeName: string | null) {
   if (!typeName) return false;
   const normalized = typeName.toLowerCase();
   return !normalized.includes("string") && !normalized.includes("bool") &&
+    !/(?:^|\.)(?:object|char|guid|uri|datetime|datetimeoffset|dateonly|timeonly|timespan)$/.test(normalized) &&
     !/(?:byte|sbyte|int16|uint16|int32|uint32|int64|uint64|single|double|decimal|number)$/.test(normalized);
 }
 
