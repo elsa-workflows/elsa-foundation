@@ -1933,8 +1933,8 @@ calls one new model hook.
   - **The ticket key is injective in (instance, creation, job key, generation)** (proposed, fifth review). Existing
     prototype behaviour: for a positive creation a ticket's id is `{origin}!{key length}_{key}`, under the scope of the
     origin's length plus one, so the scope fixes where the origin ends and the length prefix fixes where the key ends;
-    for creation 0 it is `{instance}!{key}`, with no length prefix (`Worker.TicketId`, `Worker.cs` 295–296;
-    `InboxKey.Ticket`, `Messages.cs` 31). Generations exist only on rows with a positive creation: a restart under a
+    for creation 0 it is `{instance}!{key}`, with no length prefix (`InboxKey.Ticket` in `Messages.cs`).
+    Generations exist only on rows with a positive creation: a restart under a
     positive `JobGeneration` happens only at a creation-qualified row, and release 1's key admission gives every row
     a positive creation once K3 lands ([data lifecycle](data-lifecycle.md#proposed-the-qualified-delete), "What the
     store must hold"). A creation-0 row, which only the prototype has, never has a positive generation, so its
@@ -2076,8 +2076,8 @@ calls one new model hook.
   retry by a job actor does ([job workers](job-workers.md#the-effect-key-the-worker-receives)); its attempt id is new,
   since it derives from the new ticket id and the take's epoch ([job workers](job-workers.md#release-1)).
 
-  A restarted job's ticket id derives from instance, key, creation and the next `JobGeneration` (`Worker.TicketId`
-  takes the first three today), so it collides with neither the old ticket nor its kept row, nor with a ticket of an
+  A restarted job's ticket id derives from instance, key, creation and the next `JobGeneration` through
+  `InboxKey.Ticket`. It differs from the old ticket, its kept row and any ticket of an
   earlier Park. The engine maps the generation back to the model's key through the registry. A result of an older
   generation matches no live ticket and is dropped.
 
@@ -2092,9 +2092,9 @@ calls one new model hook.
   again as a job; persisting the changed kind alone would lose the in-memory flag at a take, and the row would be
   discarded as a supplied completion. So the owner converts the ticket into a result row of its own:
   - **Its identity.** The result row's id is the ticket's id with the suffix `/result`, under the ticket's scope
-    (the origin's length plus one, `Messages.cs` 31), so its full key derives from the ticket's (instance, creation,
-    job key, `JobGeneration`). The ticket's job key keeps its length prefix in the id (`Worker.TicketId`,
-    `Worker.cs` 295–296), so the suffix never makes the id equal to another key's ticket. **No producer outside layer
+    (the origin's length plus one), so its full key derives from the ticket's (instance, creation,
+    job key, `JobGeneration`). The ticket's job key keeps its length prefix in the id (`InboxKey.Ticket`
+    in `Messages.cs`), so the suffix never makes the id equal to another key's ticket. **No producer outside layer
     2 can write that scope** (existing prototype behaviour for every producer named here):
     - the only turn method that writes a ticket scope is `StartJob`, which mints the ticket itself, of kind
       `engine.job`, under `InboxKey.Ticket` (`Turns.cs` 401; `Messages.cs` 31);

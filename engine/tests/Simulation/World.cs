@@ -657,7 +657,7 @@ internal sealed partial class World
     {
         Alone(actor, job.Instance.Id, $"job {job.Key} of {job.Instance}");
         var done = new TaskCompletionSource<object?>();
-        actor.Jobs[Worker.TicketId(job.Instance.Id, job.Key, job.Creation)] = done;
+        actor.Jobs[InboxKey.Ticket(job.Instance.Id, job.Key, job.Creation).Id] = done;
         cancel.Register(() => done.TrySetCanceled());
         return new ValueTask<object?>(done.Task);
     }

@@ -30,7 +30,7 @@ internal static partial class SqliteHostLifetimeChecks
             var first = await AdmitAsync("ordinary");
             var second = await AdmitAsync("job");
             var withheld = await AdmitAsync("withheld");
-            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
+            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
             var firstSelection = RootSelection.SealRunning(cursor, scope.Tenant, first.Id);
             var secondSelection = RootSelection.SealRunning(cursor, scope.Tenant, second.Id);
             Require(await SendTerminateAsync(ingress, scope, first, "first", firstSelection) is

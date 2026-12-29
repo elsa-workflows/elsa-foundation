@@ -30,7 +30,7 @@ internal static partial class SqliteHostLifetimeChecks
             var executor = new RetirementActor();
             var sweeps = new RetentionSweepChecks(foundation.RetentionPolicies, executor, scope, () => OpenDb(file), token);
             await using var db = OpenDb(file);
-            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
+            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
             var finished = await AdmitAsync("finished");
             var expired = await AdmitAsync("expired");
             var protectedActor = await AdmitAsync("protected");
