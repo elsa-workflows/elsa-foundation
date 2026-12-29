@@ -38,7 +38,6 @@ import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDes
 import {
   acceptsOnlySecretReference,
   formatInputTypeName,
-  formatTypeName,
   getInputPropertyName,
   getLiteralEditorValue,
   conflictsWithStructuredEditor,
