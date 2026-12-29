@@ -1,11 +1,12 @@
 """What the Core server recipe installs and enables, and what it leaves out."""
 
-import importlib.util
 import json
 from pathlib import Path
 import unittest
 
-SERVER = Path(__file__).resolve().parents[2] / "docker/profiles"
+import server_recipe
+
+SERVER = server_recipe.ROOT / server_recipe.SERVER
 
 
 def data(path):
@@ -14,11 +15,7 @@ def data(path):
 
 class CoreRecipeTests(unittest.TestCase):
     def test_core_capability_inputs(self):
-        # Use the builder's pack expansion, not a second implementation of its manifest format.
-        spec = importlib.util.spec_from_file_location('server_profile', SERVER / 'prepare.py')
-        builder = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(builder)
-        roots = [line.split()[0] for line, _ in builder.expand_pack_references(
+        roots = [line.split()[0] for line, _ in server_recipe.expand_pack_references(
             SERVER / 'core/packages.txt', SERVER / 'packs')]
         self.assertEqual(len(set(roots)), len(roots))
         self.assertTrue({'Elsa.Activities.Scripting', 'Elsa.Expressions.JavaScript', 'Elsa.Expressions.JavaScript.Jint',
