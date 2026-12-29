@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -10,16 +11,23 @@ public sealed partial class ArchitectureGuardTests
     [Fact]
     public void Core_projects_do_not_compile_against_implementation_or_provider_assemblies()
     {
-        var projects = ProjectFiles()
-            .Where(project => ModuleRoots.IsProductionPath(project.RelativePath)
-                && project.Name.EndsWith(".Core", StringComparison.Ordinal))
-            .ToArray();
+        var production = ProjectFiles().Where(project => ModuleRoots.IsProductionPath(project.RelativePath)).ToArray();
+        var projects = production.Where(project => project.Name.EndsWith(".Core", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(projects);
 
+        var allowedProjects = production.Select(project => project.Name)
+            .Where(CoreDependencyGraph.AllowsProject).ToHashSet(StringComparer.Ordinal);
         var violations = projects.SelectMany(project =>
-            ForbiddenCoreReferences(Assembly.Load(new AssemblyName(project.Name)))
-                .Select(reference => $"{project.RelativePath} -> {reference}"));
-        Assert.Empty(violations);
+            ForbiddenCoreReferences(Assembly.Load(new AssemblyName(project.Name)), allowedProjects)
+                .Select(reference => $"{project.RelativePath} -> {reference}")).ToArray();
+
+        // Remove both compiled references with the remaining HTTP framework dependency.
+        string[] known =
+        [
+            "modules/Http/src/Core/Elsa.Http.Core.csproj -> Microsoft.AspNetCore.Http.Abstractions",
+            "modules/Http/src/Core/Elsa.Http.Core.csproj -> Microsoft.AspNetCore.Routing"
+        ];
+        Assert.Empty(CoreDependencyGraph.Differences(known, violations));
     }
 
     [Fact]
@@ -33,7 +41,7 @@ public sealed partial class ArchitectureGuardTests
             }
             """, [typeof(ILogger<>).Assembly]);
 
-        Assert.Empty(ForbiddenCoreReferences(Assembly.Load(image)));
+        Assert.Empty(ForbiddenCoreReferences(Assembly.Load(image), []));
     }
 
     [Theory]
@@ -41,27 +49,35 @@ public sealed partial class ArchitectureGuardTests
     [InlineData(typeof(MySqlConnector.MySqlConnection))]
     [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEngineStoreProvider))]
     [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation))]
-    public void A_provider_reference_in_an_internal_default_is_still_a_Core_dependency(Type dependency)
+    [InlineData(typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation))]
+    [InlineData(typeof(Microsoft.AspNetCore.Http.HttpContext))]
+    public void An_internal_default_cannot_bypass_Core_dependencies_with_a_direct_DLL_reference(Type dependency)
     {
         var image = FixtureCompiler.Compile("Elsa.Example.Core", $$"""
             internal sealed class OrderStore
             {
-                internal System.Type Provider => typeof({{dependency.FullName}});
+                internal System.Type Dependency => typeof({{dependency.FullName}});
             }
             """, [dependency.Assembly]);
 
-        Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(Assembly.Load(image)));
+        Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(Assembly.Load(image), []));
     }
 
     [Fact]
     public void A_third_party_provider_is_recognized_by_its_EFCore_assembly_name() =>
-        Assert.True(IsForbiddenCoreReference("Example.EFCore.Sqlite"));
+        Assert.True(IsForbiddenCoreReference("Example.EFCore.Sqlite", ["Example.EFCore.Sqlite"]));
 
-    private static IEnumerable<string> ForbiddenCoreReferences(Assembly assembly) =>
-        assembly.GetReferencedAssemblies().Select(reference => reference.Name!).Where(IsForbiddenCoreReference);
+    [Fact]
+    public void A_third_party_DLL_cannot_claim_to_be_a_project_with_a_Core_suffix() =>
+        Assert.True(IsForbiddenCoreReference("Example.Scheduler.Core", []));
 
-    private static bool IsForbiddenCoreReference(string name) =>
+    private static IEnumerable<string> ForbiddenCoreReferences(Assembly assembly, HashSet<string> allowedProjects) =>
+        assembly.GetReferencedAssemblies().Select(reference => reference.Name!)
+            .Where(name => IsForbiddenCoreReference(name, allowedProjects));
+
+    private static bool IsForbiddenCoreReference(string name, HashSet<string> allowedProjects) =>
         IsDatabaseProviderPackage(name)
         || PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(name, string.Empty)
-        || ProjectGraph.IsElsa(name) && !CoreDependencyGraph.AllowsProject(name);
+        || !(allowedProjects.Contains(name) || CoreDependencyGraph.AllowsPackage(name)
+            || File.Exists(Path.Join(RuntimeEnvironment.GetRuntimeDirectory(), name + ".dll")));
 }
