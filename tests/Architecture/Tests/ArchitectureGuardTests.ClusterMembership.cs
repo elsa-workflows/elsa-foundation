@@ -207,6 +207,10 @@ public sealed partial class ArchitectureGuardTests
     }
 
     private static bool IsMembershipProviderPackage(string package) =>
+        IsDatabaseProviderPackage(package) ||
+        ActorFrameworkPackagePrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsDatabaseProviderPackage(string package) =>
         PersistenceProviderNeutralityBoundary.IsConcreteProviderPackage(package) ||
-        AdditionalDatabaseDriverPrefixes.Concat(ActorFrameworkPackagePrefixes).Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        AdditionalDatabaseDriverPrefixes.Any(prefix => package.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 }
