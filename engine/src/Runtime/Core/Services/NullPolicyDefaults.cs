@@ -3,7 +3,7 @@ using Elsa.Serialization.Core;
 namespace Elsa.Workflows.Runtime.Core.Services;
 
 /// <summary>
-/// The supported type defaults for an omitted input of a .NET activity and explicit default-on-null substitution.
+/// The supported type defaults for explicit default-on-null substitution.
 /// An authored member (a variable, a workflow input or output, an activity-definition contract member) accepts null
 /// whatever its type and has no type default (ADR 0045 §2); only an input of a .NET activity can be non-nullable,
 /// and it carries that in its own declaration.

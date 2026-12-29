@@ -57,7 +57,7 @@ internal sealed class ParkWriter(EngineDb db, EngineDbContext engine, RootParkOp
     {
         var row = await engine.Set<StoredMessage>().SingleOrDefaultAsync(row => row.Id == publication.Input.Id &&
             row.InboxScope == RootPublicEventTicket.Scope && row.Kind == Kinds.Publish && row.Target == park.Root.Actor &&
-            row.Partition == park.Root.Partition && row.Seq == publication.Sequence && row.Attempts == publication.Attempts && !row.Done, token);
+            row.Partition == park.Root.Partition && row.Seq == publication.Attempt.Sequence && row.Attempts == publication.Attempt.Attempts && !row.Done, token);
         if (row is null || !publication.Input.HasIssuedTicket ||
             RootPublicEventTicket.Decode(WorkflowInbox.ToEngine(row)).ToMessage().WithoutTicketAuthority() != publication.Input.WithoutTicketAuthority())
             return false;

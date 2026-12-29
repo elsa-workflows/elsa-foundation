@@ -14,7 +14,7 @@
 .ad-page p:not(:where(.studio-page-header p)) { margin: 0; color: var(--studio-text-muted); line-height: 1.55; }
 .ad-kicker { color: var(--studio-text-muted); font-size: var(--studio-label-size); font-weight: var(--studio-title-weight, 700); letter-spacing: .08em; text-transform: none; }
 
-.ad-primary-action, .ad-stale-warning button, .ad-inline-error button, .ad-overview-grid button, .ad-child-pager button {
+.ad-stale-warning button, .ad-inline-error button, .ad-overview-grid button, .ad-child-pager button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -27,7 +27,6 @@
   cursor: pointer;
 }
 
-.ad-primary-action { border-color: var(--studio-accent); background: var(--studio-accent); color: var(--studio-accent-text); }
 .ad-page button:not(.studio-button, .wf-icon-button):disabled { cursor: not-allowed; opacity: .55; }
 
 .ad-inline-status, .ad-inline-error, .ad-unavailable-note { margin: .75rem 0; padding: .75rem 1rem; border-radius: var(--studio-radius); background: var(--studio-surface-muted); color: var(--studio-text-muted); }
@@ -252,7 +251,6 @@
 }
 
 @media (max-width: 600px) {
-  .ad-primary-action { width: 100%; }
   .ad-overview-grid, .ad-child-list > button, .ad-identity-strip { grid-template-columns: 1fr; }
   .ad-identity-strip div:last-child { grid-column: auto; }
   .ad-diagnostic-item-heading { align-items: stretch; flex-direction: column; }

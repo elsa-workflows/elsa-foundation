@@ -13,7 +13,7 @@ for (const theme of ["light", "dark"]) for (const width of [390, 1440]) {
     const views = editorViews(page);
     await expect(views.getByRole("tab")).toHaveText(["Designer", "Properties", "Variables0", "Inputs0", "Outputs0", "Versions", "Code"]);
     await views.getByRole("tab", { name: "Properties", exact: true }).click();
-    await expect(page.locator(".wf-properties-view h3")).toHaveText(["Information", "Activation", "Failure handling", "Persistence", "Recorded values"]);
+    await expect(page.locator(".wf-properties-view h3")).toHaveText(["Runs"]);
     const declarations = [
       { tab: "Variables", add: "Add variable", field: "Variable name", value: "Customer" },
       { tab: "Inputs", add: "Add input", field: "Input name", value: "Order" },

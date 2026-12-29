@@ -59,9 +59,10 @@ the lint rule around the smallest possible block and says why:
 | `--studio-accent` | Links, icons, selected indicators, focus accents |
 | `--studio-accent-text` | Text on `--studio-accent` |
 | `--studio-accent-soft` | Tint behind an accent item |
-| `--studio-action-primary-bg` | Filled primary buttons, checked checkboxes/switches, active stepper circles |
+| `--studio-action-primary-bg` | Filled primary buttons, switches that are on, active stepper circles |
 | `--studio-action-primary-bg-hover` | Hovered filled primary buttons (maintains WCAG AA contrast across light, dark, high-contrast and branded themes) |
-| `--studio-action-primary-fg` | Text and glyphs on `--studio-action-primary-bg` |
+| `--studio-action-primary-fg` | Text and glyphs on `--studio-action-primary-bg`: dark on a bright brand color, otherwise white |
+| `--studio-action-primary-mark` | The primary color where it must stand out from a surface by itself: checkboxes, radio buttons, progress bars, the border of a chosen card |
 | `--studio-focus` | Focus ring border/outline color |
 | `--studio-focus-ring` | Subtle outer focus halo (disabled in high contrast) |
 | `--studio-control-highlight` | Subtle top inner sheen on glazed primary/danger controls (disabled in high contrast) |
@@ -133,7 +134,8 @@ follows the operating system's contrast and color scheme preferences while they 
 ## Brand color
 
 A host sets one color, and Studio derives the accent and its tint from it at a lightness that stays readable in
-light and dark. High contrast ignores it. In Studio this is `Studio:Branding:AccentColor`; see
+light and dark. Filled primary buttons keep a bright color, such as yellow or orange, and get dark text. Always
+pair `--studio-action-primary-bg` with `--studio-action-primary-fg`, never with white. High contrast ignores it. In Studio this is `Studio:Branding:AccentColor`; see
 [branding](branding.md).
 
 ## Outside Studio

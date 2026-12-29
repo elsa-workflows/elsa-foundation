@@ -677,7 +677,7 @@
   height: 1.375rem;
   border-radius: 50%;
   background: var(--studio-accent);
-  color: var(--studio-action-primary-fg);
+  color: var(--studio-accent-text);
 }
 .wf-trigger-picker-empty {
   padding: var(--studio-space-4, 16px);

@@ -1,4 +1,4 @@
-import { TechnicalDetails, StudioFactList } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioFactList, TechnicalDetails } from "@elsa-workflows/studio-ui";
 import { activityDiagnosticSeverity } from "../activityDiagnosticSeverity";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -159,9 +159,9 @@ export function ActivityDefinitionContractProposalReview({
         <h2 id="activity-contract-proposals-title">Suggested interface updates</h2>
         <p>Review suggested inputs, outputs and outcomes before adding them to your activity.</p>
       </div>
-      <button type="button" className="ad-primary-action" onClick={requestRecompute} disabled={!enabled || phase === "loading" || phase === "applying"}>
+      <StudioButton variant="primary" onClick={requestRecompute} disabled={!enabled || phase === "loading" || phase === "applying"}>
         <RefreshCw size={16} aria-hidden /> Refresh suggestions
-      </button>
+      </StudioButton>
     </header>
     <ActivityDefinitionContractProposalStatus phase={phase} failure={failure} />
     {proposal && phase !== "stale" ? <>
@@ -182,9 +182,9 @@ export function ActivityDefinitionContractProposalReview({
       </section> : null}
       {reviews.length ? <footer className="ad-publication-actions">
         <span>{selectedChangeIds.length} of {reviews.length} changes selected. Destructive and unsupported changes start unselected.</span>
-        <button type="button" className="ad-primary-action" onClick={() => void apply()} disabled={phase !== "ready" || selectedChangeIds.length === 0 || hasErrors}>
+        <StudioButton variant="primary" onClick={() => void apply()} disabled={phase !== "ready" || selectedChangeIds.length === 0 || hasErrors}>
           {phase === "applying" ? "Applying changes…" : "Apply selected changes"}
-        </button>
+        </StudioButton>
       </footer> : null}
     </> : null}
   </section>;
