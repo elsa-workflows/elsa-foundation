@@ -30,7 +30,7 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
   return (
     <div className="workflow-run-health">
       <div role="group" className="workflow-dashboard-metrics" aria-label="Workflow run metrics">
-        <WorkflowDashboardMetric label="Started" value={snapshot.startedCount} detail={startDetail} tone="accent" />
+        <WorkflowDashboardMetric label="Started" value={snapshot.startedCount} detail={startDetail} tone="info" />
         {typeof snapshot.succeededCount === "number" && (
           <WorkflowDashboardMetric label="Succeeded" value={snapshot.succeededCount} detail="Completed successfully" tone="success" />
         )}
@@ -41,7 +41,7 @@ export function WorkflowRunHealthWidget({ snapshot }: StudioDashboardWidgetBodyP
         {typeof snapshot.incidentCount === "number" && (
           <WorkflowDashboardMetric label="Incidents" value={snapshot.incidentCount} detail="Historical records" tone="warning" />
         )}
-        <WorkflowDashboardMetric label="Running now" value={snapshot.runningCount} detail="Across all start times" tone="accent" />
+        <WorkflowDashboardMetric label="Running now" value={snapshot.runningCount} detail="Across all start times" tone="info" />
       </div>
 
       <p className="workflow-run-health__scope">

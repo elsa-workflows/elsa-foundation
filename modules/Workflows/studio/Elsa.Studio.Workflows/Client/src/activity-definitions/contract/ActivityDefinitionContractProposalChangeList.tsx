@@ -43,7 +43,7 @@ function ProposalChange({
   return <article className={`ad-impact-group is-${impactClass}`} role="listitem">
     <header>
       <div><h4>{title}</h4><h5>{review.impact} compatibility impact</h5></div>
-      <StatusChip tone={selected ? "accent" : "neutral"}>{selected ? "Selected" : "Not selected"}</StatusChip>
+      <StatusChip tone={selected ? "info" : "neutral"}>{selected ? "Selected" : "Not selected"}</StatusChip>
     </header>
     <p>{review.impactReasons.join(" ")}</p>
     {review.supported ? <StudioFactList aria-label={`${title} structured comparison`}>

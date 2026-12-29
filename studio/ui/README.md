@@ -26,7 +26,7 @@ Visual rules:
 - Use surfaces, hairline borders, minimal shadow, and shared
   radius tokens for admin chrome.
 - Selection uses the accent; statuses use the shared semantic
-  green, amber, and red tokens.
+  green, amber, red, and blue (information) tokens.
 - Summary metrics are compact strips, not oversized dashboard cards.
 
 ## Worked examples

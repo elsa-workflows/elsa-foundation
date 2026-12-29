@@ -1,6 +1,6 @@
 import React from "react";
 
-export type StudioStatusTone = "neutral" | "success" | "warning" | "danger" | "accent";
+export type StudioStatusTone = "neutral" | "success" | "warning" | "danger" | "info";
 
 export interface StatusChipProps {
   tone?: StudioStatusTone;

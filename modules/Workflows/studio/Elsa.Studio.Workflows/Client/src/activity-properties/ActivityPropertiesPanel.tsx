@@ -37,6 +37,7 @@ import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
 import type { ScopedVariableAnalysisStatus } from "../workflow-model/workflowDesignApi";
 import {
   acceptsOnlySecretReference,
+  formatInputTypeName,
   formatTypeName,
   getInputPropertyName,
   getLiteralEditorValue,
@@ -50,6 +51,7 @@ import {
   readPortableExpressionDefinition,
   readWrappedInput,
   secretSyntax,
+  toLiteralCollection,
   withConversion,
   withLiteralValue,
   withExpression,
@@ -81,6 +83,7 @@ import {
 import { CollectionValueEditor } from "./CollectionValueEditor";
 import { DictionaryValueEditor } from "./DictionaryValueEditor";
 import { ReportedPropertyEditor } from "./ReportedPropertyEditor";
+import { dictionaryEntries } from "./dictionaryEditorModel";
 import { clearDictionaryEditorSessionScope } from "./dictionaryEditorSession";
 import { useDialogFocus } from "../shared/useDialogFocus";
 import { advanceActivityExpressionRevision, createActivityExpressionDocument } from "../expressions/activityExpressionDocument";
@@ -1108,7 +1111,7 @@ function PropertyRow({
   const conversionModeDisplayName =
     conversionModeDescriptors.find(descriptor => descriptor.mode === conversionMode)?.displayName ?? "Auto";
   const conversionCaption = wrapped
-    ? `${describeInferredSource(wrapped.expression.type, wrapped.expression.value, conversionMode)} → ${formatTypeName(input.typeName)}`
+    ? `${describeInferredSource(wrapped.expression.type, wrapped.expression.value, conversionMode)} → ${formatInputTypeName(input)}`
     : "";
   const latestProperty = useRef({ activity, input, onChange, activityDescriptor, editorDisabled });
   latestProperty.current = { activity, input, onChange, activityDescriptor, editorDisabled };
@@ -1489,6 +1492,9 @@ function PropertyRow({
     variant="inline"
     onChange={setSyntax}
   /> : null;
+  const collectionSummary = dictionaryType ? countLabel(dictionaryEntries(value).length, "entry", "entries")
+    : collectionType ? countLabel(toLiteralCollection(value).length, "item", "items")
+    : isCollectionEditor ? "List" : null;
   const canRevealConversion = !!wrapped && !secretOnly;
   const inputBindingKind = isActivityDefinitionGraph ? "activity input" : "workflow input";
   const menuItems: OverflowMenuItem[] = [];
@@ -1524,7 +1530,7 @@ function PropertyRow({
         <span className="wf-property-row-caption" aria-hidden={editorPresentsField || undefined}
           onClick={() => rowRef.current?.querySelector<HTMLLabelElement>("label[data-hidden='true'], [data-hidden='true'] > label")?.control?.focus()}>{input.displayName || input.name}</span>
         <SensitiveBadge argument={wrapped} />
-        {!canRevealConversion ? <span className="wf-property-row-type">{formatTypeName(input.typeName)}</span> : null}
+        {!canRevealConversion ? <span className="wf-property-row-type">{formatInputTypeName(input)}</span> : null}
         {canExpandEditor && !dictionaryType ? <StudioButton
           type="button"
           className="wf-expression-expand-button"
@@ -1553,7 +1559,7 @@ function PropertyRow({
       ) : (
         <>
           {syntaxPicker ? <div className="wf-expression-field wf-expression-field--boxed">
-            <span className="wf-expression-editor wf-expression-kind">{isCollectionEditor ? dictionaryType ? "Dictionary" : "List" : null}</span>
+            <span className="wf-expression-editor wf-expression-kind">{collectionSummary}</span>
             {syntaxPicker}
           </div> : null}
           {fieldEditor}
@@ -1598,10 +1604,10 @@ function PropertyRow({
                 closeConversion();
               }}
             >
-              <p className="wf-conversion-expected-type">Expected type: {formatTypeName(input.typeName)}</p>
+              <p className="wf-conversion-expected-type">Expected type: {formatInputTypeName(input)}</p>
               <ConversionControl
                 inputLabel={input.displayName || input.name}
-                targetTypeName={input.typeName}
+                targetType={formatInputTypeName(input)}
                 wrapped={wrapped}
                 profiles={conversionProfiles}
                 canSerializeJsonString={canSerializeJsonString}
@@ -1931,7 +1937,7 @@ function ExpandedPropertyEditor({
         <header>
           <div>
             <h3 id={titleId}>{displayName}</h3>
-            <p>{[input.description, formatTypeName(input.typeName)].filter(Boolean).join(" · ")}</p>
+            <p>{[input.description, formatInputTypeName(input)].filter(Boolean).join(" · ")}</p>
           </div>
           <SyntaxPicker
             label={`${displayName} expression syntax`}
@@ -1995,10 +2001,11 @@ function ExpandedPropertyEditor({
               <UnavailableExpressionEditor syntax={syntax} />
             )}
             {renderExpressionDiagnostics(diagnostics)}
-            {wrapped ? (
+            {/* A dictionary typed here is saved as it is. The field menu still offers its conversion. */}
+            {wrapped && (!dictionaryType || !isDefaultConversion(wrapped.conversion)) ? (
               <ConversionControl
                 inputLabel={displayName}
-                targetTypeName={input.typeName}
+                targetType={formatInputTypeName(input)}
                 wrapped={wrapped}
                 profiles={conversionProfiles}
                 disabled={disabled}
@@ -2015,6 +2022,10 @@ function ExpandedPropertyEditor({
       </section>
     </div>
   );
+}
+
+function countLabel(count: number, singular: string, plural: string) {
+  return count === 0 ? `No ${plural}` : `${count} ${count === 1 ? singular : plural}`;
 }
 
 function renderEditor(
@@ -2122,7 +2133,7 @@ export function useConversionProfiles(context: StudioEndpointContext): Conversio
  */
 export function ConversionControl({
   inputLabel,
-  targetTypeName,
+  targetType,
   wrapped,
   profiles,
   canSerializeJsonString = false,
@@ -2130,7 +2141,7 @@ export function ConversionControl({
   onChange
 }: {
   inputLabel: string;
-  targetTypeName: string;
+  targetType: string;
   wrapped: WrappedActivityInputValue;
   profiles: ConversionProfileReference[];
   canSerializeJsonString?: boolean;
@@ -2173,7 +2184,7 @@ export function ConversionControl({
           className="wf-conversion-caption"
           title="Inferred while authoring; the published executable's pinned plan is authoritative."
         >
-          {describeInferredSource(wrapped.expression.type, wrapped.expression.value, mode)} → {formatTypeName(targetTypeName)}
+          {describeInferredSource(wrapped.expression.type, wrapped.expression.value, mode)} → {targetType}
         </span>
       </div>
       {mode === "profile" ? (

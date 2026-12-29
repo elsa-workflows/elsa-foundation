@@ -218,13 +218,13 @@ export function buildActivityTimelineEntries(activities: readonly ActivityExecut
   return result;
 }
 
-type ActivityStatusTone = "danger" | "success" | "warning" | "accent" | "neutral";
+type ActivityStatusTone = "danger" | "success" | "warning" | "info" | "neutral";
 
 function activityStatusTone(execution: ActivityExecutionStateSummary): ActivityStatusTone {
   if (isFaultedActivityExecution(execution)) return "danger";
   if (execution.status === "Completed") return "success";
   if (isWaitingActivityExecution(execution)) return "warning";
-  if (isRunningActivityExecution(execution)) return "accent";
+  if (isRunningActivityExecution(execution)) return "info";
   return "neutral";
 }
 
@@ -527,7 +527,7 @@ export function RunActivitiesTimeline({
               <button
                 type="button"
                 className="wf-activity-filter-pill"
-                data-tone="accent"
+                data-tone="info"
                 aria-pressed={activeFilter === "running"}
                 onClick={() => setStatusFilter(activeFilter === "running" ? "all" : "running")}
               >
