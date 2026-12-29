@@ -61,9 +61,9 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
     {status === "failed" ? <p className="wf-properties-status is-error" role="alert">
       The folder and tags could not be loaded. <StudioButton size="sm" onClick={reload}>Retry</StudioButton>
     </p> : null}
-    {!summary && status === "loading" ? <dl className="wf-properties-facts" aria-busy="true">
-      <div><dt>Folder</dt><dd>Loading…</dd></div>
-      <div><dt>Tags</dt><dd>Loading…</dd></div>
+    {!summary && status === "loading" ? <dl className="wf-properties-facts">
+      <div><dt>Folder</dt><dd><span role="status">Loading…</span></dd></div>
+      <div><dt>Tags</dt><dd><span role="status">Loading…</span></dd></div>
     </dl> : null}
     {summary ? <dl className="wf-properties-facts">
       <div>
