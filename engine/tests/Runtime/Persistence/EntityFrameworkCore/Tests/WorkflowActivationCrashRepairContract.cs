@@ -43,7 +43,11 @@ internal static partial class WorkflowActivationCrashRepairContract
     private static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
 
     /// <summary>The activities the engine maps <see cref="Executable"/> with: those of the primitives module, which has its event.</summary>
-    private static readonly IActivityRegistry Activities = InstallPrimitives();
+    private static readonly IActivityRegistry InstalledActivities = InstallPrimitives();
+
+    /// <summary>The version the workflow pins its event to: the engine maps a node only to the exact version it has installed.</summary>
+    private static readonly string InstalledEventVersion =
+        InstalledActivities.All.Single(activity => activity.Descriptor.Type == Event.ActivityType).Descriptor.Version;
 
     /// <summary>Every activation a scenario makes, in ordinal order: each projection store is asked about each.</summary>
     private static readonly string[] Activations = ["activation-1", "activation-2", "activation-3"];
@@ -423,10 +427,6 @@ internal static partial class WorkflowActivationCrashRepairContract
         Assert.Same(latch.Reached, await Task.WhenAny(activation, latch.Reached));
     }
 
-    /// <summary>
-    /// A workflow the engine maps: one event that a run waits on and that starts none. It has no trigger, so the engine
-    /// prepares an empty projection for it; the row every activation carries here comes from <see cref="Row"/>.
-    /// </summary>
     private static IActivityRegistry InstallPrimitives()
     {
         var services = new ServiceCollection();
@@ -435,9 +435,13 @@ internal static partial class WorkflowActivationCrashRepairContract
         return new EngineActivityRegistry(installed.GetServices<ActivityRegistration>(), [], installed);
     }
 
+    /// <summary>
+    /// A workflow the engine maps: one event that a run waits on and that starts none. It has no trigger, so the engine
+    /// prepares an empty projection for it; the row every activation carries here comes from <see cref="Row"/>.
+    /// </summary>
     private static WorkflowExecutable Executable(string artifactId) => RuntimeEventExecutableTestFixture.Create(
         new WorkflowExecutableIdentity(artifactId, DefinitionId, "version-1", "1.0.0", $"sha256:{artifactId}"), NodeId, "crash-contract", Now,
-        Activities.All.Single(activity => activity.Descriptor.Type == Event.ActivityType).Descriptor.Version);
+        InstalledEventVersion);
 
     /// <summary>
     /// The one row of an activation's trigger-binding projection, so that every scenario also holds the stores to moving
@@ -495,7 +499,7 @@ internal static partial class WorkflowActivationCrashRepairContract
                 stores.Schedules,
                 triggerObservers: observer is null ? null : [observer])
             {
-                ActivityRegistry = Activities
+                ActivityRegistry = InstalledActivities
             };
         }
 

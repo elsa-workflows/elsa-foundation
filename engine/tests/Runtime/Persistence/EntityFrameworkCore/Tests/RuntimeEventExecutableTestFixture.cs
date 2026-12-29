@@ -22,7 +22,8 @@ internal static class RuntimeEventExecutableTestFixture
                 : new WorkflowExecutableIdentity($"{nodeId}-artifact-v{version}", $"{prefix}-definition", $"{prefix}-version-{version}", $"{version}.0.0", $"{prefix}-hash-v{version}"),
             nodeId,
             $"{prefix}-ready",
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            eventVersion: "1.0.0");
     }
 
     /// <summary>
@@ -30,7 +31,7 @@ internal static class RuntimeEventExecutableTestFixture
     /// The engine maps it only when <paramref name="eventVersion"/> is the version of the event activity it has installed.
     /// </summary>
     public static WorkflowExecutable Create(WorkflowExecutableIdentity identity, string nodeId, string eventName, DateTimeOffset createdAt,
-        string eventVersion = "1.0.0")
+        string eventVersion)
     {
         var node = new ExecutableNode(
             executableNodeId: nodeId,
