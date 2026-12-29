@@ -26,8 +26,8 @@
 
 ## Phase 5: User Story 3 - Check who may call an operation
 
-- [ ] T007 [US3] Prove allowed supported calls, private access, aliases, qualified endpoint calls and standalone generic operation names in `tests/Architecture/Analyzers/Tests/CapabilityBoundaryTests.cs` (FR-004–005).
-- [ ] T008 [US3] Implement the semantic checks in `tools/Analyzers/CapabilityBoundaryAnalyzer.cs` and register diagnostics in `tools/Analyzers/AnalyzerReleases.Unshipped.md`.
+- [X] T007 [US3] Prove allowed supported calls, private access, aliases, qualified endpoint calls and standalone generic operation names in `tests/Architecture/Analyzers/Tests/CapabilityBoundaryTests.cs` (FR-004–005).
+- [X] T008 [US3] Implement the semantic checks in `tools/Analyzers/CapabilityBoundaryAnalyzer.cs` and register diagnostics in `tools/Analyzers/AnalyzerReleases.Unshipped.md`.
 - [ ] T009 [US3] Replace blanket implementation-shape restrictions in `tests/Architecture/Tests/ArchitectureGuardTests.CoreImplementationShape.cs` with fixtures for ordinary defaults, provider violations and protected interfaces. Align the interface check in `tools/ci/module_layout.py`. Require evidence for each exemption.
 
 **Independent check** Compare a call to a public contract with direct endpoint and private implementation calls, including a fully qualified reference. Each pair of supported and private calls yields different outcomes for the right reason, with the same result after a change of spelling.

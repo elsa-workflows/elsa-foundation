@@ -1,0 +1,287 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Xunit;
+
+namespace Elsa.Architecture.Analyzers.Tests;
+
+public sealed class CapabilityBoundaryTests
+{
+    private const string Management = """
+        namespace Example.Core.Management
+        {
+            public interface ISecretAdministration { void Rotate(); }
+            internal sealed class SecretAdministration : ISecretAdministration { public void Rotate() { } }
+            public static class SecretPolicy
+            {
+                internal static void Apply() { }
+                public static void Validate() { }
+            }
+        }
+        """;
+
+    private const string Transport = """
+        namespace MinimalEndpoints { public abstract class ApiEndpointBase { } }
+        namespace FastEndpoints { public abstract class BaseEndpoint { } }
+        """;
+
+    private const string Api = """
+        namespace Example.Core.Management
+        {
+            public abstract class Operation : MinimalEndpoints.ApiEndpointBase { }
+            public sealed class RotateSecret : Operation { public void Execute() { } }
+            public sealed class ListSecrets : FastEndpoints.BaseEndpoint { }
+            public sealed class PromptEndpoint { }
+        }
+        """;
+
+    [Fact]
+    public async Task Supported_calls_and_local_implementation_details_are_allowed()
+    {
+        Assert.Empty(await AnalyzeAsync("""
+            using Contract = Example.Core.Management.ISecretAdministration;
+            namespace Example.Core.Reporting
+            {
+                public class Report(Contract administration)
+                {
+                    public void Run()
+                    {
+                        administration.Rotate();
+                        Management.SecretPolicy.Validate();
+                        _ = new Management.PromptEndpoint();
+                    }
+                }
+            }
+            namespace Example.Core.Management.Rotation.Models
+            {
+                internal class Rotation { public void Run() => new SecretAdministration().Rotate(); }
+            }
+            """, Management + Api));
+    }
+
+    [Theory]
+    [InlineData("using Impl = Example.Core.Management.SecretAdministration;", "new Impl().Rotate()")]
+    [InlineData("", "new global::Example.Core.Management.SecretAdministration().Rotate()")]
+    [InlineData("using Example.Core.Management;", "new SecretAdministration().Rotate()")]
+    [InlineData("", "_ = typeof(Management.SecretAdministration)")]
+    [InlineData("using Alias = System.Collections.Generic.List<Example.Core.Management.SecretAdministration>;", "_ = new Alias()")]
+    [InlineData("", "_ = new System.Collections.Generic.List<Management.SecretAdministration>()")]
+    public async Task A_private_implementation_has_one_finding_regardless_of_spelling(string imports, string statement)
+    {
+        var findings = await AnalyzeAsync($$"""
+            {{imports}}
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() { {{statement}}; } }
+            """, Management);
+        AssertFinding(findings, "ELSAARCH001", "Example.Core.Management.SecretAdministration");
+    }
+
+    [Theory]
+    [InlineData("using static Example.Core.Management.SecretPolicy;", "Apply()")]
+    [InlineData("", "Management.SecretPolicy.Apply()")]
+    public async Task Public_types_do_not_expose_their_internal_operations(string imports, string call)
+    {
+        var findings = await AnalyzeAsync($$"""
+            {{imports}}
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() => {{call}}; }
+            """, Management);
+        AssertFinding(findings, "ELSAARCH001", "SecretPolicy.Apply");
+    }
+
+    [Theory]
+    [InlineData("using Action = Example.Core.Management.RotateSecret;", "new Action().Execute()", "RotateSecret")]
+    [InlineData("", "new global::Example.Core.Management.RotateSecret().Execute()", "RotateSecret")]
+    [InlineData("", "_ = typeof(Management.ListSecrets)", "ListSecrets")]
+    public async Task Transport_entry_points_remain_private_even_when_public(string imports, string call, string target)
+    {
+        var findings = await AnalyzeAsync($$"""
+            {{imports}}
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() { {{call}}; } }
+            """, Api);
+        AssertFinding(findings, "ELSAARCH002", target);
+    }
+
+    [Fact]
+    public async Task An_endpoint_in_another_project_is_not_a_supported_service_even_in_the_same_namespace()
+    {
+        var reference = Compile("Example.Api", ("Transport.cs", Transport), ("Api.cs", Api)).ToMetadataReference();
+        var findings = await AnalyzeAsync("""
+            namespace Example.Core.Management;
+            internal class Report { public void Run() => new RotateSecret().Execute(); }
+            """, reference: reference);
+        AssertFinding(findings, "ELSAARCH002", "RotateSecret");
+    }
+
+    [Theory]
+    [InlineData("internal class Endpoint { }")]
+    [InlineData("public record Request(int Id);")]
+    [InlineData("public struct Response { }")]
+    [InlineData("public delegate void Handler();")]
+    [InlineData("internal class Validator<T> { }")]
+    public async Task Standalone_roles_need_an_operation_name(string declaration)
+    {
+        var finding = Assert.Single(await AnalyzeAsync($"namespace Example.Core.Management; {declaration}"));
+        Assert.Equal("ELSAARCH003", finding.Id);
+        Assert.Contains("Example.Core.Management.", finding.GetMessage());
+    }
+
+    [Fact]
+    public async Task Nested_supporting_types_and_external_contracts_are_not_standalone_local_roles()
+    {
+        var reference = Compile("Partner", ("Wire.cs", "namespace Partner; public class Request { }")).ToMetadataReference();
+        Assert.Empty(await AnalyzeAsync("""
+            namespace Example.Core.Management;
+            public class RotateSecret
+            {
+                public record Request(Partner.Request Original);
+                public void Handle(Request request) { }
+            }
+            """, reference: reference));
+    }
+
+    [Theory]
+    [InlineData("Elsa.Workflows.Engine", "Turns", "Ownership")]
+    [InlineData("Elsa.Actors", "Ownership", "Storage")]
+    [InlineData("Elsa.Workflows.Runtime.Graph", "Internal", "Models")]
+    public async Task Shared_execution_concerns_can_use_the_same_state_machine(string assembly, string caller, string owner)
+    {
+        Assert.Empty(await AnalyzeAsync(
+            $"namespace {assembly}.{caller}; internal class Run : {assembly}.{owner}.State {{ }}",
+            $"namespace {assembly}.{owner}; internal class State {{ }}", assembly));
+    }
+
+    [Fact]
+    public async Task Unresolved_ownership_is_visible_for_review()
+    {
+        var findings = await AnalyzeAsync("""
+            namespace Example.Core.Reporting;
+            internal class Report : UndeclaredOwner.State { }
+            """, "namespace UndeclaredOwner; internal class State { }");
+        AssertFinding(findings, "ELSAARCH004", "UndeclaredOwner.State");
+    }
+
+    [Theory]
+    [InlineData("new Management.SecretService()")]
+    [InlineData("new()")]
+    public async Task An_internal_constructor_is_private_even_on_a_public_type(string creation)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public Management.SecretService Create() => {{creation}}; }
+            """, "namespace Example.Core.Management; public class SecretService { internal SecretService() { } }");
+        AssertFinding(findings, "ELSAARCH001", "SecretService");
+    }
+
+    [Fact]
+    public async Task A_private_base_class_is_owned_by_its_declaring_capability()
+    {
+        var findings = await AnalyzeAsync("namespace Example.Core.Reporting; internal class Report : Management.State { }",
+            "namespace Example.Core.Management; internal class State { }");
+        AssertFinding(findings, "ELSAARCH001", "Management.State");
+    }
+
+    [Fact]
+    public async Task Private_access_from_an_independent_capability_inside_the_engine_is_still_checked()
+    {
+        var findings = await AnalyzeAsync("""
+            namespace Elsa.Workflows.Engine.Inspection;
+            internal class Report { public object Read() => new Turns.State(); }
+            """, "namespace Elsa.Workflows.Engine.Turns; internal class State { }", "Elsa.Workflows.Engine");
+        Assert.Equal("ELSAARCH001", Assert.Single(findings).Id);
+    }
+
+    [Fact]
+    public async Task The_DI_registration_can_name_a_default_but_its_factory_cannot_call_private_behavior()
+    {
+        const string registration = """
+            namespace Microsoft.Extensions.DependencyInjection;
+            public static class ServiceCollectionServiceExtensions
+            {
+                public static void AddScoped<TContract, TDefault>() { }
+                public static void AddScoped(System.Action factory) { }
+            }
+            """;
+        var reference = Compile("Microsoft.Extensions.DependencyInjection.Abstractions", ("DI.cs", registration)).ToMetadataReference();
+        var findings = await AnalyzeAsync("""
+            using static Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions;
+            namespace Example.Core;
+            public class Composition
+            {
+                public void Register()
+                {
+                    AddScoped<Management.ISecretAdministration, Management.SecretAdministration>();
+                    AddScoped(() => Management.SecretPolicy.Apply());
+                }
+            }
+            """, Management, reference: reference);
+        AssertFinding(findings, "ELSAARCH001", "SecretPolicy.Apply");
+    }
+
+    [Fact]
+    public async Task JSON_metadata_can_name_an_internal_wire_model_but_application_code_cannot_use_it()
+    {
+        var findings = await AnalyzeAsync("""
+            using System.Text.Json.Serialization;
+            namespace Example.Core.Reporting;
+            [JsonSerializable(typeof(Management.RotateSecretRequest))]
+            internal class JsonContext { }
+            internal class Report { public object Read() => new Management.RotateSecretRequest(); }
+            """, """
+            namespace System.Text.Json.Serialization
+            {
+                public class JsonSerializableAttribute(System.Type type) : System.Attribute { }
+            }
+            namespace Example.Core.Management { internal class RotateSecretRequest { } }
+            """);
+        AssertFinding(findings, "ELSAARCH001", "Example.Core.Management.RotateSecretRequest");
+        Assert.Contains("Reporting.Report", findings.Single().GetMessage());
+    }
+
+    [Fact]
+    public async Task Partial_declarations_still_have_one_subject_and_one_name_finding()
+    {
+        var findings = await AnalyzeAsync("namespace Example.Core; public partial class Handler { }",
+            "namespace Example.Core; public partial class Handler { }");
+        Assert.Equal("ELSAARCH003", Assert.Single(findings).Id);
+    }
+
+    [Fact]
+    public async Task The_same_target_reached_from_two_callers_has_two_subjects()
+    {
+        var findings = await AnalyzeAsync("""
+            namespace Example.Core.Reporting;
+            internal class First { public object Read() => new Management.SecretAdministration(); }
+            internal class Second { public object Read() => new Management.SecretAdministration(); }
+            """, Management);
+        Assert.Equal(2, findings.Length);
+        Assert.Contains(findings, finding => finding.GetMessage().Contains("Reporting.First"));
+        Assert.Contains(findings, finding => finding.GetMessage().Contains("Reporting.Second"));
+    }
+
+    private static void AssertFinding(ImmutableArray<Diagnostic> findings, string id, string target)
+    {
+        var finding = Assert.Single(findings);
+        Assert.Equal(id, finding.Id);
+        Assert.Equal("Caller.cs", finding.Location.SourceTree!.FilePath);
+        Assert.Contains("Example.Core.", finding.GetMessage());
+        Assert.Contains(target, finding.GetMessage());
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(
+        string source, string declarations = "", string assembly = "Example.Core", MetadataReference? reference = null)
+    {
+        var compilation = Compile(assembly, ("Caller.cs", source), ("Owner.cs", declarations));
+        compilation = compilation.AddReferences(reference ?? Compile("Transport", ("Api.cs", Transport)).ToMetadataReference());
+        Assert.Empty(compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        return await compilation.WithAnalyzers([new CapabilityBoundaryAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+    }
+
+    private static CSharpCompilation Compile(string assembly, params (string Path, string Source)[] sources) =>
+        CSharpCompilation.Create(assembly,
+            sources.Select(file => CSharpSyntaxTree.ParseText(file.Source, path: file.Path)),
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+}
