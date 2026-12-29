@@ -205,6 +205,22 @@ def snapshot(commit: str) -> Snapshot:
     return Snapshot(commit, graph, files, projects, workspace_packages(tree), findings)
 
 
+def other_test_suites(snapshot: Snapshot) -> list[str]:
+    # Workspace discovery already includes its own spec files. Independent runners report by script.
+    workspaces = {path for path, package in snapshot.packages.items() if package["test"]}
+    suites = workspaces.copy()
+    for path in snapshot.files:
+        name = posixpath.basename(path)
+        if re.search(r"\.(?:spec|test)\.[cm]?[jt]sx?$", name):
+            if not any(path.startswith(package + "/") for package in workspaces):
+                suites.add(path)
+        elif (re.fullmatch(r"(?:test_.*|.*_tests?|tests)\.py", name)
+              or re.fullmatch(r"(?:Test-.*|.*\.Tests)\.ps1", name, re.I)
+              or re.fullmatch(r"(?:test[-_].*|.*[-_]test)\.sh", name)):
+            suites.add(path)
+    return sorted(suites)
+
+
 def inventory(head: str, base: str | None = None) -> dict:
     previous = snapshot(revision(base)) if base is not None else None
     current = snapshot(revision(head))
@@ -225,6 +241,8 @@ def inventory(head: str, base: str | None = None) -> dict:
     packages = {name: package | {"uses": sorted(package["uses"])} for name, package in current.packages.items()}
     return dict(mode="change" if previous else "full", base=previous.commit if previous else None,
                 previousProjects=previous.projects if previous else None,
+                otherTestSuites=other_test_suites(current),
+                previousOtherTestSuites=other_test_suites(previous) if previous else None,
                 studio=dict(packages=packages, affectedTests=studio_tests),
                 head=current.commit, files=current.files, projects=current.projects, selected=sorted(selected),
                 findings=sorted(findings, key=lambda row: (row["path"], row["rule"])))
@@ -321,9 +339,10 @@ class Case:
     observations: set[tuple[str, str, str]]
 
 
-def test_inventory(projects: dict, suites: dict, commit: str) -> dict[str, Case]:
+def test_inventory(projects: dict, other_suites: list[str], suites: dict, commit: str) -> dict[str, Case]:
     # Preserve the individual display names and parameters. CI's method-level retry list folds theory cases.
     expected = {path for path, info in projects.items() if info["test"] and info.get("solution") != "template"}
+    expected.update(other_suites)
     if not isinstance(suites, dict) or expected != suites.keys():
         missing = expected ^ suites.keys() if isinstance(suites, dict) else expected
         raise ValueError(f"{commit}: inconsistent test inventory for {sorted(missing)}")
@@ -351,16 +370,19 @@ def test_inventory(projects: dict, suites: dict, commit: str) -> dict[str, Case]
     return cases
 
 
-def removed_cases(before: dict[str, Case], after: dict[str, Case], successors: dict, moves: dict) -> set[str]:
+def removed_cases(before: dict[str, Case], after: dict[str, Case], successors: dict, moves: dict,
+                  retirements: list) -> set[str]:
     if not isinstance(moves, dict) or moves.keys() - before.keys():
         raise ValueError("A test move must name an original test")
-    lost, retained = set(), set()
+    lost, claims = set(), {}
     for identity, case in sorted(before.items()):
-        candidates = [f"{project}::{case.name}" for project in successors[case.project]]
+        targets = successors.get(case.project, [case.project])
+        candidates = [f"{project}::{case.name}" for project in targets]
         if identity in moves:
             move = moves[identity]
             if (not isinstance(move, dict) or not text(move.get("proof")) or not text(move.get("to"))
-                    or move["to"] not in after or after[move["to"]].project not in successors[case.project]):
+                    or move["to"] not in after
+                    or case.project in successors and after[move["to"]].project not in targets):
                 raise ValueError(f"{identity}: invalid move, missing target or missing proof")
             candidates = [move["to"]]
         matches = [key for key in candidates if key in after and (case.skipped or not after[key].skipped)
@@ -369,16 +391,24 @@ def removed_cases(before: dict[str, Case], after: dict[str, Case], successors: d
             if identity in moves:
                 raise ValueError(f"{identity}: move loses test coverage")
             lost.add(identity)
-        elif len(matches) > 1 or matches[0] in retained:
+        elif len(matches) > 1:
             raise ValueError(f"{identity}: ambiguous test move, identify the surviving case")
         else:
-            retained.add(matches[0])
+            claims.setdefault(matches[0], set()).add(identity)
+
+    # A consolidation may leave exactly one case with the old name. Only a documented removal
+    # can disambiguate its other predecessors. Validate the actual evidence below.
+    retired = {identity for group in retirements if isinstance(group, dict) and names(group.get("removed"))
+               for identity in group["removed"]}
+    for target, sources in claims.items():
+        if len(sources) > 1:
+            if len(sources - retired) != 1 or sources & retired & moves.keys():
+                raise ValueError(f"{target}: ambiguous test move from {sorted(sources)}")
+            lost.update(sources & retired)
     return lost
 
 
-def retirement_gaps(groups: list, removed: set[str], before: dict, after: dict) -> list[str]:
-    if not isinstance(groups, list):
-        raise ValueError("Expected a list of retirement records")
+def retirement_gaps(groups: list, removed: set[str], before: dict, after: dict, proofs: list) -> list[str]:
     gaps, accounted = [], set()
     for group in groups:
         if (not isinstance(group, dict) or not text(group.get("behavior")) or not text(group.get("proof"))
@@ -398,19 +428,27 @@ def retirement_gaps(groups: list, removed: set[str], before: dict, after: dict) 
         if "decision" in group:
             if not text(group["decision"]) or "survivors" in group:
                 gaps.append(f"{behavior}: provide either surviving cases or an explicit retirement decision")
-            continue
-        if not names(group.get("survivors")):
+                continue
+        elif not names(group.get("survivors")):
             gaps.append(f"{behavior}: missing surviving proof or retirement decision")
             continue
-        covered = set()
-        for key in sorted(group["survivors"]):
+        covered = {}
+        for key in sorted(group.get("survivors", [])):
             if key not in after or after[key].skipped:
                 gaps.append(f"{behavior}: missing or skipped survivor {key}")
             else:
-                covered.update(after[key].observations)
+                for observation in after[key].observations:
+                    covered.setdefault(observation, []).append(key)
         for key in sorted(cases):
-            for risk, value, assertion in sorted(before[key].observations - covered):
-                gaps.append(f"{key}: no surviving proof for {risk}, {value}, {assertion}")
+            for observation in sorted(before[key].observations):
+                risk, value, assertion = observation
+                record = dict(case=key, behavior=behavior, proof=group["proof"], risk=risk, input=value, assertion=assertion)
+                if "decision" in group:
+                    proofs.append(record | {"decision": group["decision"]})
+                elif observation in covered:
+                    proofs.append(record | {"survivors": covered[observation]})
+                else:
+                    gaps.append(f"{key}: no surviving proof for {risk}, {value}, {assertion}")
     return gaps + [f"{key}: uncovered removal" for key in sorted(removed - accounted)]
 
 
@@ -420,16 +458,20 @@ def reconcile(report: dict, evidence: dict) -> list[str]:
     try:
         successors = project_history(report, evidence.get("projectChanges", {}))
         base, head = report["base"], report["head"]
-        before = test_inventory(report["previousProjects"], evidence["tests"].get(base), base)
-        after = test_inventory(report["projects"], evidence["tests"].get(head), head)
+        before = test_inventory(report["previousProjects"], report.get("previousOtherTestSuites", []),
+                                evidence["tests"].get(base), base)
+        after = test_inventory(report["projects"], report.get("otherTestSuites", []), evidence["tests"].get(head), head)
         report["testMoves"] = evidence.get("testMoves", {})
-        removed = removed_cases(before, after, successors, report["testMoves"])
+        groups = evidence.get("retirements", [])
+        if not isinstance(groups, list):
+            raise ValueError("Expected a list of retirement records")
+        removed = removed_cases(before, after, successors, report["testMoves"], groups)
         report["removedTests"] = sorted(removed)
         report["testProof"] = {commit: {path: suite["proof"] for path, suite in evidence["tests"][commit].items()}
                                for commit in (base, head)}
         report["retainedTestCount"] = len(before) - len(removed)
-        report["retirements"] = evidence.get("retirements", [])
-        return retirement_gaps(report["retirements"], removed, before, after)
+        report["removalProof"] = []
+        return retirement_gaps(groups, removed, before, after, report["removalProof"])
     except ValueError as error:
         return [str(error)]
 

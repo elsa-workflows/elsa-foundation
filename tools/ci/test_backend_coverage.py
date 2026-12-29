@@ -277,6 +277,25 @@ class InventoryTests(unittest.TestCase):
                     self.assertEqual([SECOND], report["projects"][target]["predecessors"])
                     self.assertEqual([], report["removedTests"])
 
+    def test_tooling_and_studio_case_removals_are_visible_even_when_dotnet_discovery_is_unchanged(self):
+        tool = "tools/ci/test_review.py"
+        script = "tools/tests/owners.test.mjs"
+        client = "studio/ui"
+        ui = "studio/ui/src/button.test.ts"
+        base = self.commit({tool: "def test_owner(): pass", script: 'test("owner", run)',
+                            ui: 'test("save", run)', client + "/package.json": '{"name":"@elsa/ui","scripts":{"test":"vitest"}}'})
+        tip = self.commit({tool: "# removed", script: "// removed", ui: "// removed"})
+        report = coverage.inventory(tip, base)
+        unchanged = {SHARED: suite("shared"), SECOND: suite("new")}
+        evidence = {"mode": "change", "head": tip, "base": base, "tests": {base: unchanged, tip: unchanged}}
+        self.assertIn(tool, " ".join(coverage.reconcile(report, evidence)))
+        for commit, cases in ((base, ["keep", "remove"]), (tip, ["keep"])):
+            evidence["tests"][commit] = unchanged | {name: suite(*cases) for name in [tool, client, script]}
+        gaps = coverage.reconcile(report, evidence)
+        for owner in [tool, client, script]:
+            self.assertIn(owner + "::remove", " ".join(gaps))
+        self.assertNotIn(ui, report["otherTestSuites"])
+
     def test_the_complete_cli_distinguishes_open_and_clean_from_unexamined(self):
         for base, expected in ((self.base, 1), (self.head, 0)):
             receipt = {"base": base, "head": self.head, "mode": "change"}
@@ -327,6 +346,11 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual("", self.problems())
         self.assertEqual(self.group["removed"], self.report["removedTests"])
         self.assertEqual(1, self.report["retainedTestCount"])
+        self.assertEqual([("cancel(1)", "SQLite"), ("cancel(2)", "PostgreSQL")],
+                         [(item["case"].split("::")[-1], item["risk"]) for item in self.report["removalProof"]])
+        for item in self.report["removalProof"]:
+            self.assertEqual([SHARED + "::cancel_by_provider"], item["survivors"])
+            self.assertEqual(("cancelled", "no result committed"), (item["input"], item["assertion"]))
 
     def test_a_group_cannot_drop_a_case_or_name_every_case_with_a_wildcard(self):
         self.group["removed"].pop()
@@ -355,6 +379,7 @@ class ReconciliationTests(unittest.TestCase):
         self.assertIn("decision", self.problems())
         self.group["decision"] = "The engine no longer supports cancelling this operation"
         self.assertEqual("", self.problems())
+        self.assertEqual([self.group["decision"]] * 2, [item["decision"] for item in self.report["removalProof"]])
         self.group["proof"] = "  "
         self.assertIn("proof", self.problems())
 
@@ -426,9 +451,17 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_two_predecessors_cannot_silently_count_one_survivor_twice(self):
         self.report["previousProjects"][FIRST] = {"test": True}
-        self.evidence["tests"][self.base][FIRST] = suite("keep")
+        observed = observation("keep", "SQLite")
+        self.old["observations"].append(observed)
+        self.new["observations"].append(observed)
+        self.evidence["tests"][self.base][FIRST] = suite("keep", observations=[observed])
         self.evidence["projectChanges"] = {FIRST: {"to": [SHARED], "proof": "review/merge"}}
         self.assertIn("keep", self.problems())
+        self.evidence["retirements"].append({"behavior": "Cancellation before storage", "proof": "review/merged",
+                                              "removed": [FIRST + "::keep"], "survivors": [SHARED + "::keep"]})
+        self.assertEqual("", self.problems())
+        self.assertIn(FIRST + "::keep", self.report["removedTests"])
+        self.assertNotIn(SHARED + "::keep", self.report["removedTests"])
 
 
 class ProducerTests(unittest.TestCase):
