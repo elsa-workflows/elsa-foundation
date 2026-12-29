@@ -1,6 +1,6 @@
 # Refactoring Methodology
 
-Supports framework §2.18. Moved verbatim from framework constitution v5.0.1 (#2578). The constitution keeps the three checks that are gates; this page keeps the method.
+Supports framework §2.18. The constitution sets the gates. This page illustrates the method.
 
 The framework is built to be applied to existing modular monoliths, not only to greenfield projects. The recommended approach is a three-step methodology — *sequential by description, inductive in practice.* §2.18.0 frames the shape; §2.18.1–§2.18.3 are the steps; §2.18.4 closes the loop on refactor-cost discipline.
 
@@ -20,16 +20,17 @@ Map the application into coherent processes, products, or services. Each domain 
 
 ## §2.18.2 Step 2 — Extract the implementations
 
-Within each domain, separate contracts from implementations:
+Trace one ordinary call from an embedded consumer. Keep supported contracts, domain behavior,
+defaults and plain DI together in Core. Keep private collaborators internal. Move HTTP handling,
+feature activation and provider dependencies to their respective adapters. Extract a separate
+contracts assembly only when an independent consumer or dependency boundary requires it.
 
-- **Contracts that other domains or features may want to consume** → move to the domain's `.Core` library. They are the consumable surface.
-- **Contracts truly internal to one feature implementation** (no other domain or feature consumes them) → keep them inside the implementation library. They are not part of the consumable surface.
-
-**Test.** Would another domain or feature plausibly need to reference this contract? Yes → `.Core`. No → impl-private. Wrong calls get reversed during Step 3 when reuse evidence appears.
+**Test.** Can a consumer register and use the capability without installing the web host or shell?
+Does a protected operation still enforce its policy when the default implementation is replaced?
 
 ## §2.18.3 Step 3 — Resolve cross-domain reuse
 
-When two or more domains contain similar features (e.g., both perform serialization, both schedule background work), promote the feature: place its `.Core` library once and reference it from implementations in each consuming domain. Each domain configures the feature differently to its own needs — the `.Core` is the shared contract; the configuration is per-domain.
+Compare the rule, failure behavior and rate of change before extracting shared code. If two domains need the same policy, name its owner and use its supported contract. If two operations merely look similar, keep their code local.
 
 **Inductive feedback.** Step 3 frequently produces evidence that revises Step 1 (a feature group originally identified as one domain turns out to be two; a candidate domain turns out to be a feature shared by two larger domains). Treat such revisions as a healthy signal of the inductive loop closing, not as a failure of the prior pass.
 
