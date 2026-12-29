@@ -36,11 +36,11 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
 
     internal ActorAdapter(Elsa.Workflows.Engine.Durable.InMemoryStore store, ActorCore.IActorType actor,
         (Elsa.Workflows.Engine.Durable.Requests Requests, string Node)? local = null,
-        ReadOnlySpan<ContributionRule> supported = default)
+        ReadOnlySpan<ContributionRule> supported = default, ReadOnlySpan<InMemoryContributionMapping> mappings = default)
     {
         inMemory = store;
         primaryContributions = ContributionRules.For(actor, supported);
-        store.BindContributions(actor, primaryContributions);
+        store.BindContributions(actor, primaryContributions, mappings);
         this.actor = actor;
         this.local = local;
     }

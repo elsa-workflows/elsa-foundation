@@ -134,7 +134,7 @@ internal static class ContractHttpWorkload
         private async Task<Worker> Activate(string node, int partition)
         {
             var worker = new Worker(node, partition, _store, new ActorAdapter(_store, _workflows, (_requests, node),
-                supported: WorkflowContributions.Supported), _options);
+                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory), _options);
             Require(await new DurableHost([worker]).ActivateAsync(partition) is not null, "the request owner could not activate");
             return worker;
         }

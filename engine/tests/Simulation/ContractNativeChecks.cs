@@ -99,7 +99,7 @@ internal static class ContractNativeChecks
         async Task<IScopeActivation> Activate(string node)
         {
             var worker = new Worker(node, 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-                supported: WorkflowContributions.Supported),
+                supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
                 new WorkerOptions { Monotonic = () => now - initial });
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
@@ -136,7 +136,7 @@ internal static class ContractNativeChecks
         var offeredTimers = new List<string>();
         var offeredTrips = new List<string>();
         var worker = new Worker("native-retry-all", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported), new WorkerOptions
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory), new WorkerOptions
         {
             Monotonic = () => now - initial,
             OnTurn = (_, inbox, _) =>
@@ -261,7 +261,7 @@ internal static class ContractNativeChecks
         ActorCore.IActorReads reads = new ActorList(store, 10);
         var timerOffers = 0;
         var worker = new Worker("native-recovery", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported),
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
             new WorkerOptions
             {
                 Monotonic = () => now - initial,
@@ -340,7 +340,7 @@ internal static class ContractNativeChecks
         Message? siblingTimer = null;
         var siblingRefused = false;
         Worker MakeWorker(string node) => new(node, 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported), new WorkerOptions
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory), new WorkerOptions
         {
             Monotonic = () => now - initial,
             OnPreparedCheckpoint = (opening, _, _) =>
@@ -684,7 +684,7 @@ internal static class ContractNativeChecks
         var model = new NativeExecutionModel(registry, new NativeOptions());
         var siblingRefused = false;
         var worker = new Worker("recover-subscription", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported),
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
             new WorkerOptions
             {
                 Monotonic = () => now - initial,
@@ -786,7 +786,7 @@ internal static class ContractNativeChecks
         var queuedWasRestorable = false;
         var sawQueuedCompletion = false;
         var worker = new Worker("native-job-restore", 0, store, new ActorAdapter(store, new PublicWorkflow([model]),
-            supported: WorkflowContributions.Supported),
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
             new WorkerOptions { Monotonic = () => 0 });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
         for (var pass = 0; pass < 30; pass++)

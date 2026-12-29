@@ -50,9 +50,11 @@ public sealed partial class ActorContributionTests
     public void A_replacement_owner_cannot_swap_value_and_output_declarations()
     {
         var store = new InMemoryStore(1, () => 1);
-        _ = new ActorAdapter(store, new Contributor(_ => { }), supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, new Contributor(_ => { }),
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
         var changed = new Contributor(_ => { }) { ContributionTypes = [typeof(WorkflowOutputProjection)] };
-        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed, supported: WorkflowContributions.Supported));
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, changed,
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
     }
 
     [Theory]

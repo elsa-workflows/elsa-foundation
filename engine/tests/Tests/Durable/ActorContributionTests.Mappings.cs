@@ -8,6 +8,71 @@ namespace Elsa.Workflows.Engine.Tests.Durable;
 
 public sealed partial class ActorContributionTests
 {
+    [Fact]
+    public void Snapshot_rules_alone_do_not_register_in_memory_mappers()
+    {
+        var store = new InMemoryStore(1, () => 1);
+        var actor = new Contributor(_ => { });
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, actor, supported: WorkflowContributions.Supported));
+        _ = new ActorAdapter(store, new Actor(actor.Type, _ => { }));
+    }
+
+    [Fact]
+    public void Replacement_owners_cannot_change_a_registered_mapper_or_its_row_type()
+    {
+        var store = new InMemoryStore(1, () => 1);
+        var actor = new Contributor(_ => { });
+        var mapper = new Mapper((_, _, rows) => rows.Stage(new MutableRow([1])));
+        var mapping = InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value, mapper);
+
+        Assert.Throws<ArgumentException>(() => InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Output, mapper));
+        Assert.Throws<NotSupportedException>(() => Register(mapping, mapping));
+        Register(mapping);
+        Assert.Throws<NotSupportedException>(() => Register(
+            InMemoryContributionMapping.For<ActorValueRecord, MutableRow>(WorkflowContributions.Value, new Mapper((_, _, _) => { }))));
+        Assert.Throws<NotSupportedException>(() => Register(
+            InMemoryContributionMapping.For<ActorValueRecord, CounterRow>(WorkflowContributions.Value, mapper)));
+        Register(mapping);
+
+        void Register(params ReadOnlySpan<InMemoryContributionMapping> mappings) =>
+            _ = new ActorAdapter(store, actor, supported: WorkflowContributions.Supported, mappings: mappings);
+    }
+
+    [Fact]
+    public async Task A_counter_can_stage_its_own_rows_without_workflow_mappings()
+    {
+        var store = new InMemoryStore(1, () => 42);
+        var actor = new Contributor(turn =>
+        {
+            ((IActorContributionSink)turn).Add(new CounterSample(7));
+            turn.End(ActorStatus.Finished);
+        }) { ContributionTypes = [typeof(CounterSample)] };
+        var rule = ContributionRule.For<CounterSample>(sample => sample);
+        var mapping = InMemoryContributionMapping.For<CounterSample, CounterRow>(rule, new CounterMapper());
+        var adapter = new ActorAdapter(store, actor, supported: [rule], mappings: [mapping]);
+        var receipt = store.AdmitFoundationKey("tenant", "key", "start", Elsa.Actors.Core.Kinds.Start, null,
+            new(actor.Type, "data"), null, null);
+        Assert.NotNull(receipt.Reference);
+        var address = store.FoundationTarget("tenant", receipt.Reference)!;
+
+        await Pump(store, "owner", adapter);
+
+        Assert.Equal(InstanceStatus.Finished, store.Instances[address.Id].Status);
+        var row = Assert.Single(store.ContributionRowsFor<CounterRow>(address));
+        Assert.Equal(new CounterRow(7, new("tenant", receipt.Reference, 1, 42, 1)), row);
+    }
+
+    private sealed record CounterRow(int Value, ActorContributionContext Context) : IInMemoryContributionRow
+    {
+        public IInMemoryContributionRow Snapshot() => this;
+    }
+
+    private sealed class CounterMapper : IActorContributionMapper<CounterSample>
+    {
+        public void Map(CounterSample sample, ActorContributionContext context, IActorRowStager rows) =>
+            rows.Stage(new CounterRow(sample.Value, context));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -16,10 +81,12 @@ public sealed partial class ActorContributionTests
         var store = new InMemoryStore(1, () => 1);
         var declaring = new Contributor(_ => { });
         var ordinary = new Actor(declaring.Type, _ => { });
-        _ = new ActorAdapter(store, contributes ? declaring : ordinary, supported: WorkflowContributions.Supported);
-        _ = new ActorAdapter(store, contributes ? declaring : ordinary, supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary,
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary,
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory);
         Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring,
-            supported: WorkflowContributions.Supported));
+            supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
     }
 

@@ -82,7 +82,13 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
         }
     }
 
-    private readonly Lock _gate = new();
+    private readonly Lock _storeLock = new();
+    private bool _inContributionCallback;
+
+    // Lock is reentrant. A mapper or row snapshot must not change ownership or reenter the store during a fenced write.
+    private Lock _gate => _inContributionCallback && _storeLock.IsHeldByCurrentThread
+        ? throw new InvalidOperationException("Contribution callbacks cannot reenter the store.")
+        : _storeLock;
     private long _seq;
 
     public PartitionRow[] Partitions { get; } = Enumerable.Range(0, partitions).Select(_ => new PartitionRow()).ToArray();
@@ -280,7 +286,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
 
             Dictionary<InboxKey, ReferenceBinding>? childBindings = null;
             Dictionary<string, ReferenceBinding>? inlineRoots = null;
-            Dictionary<CreationAddress, RecordedRows>? recorded = null;
+            Dictionary<CreationAddress, ContributionRows>? recorded = null;
             Dictionary<string, Message>? initialExpiries = null;
             Dictionary<TurnCommit, FoundationSubscriptionInsert>? subscriptionInserts = null;
             HashSet<string>? subscriptionWriters = null;
@@ -376,7 +382,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     }
                     if (turn.Contributions is { } contributions && turn.Row is { } checkpoint)
                         (recorded ??= []).Add(new(checkpoint.Id, checkpoint.Creation),
-                            PrepareRecordedRows(contributions, checkpoint, previous, identity, now));
+                            PrepareContributionRows(contributions, checkpoint, previous, identity, now));
                     foreach (var subscription in turn.Subscribed)
                         RequireSameSubscriptionScope(subscription, inlineRoot, removedWaits, clearedWaits);
                     var subscriptions = PrepareFoundationSubscriptionInsert(turn, epochs, now, removedWaits, clearedWaits);
@@ -519,11 +525,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                     RecordFoundationMetadata(turn, stored, previous, now, expiry);
                     ApplyFoundationValues(turn);
                     if (recorded is not null && recorded.TryGetValue(address, out var additions))
-                    {
-                        if (additions.Values.Count != 0 && !_recordedValues.TryAdd(address, additions.Values))
-                            _recordedValues[address].AddRange(additions.Values);
-                        if (additions.Output is { } output) _recordedOutputs[address] = output;
-                    }
+                        PublishContributionRows(address, additions);
                     if (previous?.ParkRecovery is not null && stored.ParkRecovery is null &&
                         stored.Status == InstanceStatus.Faulted && turn.FoundationKept is { Count: > 0 })
                         RevertFoundationRetryMarks(stored);
@@ -538,8 +540,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
                 {
                     var creation = turn.Row?.Creation ?? Instances.GetValueOrDefault(turn.Instance)?.Creation ?? 0;
                     _foundationValues.Remove(new(turn.Instance, creation));
-                    _recordedValues.Remove(new(turn.Instance, creation));
-                    _recordedOutputs.Remove(new(turn.Instance, creation));
+                    _contributionRows.Remove(new(turn.Instance, creation));
                     if (turn.Row is not { Retired: true } && Instances.Remove(turn.Instance, out var removed) && _referenceBirths.Count > 0)
                     {
                         var address = new CreationAddress(removed.Id, removed.Creation);

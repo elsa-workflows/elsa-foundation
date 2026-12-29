@@ -40,7 +40,7 @@ internal sealed class ContributionBindings
 
     internal bool SameDeclarations(ContributionBindings other) =>
         _mappers.Count == other._mappers.Count &&
-        _mappers.All(pair => other._mappers.GetValueOrDefault(pair.Key)?.RuleId == pair.Value.RuleId);
+        _mappers.All(pair => other._mappers.TryGetValue(pair.Key, out var mapper) && pair.Value.SameMapping(mapper));
 
     internal bool Supports(TurnContributions contributions) =>
         contributions.Entries.All(entry => Find(contributions.ActorType, entry) is not null);
@@ -62,13 +62,17 @@ internal sealed class ContributionBindings
 /// <summary>Pairs the exact input and output types of a provider registration.</summary>
 internal abstract class ContributionMapper
 {
-    private ContributionMapper(string actor, Type data, Type row, object ruleId) =>
-        (Actor, Data, _row, RuleId) = (actor, data, row, ruleId);
+    private ContributionMapper(string actor, Type data, Type row, object ruleId, object mapper) =>
+        (Actor, Data, _row, RuleId, _mapper) = (actor, data, row, ruleId, mapper);
 
     internal object RuleId { get; }
     internal string Actor { get; }
     internal Type Data { get; }
     private readonly Type _row;
+    private readonly object _mapper;
+
+    internal bool SameMapping(ContributionMapper other) =>
+        RuleId == other.RuleId && _row == other._row && ReferenceEquals(_mapper, other._mapper);
 
     internal static ContributionMapper For<T, TRow>(string actor, ContributionRules rules, IActorContributionMapper<T> mapper)
         where T : notnull where TRow : notnull =>
@@ -77,14 +81,18 @@ internal abstract class ContributionMapper
     internal void Map(object data, ActorContributionContext context, Action<object> stage)
     {
         var rows = new ActorRowStager(_row, stage);
-        try { MapCore(data, context, rows); }
+        try
+        {
+            MapCore(data, context, rows);
+            if (!rows.HasStaged) throw new InvalidOperationException("Each contribution must stage at least one row.");
+        }
         finally { rows.Close(); }
     }
 
     private protected abstract void MapCore(object data, ActorContributionContext context, IActorRowStager rows);
 
     private sealed class Typed<T>(string actor, IActorContributionMapper<T> mapper, Type row, object ruleId)
-        : ContributionMapper(actor, typeof(T), row, ruleId) where T : notnull
+        : ContributionMapper(actor, typeof(T), row, ruleId, mapper) where T : notnull
     {
         private protected override void MapCore(object data, ActorContributionContext context, IActorRowStager rows) =>
             mapper.Map((T)data, context, rows);
@@ -96,6 +104,7 @@ internal sealed class ActorRowStager(Type rowType, Action<object> stage, Type? o
 {
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private Action<object>? _stage = stage;
+    internal bool HasStaged { get; private set; }
 
     public void Stage<TRow>(TRow row) where TRow : notnull
     {
@@ -105,6 +114,7 @@ internal sealed class ActorRowStager(Type rowType, Action<object> stage, Type? o
         if ((typeof(TRow) != rowType && typeof(TRow) != otherRowType) || row.GetType() != typeof(TRow))
             throw new InvalidOperationException("The row must have the exact registered type.");
         write(row);
+        HasStaged = true;
     }
 
     internal void Close() => _stage = null;
