@@ -39,8 +39,8 @@ keep their owners, dependency direction, atomic commits and schema controls.
    and [manager](../../../modules/Secrets/src/Elsa.Secrets/Management/SecretManager.cs) call the operation separately.
    Exercise both through the protected service. A replacement must remain protected.
    Check denial before mutation, stale writes, cancellation, tenant isolation and redaction.
-   [The permission matrix](../../../modules/Secrets/tests/Tests/SecretsApiAuthorizationTests.cs) excludes 401
-   for the exact grant but would also accept 403. Require the intended outcome for each case.
+   Keep [the permission matrix](../../../modules/Secrets/tests/Tests/SecretsApiAuthorizationTests.cs)
+   checking each expected outcome. An exact grant must succeed. A forbidden response fails that case.
 2. **Decisions.** Resolve the compiler and evaluator through plain DI. Preserve
    [duplicate selection diagnostics](../../../modules/Decisions/src/Elsa.Decisions/DecisionsFeature.cs),
    [publication replay](../../../modules/Decisions/tests/Design/Tests/DecisionLifecycleTests.cs)
