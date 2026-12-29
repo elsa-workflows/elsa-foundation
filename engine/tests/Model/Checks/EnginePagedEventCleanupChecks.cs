@@ -45,7 +45,8 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
 
-            var kept = new KeptEvents(new DeliveryStore(open));
+            IDeliveryStore store = new DeliveryStore(open);
+            var kept = new KeptEvents(store);
             Check(!await kept.CleanUpAsync(token) && await CountsAsync() == (1_341, 1),
                 "a dead letter keeps its body and delivery identities through the longer deduplication window");
             await using (var db = open())
@@ -102,6 +103,21 @@ internal static partial class EngineAuthoredEventChecks
                 await transaction.CommitAsync(token);
             }
             Check(!await kept.CleanUpAsync(token), "an expired event stays for a wait that was there before the deadline and has not looked at it yet");
+            var original = await store.RunAsync((tx, ct) => tx.FindWaitBehindAsync(ct), token, readOnly: true)
+                ?? throw new InvalidOperationException("The unread wait was not found.");
+            await using (var db = open())
+                await db.Database.ExecuteSqlRawAsync("""
+                    UPDATE "elsa_engine_subscription" SET "Registration" = 'replacement' WHERE "Actor" = '0/waiter'
+                    """, token);
+            var replacement = await store.RunAsync(async (tx, ct) =>
+            {
+                await tx.LockEventKeysAsync([key], ct);
+                Check(await tx.HoldWaitBehindAsync(original, ct) is null, "an old registration cannot claim a replacement wait");
+                await tx.ForgetUnseenEventsAsync(original, ct);
+                return await tx.FindWaitBehindAsync(ct);
+            }, token);
+            Check(replacement == (original with { Registration = "replacement" }) && !await kept.CleanUpAsync(token),
+                "forgetting an old registration leaves the replacement and its unread event intact");
             await using (var db = open())
                 await db.Database.ExecuteSqlRawAsync("""
                     UPDATE "elsa_engine_subscription" SET "CatchAfter" = "CatchThrough", "CatchThrough" = NULL WHERE "Actor" = '0/waiter'
