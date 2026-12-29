@@ -39,9 +39,9 @@ def prepare(packages, studio, inputs):
     source = read(studio / "nuget/studio-package-build.json")
     plan = read(packages / "plan.json")
     commit = plan["commit"]
-    preview_fix = plan["mode"] == "branch" and plan["ref"].startswith(PREVIEW_FIX)
-    if plan["mode"] not in ("candidate", "publish") and not preview_fix:
-        raise ValueError(f"The Packages run built no release candidate, preview or preview fix, but a {plan['mode']} of {plan['ref']}")
+    preview_fix = plan["ref"].startswith(PREVIEW_FIX)
+    if plan["mode"] not in (["branch"] if preview_fix else ["candidate", "publish"]):
+        raise ValueError(f"Images cannot be built from a Packages run in mode {plan['mode']} on {plan['ref']}")
     if source["commit"] != commit:
         raise ValueError(f"Studio was built from {source['commit']}, the packages from {commit}")
 

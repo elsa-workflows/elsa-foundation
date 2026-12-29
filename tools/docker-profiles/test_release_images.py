@@ -86,9 +86,13 @@ class ReleaseImagesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Studio was built from b"):
             release_images.prepare(*self.candidate(studio_commit="b"))
 
-    def test_of_the_branches_only_a_preview_fix_is_built(self):
-        with self.assertRaisesRegex(ValueError, "no release candidate, preview or preview fix"):
+    def test_another_branch_s_packages_are_refused(self):
+        with self.assertRaisesRegex(ValueError, "mode branch on refs/heads/fix/4001.1"):
             release_images.prepare(*self.candidate(mode="branch", ref="refs/heads/fix/4001.1"))
+
+    def test_a_candidate_from_a_preview_fix_branch_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "mode candidate on refs/heads/preview-fix/4001.1"):
+            release_images.prepare(*self.candidate(ref="refs/heads/preview-fix/4001.1"))
 
     def test_a_preview_fix_is_recorded_as_one(self):
         with mock.patch.object(release_images.subprocess, "run"):
