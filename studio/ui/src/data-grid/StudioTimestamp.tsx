@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { formatStudioDate, formatStudioDateParts, formatStudioShortDate, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { useNow } from "./useNow";
 
 export type StudioTimestampFormat = "stacked" | "short" | "time" | "date-time" | "relative";
 
@@ -45,14 +46,7 @@ export function StudioTimestamp({ value, fallback = null, invalidFallback, forma
   invalidFallback?: React.ReactNode;
 }) {
   const preference = useStudioTimeZone();
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (format !== "relative" && format !== "short") return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => window.clearInterval(id);
-  }, [format, value]);
+  const nowMs = useNow(format === "relative" || format === "short");
 
   if (!value) return <>{fallback}</>;
 

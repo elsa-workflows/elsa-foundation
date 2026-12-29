@@ -397,7 +397,7 @@ export function CasePanel({ api, asset, candidate, xml, dirty, onDraftStateChang
             <div className="decision-history-meta">
               <StatusChip tone={item.passed ? "success" : "danger"}>{item.passed ? "Passed" : "Failed"}</StatusChip>
               {total > 0 ? <span className="decision-muted">{passed}/{total}</span> : null}
-              <StudioTimestamp value={item.completedAt} />
+              <StudioTimestamp value={item.completedAt} format="short" />
             </div>
             <div className="decision-history-actions">
               <StudioButton size="sm" disabled={busy} onClick={() => void work(async () => {

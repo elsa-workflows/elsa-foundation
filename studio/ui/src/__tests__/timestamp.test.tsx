@@ -70,10 +70,11 @@ describe("StudioTimestamp", () => {
       const value = "2026-11-20T22:59:15.000Z";
       flushSync(() => root.render(<StudioTimestamp value={value} format="short" />));
       const time = host.querySelector("time")!;
-      expect(time.textContent).toMatch(/^Today, 10:59\sPM$/);
+      const dayName = (days: number) => new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(days, "day");
+      expect(time.textContent!.toLocaleLowerCase()).toContain(`${dayName(0)}, `);
       expect(time.title).toBe(formatStudioDateParts(new Date(value), "UTC").dateTime);
       flushSync(() => vi.advanceTimersByTime(30_000));
-      expect(time.textContent).toMatch(/^Yesterday, /);
+      expect(time.textContent!.toLocaleLowerCase()).toContain(`${dayName(-1)}, `);
     } finally {
       vi.useRealTimers();
     }

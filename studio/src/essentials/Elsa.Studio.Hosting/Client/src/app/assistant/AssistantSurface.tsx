@@ -1,4 +1,4 @@
-import { useStudioTimeZone, formatStudioShortDate } from "@elsa-workflows/studio-sdk";
+import { useStudioTimeZone, formatStudioDate, formatStudioShortDate } from "@elsa-workflows/studio-sdk";
 import { AnchoredPopover, enabledMenuIndexes, focusIndexedItem, stepEnabledIndex, StudioAlert, StudioButton, StudioIconButton, StudioResultState } from "@elsa-workflows/studio-ui";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, History, Plus, Sparkles, X } from "lucide-react";
@@ -239,7 +239,7 @@ function AssistantRecentSessions({ session }: { session: UseAssistantSession }) 
       <ul aria-label="Recent conversations">
         {session.recentSessions.map(item => (
           <li key={item.id}>
-            <StudioButton size="sm" disabled={session.reopening} data-session-id={item.id} onClick={() => session.reopenSession(item.id)}>
+            <StudioButton size="sm" disabled={session.reopening} data-session-id={item.id} title={formatStudioDate(item.updatedAt)} onClick={() => session.reopenSession(item.id)}>
               {describeSessionSummary(item)}
             </StudioButton>
           </li>
