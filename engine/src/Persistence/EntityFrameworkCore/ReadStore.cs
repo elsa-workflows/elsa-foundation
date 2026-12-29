@@ -4,9 +4,6 @@ using Elsa.Workflows.Engine.Core;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
-using Kinds = Elsa.Workflows.Engine.Durable.Kinds;
-using StoredActor = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.InstanceEntity;
-using StoredMessage = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.MessageEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -23,24 +20,19 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
     public async Task<ActorStatus?> ReadStatusAsync(string tenant, string reference, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await Births(snapshot, tenant, reference)
-            .Join(snapshot.Engine.Set<StoredActor>(), birth => birth.Actor, workflow => workflow.Id, (_, workflow) => (ActorStatus?)workflow.Status)
-            .SingleOrDefaultAsync(token);
+        return await ActorBirths.ReadStatusAsync(snapshot.Engine, tenant, reference, token);
     }
 
     public async Task<string?> ReadStartFingerprintAsync(string tenant, string reference, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        return await Births(snapshot, tenant, reference).Select(birth => birth.Fingerprint).SingleOrDefaultAsync(token);
+        return await ActorBirths.ReadFingerprintAsync(snapshot.Engine, tenant, reference, token);
     }
 
     public async Task<bool> IsDeletedAsync(string tenant, string reference, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        var engine = snapshot.Engine;
-        return await engine.Set<RootBirthEntity>().Where(birth => birth.Reference == reference)
-            .Select(birth => (bool?)(birth.Tenant == tenant && engine.Set<StoredActor>().Any(row => row.Id == birth.Actor && row.Retired)))
-            .SingleOrDefaultAsync(token) ?? true;
+        return await ActorBirths.IsDeletedAsync(snapshot.Engine, tenant, reference, token);
     }
 
     public async Task<(RootListItem Item, long AsOf)?> ReadActorAsync(string tenant, string reference, CancellationToken token)
@@ -58,16 +50,7 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
     public async Task<IReadOnlyList<PendingRootStartHeader>> ReadPendingStartsAsync(string tenant, string? after, int limit, CancellationToken token)
     {
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
-        // A birth and its first message commit together. The first turn settles that message in the commit that adds the workflow to the list.
-        // Preparations and retained receipts do not count. Some starts (including children) carry no executable label on the birth.
-        var creators = snapshot.Engine.Set<StoredMessage>().Where(message => !message.Done && message.InboxScope == 0 && message.Kind == Kinds.Start);
-        var page = await (
-            from message in creators
-            join birth in snapshot.Engine.Set<RootBirthEntity>() on message.Target equals birth.Actor
-            where birth.Tenant == tenant && birth.Creator == message.Id && birth.Partition == message.Partition &&
-                  (after == null || string.Compare(birth.Reference, after) > 0)
-            orderby birth.Reference
-            select new { birth.Reference, message.Start }).Take(limit).ToListAsync(token);
+        var page = await ActorBirths.ReadPendingAsync(snapshot.Engine, tenant, after, limit, token);
         return page.ConvertAll(row => CreatorRows.Header(row.Reference, row.Start));
     }
 
@@ -134,7 +117,4 @@ internal sealed class ReadStore(Func<EngineDb> create) : IReadStore
             .ToListAsync(token);
         return new(rows, snapshot.Now);
     }
-
-    private static IQueryable<RootBirthEntity> Births(StoreSnapshot snapshot, string tenant, string reference) =>
-        snapshot.Engine.Set<RootBirthEntity>().Where(birth => birth.Tenant == tenant && birth.Reference == reference);
 }
