@@ -1,7 +1,11 @@
+using System.Reflection;
+
 namespace Elsa.Activities;
 
 /// <summary>
-/// Declares design-time presentation metadata, and the sensitivity of the value, for an activity input property.
+/// Adds presentation metadata, a fixed key or the sensitivity of the value to an activity input. Every public property with
+/// a public setter is an input, also without this attribute; <see cref="ActivityIgnoreAttribute"/> keeps one out. A composite
+/// can declare an input on a property without a setter, and read it when it needs it with <see cref="CompositeContext.Input"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
 public sealed class ActivityInputAttribute : Attribute
@@ -78,4 +82,15 @@ public sealed class ActivityInputAttribute : Attribute
 
     /// <summary>Publication pins the workflow chosen by this input for the activity to start.</summary>
     public bool WorkflowReference { get; init; }
+
+    /// <summary>The key of the input that a property of an activity class is, or null when the property is no input.</summary>
+    public static string? KeyOf(PropertyInfo property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        if (property.IsDefined(typeof(ActivityIgnoreAttribute)))
+            return null;
+        if (property.GetCustomAttribute<ActivityInputAttribute>() is { } declared)
+            return declared.Key ?? property.Name;
+        return property.SetMethod is { IsPublic: true, IsStatic: false } && property.GetIndexParameters().Length == 0 ? property.Name : null;
+    }
 }

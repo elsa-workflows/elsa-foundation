@@ -57,11 +57,11 @@ public sealed class ActivityRegistry : IActivityRegistry
             {
                 var descriptor = registration.Descriptor;
                 if (!IsDeclaredKey(descriptor.Type))
-                    throw new ArgumentException($"Activity key '{descriptor.Type}' must have an owner and a name in Pascal case.", nameof(registrations));
+                    throw new ArgumentException($"Activity key '{descriptor.Type}' must have an owner and a name in Pascal case. Declare one with [Activity(\"Owner.Name\")].", nameof(registrations));
                 if (!SemVer.TryParse(descriptor.Version, out var version))
                     throw new ArgumentException($"Activity '{descriptor.Type}' has an invalid semantic version '{descriptor.Version}'.", nameof(registrations));
                 if (!versions.Add((descriptor.Type, version)))
-                    throw new ArgumentException($"Activity '{descriptor.Type}' version '{descriptor.Version}' is registered more than once.", nameof(registrations));
+                    throw new ArgumentException($"Activity '{descriptor.Type}' version '{descriptor.Version}' is registered more than once. Give one of the classes its own key with [Activity(\"Owner.Name\")].", nameof(registrations));
 
                 all.Add(registration);
                 var key = (descriptor.Type, version.Major);

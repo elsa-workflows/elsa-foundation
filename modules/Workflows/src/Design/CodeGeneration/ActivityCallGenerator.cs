@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Elsa.Activities;
 using Elsa.Activities.Design.Core.Reconciliation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -20,8 +21,10 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     public const string GeneratedHintName = "ElsaActivityCalls.g.cs";
     public const string DuplicateFacadeDiagnosticId = "VFAUTHGEN001";
     public const string UnsupportedShapeDiagnosticId = "VFAUTHGEN002";
+    public const string UnmarkedSecretDiagnosticId = "VFAUTHGEN003";
 
     private const string RegisteredNamespace = "Elsa.Activities";
+    private const string JsonNamespace = "System.Text.Json.Serialization";
     private const string InformationalVersionAttributeName = "System.Reflection.AssemblyInformationalVersionAttribute";
 
     private static readonly DiagnosticDescriptor DuplicateFacade = new(
@@ -39,6 +42,16 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         "Elsa.Authoring",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnmarkedSecret = new(
+        UnmarkedSecretDiagnosticId,
+        "Activity input looks like a secret",
+        "Input '{0}' looks like a secret, but its value can be recorded. Mark it with [ActivityInput(IsCredential = true)] or [ActivityInput(IsSensitive = true)], or with IsSensitive = false when it holds no secret.",
+        "Elsa.Authoring",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    private static readonly string[] SecretNames = { "Password", "Passphrase", "Secret", "ApiKey", "AccessKey", "PrivateKey", "Token", "ConnectionString" };
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -108,12 +121,15 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static ActivityMetadata? ReadActivity(INamedTypeSymbol type)
     {
         var declaration = FindTypeAttribute(type, RegisteredNamespace + ".ActivityAttribute");
-        if (declaration is null ||
-            declaration.NamedArguments.Any(argument => argument.Key == "IsDiscoverable" && argument.Value.Value is false) ||
+        // A generic class that declares no key is a base for activities. One that declares a key is refused later.
+        if (declaration is null && type.IsGenericType ||
+            declaration?.NamedArguments.Any(argument => argument.Key == "IsDiscoverable" && argument.Value.Value is false) is true ||
             ResultType(type) is not { } resultType)
             return null;
 
-        return ReadActivity(type, resultType, ReadString(declaration.ConstructorArguments, 0));
+        return ReadActivity(type, resultType, declaration is null
+            ? ActivityKeyConvention.KeyOf(type.ContainingAssembly.Name, type.Name)
+            : ReadString(declaration.ConstructorArguments, 0));
     }
 
     private static ITypeSymbol? ResultType(INamedTypeSymbol type)
@@ -136,17 +152,12 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static ActivityMetadata ReadActivity(INamedTypeSymbol activityType, ITypeSymbol resultType, string key)
     {
         var inputs = EnumeratePublicProperties(activityType)
+            .Where(property => !IsIgnored(property))
             .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".ActivityInputAttribute") })
-            .Where(candidate => candidate.Attribute is not null)
-            .Select(candidate => ReadInput(candidate.Property, candidate.Attribute!))
+            .Where(candidate => candidate.Attribute is not null || candidate.Property.SetMethod is { DeclaredAccessibility: Accessibility.Public })
+            .Select(candidate => ReadInput(candidate.Property, candidate.Attribute))
             .ToImmutableArray();
-        var outputs = resultType is INamedTypeSymbol namedResult
-            ? EnumeratePublicProperties(namedResult)
-                .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".OutputAttribute") })
-                .Where(candidate => candidate.Attribute is not null)
-                .Select(candidate => ReadOutput(candidate.Property, candidate.Attribute!))
-                .ToImmutableArray()
-            : ImmutableArray<OutputMetadata>.Empty;
+        var outputs = resultType is INamedTypeSymbol namedResult ? ReadOutputs(namedResult) : ImmutableArray<OutputMetadata>.Empty;
         var location = activityType.Locations.FirstOrDefault(candidate => candidate.IsInSource) ?? Location.None;
 
         return new ActivityMetadata(
@@ -169,7 +180,7 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         {
             foreach (var property in current.GetMembers().OfType<IPropertySymbol>())
             {
-                if (!property.IsStatic && property.DeclaredAccessibility == Accessibility.Public)
+                if (!property.IsStatic && !property.IsIndexer && property.DeclaredAccessibility == Accessibility.Public)
                 {
                     if (!properties.ContainsKey(property.Name))
                         properties.Add(property.Name, property);
@@ -189,19 +200,52 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         return null;
     }
 
-    private static InputMetadata ReadInput(IPropertySymbol property, AttributeData attribute)
+    private static bool IsIgnored(IPropertySymbol property) =>
+        FindPropertyAttribute(property, RegisteredNamespace + ".ActivityIgnoreAttribute") is not null;
+
+    private static InputMetadata ReadInput(IPropertySymbol property, AttributeData? attribute)
     {
         var key = ReadNamedString(attribute, "Key") ?? property.Name;
         var order = ReadNamedSingle(attribute, "Order");
         var required = property.IsRequired || FindPropertyAttribute(property, RegisteredNamespace + ".RequiredAttribute") is not null;
-        return new InputMetadata(ToParameterName(property.Name), key, property.Type, order, required);
+        var location = LooksLikeUnmarkedSecret(property, attribute) ? property.Locations.FirstOrDefault(candidate => candidate.IsInSource) : null;
+        return new InputMetadata(ToParameterName(property.Name), key, property.Type, order, required, location);
     }
 
-    private static OutputMetadata ReadOutput(IPropertySymbol property, AttributeData attribute)
+    private static bool LooksLikeUnmarkedSecret(IPropertySymbol property, AttributeData? attribute) =>
+        property.Type.SpecialType == SpecialType.System_String &&
+        SecretNames.Any(name => property.Name.EndsWith(name, StringComparison.OrdinalIgnoreCase)) &&
+        attribute?.NamedArguments.Any(argument => argument.Key is "IsSensitive" or "IsCredential") is not true;
+
+    // The rule of ActivityClassDescriptor.DeclaredOutputs.
+    private static ImmutableArray<OutputMetadata> ReadOutputs(INamedTypeSymbol result)
     {
-        var key = ReadNamedString(attribute, "Key") ?? property.Name;
-        return new OutputMetadata(property.Name, key, property.Type);
+        var isOneValue = result.TypeKind == TypeKind.Enum || IsInSystemNamespace(result) ||
+            result.AllInterfaces.Any(contract => contract.SpecialType == SpecialType.System_Collections_IEnumerable) ||
+            FindTypeAttribute(result, JsonNamespace + ".JsonConverterAttribute") is not null;
+        return EnumeratePublicProperties(result)
+            .Select(property => new { Property = property, Attribute = FindPropertyAttribute(property, RegisteredNamespace + ".OutputAttribute") })
+            .Where(candidate => candidate.Attribute is not null ||
+                !isOneValue && candidate.Property.GetMethod is { DeclaredAccessibility: Accessibility.Public } &&
+                !IsIgnored(candidate.Property) && !IsLeftOutOfJson(candidate.Property) && HasPath(candidate.Property))
+            .Select(candidate => new OutputMetadata(candidate.Property.Name, ReadNamedString(candidate.Attribute, "Key") ?? candidate.Property.Name, candidate.Property.Type))
+            .ToImmutableArray();
     }
+
+    private static bool IsInSystemNamespace(INamedTypeSymbol type)
+    {
+        var name = type.ContainingNamespace.ToDisplayString();
+        return name == "System" || name.StartsWith("System.", StringComparison.Ordinal);
+    }
+
+    private static bool HasPath(IPropertySymbol property) =>
+        FindPropertyAttribute(property, JsonNamespace + ".JsonPropertyNameAttribute") is not { } declared ||
+        ReadString(declared.ConstructorArguments, 0) is { Length: > 0 } name && !name.Contains(".");
+
+    private static bool IsLeftOutOfJson(IPropertySymbol property) =>
+        FindPropertyAttribute(property, JsonNamespace + ".JsonIgnoreAttribute") is { } ignore &&
+        // JsonIgnoreCondition.Always, which is also what an attribute without a condition means.
+        ignore.NamedArguments.Where(argument => argument.Key == "Condition").All(argument => argument.Value.Value is 1);
 
     private static void Emit(SourceProductionContext context, ImmutableArray<ActivityMetadata> candidates)
     {
@@ -227,6 +271,10 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
                 candidate.ActivityDisplayName,
                 error));
         }
+
+        foreach (var input in ordered.SelectMany(candidate => candidate.Inputs))
+            if (input.UnmarkedSecret is { } secret)
+                context.ReportDiagnostic(Diagnostic.Create(UnmarkedSecret, secret, input.Key));
 
         foreach (var group in ordered.GroupBy(candidate => candidate.MethodName, StringComparer.Ordinal))
         {
@@ -468,12 +516,12 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
     private static string ReadString(ImmutableArray<TypedConstant> arguments, int index) =>
         index < arguments.Length ? arguments[index].Value as string ?? string.Empty : string.Empty;
 
-    private static string? ReadNamedString(AttributeData attribute, string name) =>
-        attribute.NamedArguments.FirstOrDefault(candidate => candidate.Key == name).Value.Value as string;
+    private static string? ReadNamedString(AttributeData? attribute, string name) =>
+        attribute?.NamedArguments.FirstOrDefault(candidate => candidate.Key == name).Value.Value as string;
 
-    private static float ReadNamedSingle(AttributeData attribute, string name)
+    private static float ReadNamedSingle(AttributeData? attribute, string name)
     {
-        var value = attribute.NamedArguments.FirstOrDefault(candidate => candidate.Key == name).Value.Value;
+        var value = attribute?.NamedArguments.FirstOrDefault(candidate => candidate.Key == name).Value.Value;
         return value is float number ? number : 0;
     }
 
@@ -574,13 +622,14 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
 
     private sealed class InputMetadata
     {
-        public InputMetadata(string name, string key, ITypeSymbol? type, float order, bool isRequired)
+        public InputMetadata(string name, string key, ITypeSymbol? type, float order, bool isRequired, Location? unmarkedSecret)
         {
             Name = name;
             Key = key;
             Type = type;
             Order = order;
             IsRequired = isRequired;
+            UnmarkedSecret = unmarkedSecret;
         }
 
         public string Name { get; }
@@ -588,6 +637,9 @@ public sealed class ActivityCallGenerator : IIncrementalGenerator
         public ITypeSymbol? Type { get; }
         public float Order { get; }
         public bool IsRequired { get; }
+
+        /// <summary>Where the source declares an input that looks like a secret and isn't marked as one.</summary>
+        public Location? UnmarkedSecret { get; }
     }
 
     private sealed class OutputMetadata

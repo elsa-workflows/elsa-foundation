@@ -91,12 +91,26 @@ One class means one shape. An input has the type the class declares, and a resul
 returns, written with the activity value JSON profile (`ActivityValueJsonProfile`). The conversion and refusal
 rules of `NativeActivityShapes` have nothing left to convert.
 
-**Type keys.** An activity declares its type key: `[Activity("Elsa.Switch")]`. A class without one is refused
-when it is registered.
+**Attributes are optional.** *Amended 2026-12-29 (owner decision): a class without a type key was refused, and only marked
+properties were inputs and outputs.* An activity class needs no attributes. They add metadata or fix a name.
+
+- **Inputs** are the public properties with a public setter. `required` or `[Required]` makes one mandatory. An input that the
+  author leaves out holds no value, so the property keeps what the class gives it, such as `= 10`.
+- **Outputs** are the public properties of the result. A result that is one value, such as text, a number, a list or a type
+  with its own JSON converter, has none. An output by convention is optional, because an activity can complete without a
+  result; `[Output]` promises that it is always there.
+- `[ActivityIgnore]` keeps a property out of both. A service or a callback is refused as an input when the class is registered.
+- The describer, the engine and the generator of the C# workflow methods apply the same rules. The generator warns about a text
+  input that is named like a secret and isn't marked as one.
+
+**Type keys.** An activity can declare its type key: `[Activity("Elsa.Switch")]`. A class without one gets the first part of its
+assembly's name and its class name: `Acme.SendInvoice` for `SendInvoice` in `Acme.Billing.dll`. Every built-in activity declares
+its key.
 
 - A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. The
   owner prefix `Elsa.` is reserved for packages of this organization.
-- A key never contains a CLR namespace and does not change when the class moves or is renamed.
+- A key never contains a CLR namespace. A declared key does not change when the class moves or is renamed, so a class that is
+  renamed after workflows use it declares its old key. The same holds for the key of an input or an output.
 - The built-ins take `Elsa.Sequence`, `Elsa.Flowchart`, `Elsa.If`, `Elsa.Switch`, `Elsa.For`, `Elsa.ForEach`, `Elsa.ParallelForEach`,
   `Elsa.While`, `Elsa.Do`, `Elsa.Parallel`, `Elsa.Break`, `Elsa.Complete`, `Elsa.WriteLine`, `Elsa.WriteLines`,
   `Elsa.Fault`, `Elsa.Inline`, `Elsa.RunJavaScript`, `Elsa.EvaluateDecision`, `Elsa.CreateUserTask`, `Elsa.Event`,
@@ -439,7 +453,7 @@ takes over the declaration attributes and leaf types of `Elsa.Activities.Runtime
 
 **Kept from today, moved into the package.** `IActivity`, `Activity<TResult>`, `ActivityTransition` (complete,
 suspend, fault, cancel), `ActivityFault`, `StatefulActivity<TResult, TState, TEvent>`, and the attributes
-`[Activity]`, `[ActivityInput]`, `[ActivityInputOption]`, `[Output]`, `[Required]`, `[ActivityOutcome]`,
+`[Activity]`, `[ActivityIgnore]` (added 2026-12-29), `[ActivityInput]`, `[ActivityInputOption]`, `[Output]`, `[Required]`, `[ActivityOutcome]`,
 `[ActivityValueOutcomes]`, `[ActivityChildSlot]`, `[ActivityStructure]`, `[ActivityConnection]`,
 `[ActivityPalette]`, `[RefusesSecretBinding]`, `[Version]`, `[TriggerActivity]`, `[ActivitySideEffectProfile]`,
 `[EffectFree]` and `[Background]`.
@@ -452,7 +466,7 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 
 | Type and members | Why it exists |
 |---|---|
-| `ActivityAttribute.Type` (new required member) | The declared type key. Replaces the `ActivityType` constant convention and the CLR-name fallback. |
+| `ActivityAttribute.Type` | The declared type key. Replaces the `ActivityType` constant convention and the CLR-name fallback. |
 | `ActivityInputAttribute.WorkflowReference` (new member) | Marks an input that names a workflow the activity may start, so publication and test runs pin it for any activity. |
 | `WaitsOnTimerOnlyAttribute` | The first-burst trait of section 2, in words that say what it promises. |
 | `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `EffectFree`, `WaitsOnTimerOnly`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |

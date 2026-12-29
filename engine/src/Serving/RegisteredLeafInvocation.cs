@@ -595,9 +595,9 @@ internal sealed class RegisteredLeafInvocation
     private static IReadOnlyDictionary<string, PropertyInfo> Discover(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(property => property.SetMethod is { IsPublic: true })
-            .Select(property => (Property: property, Attribute: property.GetCustomAttribute<Activities.ActivityInputAttribute>()))
-            .Where(input => input.Attribute is not null)
-            .ToDictionary(input => input.Attribute!.Key ?? input.Property.Name, input => input.Property, StringComparer.Ordinal);
+            .Select(property => (Key: Activities.ActivityInputAttribute.KeyOf(property), Property: property))
+            .Where(input => input.Key is not null)
+            .ToDictionary(input => input.Key!, input => input.Property, StringComparer.Ordinal);
 
     // These bound nulls would always be refused by Hydrate. Identify them without activating the CLR activity or
     // running converters so the model can refuse the input before it starts a frame.

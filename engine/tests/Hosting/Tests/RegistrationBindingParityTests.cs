@@ -65,7 +65,7 @@ public sealed class RegistrationBindingParityTests
         var registration = new Activities.ActivityRegistration(typeof(RenamedInput), Descriptor("1.0.0"),
             _ => new RenamedInput(RejectCallback));
         var receipt = await InvokeMappedAsync(Empty, new Activities.ActivityRegistry([registration]), registration, TypeNamed,
-            wireKey: nameof(RenamedInput.Unannotated));
+            wireKey: nameof(RenamedInput.Ignored));
         Assert.Equal("hosted.input-unknown", receipt.Fault?.Code);
     }
 
@@ -174,8 +174,8 @@ public sealed class RegistrationBindingParityTests
         [JsonConversion(MemberMappings = ["member_name=Name"], RefuseUnmatchedMembers = true)]
         public Payload? Value { get; set; }
 
-        [JsonConversion(MemberMappings = ["unannotated_name=Name"], RefuseUnmatchedMembers = true)]
-        public Payload? Unannotated { get; set; }
+        [Activities.ActivityIgnore, JsonConversion(MemberMappings = ["ignored_name=Name"], RefuseUnmatchedMembers = true)]
+        public Payload? Ignored { get; set; }
 
         protected override ValueTask<Activities.ActivityTransition> ExecuteAsync(Activities.ActivityExecutionContext context)
         {

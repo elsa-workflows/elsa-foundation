@@ -268,8 +268,10 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
 
     private static (string Key, PropertyInfo Property)[] Discover(Type type) =>
         [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.CanWrite && property.GetCustomAttribute<Activities.ActivityInputAttribute>() is not null)
-            .Select(property => (property.GetCustomAttribute<Activities.ActivityInputAttribute>()!.Key ?? property.Name, property))];
+            .Where(property => property.CanWrite)
+            .Select(property => (Key: Activities.ActivityInputAttribute.KeyOf(property), Property: property))
+            .Where(input => input.Key is not null)
+            .Select(input => (input.Key!, input.Property))];
 
     // State written by an earlier state version is migrated before the callback runs, and committed in its new shape.
     private static Native.ActivityFault? MigrateState(Activities.CompositeActivity activity, Native.CompositeContext context)

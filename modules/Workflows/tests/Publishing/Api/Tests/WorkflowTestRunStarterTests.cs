@@ -854,9 +854,11 @@ public sealed partial class WorkflowTestRunStarterTests
     }
 
     [Fact]
-    public async Task RejectsExpressionInputWithoutExpressionTextWithoutDispatchingExecution()
+    public async Task RejectsRequiredExpressionInputWithoutExpressionTextWithoutDispatchingExecution()
     {
-        var handler = Handler(WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null))));
+        var handler = Handler(
+            WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null))),
+            activityVersions: [ActivityVersion("activity-write-line", "Text", new TypeReference("String"), isRequired: true)]);
 
         var view = await handler.StartAsync(new StartWorkflowTestRun("version-1"), CancellationToken.None);
 
@@ -1307,7 +1309,7 @@ public sealed partial class WorkflowTestRunStarterTests
     private static WorkflowArgumentState Text(string value) =>
         new("Text", ArgumentValue.FromClr(value, "Literal"), null, null, null, null);
 
-    private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType) =>
+    private static ActivityDefinitionVersion ActivityVersion(string id, string inputName, TypeReference inputType, bool isRequired = false) =>
         new("1.0.0", "activity-definition-1")
         {
             Id = id,
@@ -1322,7 +1324,7 @@ public sealed partial class WorkflowTestRunStarterTests
             ConsumerKey = Elsa.Activities.ActivityRegistry.CatalogConsumer,
             ConsumerSchemaVersion = RuntimeActivityDescriptor.InitialSchemaVersion,
             DescriptorPayload = TestActivityPayloads.ForActivityVersionId(id),
-            Inputs = [new InputDefinition(inputName, inputName, inputType, null, inputName, null, false)]
+            Inputs = [new InputDefinition(inputName, inputName, inputType, null, inputName, null, IsNullable: false, IsRequired: isRequired)]
         };
 
     private static IActivityStructureService ActivityStructureService()

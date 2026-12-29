@@ -156,7 +156,7 @@ public sealed class ActivityRegistration(
         ImplementationType = implementationType;
         _inputMembers = ActivityClassDescriptor.DeclaredInputs(implementationType)
             .Where(input => input.Member.SetMethod is { IsPublic: true })
-            .ToDictionary(input => input.Attribute.Key ?? input.Member.Name, input => input.Member, StringComparer.Ordinal);
+            .ToDictionary(input => input.Key, input => input.Member, StringComparer.Ordinal);
         if (descriptor.Kind == ActivityKind.Composite &&
             implementationType.GetCustomAttribute<RepeatableCompositeInputsAttribute>(inherit: false) is { } retry)
             CompositeInputRetry = (retry.OnStart, retry.OnBodyCompleted);
