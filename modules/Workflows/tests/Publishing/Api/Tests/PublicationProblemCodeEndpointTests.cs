@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -47,10 +46,8 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
             configureServices: ConfigureServices);
 
     /// <summary>
-    /// The version store, expression validator, trigger indexer, and trigger extractor every test in this class
-    /// needs to reach a real publish or unpublish. <see cref="IWorkflowTriggerIndexer"/> is normally contributed by
-    /// the runtime triggers feature, which this host does not mount; without it the activation coordinator refuses
-    /// to run at all, so a publish that got past preflight could never reach the authority.
+    /// The version store, expression validator and trigger extractor every test in this class needs to reach a real
+    /// publish or unpublish.
     /// </summary>
     private void ConfigureServices(IServiceCollection services)
     {
@@ -62,7 +59,6 @@ public sealed class PublicationProblemCodeEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
     }

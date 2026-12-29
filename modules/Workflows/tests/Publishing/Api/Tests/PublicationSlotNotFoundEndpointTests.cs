@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using Elsa.Workflows.Publishing.Api.Handlers;
@@ -180,8 +179,7 @@ public sealed class PublicationSlotNotFoundEndpointTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The scenario host with the real slot lifecycle handlers in place of the capture stubs, and the trigger indexer
-    /// the activation coordinator refuses to run without.
+    /// The scenario host with the real slot lifecycle handlers in place of the capture stubs.
     /// </summary>
     private static Task<PublishingMinimalApiScenarioHost> StartAsync(Action<IServiceCollection>? configureServices = null) =>
         PublishingMinimalApiScenarioHost.StartAsync(configureServices: services =>
@@ -190,7 +188,6 @@ public sealed class PublicationSlotNotFoundEndpointTests : IAsyncLifetime
             services.RemoveAll<IPublicationSlotRestorer>();
             services.AddScoped<IPublicationSlotUnpublisher, PublicationSlotUnpublisher>();
             services.AddScoped<IPublicationSlotRestorer, PublicationSlotRestorer>();
-            services.AddWorkflowPublicationTriggers();
             configureServices?.Invoke(services);
         });
 
