@@ -81,7 +81,7 @@ def template_manifest(tree: affected_tests.Tree, project: str) -> str | None:
         marker = str(folder / ".template.config/template.json")
         if marker in tree.file_set:
             manifest = json.loads(tree.read(marker))
-            if not isinstance(manifest, dict) or not manifest.get("identity"):
+            if not isinstance(manifest, dict) or not text(manifest.get("identity")):
                 raise ValueError(f"Invalid template identity in {marker}")
             return marker
     return None
@@ -100,6 +100,7 @@ class Snapshot:
 def workspace_packages(tree: affected_tests.Tree) -> dict[str, dict]:
     # The local runner skips unreadable manifests. A coverage report must account for every input.
     paths = [path for path in tree.files if path.endswith("/package.json") and "/node_modules/" not in path]
+    manifests = {}
     for path, contents in tree.read_many(paths).items():
         try:
             package = json.loads(contents)
@@ -107,13 +108,29 @@ def workspace_packages(tree: affected_tests.Tree) -> dict[str, dict]:
             raise ValueError(f"Invalid {path}: {error}") from error
         if not isinstance(package, dict) or "name" in package and not text(package["name"]):
             raise ValueError(f"Invalid package in {path}")
-        for key in ("scripts", "dependencies", "devDependencies", "peerDependencies"):
+        for key in ("scripts", "dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
             entries = package.get(key, {})
             if not isinstance(entries, dict) or not all(isinstance(value, str) for value in entries.values()):
                 raise ValueError(f"Invalid {key} in {path}")
+        manifests[posixpath.dirname(path)] = package
+
     packages = local_tests.studio_packages(tree)
-    if not packages:
-        raise ValueError(f"No Studio packages found via {local_tests.STUDIO_WORKSPACE}")
+    # A partial workspace parse can still find ui while losing every client under modules/.
+    clients = {path for path in manifests if path != "studio" and "studio" in PurePosixPath(path).parts}
+    omitted = clients - packages.keys()
+    if not packages or omitted:
+        raise ValueError(f"Incomplete {local_tests.STUDIO_WORKSPACE}. Missing Studio packages: {sorted(omitted)}")
+    names = set()
+    for path, package in packages.items():
+        name = package["name"]
+        if name in names:
+            raise ValueError(f"Duplicate workspace name {name} in {path}")
+        names.add(name)
+        optional = manifests[path].get("optionalDependencies", {})
+        package["uses"].update(key for key, version in optional.items() if version.startswith("workspace:"))
+    for path, package in packages.items():
+        if unresolved := package["uses"] - names:
+            raise ValueError(f"Unknown workspace dependencies in {path}: {sorted(unresolved)}")
     return packages
 
 

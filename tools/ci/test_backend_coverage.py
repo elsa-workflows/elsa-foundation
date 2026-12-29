@@ -121,6 +121,14 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual("template", report["projects"][project]["solution"])
         self.assertIn(".template.config/template.json", report["projects"][project]["evidence"])
 
+    def test_invalid_template_identities_do_not_exempt_an_unlisted_test_project(self):
+        marker = "engine/tests/New/.template.config/template.json"
+        for identity in (True, "  "):
+            with self.subTest(identity=identity):
+                head = self.commit({marker: json.dumps({"identity": identity})})
+                with self.assertRaisesRegex(ValueError, marker):
+                    coverage.inventory(head)
+
     def test_a_project_removed_from_disk_but_left_in_a_solution_is_reported(self):
         Path(CORE).unlink()
         report = coverage.inventory(self.commit({"Elsa.Server.slnx": solution(CORE, ACTORS, ENGINE, SHARED)}))
@@ -160,13 +168,32 @@ class InventoryTests(unittest.TestCase):
 
     def test_a_workspace_dependency_keeps_the_affected_studio_package_visible(self):
         client = "modules/Orders/studio/Client"
-        head = self.commit({
-            client + "/package.json": '{"name":"orders","dependencies":{"@elsa/ui":"workspace:*"},"scripts":{"test":"vitest"}}',
-        })
-        tip = self.commit({"studio/ui/button.ts": "export const label = 'Save'"})
-        report = coverage.inventory(tip, head)
-        self.assertIn(client, report["studio"]["affectedTests"])
-        self.assertEqual(["@elsa/ui"], report["studio"]["packages"][client]["uses"])
+        for section in ("dependencies", "optionalDependencies"):
+            with self.subTest(section=section):
+                package = {"name": "orders", section: {"@elsa/ui": "workspace:*"}, "scripts": {"test": "vitest"}}
+                head = self.commit({client + "/package.json": json.dumps(package)})
+                tip = self.commit({"studio/ui/button.ts": f"export const label = '{section}'"})
+                report = coverage.inventory(tip, head)
+                self.assertIn(client, report["studio"]["affectedTests"])
+                self.assertEqual(["@elsa/ui"], report["studio"]["packages"][client]["uses"])
+
+    def test_partial_workspace_input_cannot_hide_a_tracked_studio_client(self):
+        workspace = "studio/pnpm-workspace.yaml"
+        client = "modules/Orders/studio/Client"
+        for broken in ("[broken", '"../modules/*/studio/Cli'):
+            with self.subTest(broken=broken):
+                head = self.commit({workspace: f'packages:\n  - "ui"\n  - {broken}\n',
+                                    client + "/package.json": '{"name":"orders"}'})
+                with self.assertRaisesRegex(ValueError, f"{workspace}.*{client}"):
+                    coverage.inventory(head)
+
+    def test_ambiguous_or_unresolved_package_names_are_incomplete(self):
+        client = "modules/Orders/studio/Client/package.json"
+        for package in ({"name": "@elsa/ui"}, {"dependencies": {"@elsa/missing": "workspace:*"}}):
+            with self.subTest(package=package):
+                head = self.commit({client: json.dumps(package)})
+                with self.assertRaisesRegex(ValueError, "@elsa/"):
+                    coverage.inventory(head)
 
     def test_an_unreadable_workspace_or_package_cannot_hide_a_consumer(self):
         client = "modules/Orders/studio/Client/package.json"
