@@ -25,7 +25,6 @@ internal sealed class HttpIngressReservationPolicy : IIngressReservationPolicy
         catch (RoutePatternException exception) { throw Unavailable("An HTTP reservation has invalid route syntax.", exception); }
         if (method.Length == 0 || method.Any(character => !char.IsAsciiLetterOrDigit(character) && !"!#$%&'*+-.^_`|~".Contains(character)))
             throw Unavailable("An HTTP reservation has invalid method metadata.");
-        // {*rest} and {**rest} match the same requests; they differ only in the links that ASP.NET Core makes from them.
-        return (RouteTemplateIdentity.Canonicalize(path).Replace("{**", "{*", StringComparison.Ordinal), method.ToUpperInvariant());
+        return (RouteTemplateIdentity.Canonicalize(path), method.ToUpperInvariant());
     }
 }

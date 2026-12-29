@@ -36,6 +36,7 @@ internal sealed class EngineHttpHost : IAsyncDisposable
 {
     private static readonly PersistenceScope Scope = new(PersistenceScope.DefaultValue);
     private const string BasePath = "/workflows/http/";
+    private const string RunHeader = "x-elsa-workflow-instance-id";
     private readonly CancellationTokenSource _deadline = new(TimeSpan.FromSeconds(60));
     private readonly WebApplication _app;
     private readonly HttpClient _client = new();
@@ -154,12 +155,20 @@ internal sealed class EngineHttpHost : IAsyncDisposable
         return response.StatusCode;
     }
 
+    /// <summary>Posts a request that starts a run, and returns whether a standalone trigger took it instead of a published workflow.</summary>
+    internal async Task<bool> PostToTriggerAsync(string path)
+    {
+        using var response = await SendAsync(path, role: null);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return !response.Headers.Contains(RunHeader);
+    }
+
     /// <summary>Starts a run with a request, and returns when the run has come to its wait.</summary>
     internal async Task StartAsync(string path, string? role)
     {
         using var response = await SendAsync(path, role);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-        var run = Assert.Single(response.Headers.GetValues("x-elsa-workflow-instance-id"));
+        var run = Assert.Single(response.Headers.GetValues(RunHeader));
         while (!await _app.Services.GetRequiredService<EngineRuns>().IsWaitingAsync(new(run), _deadline.Token))
             await Task.Delay(20, _deadline.Token);
     }

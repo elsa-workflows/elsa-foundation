@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Responding;
+using Elsa.Activities.Http.Routing;
 using Elsa.Http.Core.Content;
 using Elsa.Http.Core.Routing;
 using Elsa.Persistence.Core.Contracts;
@@ -17,7 +18,7 @@ using Microsoft.Extensions.Options;
 namespace Elsa.Activities.Http.StandaloneTriggers;
 
 /// <summary>Request-owned HTTP transport over a checked resource reservation and the common durable Runtime ingress port.</summary>
-internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
+internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes, HttpWorkflowTriggerIndex published,
     IPersistenceAccessContextAccessor access, IOptions<HttpEndpointOptions> options, HttpTriggerSourceContext sourceContext,
     ILogger<StandaloneHttpTriggerMiddleware> logger, HttpEndpointAuthorization authorization, IRuntimeIngressReservationReader? reservations = null,
     IStandaloneTriggerIngress<StandaloneHttpTriggerSource>? ingress = null, IRuntimeIngressTransportObserver? observations = null,
@@ -42,7 +43,7 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
         {
             var relativePath = path[mount.Length..].Trim('/');
             var match = routes.Match(context.Request.Method, relativePath);
-            if (match is null) { await next(context); return; }
+            if (match is null || IsForPublishedStart(context.Request.Method, path[mount.Length..], match.Route.Template)) { await next(context); return; }
             if (access.Current.Scope is not { } persistenceScope || access.Current.AcrossScopes)
                 throw new TriggerOperationException("unavailable", "HTTP source routing requires one trusted persistence scope.");
             var hash = HttpEndpointStimulus.Hash(match.Route.Template, context.Request.Method);
@@ -145,6 +146,11 @@ internal sealed class StandaloneHttpTriggerMiddleware(IRouteTable routes,
         }
         finally { sourceContext.Clear(); }
     }
+
+    /// <summary>The more specific route takes a request that two owners match, as between two published workflows.</summary>
+    private bool IsForPublishedStart(string method, string path, string trigger) =>
+        published.MatchStart(method, new PathString(path).ToUriComponent()) is { Route.Template: var start } &&
+        HttpRouteTemplate.Compare(start, HttpRouteTemplate.Parse(trigger)) < 0;
 
     private async Task RespondAsync(HttpContext context, TriggerScope scope, string sourceId, bool replayed)
     {

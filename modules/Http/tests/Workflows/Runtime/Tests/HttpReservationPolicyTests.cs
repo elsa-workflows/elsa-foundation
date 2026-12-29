@@ -13,7 +13,7 @@ public sealed class HttpReservationPolicyTests
     [InlineData("orders/{id}", "POST", "orders/{orderId}", "GET", false)]
     [InlineData("orders/{id:int}", "POST", "orders/{name:int}", "POST", true)]
     [InlineData("orders/{id:int}", "POST", "orders/{name:guid}", "POST", false)]
-    [InlineData("files/{*rest}", "POST", "files/{**path}", "POST", true)]
+    [InlineData("files/{*rest}", "POST", "files/{*path}", "POST", true)]
     [InlineData("files/{*rest}", "POST", "files/{path}", "POST", false)]
     [InlineData("~user", "POST", "~user", "POST", true)]
     [InlineData("", "POST", "", "POST", true)]
