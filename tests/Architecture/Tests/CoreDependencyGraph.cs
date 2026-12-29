@@ -78,6 +78,7 @@ internal static class CoreDependencyGraph
                 {
                     CheckRuntimeAssets(path, node["runtime"], findings);
                     CheckRuntimeAssets(path, node["runtimeTargets"], findings);
+                    CheckRuntimeAssets(path, node["native"], findings, native: true);
                 }
                 else
                     findings.Add(path);
@@ -95,16 +96,19 @@ internal static class CoreDependencyGraph
         return [.. findings.Order(StringComparer.Ordinal)];
     }
 
-    private static void CheckRuntimeAssets(string parent, JsonNode? assets, List<string> findings)
+    private static void CheckRuntimeAssets(string parent, JsonNode? assets, List<string> findings, bool native = false)
     {
         if (assets is null)
             return;
-        foreach (var (asset, _) in assets.AsObject())
+        foreach (var (asset, metadata) in assets.AsObject())
         {
-            if (!asset.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            var file = Path.GetFileName(asset.Replace('\\', '/'));
+            if (file == "_._")
                 continue;
-            var assembly = Path.GetFileNameWithoutExtension(asset.Replace('\\', '/'));
-            if (!AllowsProject(assembly) && !AllowsPackage(assembly))
+            var managed = !native && metadata?["assetType"]?.GetValue<string>() is null or "runtime"
+                && file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+            var assembly = Path.GetFileNameWithoutExtension(file);
+            if (!managed || !(AllowsProject(assembly) || AllowsPackage(assembly)))
                 findings.Add($"{parent} -> {asset}");
         }
     }

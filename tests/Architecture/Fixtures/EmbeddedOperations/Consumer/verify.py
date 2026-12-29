@@ -35,10 +35,12 @@ def core_closure(target, stage):
         require(name in CORE_PACKAGES, f"Unexpected dependency {path}")
         key, entry = nodes[name]
         reached.add(key)
-        for kind in ("runtime", "runtimeTargets"):
-            for asset in entry.get(kind, {}):
-                if asset.lower().endswith(".dll"):
-                    require(Path(asset).name == name + ".dll", f"Unexpected assembly {path} -> {asset}")
+        for kind in ("runtime", "runtimeTargets", "native"):
+            for asset, options in entry.get(kind, {}).items():
+                if Path(asset).name == "_._":
+                    continue
+                managed = kind != "native" and options.get("assetType", "runtime") == "runtime"
+                require(managed and Path(asset).name == name + ".dll", f"Unexpected runtime asset {path} -> {asset}")
         for framework in entry.get("frameworkReferences", []):
             require(framework == RUNTIME, f"Unexpected framework {path} -> {framework}")
         for dependency in entry.get("dependencies", {}):

@@ -81,11 +81,13 @@ public sealed class CoreDependencyTests
     [Theory]
     [InlineData("runtime", "lib/net10.0/CShells.Abstractions.dll")]
     [InlineData("runtimeTargets", "runtimes/linux-x64/lib/net10.0/Npgsql.dll")]
+    [InlineData("runtimeTargets", "runtimes/linux-x64/native/libe_sqlite3.so")]
+    [InlineData("native", "runtimes/osx-arm64/native/libe_sqlite3.dylib")]
     public void Runtime_assemblies_cannot_hide_inside_an_allowed_package(string kind, string file)
     {
         var assets = RestoredCore();
         var package = assets["targets"]!["net10.0"]!["Microsoft.Extensions.Logging.Abstractions/1.0"]!;
-        package[kind] = new JsonObject { [file] = new JsonObject { ["assetType"] = "runtime" } };
+        package[kind] = new JsonObject { [file] = new JsonObject { ["assetType"] = file.Contains("/native/") ? "native" : "runtime" } };
         Assert.Equal([Root + " -> Microsoft.Extensions.Logging.Abstractions -> " + file],
             CoreDependencyGraph.ReadPaths(Project, assets));
     }
