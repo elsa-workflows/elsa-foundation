@@ -94,6 +94,10 @@ Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.InProcess() -> Elsa.Actors.Ownership.IWakeSignal!
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
 Elsa.Actors.Storage.DurableKeyJson
 Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
 Elsa.Actors.Storage.Failure
