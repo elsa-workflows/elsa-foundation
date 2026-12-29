@@ -22,7 +22,6 @@
     <ProjectReference Include="../../../../../src/Runtime/Persistence/Standalone/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../../../../src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj" />
     <ProjectReference Include="../../../../../src/Serving/Elsa.Workflows.Engine.Serving.csproj" />
-    <ProjectReference Include="../../../../Hosting/Testing/Elsa.Workflows.Engine.Hosting.Testing.csproj" />
     <ProjectReference Include="../../../../../../modules/Activities/src/Primitives/Elsa.Activities.Primitives.csproj" />
     <!-- RecordingLogger, for the crash-repair contract's leaked-reference errors (#2251). -->
     <ProjectReference Include="..\..\..\..\..\..\tests\Testing\Elsa.Testing.csproj" />

@@ -7,8 +7,6 @@
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.TestActivities" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Model.Scopes.Checks" />
     <InternalsVisibleTo Include="Elsa.Workflows.Engine.Simulation" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.ProviderTests" />
-    <InternalsVisibleTo Include="Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

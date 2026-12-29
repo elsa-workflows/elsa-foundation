@@ -1,3 +1,6 @@
+using Elsa.Activities;
+using Elsa.Activities.Primitives;
+using Elsa.Activities.Primitives.Activities;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
@@ -12,7 +15,6 @@ using Elsa.Workflows.Runtime.Services.Triggers;
 using Elsa.Workflows.Runtime.Tests.Fixtures;
 using Microsoft.Extensions.Options;
 using Xunit;
-using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
 
@@ -39,6 +41,9 @@ internal static partial class WorkflowActivationCrashRepairContract
     private const string RowName = "crash-contract-row";
     internal static readonly DateTimeOffset Now = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly string SlotId = WorkflowActivationSlotIdentity.Create(DefinitionId, SlotName);
+
+    /// <summary>The activities the engine maps <see cref="Executable"/> with: those of the primitives module, which has its event.</summary>
+    private static readonly IActivityRegistry Activities = InstallPrimitives();
 
     /// <summary>Every activation a scenario makes, in ordinal order: each projection store is asked about each.</summary>
     private static readonly string[] Activations = ["activation-1", "activation-2", "activation-3"];
@@ -419,15 +424,20 @@ internal static partial class WorkflowActivationCrashRepairContract
     }
 
     /// <summary>
-    /// A workflow the engine maps. It has no trigger, so the engine prepares an empty projection for it; the row every
-    /// activation carries here comes from <see cref="Row"/>.
+    /// A workflow the engine maps: one event that a run waits on and that starts none. It has no trigger, so the engine
+    /// prepares an empty projection for it; the row every activation carries here comes from <see cref="Row"/>.
     /// </summary>
-    private static WorkflowExecutable Executable(string artifactId) => new(
-        new WorkflowExecutableIdentity(artifactId, DefinitionId, "version-1", "1.0.0", $"sha256:{artifactId}"),
-        WriteLine(NodeId, Literal("text", artifactId)),
-        Now,
-        new Dictionary<string, string>(),
-        IncidentStrategyBuiltIns.FaultReference);
+    private static IActivityRegistry InstallPrimitives()
+    {
+        var services = new ServiceCollection();
+        new ActivitiesPrimitivesFeature().ConfigureServices(services);
+        var installed = services.BuildServiceProvider();
+        return new EngineActivityRegistry(installed.GetServices<ActivityRegistration>(), [], installed);
+    }
+
+    private static WorkflowExecutable Executable(string artifactId) => RuntimeEventExecutableTestFixture.Create(
+        new WorkflowExecutableIdentity(artifactId, DefinitionId, "version-1", "1.0.0", $"sha256:{artifactId}"), NodeId, "crash-contract", Now,
+        Activities.All.Single(activity => activity.Descriptor.Type == Event.ActivityType).Descriptor.Version);
 
     /// <summary>
     /// The one row of an activation's trigger-binding projection, so that every scenario also holds the stores to moving
@@ -485,7 +495,7 @@ internal static partial class WorkflowActivationCrashRepairContract
                 stores.Schedules,
                 triggerObservers: observer is null ? null : [observer])
             {
-                ActivityRegistry = FixtureActivityRegistry(EngineHostCapabilities.All)
+                ActivityRegistry = Activities
             };
         }
 
