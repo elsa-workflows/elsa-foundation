@@ -149,6 +149,38 @@ public class Outside;
                 self.assertEqual(1, len(problems(source(path, declaration), previous)))
         self.assertEqual(1, len(problems({SAMPLE + "Rotate.cs": "public delegate void Rotate();"})))
 
+    def test_a_surviving_declaration_at_its_git_destination_keeps_its_history(self):
+        before = SAMPLE + "Models/Order.cs"
+        after = SAMPLE + "Management/Order.cs"
+        copy = OTHER + "Models/Order.cs"
+        files = {**PROJECT, **source("Management/Order.cs", "record Order;"),
+                 OTHER + "New.csproj": "<Project />", copy: "namespace New.Models; record Order;"}
+        item, = changes(Layout(self.legacy), Layout(files), {after: before})
+        self.assertEqual(copy, item.path)
+
+    def test_splitting_a_file_with_the_old_namespace_reports_just_the_mismatch(self):
+        before = Layout({**PROJECT, **source("Models/Order.cs", "record Order; record Item;")})
+        files = {**self.legacy, OTHER + "New.csproj": "<Project />",
+                 OTHER + "Models/Item.cs": "namespace Elsa.Sample.Models; record Item;"}
+        item, = changes(before, Layout(files), {})
+        self.assertEqual(("namespace", "Item"), (item.rule, item.subject))
+
+    def test_a_nested_type_and_its_enclosing_type_identify_one_subject(self):
+        old = source("Models/Orders.cs", "class First<T> { record State; } class Second;")
+        new = source("Models/Orders.cs", "class First<T> {} class Second { record State; }")
+        item, = changes(Layout({**PROJECT, **old}), Layout({**PROJECT, **new}), {})
+        self.assertEqual("Second.State", item.subject)
+
+    def test_real_template_and_migration_capabilities_are_reviewed(self):
+        for root, path in (("modules/Workflows/src/Design/Api", "Endpoints/Templates/Create/Endpoint.cs"),
+                           ("foundation/Persistence/tests/EntityFrameworkCore/Migrations/Tests", "Example.cs")):
+            with self.subTest(root=root):
+                files = {root + "/Sample.csproj": "<Project />", root + "/" + path: "namespace Wrong; record Example;"}
+                self.assertIn("namespace", [item.rule for item in findings(Layout(files))])
+        ignored = ["modules/Integrations/templates/example/src/Example.cs", SAMPLE + "Migrations/20261227092136_Initial.cs",
+                   SAMPLE + "Migrations/WorkflowModelSnapshot.cs"]
+        self.assertEqual([], problems({path: "namespace Wrong;" for path in ignored}))
+
     def test_ambiguous_partial_declarations_do_not_transfer_history_without_a_move(self):
         first = source("Models/First.cs", "partial class Order;")
         second = source("Models/Second.cs", "partial class Order;")
@@ -266,6 +298,12 @@ class SliceTests(unittest.TestCase):
         head = {**self.slices, **source("Orders/Ship/ShipOrder.cs", using="using Elsa.Sample.Orders.Bill;")}
         self.assertEqual([f"This slice uses the slice {SAMPLE}Orders/Bill. Move what both need to {SAMPLE}Orders."], problems(head))
         self.assertEqual([], problems(head, base=head))
+
+    def test_renaming_a_file_preserves_an_unchanged_import(self):
+        before = SAMPLE + "Orders/Ship/Shipment.cs"
+        after = SAMPLE + "Orders/Ship/Delivery.cs"
+        text = "using Elsa.Sample.Orders.Bill;\nnamespace Elsa.Sample.Orders.Ship; class Shipment;"
+        self.assertEqual([], problems({**self.slices, after: text}, {**self.slices, before: text}, {after: before}))
 
     def test_code_above_the_slices_may_use_them(self):
         self.assertEqual([], problems({**self.slices, **source("Orders/Orders.cs", using="using Elsa.Sample.Orders.Bill;")}))

@@ -21,7 +21,6 @@ TYPE_FOLDERS = {"Models", "Services", "Contracts", "Helpers", "Extensions", "Req
 NAMESPACE = re.compile(r"\bnamespace\s+([\w.]+)\s*([;{])", re.MULTILINE)
 USING = re.compile(r"^using\s+(?:static\s+)?([\w.]+);", re.MULTILINE)
 
-INTERFACE = re.compile(r"^[ \t]*(?:public|internal)\s+(?:partial\s+)?interface\s+(I[A-Z]\w*)", re.MULTILINE)
 TYPE = re.compile(
     r"(?:^|(?<=[;{}\]]))[ \t]*"
     r"(?P<modifiers>(?:(?:public|internal|file|private|protected|sealed|abstract|static|partial|readonly|ref|unsafe|new)\s+)*)"
@@ -64,26 +63,45 @@ class Finding:
     @property
     def identity(self) -> tuple[str, str, str]:
         # A move can change the owning assembly without changing what is wrong.
-        return self.rule, self.subject, self.observed
+        return self.rule, "" if self.rule == "sibling-import" else self.subject, self.observed
 
 
 def is_backend_file(path: str) -> bool:
+    if not path.endswith(".cs") or path.endswith((".Designer.cs", ".g.cs")):
+        return False
     parts = PurePosixPath(path).parts
-    return (parts[0] in {"foundation", "engine", "modules"}
-            and ("src" in parts or "tests" in parts) and "studio" not in parts
-            and "Migrations" not in parts and "Templates" not in parts
-            and path.endswith(".cs") and not path.endswith((".Designer.cs", ".g.cs")))
+    root = 1 if parts[0] == "engine" else 2
+    if parts[0] not in {"engine", "foundation", "modules"} or len(parts) <= root or parts[root] not in {"src", "tests"}:
+        return False
+    # Migrations tests and the workflow Templates capability are ordinary source.
+    return not ("Migrations" in parts and re.match(r"\d{14}_|.*ModelSnapshot\.cs$", parts[-1]))
 
 
-def declarations(source: str) -> Iterator[tuple[str, str]]:
-    """Each declaration belongs to its enclosing namespace blocks, or the file-scoped namespace."""
+@dataclass(frozen=True)
+class Declaration:
+    namespace: str
+    name: str
+    contract: str | None = None
+
+
+def declarations(source: str) -> Iterator[Declaration]:
+    """Qualify nested declarations with their containing types, including generic arity."""
     scopes = [(match.end(), block_end(source, match.end() - 1) if match[2] == "{" else len(source), match[1])
               for match in NAMESPACE.finditer(source)]
+    containers = []
     for match in TYPE.finditer(source):
         namespace = ".".join(name for start, end, name in scopes if start <= match.start("kind") < end)
+        while containers and containers[-1][0] <= match.start("kind"):
+            containers.pop()
         parameters = match["parameters"]
         arity = "<" + "," * parameters.count(",") + ">" if parameters else ""
-        yield namespace, match["name"] + arity
+        name = match["name"] + arity
+        qualified = ".".join([parent for _, parent in containers] + [name])
+        exposed = {"public", "internal"}.intersection(match["modifiers"].split())
+        contract = match["kind"] == "interface" and exposed and re.match(r"I[A-Z]", name)
+        yield Declaration(namespace, qualified, match["name"] if contract else None)
+        if source[match.end():match.end() + 1] == "{":
+            containers.append((block_end(source, match.end()), name))
 
 
 class Layout:
@@ -103,20 +121,23 @@ class Layout:
         self.unresolved = {}
         self.subjects = {}
         self.declarations = defaultdict(list)
-        self.symbols = defaultdict(list)
+        self.symbols = {}
         for path, source in self.sources.items():
             projects = next((folders[folder] for folder in PurePosixPath(path).parents if folder in folders), [])
             self.owners[path] = projects[0] if len(projects) == 1 else None
             if len(projects) != 1:
                 self.unresolved[path] = ", ".join(str(project.path) for project in projects) or "No enclosing project"
             self.subjects[path] = tuple(declarations(source))
-            for namespace, name in self.subjects[path]:
-                owner = self.owners[path]
-                # Index the part below the root so a split can move a capability to another project.
-                if owner and (namespace == owner.root or namespace.startswith(owner.root + ".")):
-                    namespace = namespace[len(owner.root):]
-                self.declarations[namespace, name].append(path)
-                self.symbols[path, name].append((namespace, name))
+            owner = self.owners[path]
+            for subject in self.subjects[path]:
+                keys = [(subject.namespace, subject.name)]
+                if owner and (subject.namespace == owner.root or subject.namespace.startswith(owner.root + ".")):
+                    keys.append(("~" + subject.namespace[len(owner.root):], subject.name))
+                # Multiple declarations with the same name in one file are ambiguous for a split.
+                identity = path, subject.name
+                self.symbols[identity] = keys if identity not in self.symbols else []
+                for key in keys:
+                    self.declarations[key].append(path)
 
         production = {path: source for path, source in self.sources.items() if is_production(path)}
         self.subtypes = subtypes(production)
@@ -181,8 +202,9 @@ def check_source(layout: Layout, path: str) -> Iterator[Finding]:
             subjects = layout.subjects[path]
             if not subjects:
                 namespace = NAMESPACE.search(layout.sources[path])
-                subjects = [(namespace[1] if namespace else "", PurePosixPath(path).stem)]
-            for actual, name in subjects:
+                subjects = [Declaration(namespace[1] if namespace else "", PurePosixPath(path).stem)]
+            for subject in subjects:
+                actual, name = subject.namespace, subject.name
                 if groups and groups[0] in TYPE_FOLDERS:
                     yield Finding(path, "root-group", owner, name, groups[0],
                                   f"Move {name} under its capability. Keep {groups[0]}/ local to that capability if useful.")
@@ -200,30 +222,40 @@ def check_source(layout: Layout, path: str) -> Iterator[Finding]:
             if used in siblings and siblings[used] != folder:
                 yield Finding(path, "sibling-import", owner, PurePosixPath(path).stem, used,
                               f"This slice uses the slice {siblings[used]}. Move what both need to {folder.parent}.")
-    for name in INTERFACE.findall(source):
-        if not layout.earns_its_place(name, path):
-            yield Finding(path, "interface", owner, name, name,
+    for subject in layout.subjects[path]:
+        if (name := subject.contract) and not layout.earns_its_place(name, path):
+            yield Finding(path, "interface", owner, subject.name, name,
                           f"{name} has at most one implementation, in its own project, and is in no "
                           "EXTENSION_POINTS.md. Use the class itself.")
+
+
+def split_origin(base: Layout, head: Layout, destinations: dict[str, str], item: Finding) -> str | None:
+    """Try exact, then project-relative identity. A surviving declaration retains its own history."""
+    for key in head.symbols.get((item.path, item.subject), []):
+        paths = base.declarations.get(key, [])
+        if not paths:
+            continue
+        if len(paths) != 1 or len(head.declarations[key]) != 1:
+            return None
+        original = paths[0]
+        if (original, item.subject) in head.symbols or (destinations.get(original), item.subject) in head.symbols:
+            return None
+        return original
+    return None
 
 
 def changes(base: Layout, head: Layout, moved: dict[str, str]) -> list[Finding]:
     """Pair each previous finding at most once. Never give a copy its source's history."""
     prior = Counter((item.path, item.identity) for item in findings(base))
+    destinations = {old: new for new, old in moved.items()}
     result = []
     for item in findings(head):
         previous = moved.get(item.path, item.path)
-        if previous != item.path and previous in head.sources:
+        if previous in head.sources:
             previous = item.path
         key = previous, item.identity
-        if not prior[key]:
-            # Git tracks file moves. A single declaration can also leave a multi-type file.
-            symbols = head.symbols.get((item.path, item.subject), [])
-            if len(symbols) == 1:
-                symbol = symbols[0]
-                old = base.declarations.get(symbol, [])
-                if len(old) == 1 and len(head.declarations[symbol]) == 1 and (old[0], item.subject) not in head.symbols:
-                    key = old[0], item.identity
+        if not prior[key] and (origin := split_origin(base, head, destinations, item)):
+            key = origin, item.identity
         if prior[key]:
             prior[key] -= 1
         else:
