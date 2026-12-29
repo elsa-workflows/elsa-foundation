@@ -591,6 +591,61 @@
       }
     },
     {
+      "activityTypeKey": "Elsa.EvaluateDecision",
+      "version": "4.0.0-dev",
+      "category": "Decisions",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Decision",
+          "name": "Decision",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": "decision-version",
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Inputs",
+          "name": "Inputs",
+          "type": "Elsa.Decisions.Core.DecisionValue",
+          "collectionKind": "Dictionary",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": {},
+          "defaultSyntax": "Object",
+          "uiSpecifications": null
+        },
+        {
+          "key": "OperationBudget",
+          "name": "OperationBudget",
+          "type": "Int32",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": 1000000,
+          "defaultSyntax": "Literal",
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": true,
+        "ports": [
+          "Done",
+          "NoMatch",
+          "Refused"
+        ],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
       "activityTypeKey": "Elsa.Event",
       "version": "4.0.0-dev",
       "category": "Primitives",
@@ -2104,6 +2159,1386 @@
           "name": "Lines",
           "type": "String",
           "collectionKind": "List",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.CreateEvent",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Attendees",
+          "name": "Attendees",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Body",
+          "name": "Body",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "End",
+          "name": "End",
+          "type": "DateTimeOffset",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Location",
+          "name": "Location",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Start",
+          "name": "Start",
+          "type": "DateTimeOffset",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Subject",
+          "name": "Subject",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "TimeZone",
+          "name": "TimeZone",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.DownloadFile",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "DriveId",
+          "name": "DriveId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ItemId",
+          "name": "ItemId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ItemPath",
+          "name": "ItemPath",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.GetUser",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.ListEvents",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "EndDateTime",
+          "name": "EndDateTime",
+          "type": "DateTimeOffset",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "MaxItems",
+          "name": "MaxItems",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "StartDateTime",
+          "name": "StartDateTime",
+          "type": "DateTimeOffset",
+          "collectionKind": "Single",
+          "isRequired": true,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Top",
+          "name": "Top",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.ListMessages",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Filter",
+          "name": "Filter",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Folder",
+          "name": "Folder",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "MaxItems",
+          "name": "MaxItems",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Top",
+          "name": "Top",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.PostTeamsChannelMessage",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Attachments",
+          "name": "Attachments",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ChannelId",
+          "name": "ChannelId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Content",
+          "name": "Content",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ContentType",
+          "name": "ContentType",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "TeamId",
+          "name": "TeamId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.SendMail",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Bcc",
+          "name": "Bcc",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Body",
+          "name": "Body",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "BodyType",
+          "name": "BodyType",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Cc",
+          "name": "Cc",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "SaveToSentItems",
+          "name": "SaveToSentItems",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Subject",
+          "name": "Subject",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "To",
+          "name": "To",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Microsoft365.UploadFile",
+      "version": "1.0.0",
+      "category": "Microsoft365",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "ConflictBehavior",
+          "name": "ConflictBehavior",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Content",
+          "name": "Content",
+          "type": "Byte",
+          "collectionKind": "Array",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "DriveId",
+          "name": "DriveId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "FileName",
+          "name": "FileName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "GraphBaseUrl",
+          "name": "GraphBaseUrl",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ItemPath",
+          "name": "ItemPath",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UserId",
+          "name": "UserId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.AddReaction",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "EmojiName",
+          "name": "EmojiName",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Ts",
+          "name": "Ts",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.ListChannels",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "ExcludeArchived",
+          "name": "ExcludeArchived",
+          "type": "Boolean",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Limit",
+          "name": "Limit",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "MaxPages",
+          "name": "MaxPages",
+          "type": "Int32?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Types",
+          "name": "Types",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.LookupChannel",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "ChannelId",
+          "name": "ChannelId",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.LookupUserByEmail",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Email",
+          "name": "Email",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.ReplyInThread",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Blocks",
+          "name": "Blocks",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "ReplyBroadcast",
+          "name": "ReplyBroadcast",
+          "type": "Boolean?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Text",
+          "name": "Text",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ThreadTs",
+          "name": "ThreadTs",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.SendMessage",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Blocks",
+          "name": "Blocks",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Text",
+          "name": "Text",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UnfurlLinks",
+          "name": "UnfurlLinks",
+          "type": "Boolean?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "UnfurlMedia",
+          "name": "UnfurlMedia",
+          "type": "Boolean?",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.UpdateMessage",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Blocks",
+          "name": "Blocks",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Text",
+          "name": "Text",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Ts",
+          "name": "Ts",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        }
+      ],
+      "outputs": [],
+      "outcomes": {
+        "declared": false,
+        "ports": [],
+        "dynamic": null
+      },
+      "structure": null
+    },
+    {
+      "activityTypeKey": "Slack.UploadFile",
+      "version": "1.0.0",
+      "category": "Slack",
+      "executionType": "Action",
+      "inputs": [
+        {
+          "key": "Channel",
+          "name": "Channel",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Connection",
+          "name": "Connection",
+          "type": "Elsa.Activities.ConnectionReference",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": "connection-picker",
+          "defaultValue": null,
+          "defaultSyntax": "Connection",
+          "uiSpecifications": null
+        },
+        {
+          "key": "Content",
+          "name": "Content",
+          "type": "Byte",
+          "collectionKind": "Array",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Filename",
+          "name": "Filename",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": false,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "InitialComment",
+          "name": "InitialComment",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "ThreadTs",
+          "name": "ThreadTs",
+          "type": "String",
+          "collectionKind": "Single",
+          "isRequired": false,
+          "isNullable": true,
+          "uiHint": null,
+          "defaultValue": null,
+          "defaultSyntax": null,
+          "uiSpecifications": null
+        },
+        {
+          "key": "Title",
+          "name": "Title",
+          "type": "String",
+          "collectionKind": "Single",
           "isRequired": false,
           "isNullable": true,
           "uiHint": null,

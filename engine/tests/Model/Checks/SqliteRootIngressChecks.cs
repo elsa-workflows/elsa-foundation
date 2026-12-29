@@ -61,7 +61,7 @@ internal static class SqliteRootIngressChecks
                 sends.Count(result => result.Outcome == ActorCore.AdmissionOutcome.Duplicate) == 5 &&
                 sends.All(result => result.Actor == root),
                 "a pending creator accepts exact-reference sends and records one occurrence for duplicate concurrent sends");
-            var initial = await db.Messages.AsNoTracking().Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope).SingleAsync(token);
+            var initial = await db.Messages.AsNoTracking().Where(row => row.InboxScope == InboxKey.OccurrenceScope).SingleAsync(token);
             var decoded = DirectRows.Decode(initial, root.Id);
             Require(decoded is { Id: "send", Kind: "advance", Due: 0, TargetCreation: 1 } &&
                 decoded.Payload == Payload && initial.KeepUntil > 0 && initial.Seq > creatorRow.Seq,
@@ -75,7 +75,7 @@ internal static class SqliteRootIngressChecks
             await db.Database.ExecuteSqlRawAsync("""UPDATE "elsa_engine_direct_receipt" SET "Until" = 0""", token);
             Require(await SendAsync("send") is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                 "an expired direct receipt admits a new occurrence");
-            var directKeys = await db.Messages.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope)
+            var directKeys = await db.Messages.Where(row => row.InboxScope == InboxKey.OccurrenceScope)
                 .OrderBy(row => row.Seq).Select(row => row.Id).ToListAsync(token);
             Require(directKeys.Count == 2 && directKeys[0] == initial.Id && directKeys[1] != initial.Id,
                 "the new occurrence has a distinct stored identity");

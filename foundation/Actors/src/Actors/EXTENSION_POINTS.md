@@ -45,6 +45,27 @@ partition. It counts a death only when requested.
 - [`EfStore`](../../../../engine/src/Persistence/EntityFrameworkCore/EfStore.NodeLease.cs) supplies
   relational ownership for the embedded and server stores.
 
+### Wake signals
+
+[`IWakeSignal`](Ownership/IWakeSignal.cs) *(Feature contract — Elsa.Actors)* lets a provider
+notify a partition owner after a write commits. The runtime listens for hints and keeps polling.
+A hint can be lost or repeated, so receiving one never proves that a message exists.
+
+```csharp
+void Send(InstanceRef actor);
+void Listen(Action<InstanceRef> woken);
+```
+
+[`PartitionRuntime`](../../../../engine/src/Elsa.Workflows.Engine/Partitions/PartitionRuntime.cs)
+defaults to `IWakeSignal.InProcess()` from `Elsa.Actors`. Each signal calls its own listeners
+synchronously and reaches only this process. Cross-process hints need a transport.
+In Elsa 4.0, only providers in this repository can connect a transport to the runtime.
+The interface is experimental and requires opting in to `ELSAEXP001`.
+For protected root starts, [server hosting](../../../../engine/src/Persistence/Server/ServerHosting.cs)
+uses [node signals](../../../../engine/src/Persistence/Server/NodeSignals.cs) when the reply relay
+supports them and [PostgreSQL notifications](../../../../engine/src/Persistence/EntityFrameworkCore/PostgresWakeSignal.cs)
+otherwise. Both transports use the default signal for local delivery.
+
 ## Implementable contributor interfaces
 
 The runtime exposes no contributor interfaces. See the [actor contracts](../Core/EXTENSION_POINTS.md#implementable-contributor-interfaces)

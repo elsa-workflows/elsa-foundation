@@ -1,0 +1,56 @@
+elsa_agent_sources_copies.Content
+  $.allowContinuity: boolean
+  $.inputs[].allowNull: boolean
+  $.inputs[].constraints: any
+  $.inputs[].default: any
+  $.inputs[].key: string
+  $.inputs[].name: string
+  $.inputs[].required: boolean
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.instructions: string
+  $.limits.maximumModelCalls: integer
+  $.limits.maximumOutputTokens: integer
+  $.limits.timeoutMilliseconds: integer
+  $.model.connectionName: string
+  $.model.modelId: string
+  $.model.providerKey: string
+  $.results[].allowNull: boolean
+  $.results[].constraints: any
+  $.results[].default: any
+  $.results[].key: string
+  $.results[].name: string
+  $.results[].required: boolean
+  $.results[].type.alias: string
+  $.results[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.results[].type.element: the same as $.results[].type
+  $.settings: any
+elsa_agent_sources_snapshots.Content
+  $.allowContinuity: boolean
+  $.inputs[].allowNull: boolean
+  $.inputs[].constraints: any
+  $.inputs[].default: any
+  $.inputs[].key: string
+  $.inputs[].name: string
+  $.inputs[].required: boolean
+  $.inputs[].type.alias: string
+  $.inputs[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.inputs[].type.element: the same as $.inputs[].type
+  $.instructions: string
+  $.limits.maximumModelCalls: integer
+  $.limits.maximumOutputTokens: integer
+  $.limits.timeoutMilliseconds: integer
+  $.model.connectionName: string
+  $.model.modelId: string
+  $.model.providerKey: string
+  $.results[].allowNull: boolean
+  $.results[].constraints: any
+  $.results[].default: any
+  $.results[].key: string
+  $.results[].name: string
+  $.results[].required: boolean
+  $.results[].type.alias: string
+  $.results[].type.collectionKind: string {Single, Array, List, HashSet, Dictionary}
+  $.results[].type.element: the same as $.results[].type
+  $.settings: any

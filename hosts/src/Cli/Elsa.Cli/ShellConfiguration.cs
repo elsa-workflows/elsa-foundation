@@ -5,7 +5,7 @@ namespace Elsa.Cli;
 
 /// <summary>
 /// The host's shell feature configuration, read the way the host itself reads it:
-/// <c>shells.json</c> in the <c>--host</c> directory, then <c>shells.&lt;environment&gt;.json</c> layered on
+/// <c>shells.json</c> (<see cref="HostSettingsFiles.Shells"/>), then <c>shells.&lt;environment&gt;.json</c> layered on
 /// top when that file exists, through the same JSON configuration providers a host composes at startup.
 /// </summary>
 /// <remarks>
@@ -66,18 +66,17 @@ public sealed class ShellConfiguration
         ArgumentException.ThrowIfNullOrWhiteSpace(hostDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(environment);
 
-        var basePath = Path.Join(hostDirectory, BaseFileName);
-        var overlayPath = Path.Join(hostDirectory, OverlayFileName(environment));
-        if (!File.Exists(basePath) && !File.Exists(overlayPath))
+        var files = HostSettingsFiles.Shells(hostDirectory, environment);
+        if (!files.Any(File.Exists))
             return null;
 
         IConfigurationRoot configuration;
         try
         {
-            configuration = new ConfigurationBuilder()
-                .AddJsonFile(basePath, optional: true, reloadOnChange: false)
-                .AddJsonFile(overlayPath, optional: true, reloadOnChange: false)
-                .Build();
+            var builder = new ConfigurationBuilder();
+            foreach (var file in files)
+                builder.AddJsonFile(file, optional: true, reloadOnChange: false);
+            configuration = builder.Build();
         }
         // The provider reports a malformed document without quoting its contents, and a duplicated key by
         // key path alone, so neither message can carry a configured value.
@@ -88,7 +87,7 @@ public sealed class ShellConfiguration
                 $"The host's shell configuration beside '{hostDirectory}' could not be read: {failure.Message}");
         }
 
-        var hostProvider = NonBlank(configuration[HostProviderKey]) ?? NonBlank(HostAppSettingsValue.Read(hostDirectory, environment, HostProviderKey));
+        var hostProvider = NonBlank(HostConfigurationValue.Read(hostDirectory, environment, HostProviderKey));
         var shells = configuration.GetSection(ShellsSection).GetChildren().ToArray();
         return new(
             [.. shells.Select(shell => shell.Key)],

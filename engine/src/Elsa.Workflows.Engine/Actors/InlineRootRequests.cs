@@ -41,7 +41,7 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
     private readonly object _gate = new();
     private CommitGroup? _commitGroup;
     private readonly ActorCore.BoundScope? _additionalScope;
-    private sealed record Owner(IInlineRootStore Store, Worker Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
+    private sealed record Owner(IInlineRootStore Store, InlineStartOwner Worker, Action<InstanceRef> Wake, HeldRootRequests? Replies);
     private readonly List<Owner> _owners = [];
     private int _nextCommitOwner;
     private bool _closed;
@@ -113,11 +113,11 @@ public sealed class InlineRootRequests(ActorCore.BoundScope scope, string actorT
         get { lock (_gate) return _owners.Sum(owner => owner.Worker.Resident); }
     }
 
-    internal void Attach(IInlineRootStore store, Worker worker, Action<InstanceRef> wake, HeldRootRequests? replies = null)
+    internal void Attach(IInlineRootStore store, InlineStartOwner worker, Action<InstanceRef> wake, HeldRootRequests? replies = null)
     {
         lock (_gate)
         {
-            if (_closed || _owners.Count >= CommitOwners || _owners.Exists(owner => ReferenceEquals(owner.Worker, worker)))
+            if (_closed || _owners.Count >= CommitOwners || _owners.Exists(owner => owner.Worker.SameWorkerAs(worker)))
                 throw new InvalidOperationException("The local start edge received an unexpected owner attachment.");
             _owners.Add(new(store, worker, wake, replies));
         }

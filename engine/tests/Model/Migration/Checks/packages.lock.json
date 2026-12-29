@@ -688,8 +688,8 @@
       "elsa.workflows.engine.persistence.inmemory.testing": {
         "type": "Project",
         "dependencies": {
-          "Elsa.Workflows.Engine": "[4.0.0-dev, )",
-          "Elsa.Workflows.Engine.Core": "[4.0.0-dev, )"
+          "Elsa.Actors.Core": "[4.0.0-dev, )",
+          "Elsa.Workflows.Engine": "[4.0.0-dev, )"
         }
       },
       "elsa.workflows.engine.persistence.schema.entityframeworkcore": {

@@ -83,7 +83,7 @@ internal static partial class SqliteHostLifetimeChecks
                 RootSelection.OpenPark(cursor, view.Selection, scope.Tenant, actor.Id) == new FoundationParkMark(2, view.Park!.At) &&
                 inbox.Items.Where(input => input.Id != "held-before-park").ToArray() is
                     [{ Id: "fail", State: ActorCore.DeliveryState.Consumed }, { Id: "arrival", State: ActorCore.DeliveryState.Arrived }] &&
-                heldInput is { Done: false, InboxScope: InboxKey.FoundationOccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
+                heldInput is { Done: false, InboxScope: InboxKey.OccurrenceScope, KeepUntil: > 0 } && heldInput.ReplyTo == pending.Address &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {parked.Actor.Id} AND "Kind" = 'ordinary'
                         AND "Done" AND "KeptBy" = {(short)ParkKeepReason.Arrived} AND "Payload" = {payload}) AS "Value"

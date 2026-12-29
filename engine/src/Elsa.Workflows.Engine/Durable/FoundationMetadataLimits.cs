@@ -1,4 +1,5 @@
 using System.Text;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -13,8 +14,6 @@ internal static class FoundationMetadataLimits
     internal const int KindBytes = 256;
     internal const int TargetBytes = NameBytes + 70;
     internal const int SenderBytes = NameBytes + 160;
-    /// <summary>The most characters in the id of an activity in a run. Playback uses it as a key.</summary>
-    internal const int ActivityIdLength = 64;
     /// <summary>
     /// The id of a message that the engine issues: an actor's id, a name and what tells two messages apart. The in-memory store
     /// needs all of it, since an actor's id holds the caller's key there. A database keeps a digest, so its ids fit in 512.

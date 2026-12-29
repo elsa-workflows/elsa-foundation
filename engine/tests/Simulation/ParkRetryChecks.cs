@@ -307,7 +307,7 @@ internal static class ParkRetryChecks
         var (store, _, first) = await fixture.ActivateAsync();
         await using var owner = first;
         var parked = (await fixture.StartParkedAsync(owner, "legacy-retry", "timer"))!;
-        var origin = CreationProtocol.Origin(parked.Row.Id, parked.Row.Creation);
+        var origin = CreationAddress.Origin(parked.Row.Id, parked.Row.Creation);
         var legacy = store.MessageHandle("legacy-timer");
         var key = InboxKey.Issued(origin + "#" + legacy);
         var envelope = new Message(legacy, new(parked.Row.Id), "observation", "legacy timer", parked.Row.Id,

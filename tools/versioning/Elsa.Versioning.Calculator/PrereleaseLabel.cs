@@ -6,7 +6,8 @@ namespace Elsa.Versioning.Calculator;
 /// The prerelease label a packed package carries (spec 150 FR-008). A build from <c>main</c> carries
 /// <c>ElsaPrereleaseLabel</c> from <c>VersionLines.props</c> at the commit being built: <c>preview</c>, with no counter,
 /// while the lines are unreleased, and no label once that property is empty. A build from any other branch carries
-/// <c>branch-&lt;name&gt;</c> instead, which no build from <c>main</c> can produce.
+/// <c>branch-&lt;name&gt;</c> instead, which no build from <c>main</c> can produce, and a fix of an earlier preview, on the
+/// branch <c>preview-fix/4001.1</c>, carries <c>fix.4001.1</c>.
 /// </summary>
 /// <remarks>
 /// <para>The branch's name is made into a label in these steps, in order:</para>
@@ -26,6 +27,12 @@ namespace Elsa.Versioning.Calculator;
 /// branch build never outranks the <c>main</c> build of the same number. Two branches whose names differ only in the
 /// characters these steps fold together share a label; the label scopes a build to its branch, not to its commit.
 /// </para>
+/// <para>
+/// A fix's packages are published, so their order matters to whoever restores with a version range. The fix of
+/// <c>4.0.40-preview</c> is <c>4.0.41-fix.4001.1</c>: above the preview it fixes, and below <c>4.0.41-preview</c>, which
+/// <c>main</c> publishes once it changes the package. Its numbers are identifiers of their own, so the tenth fix sorts
+/// above the second.
+/// </para>
 /// </remarks>
 public static partial class PrereleaseLabel
 {
@@ -40,6 +47,9 @@ public static partial class PrereleaseLabel
 
     /// <summary>The most characters of a branch's name a label keeps.</summary>
     public const int MaxBranchLength = 40;
+
+    /// <summary>Leads the name of a branch that fixes an earlier preview; the preview's number and the fix's follow it.</summary>
+    public const string PreviewFixBranchPrefix = "preview-fix/";
 
     private const string FullRefPrefix = "refs/heads/";
 
@@ -58,6 +68,12 @@ public static partial class PrereleaseLabel
         if (name == MainBranch)
             return mainLabel.Length > 0 ? mainLabel : null;
 
+        if (name.StartsWith(PreviewFixBranchPrefix, StringComparison.Ordinal))
+            return PreviewFixNumber().Match(name[PreviewFixBranchPrefix.Length..]) is { Success: true } number
+                ? $"fix.{number.Value}"
+                : throw new InvalidOperationException(
+                    $"The branch '{name}' names no fix. Name it after the preview and the number of the fix, such as {PreviewFixBranchPrefix}4001.1.");
+
         var folded = NonAlphanumeric().Replace(name.ToLowerInvariant(), "-").Trim('-');
         var kept = folded[..Math.Min(folded.Length, MaxBranchLength)].TrimEnd('-');
         if (kept.Length == 0)
@@ -68,6 +84,9 @@ public static partial class PrereleaseLabel
 
     [GeneratedRegex("^[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*$", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
+
+    [GeneratedRegex(@"^[1-9][0-9]*\.[1-9][0-9]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PreviewFixNumber();
 
     [GeneratedRegex("[^a-z0-9]+", RegexOptions.CultureInvariant)]
     private static partial Regex NonAlphanumeric();

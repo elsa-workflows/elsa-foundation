@@ -159,7 +159,7 @@ internal sealed class EngineActivationCoordinator(
                 return noOp;
         }
 
-        // A retained publication still needs to reopen on its original host and remain adoptable on a capable host.
+        // A retained publication still needs to reopen on its original host.
         // Apply the capability check only to a new slot activation, before minting its reference or staging projections.
         var (publishStarts, refusedStart) = CheckTriggerIndexes(workflow, slotId);
         if (refusedStart is not null && CanRefreshPeerPublications && authority is IWorkflowActivationSnapshot snapshot)
@@ -816,7 +816,7 @@ internal sealed class EngineActivationCoordinator(
     {
         try
         {
-            // The shared switch owns reservations, schedule claims and Event adoption. A peer only reads them.
+            // The shared switch owns reservations, schedule claims and event publications. A peer only reads them.
             if (!(await ProjectionStatesAsync(slot.ActivationId, cancellationToken)).All(state => state == WorkflowActivationProjectionState.Active))
                 return null;
 
@@ -916,7 +916,6 @@ internal sealed class EngineActivationCoordinator(
     private async ValueTask<(WorkflowActivationSlot Slot, WorkflowActivationResult? Unserved)> CheckServingAsync(WorkflowActivationSlot slot, CancellationToken cancellationToken)
     {
         var activationId = slot.ActiveActivationId!;
-        var adoption = serving.Capabilities.Schedules ? activationSwitch as IWorkflowScheduleAdoption : null;
         try
         {
             var states = await ProjectionStatesAsync(activationId, cancellationToken);
@@ -934,25 +933,15 @@ internal sealed class EngineActivationCoordinator(
             var served = serving.Find(slot.SlotId);
             var servesHere = served is not null && served.ActivationId == activationId && served.Revision == slot.Revision &&
                 serving.Registry.Contains(served.Workflow.Id);
-            RestorePlan? restore = null;
-            if (!servesHere)
-            {
-                (restore, var refusal) = await PlanRestoreAsync(slot, cancellationToken);
-                if (refusal is not null) return (slot, refusal);
-            }
-            if (!servesHere && adoption is not null)
-            {
-                var claims = ScheduleClaims(restore!.Serving, restore.Identity, activationId, restore.Source.CreatedAt);
-                if (claims.Length > 0 && !await adoption.TryAdoptSchedulesAsync(slot, restore.Source, claims, cancellationToken))
-                    return await ScheduleAdoptionMovedAsync(slot, cancellationToken);
-            }
             if (servesHere)
             {
                 await ApplyTriggerIndexesAsync(cancellationToken);
                 if (publication is not null) await NotifyServingAsync(slot, served!.Workflow.Id);
                 return (slot, await ApplyEventPublicationAsync(slot, publication, cancellationToken));
             }
-            await ServeAsync(restore!.Serving, slot.Revision, cancellationToken, restoredSource: restore.Source, publication: publication);
+            var (restore, refusal) = await PlanRestoreAsync(slot, cancellationToken);
+            if (restore is null) return (slot, refusal);
+            await ServeAsync(restore.Serving, slot.Revision, cancellationToken, restoredSource: restore.Source, publication: publication);
             logger?.LogInformation("Activation {ActivationId} of definition {DefinitionId} slot {SlotName} serves on this host again",
                 activationId, slot.WorkflowDefinitionId, slot.SlotName);
             if (publication is not null) await NotifyServingAsync(slot, restore.Identity.ArtifactId);
@@ -1000,14 +989,6 @@ internal sealed class EngineActivationCoordinator(
         {
             return (null, NotServingFailure(slot, refused.Message, WorkflowActivationStep.ServingCheck));
         }
-    }
-
-    private async ValueTask<(WorkflowActivationSlot Slot, WorkflowActivationResult? Unserved)> ScheduleAdoptionMovedAsync(
-        WorkflowActivationSlot slot, CancellationToken token)
-    {
-        var current = await authority.FindAsync(slot.WorkflowDefinitionId, slot.SlotName, token) ?? EmptySlot(slot.WorkflowDefinitionId, slot.SlotName);
-        return current.ActiveActivationId is null && serving.Find(current.SlotId) is null ? (current, null) :
-            (current, NotServingFailure(current, "its publication authority changed during schedule adoption. Retry against the current publication."));
     }
 
     /// <summary>
@@ -1098,7 +1079,7 @@ internal sealed class EngineActivationCoordinator(
 
     private async ValueTask<WorkflowTriggerBinding[]> ReadPublicationClaimsAsync(string activationId, CancellationToken cancellationToken)
     {
-        return (await triggerBindingStore.ListAllByActivationAsync(activationId, cancellationToken))
+        return (await triggerBindingStore.ListByActivationAsync(activationId, cancellationToken))
             .Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly).ToArray();
     }
 

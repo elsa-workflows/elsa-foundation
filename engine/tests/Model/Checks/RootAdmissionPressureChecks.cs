@@ -111,10 +111,9 @@ internal static class RootAdmissionPressureChecks
                 await blockedDb.Database.ExecuteSqlInterpolatedAsync($"""
                     SELECT 1 FROM "elsa_engine_actor" WHERE "Reference" = {live.Id} FOR UPDATE
                     """, token);
-                var first = CallAsync(target, "stalled-send", "work");
-                await CheckConcurrentBusyAsync(target, "busy-held-send", "work", first);
+                var waiting = await CheckConcurrentBusyAsync(target, "work");
                 await blockerWrite.RollbackAsync(token);
-                Check(await first is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the first caller observes pressure after its checkpoint is free");
+                Check(await waiting is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the waiting caller observes pressure after its checkpoint is free");
             }
             else
             {
@@ -122,14 +121,13 @@ internal static class RootAdmissionPressureChecks
                     { DataSource = path, Pooling = false }.ToString());
                 await writer.OpenAsync(token);
                 await using var blockerWrite = writer.BeginTransaction(deferred: false);
-                var first = CallAsync(Start("serve"), "stalled-start", ActorCore.Kinds.Start);
-                await CheckConcurrentBusyAsync(Start("serve"), "busy-held-start", ActorCore.Kinds.Start, first);
+                var waiting = await CheckConcurrentBusyAsync(Start("serve"), ActorCore.Kinds.Start);
                 var duplicate = await Task.Run(async () => await ingress.SendAsync(scope, Start("hold"), "withhold", ActorCore.Kinds.Start,
                     cancellationToken: token), token).WaitAsync(TimeSpan.FromSeconds(2), token);
                 Check(duplicate is { Outcome: ActorCore.AdmissionOutcome.Duplicate, Actor: { } existing } && existing == blocker,
-                    "an established start replays while the first SQLite held admission still waits for the writer");
+                    "an established start replays while the other SQLite held admission still waits for the writer");
                 await blockerWrite.RollbackAsync(token);
-                Check(await first is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the first SQLite caller observes pressure after the writer is free");
+                Check(await waiting is { RefusalReason: ActorCore.RefusalReason.InboxFull }, "the waiting SQLite caller observes pressure after the writer is free");
             }
 
             using (pressure.Begin(scope.Tenant, RootAdmissionKind.Input))
@@ -216,17 +214,16 @@ internal static class RootAdmissionPressureChecks
                 ingress.RequestAsync(scope, destination, id, kind, null, null,
                     new(null, DateTimeOffset.UtcNow.AddSeconds(10).ToUnixTimeMilliseconds()), token).AsTask();
 
-            async Task CheckConcurrentBusyAsync(ActorCore.Target destination, string id, string kind, Task<ActorCore.Reply> first)
+            // Either caller can take the only slot. The one that has it waits for the database lock and is returned.
+            async Task<Task<ActorCore.Reply>> CheckConcurrentBusyAsync(ActorCore.Target destination, string kind)
             {
-                await UntilAsync(() =>
-                {
-                    if (first.IsCompleted) throw new InvalidOperationException("The first held admission must still be waiting.");
-                    using var observe = pressure.Begin(scope.Tenant, RootAdmissionKind.Input);
-                    return Task.FromResult(observe.IsBusy);
-                });
-                var refusal = await CallAsync(destination, id, kind).WaitAsync(TimeSpan.FromSeconds(2), token);
-                Check(refusal is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: not null } && !first.IsCompleted,
-                    "a second held caller returns NodeBusy while the first admission waits on a physical database lock");
+                var one = CallAsync(destination, "held-one", kind);
+                var two = CallAsync(destination, "held-two", kind);
+                var refused = await Task.WhenAny(one, two).WaitAsync(TimeSpan.FromSeconds(2), token);
+                var waiting = refused == one ? two : one;
+                Check(await refused is { RefusalReason: ActorCore.RefusalReason.NodeBusy, RetryAfter: not null } && !waiting.IsCompleted,
+                    "one held caller returns NodeBusy while the other waits on a physical database lock");
+                return waiting;
             }
 
             async Task UntilAsync(Func<Task<bool>> condition)

@@ -28,6 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\..\..\modules\Activities\src\Design\Persistence\EntityFrameworkCore\Elsa.Activities.Design.Persistence.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\engine\src\Hosting\Elsa.Workflows.Engine.Hosting.csproj" />
     <ProjectReference Include="..\..\..\..\..\..\engine\src\Persistence\Schema\EntityFrameworkCore\Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\Cluster\src\EntityFrameworkCore\Elsa.Cluster.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\..\..\..\DataProtection\src\EntityFrameworkCore\Elsa.Foundation.DataProtection.EntityFrameworkCore.csproj" />
@@ -45,6 +46,10 @@
     <ProjectReference Include="..\..\..\..\..\..\engine\src\Runtime\Persistence\Standalone\EntityFrameworkCore\Elsa.Workflows.Runtime.Persistence.Standalone.EntityFrameworkCore.csproj" />
     <!-- Include the real dependency closure of Publishing EF's shell feature for tooling composition tests. -->
     <ProjectReference Include="..\..\..\..\..\..\modules\Workflows\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\modules\Connections\src\Elsa.Connections\Elsa.Connections.csproj" />
+    <ProjectReference Include="..\..\..\..\..\..\modules\Http\src\Elsa.Activities.Http\Elsa.Activities.Http.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Expressions\src\Elsa.Expressions\Elsa.Expressions.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Serialization\src\SystemText\Elsa.Serialization.SystemText.csproj" />
     <ProjectReference Include="..\..\..\..\..\Events\src\Elsa.Events\Elsa.Events.csproj" />
     <ProjectReference Include="..\..\..\..\..\Api\src\Capabilities\Elsa.Api.Capabilities\Elsa.Api.Capabilities.csproj" />
     <ProjectReference Include="..\..\..\..\..\Tasks\src\Elsa.Tasks\Elsa.Tasks.csproj" />

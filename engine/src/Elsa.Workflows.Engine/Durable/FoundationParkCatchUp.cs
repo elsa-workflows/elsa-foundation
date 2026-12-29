@@ -91,7 +91,7 @@ internal sealed partial class InMemoryStore
             throw new StoreException(Failure.Definite, "The catch-up ticket would exceed the turn's send limit.");
 
         var suffix = restoring ? "0001" : "keep";
-        var origin = CreationProtocol.Origin(row.Id, row.Creation);
+        var origin = CreationAddress.Origin(row.Id, row.Creation);
         var first = InboxKey.Issued(FormattableString.Invariant($"{origin}#{row.Revision}.{suffix}"));
         var ticket = new ParkCatchUpTicket(FoundationEventIdentity.CatchUpId(first), 0, CatchUpEntitlement(keeping.Tenant!, now));
         return new(rows, CatchUpMessage(first.Id, row.Id, row.Creation, ticket));

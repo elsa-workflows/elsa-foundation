@@ -31,7 +31,7 @@ public sealed partial class EfStore
         {
             if (turn.Row is not { Retired: false, Creation: 1 } row || turn.FoundationRootOperator is not null ||
                 turn.OpensPark || tickets.Count is 0 or > FoundationMetadataLimits.MaxTurnSends) throw RootShape();
-            var origin = CreationProtocol.Origin(root.Actor, row.Creation);
+            var origin = CreationAddress.Origin(root.Actor, row.Creation);
             var previousOrdinal = -1;
             foreach (var ticket in tickets)
             {

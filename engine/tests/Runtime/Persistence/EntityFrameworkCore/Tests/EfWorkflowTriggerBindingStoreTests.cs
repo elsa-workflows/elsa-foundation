@@ -129,22 +129,21 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         var second = Binding("b", "activation-a", "hash-b");
         await store.PrepareActivationAsync("activation-a", [first, second]);
         Assert.Equal(new[] { first.TriggerBindingId, second.TriggerBindingId }.Order(StringComparer.Ordinal),
-            (await store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("activation-a"))).Items.Select(x => x.TriggerBindingId));
-        Assert.Empty((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a"))).Items);
+            (await store.ListByActivationAsync("activation-a")).Select(x => x.TriggerBindingId));
+        Assert.All(await store.ListByActivationAsync("activation-a"), binding => Assert.False(binding.IsActive));
         await store.ActivateAsync("activation-a", null);
-        Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a"))).Items);
+        Assert.All(await store.ListByActivationAsync("activation-a"), binding => Assert.True(binding.IsActive));
         await store.DeleteByActivationAsync("activation-a");
-        Assert.Empty((await store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("activation-a"))).Items);
+        Assert.Empty(await store.ListByActivationAsync("activation-a"));
 
         var other = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-b"));
         await other.PrepareActivationAsync("activation-a", [first]);
-        await other.ActivateAsync("activation-a", null);
-        Assert.Empty((await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event"))).Items);
-        Assert.Single((await other.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event"))).Items);
+        Assert.Empty(await store.ListByActivationAsync("activation-a"));
+        Assert.Single(await other.ListByActivationAsync("activation-a"));
     }
 
     [Fact]
-    public async Task Listing_bindings_seeks_the_index_of_what_it_lists_by()
+    public async Task Listing_an_activation_reads_every_batch_through_its_index()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -153,19 +152,16 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
 
-        await AssertSeeks("StimulusLookupKey", () => store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a")));
-        await AssertSeeks("StimulusTypeLookupKey", () => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event")));
-        await AssertSeeks("ArtifactIdHash", () => store.ListByArtifactAsync(new WorkflowTriggerBindingArtifactPageQuery("artifact-a")));
-        await AssertSeeks("ActivationIdHash", () => store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("activation-a")));
+        await store.PrepareActivationAsync("activation-a",
+            Enumerable.Range(0, 300).Select(index => Binding($"{index}", "activation-a", $"hash-{index}")).ToArray());
+        plans.Lines.Clear();
 
-        async Task AssertSeeks(string column, Func<ValueTask<WorkflowTriggerBindingPage>> list)
-        {
-            plans.Lines.Clear();
-            await list();
-            var reads = plans.Lines.Where(line => line.StartsWith("SEARCH", StringComparison.Ordinal) || line.StartsWith("SCAN", StringComparison.Ordinal)).ToArray();
-            Assert.NotEmpty(reads);
-            Assert.All(reads, line => Assert.Contains($"{column}=?", line, StringComparison.Ordinal));
-        }
+        var bindings = await store.ListByActivationAsync("activation-a");
+
+        Assert.Equal(300, bindings.Select(binding => binding.TriggerBindingId).Distinct().Count());
+        var reads = plans.Lines.Where(line => line.StartsWith("SEARCH", StringComparison.Ordinal) || line.StartsWith("SCAN", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(reads);
+        Assert.All(reads, line => Assert.Contains("ActivationIdHash=?", line, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -184,24 +180,18 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Continuation_is_query_bound_and_projection_corruption_fails_closed()
+    public async Task A_binding_row_that_differs_from_its_content_fails_closed()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        await store.PrepareActivationAsync("activation-a", [Binding("a", "activation-a", "hash-a"), Binding("b", "activation-a", "hash-b")]);
-        await store.ActivateAsync("activation-a", null);
-        var page = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1));
-        Assert.NotNull(page.NextContinuationToken);
-        var next = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1, page.NextContinuationToken));
-        Assert.Single(next.Items);
-        await Assert.ThrowsAsync<ArgumentException>(() => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Other", 1, page.NextContinuationToken)).AsTask());
+        await store.PrepareActivationAsync("activation-a", [Binding("a", "activation-a", "hash-a")]);
         var row = await context.WorkflowTriggerBindings.FirstAsync();
         row.StimulusLookupKey = "corrupt";
         await context.SaveChangesAsync();
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event")).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.ListByActivationAsync("activation-a").AsTask());
     }
 
     [Fact]
@@ -224,7 +214,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         context.ChangeTracker.Clear();
 
         var skew = await Assert.ThrowsAsync<EfSchemaVersionSkewException>(
-            () => store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event")).AsTask());
+            () => store.ListByActivationAsync("activation-skew").AsTask());
         Assert.Equal("RuntimeTriggerBinding", skew.Family);
         Assert.Equal("2", skew.Found);
         Assert.Equal(RuntimeTriggerBindingEfModule.SchemaVersion, skew.Expected);
@@ -296,8 +286,8 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await store.ActivateAsync("old", null);
         await store.PrepareActivationAsync("new", [Binding("new", "new", "new-hash", "artifact-new")]);
         await store.ActivateAsync("new", "old");
-        Assert.Empty((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "old-hash"))).Items);
-        Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "new-hash"))).Items);
+        Assert.False(Assert.Single(await store.ListByActivationAsync("old")).IsActive);
+        Assert.True(Assert.Single(await store.ListByActivationAsync("new")).IsActive);
     }
 
     /// <summary>
@@ -331,7 +321,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.Empty(contextB.ChangeTracker.Entries());
         Assert.Equal(switched, await Revisions(contextA));
         Assert.Equal(WorkflowActivationProjectionState.Active, await storeB.FindActivationStateAsync("activation-cas"));
-        Assert.True((await storeA.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "cas-hash"))).Items.Single().IsActive);
+        Assert.True(Assert.Single(await storeA.ListByActivationAsync("activation-cas")).IsActive);
 
         static async Task<(long State, long Row)> Revisions(RuntimeDbContext context) => (
             (await context.WorkflowTriggerBindingProjectionStates.AsNoTracking().SingleAsync()).Revision,

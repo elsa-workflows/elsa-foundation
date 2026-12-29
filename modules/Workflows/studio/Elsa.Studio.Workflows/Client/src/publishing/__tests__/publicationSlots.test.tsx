@@ -10,7 +10,7 @@ import {
   type PublicationReviewState,
   type PublicationVersionSelection
 } from "../publicationReview";
-import type { ActivityCatalogItem, WorkflowDraft } from "../../workflow-model/workflowTypes";
+import type { WorkflowDraft } from "../../workflow-model/workflowTypes";
 import {
   foreignSlotOwner,
   importedActivationSlot,
@@ -32,10 +32,7 @@ afterEach(() => {
 describe("publication channel UX", () => {
   it("starts with the proposed version and compact change summary, with all three disclosures collapsed", () => {
     const container = render(review({
-      proposedVersion: "2.0.0",
-      preflight: preflight({
-        triggers: [{ change: "added", key: "http:orders", cardinality: "exclusive" }]
-      })
+      proposedVersion: "2.0.0"
     }));
     expect(container.querySelector("h3")?.textContent).toBe("Publish workflow");
     expect(container.querySelector(".wf-publication-header p")?.textContent).toBe("Update the published workflow with your latest changes.");
@@ -49,7 +46,7 @@ describe("publication channel UX", () => {
     expect(container.querySelector("select[aria-label='Publication channel']")?.closest(".studio-disclosure-fold")).toBe(options);
     expect(container.querySelector(".wf-publication-baseline")?.closest(".studio-disclosure-fold")).toBe(changes);
     expect(text(container)).toContain("Version 2.0.0");
-    expect(container.querySelector(".wf-publication-change-summary")?.textContent).toBe("Changes: 1 activity · 1 trigger");
+    expect(container.querySelector(".wf-publication-change-summary")?.textContent).toBe("Changes: 1 activity");
     expect(container.querySelector("#publication-review-status")?.getAttribute("data-visible")).toBe("false");
     expect(button(container, "Cancel").getAttribute("data-variant")).toBe("default");
     expect(button(container, "Publish").getAttribute("data-variant")).toBe("primary");
@@ -66,8 +63,7 @@ describe("publication channel UX", () => {
   it("keeps technical evidence in its own collapsed top-level disclosure", () => {
     const container = render(review({
       preflight: preflight({
-        policyRevision: 7,
-        claims: [{ key: "http:orders", cardinality: "exclusive" }]
+        policyRevision: 7
       })
     }));
 
@@ -77,8 +73,7 @@ describe("publication channel UX", () => {
     expect(technical.parentElement?.closest(".studio-disclosure-fold")).toBeNull();
     expect(technical.textContent).toContain("Policy");
     expect(technical.textContent).toContain("host · revision 7");
-    expect(technical.textContent).toContain("http:orders (exclusive)");
-    expect(changes.textContent).not.toContain("http:orders");
+    expect(changes.textContent).not.toContain("Policy");
   });
 
   it("shows grouped conflict counts while publication identifiers stay in Technical details", () => {
@@ -88,8 +83,6 @@ describe("publication channel UX", () => {
       proposedVersion: "2.0.0",
       preflight: preflight({
         canActivate: false,
-        claims: [{ key: triggerKey, cardinality: "exclusive" }],
-        triggers: [{ change: "added", key: triggerKey, cardinality: "exclusive" }],
         conflicts: [
           { key: triggerKey, cardinality: "exclusive", publicationId, slotName: "default" },
           { key: triggerKey, cardinality: "exclusive", publicationId: `${publicationId}-other`, slotName: "default" }
@@ -104,8 +97,7 @@ describe("publication channel UX", () => {
     expect(conflictAlert.textContent).toContain("Trigger conflict");
     expect(conflictAlert.querySelector(".wf-publication-selection")?.textContent).toBe(triggerKey);
     expect(conflictAlert.textContent).not.toContain(publicationId);
-    expect(container.querySelector(".wf-publication-change-summary")?.textContent).toBe("Changes: 1 activity · 1 trigger");
-    expect(changes.textContent).toContain("1 added");
+    expect(container.querySelector(".wf-publication-change-summary")?.textContent).toBe("Changes: 1 activity");
     expect(changes.textContent).not.toContain(triggerKey);
     expect(changes.textContent).not.toContain(publicationId);
     expect(technical.dataset.open).toBe("false");
@@ -155,49 +147,12 @@ describe("publication channel UX", () => {
     expect(conflictAlert.textContent).not.toContain("GET /orders/{id}");
   });
 
-  it.each([
-    ["missing", undefined],
-    ["stale", publicationPreflight({ slotName: "blue" })]
-  ] as const)("does not present local trigger differences as authoritative when preflight is %s", (_state, preflightValue) => {
-    const container = render(reviewWithLocalTrigger({ preflight: preflightValue }));
-    const summaryLines = [...container.querySelectorAll<HTMLElement>(".wf-publication-change-summary")]
-      .map(line => line.textContent);
-    const changes = summary(container, "Review changes")!.parentElement!;
-    const triggerRow = [...changes.querySelectorAll("dt")].find(term => term.textContent === "Triggers");
+  it("says that publishing checks HTTP routes, and claims nothing about triggers itself", () => {
+    const container = render(review());
 
-    expect(summaryLines).toEqual(["Changes: 1 activity", "Trigger changes have not been checked."]);
-    expect(triggerRow?.nextElementSibling?.textContent).toBe("Not checked");
-  });
-
-  it("shows matching-preflight trigger counts when the target has no comparable design baseline", () => {
-    const container = render(reviewWithLocalTrigger({
-      policy: { defaultAction: "replace", defaultSlotName: "imported", source: "host" },
-      slots: [withoutPublication(importedActivationSlot())],
-      intent: { action: "replace", slotName: "imported" },
-      preflight: publicationPreflight({
-        slotName: "imported",
-        triggers: [{ change: "added", key: "http:orders", cardinality: "exclusive" }]
-      })
-    }));
-    const summaryLines = [...container.querySelectorAll<HTMLElement>(".wf-publication-change-summary")]
-      .map(line => line.textContent);
-
-    expect(summaryLines).toContain("Trigger changes: 1 added");
-    expect(summaryLines[0]).toContain("Not compared: imported is occupied by an activation from artifact-reconciliation (orders-bundle)");
-  });
-
-  it("does not count retained-only preflight triggers as changes", () => {
-    const container = render(reviewWithLocalTrigger({
-      preflight: publicationPreflight({
-        triggers: [{ change: "retained", key: "http:orders", cardinality: "exclusive" }]
-      })
-    }));
-    const compactSummary = container.querySelector<HTMLElement>(".wf-publication-change-summary")!;
-    const changes = summary(container, "Review changes")!.parentElement!;
-    const triggerRow = [...changes.querySelectorAll("dt")].find(term => term.textContent === "Triggers");
-
-    expect(compactSummary.textContent).toBe("Changes: 1 activity");
-    expect(triggerRow?.nextElementSibling?.textContent).toBe("1 retained");
+    expect(summary(container, "Review changes")!.parentElement!.textContent)
+      .toContain("Publishing checks whether an HTTP route is already in use. This review does not.");
+    expect(text(container)).not.toMatch(/trigger (changes|claims)/i);
   });
 
   it("lists existing channels and exposes a distinct create-new path", () => {
@@ -826,19 +781,6 @@ function review(overrides: Partial<PublicationReviewState> = {}): PublicationRev
   return state;
 }
 
-function reviewWithLocalTrigger(overrides: Partial<PublicationReviewState> = {}): PublicationReviewState {
-  const state = review(overrides);
-  state.catalog = [localTrigger];
-  state.triggerActivityVersionIds = [localTrigger.activityVersionId];
-  state.draftSnapshot.state.rootActivity = {
-    nodeId: "trigger-root",
-    activityVersionId: localTrigger.activityVersionId,
-    inputs: [],
-    outputs: []
-  };
-  return state;
-}
-
 function draft(): WorkflowDraft {
   return {
     id: "draft-1",
@@ -885,14 +827,3 @@ function setInput(input: HTMLInputElement, value: string) {
 function text(container: HTMLElement) {
   return container.textContent ?? "";
 }
-
-const localTrigger = {
-  activityVersionId: "test-http-trigger-v1",
-  activityTypeKey: "Test.HttpTrigger",
-  version: "1.0.0",
-  category: "Triggers",
-  displayName: "HTTP Trigger",
-  executionType: "Trigger",
-  inputs: [],
-  outputs: []
-} satisfies ActivityCatalogItem;

@@ -57,7 +57,7 @@ internal sealed partial class DeliveryTransaction
         var partition = new InstanceRef(root.Id).Partition;
         return await store.Engine.Set<StoredMessage>()
             .Where(message => message.Target == root.Id && message.Partition == partition && !message.Done && message.ReplyTo != null &&
-                message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id.StartsWith(OperatorEnvelope.OccurrencePrefix))
+                message.InboxScope == InboxKey.OccurrenceScope && message.Id.StartsWith(OperatorEnvelope.OccurrencePrefix))
             .Select(message => message.Seq).Take(limit).CountAsync(token) == limit;
     }
 

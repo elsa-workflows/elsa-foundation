@@ -21,8 +21,8 @@ using Declared = Elsa.Activities;
 namespace Elsa.Workflows.Engine.Hosting.Tests;
 
 /// <summary>
-/// Spec 1208 on an engine host: the run half of the removed core's outcome tests, against the outcomes a step selects in
-/// a flowchart. acme.check-stock asks a partner whether an item exists.
+/// Spec 1208 on an engine host: the outcomes a step selects in a flowchart. acme.check-stock asks a partner whether an
+/// item exists.
 /// </summary>
 public sealed class ExplicitOutcomesEngineTests
 {

@@ -5,10 +5,10 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 // One local owner endpoint. The worker's grant keeps its own identity and lifetime across owner changes.
 internal sealed class QualifiedWorkerResults
 {
-    private sealed record Attachment(EfStore Store, Worker Owner, Watchdog Watchdog, Action<int> WakeLocal);
+    private sealed record Attachment(EfStore Store, WorkerResultOwner Owner, Watchdog Watchdog, Action<int> WakeLocal);
     private Attachment? _attachment;
 
-    internal void Attach(EfStore store, Worker owner, Watchdog watchdog, Action<int> wakeLocal)
+    internal void Attach(EfStore store, WorkerResultOwner owner, Watchdog watchdog, Action<int> wakeLocal)
     {
         if (Interlocked.CompareExchange(ref _attachment, new(store, owner, watchdog, wakeLocal), null) is not null)
             throw new InvalidOperationException("The qualified result endpoint already has a workflow owner.");

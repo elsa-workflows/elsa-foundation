@@ -40,7 +40,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
         CancellationToken token)
     {
         var parent = received.Root;
-        var reminders = received.Keys.Where(key => key.Scope == InboxKey.FoundationOccurrenceScope &&
+        var reminders = received.Keys.Where(key => key.Scope == InboxKey.OccurrenceScope &&
             key.Id.StartsWith(ChildCascadePrefix(parent.Reference), StringComparison.Ordinal)).ToArray();
         if (reminders.Length == 0) return true;
         if (reminders is not [var reminder] || received is not { ChildReference: { } reference, ChildHandle: { } handle }) return false;
@@ -111,7 +111,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
 
     private void Send(Message message, string header) => _messages.Add(new()
     {
-        Id = message.InboxKey.Id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = message.Target.Id, Partition = message.Target.Partition,
+        Id = message.InboxKey.Id, InboxScope = InboxKey.OccurrenceScope, Target = message.Target.Id, Partition = message.Target.Partition,
         Kind = message.Kind, Start = header, Sender = message.Sender
     });
 
@@ -128,7 +128,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
     /// <summary>Lets the workflow continue at <paramref name="cursor"/> in its next transaction.</summary>
     private void Remind(WorkerRoot parent, long revision, int cursor) => _messages.Add(new()
     {
-        Id = ChildCascadeKey(parent.Reference, revision, cursor), InboxScope = InboxKey.FoundationOccurrenceScope, Target = parent.Actor,
+        Id = ChildCascadeKey(parent.Reference, revision, cursor), InboxScope = InboxKey.OccurrenceScope, Target = parent.Actor,
         Partition = parent.Partition, Kind = Kinds.Cascade, Start = RootChildCascadeWire, Sender = parent.Actor
     });
 
@@ -145,7 +145,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
         {
             var child = children[ordinal - jobs.Length];
             var id = handle(FormattableString.Invariant(
-                $"cascade:{CreationProtocol.Origin(parent.Actor, 1)}#cascade-child:{cascade.Revision}:{ordinal}"));
+                $"cascade:{CreationAddress.Origin(parent.Actor, 1)}#cascade-child:{cascade.Revision}:{ordinal}"));
             ends.Add(new(id, new(child.Id), Kinds.Terminate, Sender: parent.Actor, TargetCreation: 1, SenderCreation: 1)
                 { StorageId = ChildOccurrence(reference(parent.Tenant, child), id) });
         }

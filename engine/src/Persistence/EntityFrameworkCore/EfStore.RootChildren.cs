@@ -65,7 +65,7 @@ public sealed partial class EfStore
                 if (!message.ActorAuthored || !FoundationSelfSend.IsHandle(message.Id) ||
                     !(FoundationMetadataLimits.IsOrdinaryKind(message.Kind) || message.Kind == Kinds.Terminate && message.Payload is null) ||
                     message.Due is not null || message.TargetCreation != 1 || message.Sender != root.Actor || message.SenderCreation != 1 ||
-                    message.InboxKey != InboxKey.Issued(CreationProtocol.Origin(root.Actor, 1) + "#" + message.Id))
+                    message.InboxKey != InboxKey.Issued(CreationAddress.Origin(root.Actor, 1) + "#" + message.Id))
                     throw RootShape();
                 var child = new CreationAddress(message.Target.Id, 1);
                 inputs.Add(message with { StorageId = ChildOccurrence(reference(root.Tenant, child), message.Id) });
@@ -156,7 +156,7 @@ public sealed partial class EfStore
         };
     }
 
-    private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope &&
+    private static bool IsChildOccurrence(WorkerRoot root, InboxKey key) => key.Scope == InboxKey.OccurrenceScope &&
         key.Id.StartsWith(root.Reference + "/child/", StringComparison.Ordinal);
 
     internal static string ChildOccurrence(string reference, string id) =>
@@ -186,7 +186,7 @@ public sealed partial class EfStore
     private static Message DecodeRootChildInput(MessageEntity row, string reference)
     {
         var stored = DurableKeyJson.Read<StoredChildInput>(row.Start![RootChildInputPrefix.Length..]);
-        if (row.InboxScope != InboxKey.FoundationOccurrenceScope || row.Kind != stored.Kind ||
+        if (row.InboxScope != InboxKey.OccurrenceScope || row.Kind != stored.Kind ||
             !(FoundationMetadataLimits.IsOrdinaryKind(stored.Kind) || stored.Kind == Kinds.Terminate && stored.Payload is null) ||
             !FoundationSelfSend.IsHandle(stored.Id) ||
             row.Sender is null || row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null ||
@@ -194,7 +194,7 @@ public sealed partial class EfStore
             throw new StoreException(Failure.Definite, "Invalid child input.");
         return (new Message(stored.Id, new(row.Target), stored.Kind, stored.Payload, row.Sender, TargetCreation: 1, SenderCreation: 1)
             { ActorAuthored = stored.Kind != Kinds.Terminate, FoundationRootChildInput = true, StorageId = row.Id })
-            .WithInboxScope(InboxKey.FoundationOccurrenceScope);
+            .WithInboxScope(InboxKey.OccurrenceScope);
     }
 
     private static bool IsStoredRootChildNotice(string? header) =>
@@ -204,15 +204,15 @@ public sealed partial class EfStore
     {
         var stored = DurableKeyJson.Read<StoredChildNotice>(row.Start![RootChildNoticePrefix.Length..]);
         var notice = DurableKeyJson.Read<FoundationChildNotice>(stored.Payload);
-        if (row.InboxScope != InboxKey.FoundationOccurrenceScope || row.Kind != Kinds.ChildFinished || row.Sender != notice.Child ||
+        if (row.InboxScope != InboxKey.OccurrenceScope || row.Kind != Kinds.ChildFinished || row.Sender != notice.Child ||
             row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null || row.Payload is not null ||
             notice.Creation != 1 || notice.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled) ||
             stored.Final != notice.Final || !notice.Final && notice.Status != InstanceStatus.Faulted ||
-            !CreationProtocol.IsTerminalHandle(stored.Id, CreationProtocol.Origin(notice.Child, 1)) ||
+            !CreationProtocol.IsTerminalHandle(stored.Id, CreationAddress.Origin(notice.Child, 1)) ||
             row.Id != ChildOccurrence(reference, stored.Id))
             throw new StoreException(Failure.Definite, "Invalid child notice.");
         return (new Message(stored.Id, new(row.Target), Kinds.ChildFinished, stored.Payload,
             row.Sender, TargetCreation: 1, SenderCreation: 1) { FoundationRootChildNotice = true, StorageId = row.Id })
-            .WithInboxScope(InboxKey.FoundationOccurrenceScope);
+            .WithInboxScope(InboxKey.OccurrenceScope);
     }
 }

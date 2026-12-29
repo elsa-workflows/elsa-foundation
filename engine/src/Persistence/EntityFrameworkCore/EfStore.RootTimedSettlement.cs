@@ -18,10 +18,10 @@ public sealed partial class EfStore
         if (split < 2 || !int.TryParse(key.Id.AsSpan(1, split - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
             length <= 0 || length > key.Id.Length - split - 1) return null;
         var actor = key.Id.Substring(split + 1, length);
-        var prefix = CreationProtocol.Origin(actor, 1) + "#job-deadline:";
+        var prefix = CreationAddress.Origin(actor, 1) + "#job-deadline:";
         return key.Id.StartsWith(prefix, StringComparison.Ordinal) &&
             long.TryParse(key.Id.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var generation) &&
-            key.Id == DurableTurn.FoundationJobDeadlineId(actor, 1, generation) ? actor : null;
+            key.Id == JobDeadline.TimerId(actor, 1, generation) ? actor : null;
     }
 
     internal static Message DecodeRootTimedRow(MessageEntity row)

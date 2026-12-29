@@ -18,9 +18,9 @@ internal sealed class WriteLine : Activity
 }
 
 /// <summary>
-/// The old core's WriteLines: each line on its own, in order, where <see cref="WriteLine"/> writes. Null or empty writes
-/// nothing. A line is a string, or a number or Boolean written as its JSON text, and null is an empty line, as the old
-/// core's list writes it; anything else faults.
+/// Writes each line on its own, in order, where <see cref="WriteLine"/> writes. Null or empty writes
+/// nothing. A line is a string, or a number or Boolean written as its JSON text, and null is an empty line;
+/// anything else faults.
 /// </summary>
 internal sealed class WriteLines : Activity
 {
@@ -40,7 +40,7 @@ internal sealed class WriteLines : Activity
 
 /// <summary>
 /// Ends the nearest enclosing loop (For, ForEach, While, Do): it completes with the Break outcome, and Sequence, If,
-/// Switch and Flowchart pass that outcome up to the loop, as on the old core. Outside a loop it ends what passes it up.
+/// Switch and Flowchart pass that outcome up to the loop. Outside a loop it ends what passes it up.
 /// </summary>
 internal sealed class Break : Activity
 {
@@ -50,7 +50,7 @@ internal sealed class Break : Activity
 }
 
 /// <summary>
-/// The old core's Fault: a deliberate fault with the authored code and message, blank ones taking the defaults, and the
+/// A deliberate fault with the authored code and message, blank ones taking the defaults, and the
 /// optional category and fault type recorded with it as authored.
 /// </summary>
 internal sealed class Fault : Activity
@@ -73,7 +73,7 @@ internal sealed class Fault : Activity
     private static string Coalesce(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 }
 
-/// <summary>The old core's Inline: its result is its <see cref="Expression"/>'s value, evaluated as any input is.</summary>
+/// <summary>The result is the value of its <see cref="Expression"/>, evaluated as any input is.</summary>
 internal sealed class Inline : Activity<JsonNode?>
 {
     [Input] public JsonNode? Expression { get; set; }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Elsa.Actors.Core;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
@@ -112,7 +113,7 @@ internal sealed class WorkflowJournalProjector : IActorJournalProjector
     private static bool IsActivity(JsonElement value) => IsText(value) && FitsKey(value);
 
     private static bool FitsKey(JsonElement value) =>
-        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= FoundationMetadataLimits.ActivityIdLength } id && !id.Contains('\0');
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= KeyLength.Activity } id && !id.Contains('\0');
 
     /// <summary>A number written without a fraction or an exponent, within 64 bits.</summary>
     private static bool IsInteger(JsonElement value, out long number)

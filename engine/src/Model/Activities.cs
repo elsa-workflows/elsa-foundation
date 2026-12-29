@@ -4,8 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace Elsa.Workflows.Engine.Model;
 
-// The ported activities. Semantics follow the Elsa 4 sources the activity map names.
-
 // ---- composites ------------------------------------------------------------------------------------------------------
 
 /// <summary>A composite that a graph Complete in its body can end (<see cref="ExitEffect"/>).</summary>
@@ -22,8 +20,8 @@ internal sealed record GraphState(string Scope)
 }
 
 /// <summary>
-/// The old core's GraphActivity, a placed reusable activity: its body (its one child) runs in a scope that declares its
-/// inputs and, within that, its local variables, and sees nothing outside it, as the old core's closed graph scope: a read
+/// A placed reusable activity: its body (its one child) runs in a scope that declares its
+/// inputs and, within that, its local variables, and sees nothing outside it: a read
 /// of an undeclared name is null and a write of one stays in the body's variables. Its input bindings are read where it is placed. It completes with an outcome its mappings give the body's outcome, or
 /// with the one a Complete in its body names, which ends the rest of the body. Its result is its outputs, read in that
 /// scope as it completes. A nested GraphActivity is its own boundary.
@@ -43,7 +41,7 @@ internal sealed class GraphActivity : CompositeActivity, IExitBoundary
         var inputs = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
         foreach (var input in graph.Inputs)
         {
-            // A bound input is supplied, also when it evaluates to null, as the old core tells a supplied null from absence.
+            // A bound input is supplied, also when it evaluates to null: only an input that is not bound takes its default.
             if (context.Node.Inputs.ContainsKey(input.Name)) inputs[input.Name] = context.Input(input.Name);
             else if (input.Default is { } fallback)     // sees the inputs given so far, nothing outside
             {
@@ -174,7 +172,7 @@ internal sealed class GraphActivity : CompositeActivity, IExitBoundary
             throw new InvalidOperationException($"GraphActivity '{node.Id}' in '{workflow}' declares inputs whose names differ only by case.");
         if (graph.OutcomeMappings.Concat(graph.CompleteOutcomes).Any(p => string.IsNullOrWhiteSpace(p.Key) || string.IsNullOrWhiteSpace(p.Value)))
             throw new InvalidOperationException($"GraphActivity '{node.Id}' in '{workflow}' maps from a blank outcome or key, or to an empty outcome.");
-        // An input bound under a name the boundary does not declare is a mistake, as the old core refuses unknown input keys.
+        // An input bound under a name the boundary does not declare is a mistake.
         if (node.Inputs.Keys.FirstOrDefault(key => !graph.Inputs.Any(i => string.Equals(i.Name, key, StringComparison.OrdinalIgnoreCase))) is { } unknown)
             throw new InvalidOperationException($"GraphActivity '{node.Id}' in '{workflow}' binds '{unknown}', which it does not declare as an input.");
     }

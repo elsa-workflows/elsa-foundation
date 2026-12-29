@@ -57,7 +57,7 @@ public sealed partial class EfStore
         await using var owned = pinnedScope is null ? create() : null;
         var db = pinnedScope ?? owned!;
         var rows = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
-            m.InboxScope == InboxKey.FoundationOccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
+            m.InboxScope == InboxKey.OccurrenceScope && m.EventMatch == null && ids.Contains(m.Id) && !m.Done)
             .OrderBy(m => m.Seq).ToListAsync(token);
         return rows.Count == ids.Length
             ? [.. rows.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer))] : null;
@@ -88,11 +88,11 @@ public sealed partial class EfStore
 
     private static Message DecodeChildCascadeControl(MessageEntity row, string reference)
     {
-        if (row.Kind != Kinds.Cascade || row.Sender != row.Target || row.InboxScope != InboxKey.FoundationOccurrenceScope ||
+        if (row.Kind != Kinds.Cascade || row.Sender != row.Target || row.InboxScope != InboxKey.OccurrenceScope ||
             !row.Id.StartsWith(ChildCascadePrefix(reference), StringComparison.Ordinal) || row.Due != 0 ||
             row.Payload is not null || row.KeepUntil is not null || row.ReplyTo is not null || row.JobGeneration != 0)
             throw new StoreException(Failure.Definite, "Invalid child cascade control.");
         return new Message(row.Id, new(row.Target), Kinds.Cascade, Sender: row.Sender, TargetCreation: 1, SenderCreation: 1)
-            .WithInboxScope(InboxKey.FoundationOccurrenceScope);
+            .WithInboxScope(InboxKey.OccurrenceScope);
     }
 }

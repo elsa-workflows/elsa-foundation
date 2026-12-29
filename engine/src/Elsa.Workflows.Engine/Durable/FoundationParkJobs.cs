@@ -71,7 +71,7 @@ internal sealed partial class InMemoryStore
                 retained.Add(resultKey);
                 var existingTicket = ticket?.Message.Payload is not null ? ticket.Message.Read<JobTicket>() : null;
                 var oldTimer = existingTicket?.Timer;
-                oldTimer ??= DurableTurn.FoundationJobDeadlineId(row.Id, row.Creation, generation);
+                oldTimer ??= JobDeadline.TimerId(row.Id, row.Creation, generation);
                 var oldDeadline = InboxKey.Issued(oldTimer);
 
                 var digest = JobRestartDigest(key);
@@ -189,7 +189,7 @@ internal sealed partial class InMemoryStore
 
     private static string EncodeParkJobRecipe(InstanceRow row, ParkJobRecipe recipe, long generation, out string? timerId)
     {
-        timerId = recipe.Deadline is null ? null : DurableTurn.FoundationJobDeadlineId(row.Id, row.Creation, generation);
+        timerId = recipe.Deadline is null ? null : JobDeadline.TimerId(row.Id, row.Creation, generation);
         return Json.Write(new JobTicket(row.Model, recipe.Key, recipe.Arguments, recipe.Deadline, timerId, recipe.Pool));
     }
 

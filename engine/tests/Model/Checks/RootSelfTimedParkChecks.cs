@@ -56,14 +56,14 @@ internal static class RootSelfTimedParkChecks
                 if (rearm)
                 {
                     var recipes = DurableKeyJson.Read<ActorCore.TimerSpec[]>(starting.State);
-                    var origin = CreationProtocol.Origin(starting.Actor.Id, 1);
+                    var origin = CreationAddress.Origin(starting.Actor.Id, 1);
                     originals = (await TimersAsync(starting.Actor.Id)).Where(row => recipes.Skip(3)
                         .Any(recipe => row.Id == origin + "#" + recipe.Id)).ToArray();
                     Check(originals.Length == 2, "the committed checkpoint retains both timers' original recipes");
                     Check(await SendAsync("drop", "drop", null, null) is { Outcome: ActorCore.AdmissionOutcome.Accepted },
                         "the fixture admits a turn that recalls two timers but retains their waits");
                     await DriveAsync(owner, row => row.Revision > starting.Revision);
-                    var foreign = CreationProtocol.Origin(starting.Actor.Id + "-foreign", 1);
+                    var foreign = CreationAddress.Origin(starting.Actor.Id + "-foreign", 1);
                     probe.ForeignTimer = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, foreign, 1, 0, recipes[3].Due);
                 }
                 parked = await DriveAsync(owner, row => row.Status == InstanceStatus.Faulted);

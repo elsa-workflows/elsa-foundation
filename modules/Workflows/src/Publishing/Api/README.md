@@ -52,8 +52,8 @@ operation:
 
 1. Resolve intent using `explicit request > workflow policy > host policy`. With no override, publishing
    replaces the `default` slot. Side-by-side publication requires an explicit non-default slot.
-2. Compile the candidate and preflight its publication-scoped trigger claims. Exclusive claims (including HTTP
-   routes) conflict with authoritative claims in other slots; FanOut claims may coexist.
+2. Compile the candidate and check the owner of the slot. The engine checks HTTP routes when it activates the
+   candidate, so a preflight on an engine host lists no trigger claims and no route conflicts (#7676).
 3. Prepare inactive trigger-binding and recurring-schedule projections. Prepared rows are not visible to new
    starts, the HTTP route table, or the recurring pump.
 4. Activate the slot with compare-and-swap using its expected revision, then switch the prepared serving
@@ -150,8 +150,8 @@ a new preflight; `OutcomeUnknown` requires receipt reconciliation before choosin
 - Publication records expose pending/failed lifecycle facts. A host must retain them long enough for operational
   diagnosis; HTTP success must not be synthesized while projections are only partially switched.
 - Unpublish and restore use the same revisioned slot lifecycle and projection compensation rules as publish.
-- HTTP route tables are derived from active trigger bindings. Runtime HTTP contributes a neutral trigger-index
-  observer; Publishing does not reference the HTTP or Scheduling modules.
+- The engine reads the HTTP routes from the active publications, through the HTTP module's trigger index; Publishing
+  does not reference the HTTP or Scheduling modules.
 
 ### Problem codes
 

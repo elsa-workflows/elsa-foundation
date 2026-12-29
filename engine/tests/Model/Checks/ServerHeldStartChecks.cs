@@ -430,7 +430,7 @@ internal static class ServerHeldStartChecks
         IProtectedRootStarts starts, ActorCore.BoundScope scope, ActorCore.StartSpec spec, CancellationToken stop)
     {
         var foundation = await ServerHosting.OpenFoundationWithOperatorsAsync(open, actorType, (_, _, _) => true, edge, cancellationToken: stop);
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         List<int> woken = [];
         signal.Listen(target => woken.Add(target.Partition));
         var wake = edge.Wake ?? throw new InvalidOperationException("The held requests carry no wake hint.");

@@ -7,11 +7,11 @@ public sealed partial class EfStore
 {
     // The internal owner supplies its current fence. The worker's grant is independent of that fence.
     // Result recording, releasing the origin slot and remembering the acknowledgement are one commit.
-    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(Worker owner, WorkerJobGrant grant, JobFinished outcome,
+    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(WorkerResultOwner owner, WorkerJobGrant grant, JobFinished outcome,
         TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token) =>
         QueueWorkerJobResultAsync(owner, grant, outcome, ownerLease, receiptRetention, token, out _);
 
-    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(Worker owner, WorkerJobGrant grant, JobFinished outcome,
+    internal Task<WorkerResultDisposition> QueueWorkerJobResultAsync(WorkerResultOwner owner, WorkerJobGrant grant, JobFinished outcome,
         TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token, out bool queued, Watchdog? watchdog = null)
     {
         return owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, CommitAsync, token, out queued);
@@ -22,7 +22,7 @@ public sealed partial class EfStore
                 CommitQualifiedWorkerJobResultAsync(grant, outcome, fence, ownerLease, receiptRetention, watched))).AsTask();
     }
 
-    internal Task<WorkerResultDisposition> QueueStagedWorkerCompletionAsync(Worker owner, WorkerJobGrant grant,
+    internal Task<WorkerResultDisposition> QueueStagedWorkerCompletionAsync(WorkerResultOwner owner, WorkerJobGrant grant,
         TimeSpan ownerLease, TimeSpan receiptRetention, CancellationToken token, out bool queued, Watchdog watchdog) =>
         owner.QueueQualifiedWorkerResultAsync(grant.Job.Partition, RootSelfIssuer, (fence, ct) =>
             watchdog.RunAsync("qualified staged worker result", ct, watched => new ValueTask<QualifiedWorkerResult>(

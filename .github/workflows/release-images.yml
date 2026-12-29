@@ -5,16 +5,17 @@ name: Release images
 #                     the Release workflow publishes those same files.
 #   - from main       a preview, from packages that are already on Feedz. When the images have passed the checks, the
 #                     last job waits for the owner's approval and pushes them under the preview's version, never latest.
+#   - from preview-fix/*  the same, for a fix of an earlier preview.
 
 on:
   workflow_dispatch:
     inputs:
       packages_run_id:
-        description: 'The Packages run: a candidate on a release branch, a published one on main.'
+        description: 'The Packages run: a candidate on a release branch, a published one on main or a preview-fix branch.'
         type: string
         required: true
       studio_run_id:
-        description: 'The Studio Packages run of the same commit: target none on a release branch, feedz-preview on main.'
+        description: 'The Studio Packages run of the same commit: target none on a release branch, feedz-preview on main or a preview-fix branch.'
         type: string
         required: true
 
@@ -25,7 +26,9 @@ permissions:
 jobs:
   source:
     name: Check the package runs and pin the .NET images
-    if: ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
+    if: >-
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && (github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/preview-fix/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -50,7 +53,7 @@ jobs:
               '(.path | split("@")[0]) == $path and .event == "workflow_dispatch" and .head_branch == env.GITHUB_REF_NAME
                 and .head_sha == $commit and .conclusion == "success"' > /dev/null ||
               { echo "::error::Run $1 is not a successful $2 run of $commit on $GITHUB_REF_NAME."; exit 1; }
-            [[ "$GITHUB_REF_NAME" != main ]] ||
+            [[ "$GITHUB_REF_NAME" == release/* ]] ||
               gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" | jq -e \
                 'any(.jobs[]; .name == "Publish to feedz.io" and .conclusion == "success")' > /dev/null ||
               { echo "::error::Run $1 published nothing to Feedz. If no package had changed, see releasing.md, Preview for customers."; exit 1; }
@@ -151,7 +154,7 @@ jobs:
           }
           # Downloads its packages. A candidate's are not published yet; a preview's are on Feedz.
           packages=()
-          [[ "$GITHUB_REF_NAME" == main ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
+          [[ "$GITHUB_REF_NAME" != release/* ]] || packages=(--packages "$RUNNER_TEMP/packages/nuget")
           foundation=$(load elsa-foundation-host)
           python3 tools/docker-profiles/smoke.py "$foundation" --variant foundation --timeout 300 "${packages[@]}"
 
@@ -224,7 +227,7 @@ jobs:
 
   publish_preview:
     name: Publish the preview images
-    if: ${{ github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview-fix/') }}
     needs: [source, join]
     # The owner is this environment's required reviewer.
     environment: release

@@ -1430,7 +1430,7 @@ internal static class ParkKeptChecks
                 {
                     if (!verifyCollisions || opening.FoundationRecoverySubscriptions is null || opening.Row is not { } row) return;
                     var prior = store.Instances[row.Id];
-                    var key = InboxKey.Issued(FormattableString.Invariant($"{CreationProtocol.Origin(row.Id, row.Creation)}#{row.Revision}.0001"));
+                    var key = InboxKey.Issued(FormattableString.Invariant($"{CreationAddress.Origin(row.Id, row.Creation)}#{row.Revision}.0001"));
                     var collision = new Message(key.Id, new(row.Id), "ordinary").AsIssued();
                     CheckCatchUpCollision(store, worker.Fences.Single(), opening, collision,
                         () => store.Instances[row.Id] == prior && store.Subscriptions.Count == 0,
@@ -3095,7 +3095,7 @@ internal static class ParkKeptChecks
             store.Messages.Add(originalDeadline.Message.InboxKey, originalDeadline);
         }
         var parked = store.Instances[row.Id];
-        var alteredDeadline = InboxKey.Issued(DurableTurn.FoundationJobDeadlineId(row.Id, row.Creation + 1, 0));
+        var alteredDeadline = InboxKey.Issued(JobDeadline.TimerId(row.Id, row.Creation + 1, 0));
         if (alterTicket is not null)
         {
             var ticket = store.Messages[key];

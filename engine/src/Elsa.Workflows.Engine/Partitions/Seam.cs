@@ -140,31 +140,3 @@ internal interface INodeLeaseHost
     /// </summary>
     ValueTask<IReadOnlyCollection<int>> PassAsync(CancellationToken cancellationToken = default);
 }
-
-/// <summary>
-/// Hints between nodes, over the runtime's transport: "there may be work for this actor". Pluggable; the built-in
-/// runtime's is <see cref="InProcessWakeSignal"/>. Not durable and not needed for correctness.
-/// </summary>
-internal interface IWakeSignal
-{
-    void Send(InstanceRef actor);
-    void Listen(Action<InstanceRef> woken);
-}
-
-/// <summary>The wake signal of one process: a call to every listener, at once, on the sender's thread.</summary>
-internal sealed class InProcessWakeSignal : IWakeSignal
-{
-    private readonly List<Action<InstanceRef>> _listeners = [];
-
-    public void Send(InstanceRef actor)
-    {
-        Action<InstanceRef>[] listeners;
-        lock (_listeners) listeners = [.. _listeners];
-        foreach (var listener in listeners) listener(actor);
-    }
-
-    public void Listen(Action<InstanceRef> woken)
-    {
-        lock (_listeners) _listeners.Add(woken);
-    }
-}

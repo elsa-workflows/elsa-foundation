@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using StoredNode = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.NodeEntity;
 using StoredPartition = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.PartitionEntity;
 
@@ -31,7 +32,8 @@ public sealed partial class EfStore
             var db = lifetime.Database;
             await using var cover = abort is null ? null : await abort.CoverAsync(db, token);
             db.Database.SetCommandTimeout(Math.Max(1, (int)lease.TotalSeconds));
-            await using var transaction = await Database.BeginAsync(db, readOnly: false, token);
+            var transaction = await Database.BeginAsync(db, readOnly: false, token);
+            await using var ending = new TakeEnding(transaction, abort);
             await using var limit = new LockWaitLimit(db, Database.ResetLockWait);       // ends before the transaction, on its open connection
             if (Database.LimitLockWait(lease) is { } statement) await db.Database.ExecuteSqlRawAsync(statement, token);
             var taken = await take(db, abort, token);
@@ -50,6 +52,19 @@ public sealed partial class EfStore
                 : new StoreException(Failure.Transient, "The take outlasted the lease and its session was ended.", error);
         }
         catch (Exception error) when (error is not StoreException && Classify(error) is { Failure: Failure.Transient } transient) { throw transient; }
+    }
+
+    /// <summary>
+    /// Ends the transaction of a take. When the session is ended while the driver waits for its ROLLBACK, the driver throws, although
+    /// the server rolls back all the same. That error must not replace the one that says why the take failed.
+    /// </summary>
+    private sealed class TakeEnding(IDbContextTransaction transaction, MySqlSessionAbort? abort) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            try { await transaction.DisposeAsync(); }
+            catch (Exception) when (abort is { Aborted: true }) { }
+        }
     }
 
     /// <summary>Undoes the limit of a take on a session that would keep it in the pool. A session that refuses is broken and leaves the pool.</summary>

@@ -41,7 +41,7 @@ internal sealed partial class ActorAdapter
     private static bool IsRootControl(Elsa.Workflows.Engine.Durable.Message message) => message is
     {
         Kind: Elsa.Workflows.Engine.Durable.Kinds.Suspend or Elsa.Workflows.Engine.Durable.Kinds.Resume or Elsa.Workflows.Engine.Durable.Kinds.Terminate or Elsa.Workflows.Engine.Durable.Kinds.Delete,
-        InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1, KeepUntil: not null,
+        InboxScope: Elsa.Actors.Storage.InboxKey.OccurrenceScope, StorageId: not null, TargetCreation: 1, KeepUntil: not null,
         Operator: { Selection: null, RecoverMode: null, RecoverHandles: null },
         Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0, ActorAuthored: false, JobGeneration: 0
     } && (message.Kind == Elsa.Workflows.Engine.Durable.Kinds.Delete
@@ -56,7 +56,7 @@ internal sealed partial class ActorAdapter
 
     private bool IsRootRecover(Elsa.Workflows.Engine.Durable.Message message) => roots is not null && message is
     {
-        Kind: Contract.Kinds.Recover, InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope, StorageId: not null, TargetCreation: 1,
+        Kind: Contract.Kinds.Recover, InboxScope: Elsa.Actors.Storage.InboxKey.OccurrenceScope, StorageId: not null, TargetCreation: 1,
         KeepUntil: not null, ReplyTo: null, Start: null, Payload: null, EventMatch: null, Sender: null, SenderCreation: 0,
         ActorAuthored: false, JobGeneration: 0,
         Operator: { Selection: null, RecoverMode: Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Resume or Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry, RecoverHandles: null, QualifiedTerminal: null,
@@ -318,7 +318,7 @@ internal sealed partial class ActorAdapter
             {
                 if (pending != envelope) return false;
             }
-            else if (Elsa.Workflows.Engine.Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Elsa.Workflows.Engine.Durable.CreationProtocol.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
+            else if (Elsa.Workflows.Engine.Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Elsa.Actors.Addressing.CreationAddress.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
             else return false;
             if (bytes > ParkLimits.MaxRestoreBytes) return false;
         }
@@ -459,7 +459,7 @@ internal sealed partial class ActorAdapter
                     message.Start.Parent is not null && !childStart || message.InboxScope != 0 || message.Kind != Elsa.Workflows.Engine.Durable.Kinds.Start || message.StorageId != "root:" + input.Actor)
                     return "RootDispatchUnavailable";
             }
-            else if (message.InboxScope != Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope || message.StorageId is null ||
+            else if (message.InboxScope != Elsa.Actors.Storage.InboxKey.OccurrenceScope || message.StorageId is null ||
                 message.Kind.StartsWith("engine.", StringComparison.Ordinal))
                 return "RootDispatchUnavailable";
         }
@@ -471,7 +471,7 @@ internal sealed partial class ActorAdapter
         delivery.ReplyRoute is { Tenant: not null } route &&
         Elsa.Workflows.Engine.Durable.ReplyTo.Parse(route.Address) is { Node.Length: > 0, Request: var registration, Deadline: > 0 } &&
         Elsa.Workflows.Engine.Durable.Request.EventRecipientSeparatorIndex(registration, out _) >= 0 &&
-        (delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Event, ProjectedEvent: not null, InboxScope: Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope } ||
+        (delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Event, ProjectedEvent: not null, InboxScope: Elsa.Actors.Storage.InboxKey.OccurrenceScope } ||
             delivery.Message is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Start, FoundationRootBinding: not null, Start: not null, InboxScope: 0 } creator &&
             creator.Id.StartsWith("event/", StringComparison.Ordinal) &&
             Elsa.Workflows.Engine.Durable.FoundationRootCreator.IsGeneratedReference(creator.Id["event/".Length..]));

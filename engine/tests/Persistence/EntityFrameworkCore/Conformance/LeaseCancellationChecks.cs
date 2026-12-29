@@ -21,6 +21,8 @@ internal static class LeaseCancellationChecks
         await beforeOpen.Armed.Task.WaitAsync(Limit);
         await CheckFailureAsync(heartbeat, Failure.Unknown, beforeOpen, heartbeatStarted);
 
+        await using var db = create();
+        await db.Database.ExecuteSqlRawAsync("CREATE TABLE `rollback_work` (`N` INT)");
         var beforeTake = new ThrowingCallback();
         var renewal = new HoldRenewal(beforeTake);
         var take = withInterceptor(renewal).TakeAsync([0], "timed-take", Lease).AsTask();
@@ -31,7 +33,6 @@ internal static class LeaseCancellationChecks
 
         await CheckCallerAsync("heartbeat open", (s, token) => s.NodeHeartbeatAsync("caller-heartbeat", Lease, Lease, token).AsTask());
         await CheckCallerAsync("take open", (s, token) => s.TakeAsync([0], "caller-take", Lease, token).AsTask(), registerLate: true);
-        await using var db = create();
         if (await db.Nodes.AnyAsync() || await db.Partitions.AnyAsync(row => row.Owner != null))
             throw new InvalidOperationException("An expired operation left a renewal or partition owner.");
         var resumed = await store.TakeAsync([0], "fresh-take", Lease).AsTask().WaitAsync(Limit);
@@ -163,17 +164,27 @@ internal static class LeaseCancellationChecks
         }
     }
 
+    /// <summary>
+    /// Holds a take at its renewal until the deadline. The take has much to roll back by then, so that its session ends while the driver
+    /// still waits for the ROLLBACK.
+    /// </summary>
     private sealed class HoldRenewal(ThrowingCallback callback) : DbCommandInterceptor
     {
         internal long OpenedAt { get; private set; }
 
-        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
+        public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
             int result, CancellationToken cancellationToken = default)
         {
-            // The renewal budget starts after BeginNodeTakeAsync opens the transaction and sets this timeout.
+            // The renewal budget starts after the take has opened its transaction and set this timeout.
             if (OpenedAt == 0 && command.CommandText.StartsWith("SET SESSION innodb_lock_wait_timeout = ", StringComparison.Ordinal))
+            {
+                await using var work = command.Connection!.CreateCommand();
+                work.Transaction = command.Transaction;
+                work.CommandText = "INSERT INTO `rollback_work` SELECT 1 FROM `information_schema`.`COLLATIONS` a, `information_schema`.`COLLATIONS` b";
+                await work.ExecuteNonQueryAsync(cancellationToken);
                 OpenedAt = Stopwatch.GetTimestamp();
-            return new(result);
+            }
+            return result;
         }
 
         public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,

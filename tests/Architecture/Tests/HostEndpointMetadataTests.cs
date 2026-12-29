@@ -9,15 +9,17 @@ namespace Elsa.Architecture.Tests;
 public sealed class HostEndpointMetadataTests
 {
     /// <summary>
-    /// Every project the host restores reaches the restore layer with its committed lock file (#2122): the restores are
+    /// Every project the image restores reaches the restore layer with its committed lock file (#2122): the restores are
     /// locked, and a locked restore of a project with no lock file writes one and carries on, unlocked, without a word.
     /// That includes the projects the root Directory.Build.props adds to every production project, such as the naming
     /// analyzer: a context without it builds the host without the analyzer, warning only.
     /// </summary>
-    [Fact]
-    public void Foundation_host_Dockerfile_includes_its_project_reference_graph()
+    [Theory]
+    [InlineData("hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj")]
+    [InlineData("hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj")]
+    public void Foundation_host_Dockerfile_includes_the_project_reference_graph_of(string project)
     {
-        var projectPath = Path.Combine(RepoRoot, "hosts/src", "Elsa.Foundation.Host", "Elsa.Foundation.Host.csproj");
+        var projectPath = Path.Combine(RepoRoot, project);
         var dockerfile = ReadSource("hosts/src/Elsa.Foundation.Host/Dockerfile");
         var projectReferences = DiscoverProjectReferences(projectPath)
             .Concat(ProjectGraph.BuildWideProjectReferences(RepoRoot))

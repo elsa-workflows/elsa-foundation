@@ -43,7 +43,12 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
         if (_workers.Values.FirstOrDefault() is { } first) (_name, _lease) = (first.Node, first.Lease);
     }
 
-    private DurableHost(Worker node) => (_node, _fixed) = (node, _ => null);
+    private DurableHost(Worker node)
+    {
+        (_node, _fixed) = (node, _ => null);
+        InlineStartOwner = new(node);
+        WorkerResultOwner = new(node);
+    }
 
     private DurableHost(Func<int, Worker> create) => _fixed = scope =>
     {
@@ -100,6 +105,9 @@ internal sealed class DurableHost : IScopeHost, IScopeCount, INodeLeaseHost, ISc
 
     /// <summary>The node's one worker, or null for a host of a worker per scope.</summary>
     public Worker? NodeWorker => _node;
+
+    internal InlineStartOwner? InlineStartOwner { get; }
+    internal WorkerResultOwner? WorkerResultOwner { get; }
 
     public async ValueTask<IScopeActivation?> ActivateAsync(int scope, CancellationToken cancellationToken = default)
     {

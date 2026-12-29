@@ -31,7 +31,7 @@ internal sealed class LegacyTurn : INativeTurn
     public string Workflow => _turn.Instance.Definition;
     public bool HasExactIdentity => _turn.Instance.Creation > 0;
     public bool SavesWaitRecipes => false;
-    public string OperationOrigin => CreationProtocol.Origin(Actor.Id, _turn.Instance.Creation);
+    public string OperationOrigin => CreationAddress.Origin(Actor.Id, _turn.Instance.Creation);
     public long Now => _turn.Now;
     public long StepTime => Now;
     public NativeState State { get => (NativeState)_turn.State; set => _turn.State = value; }

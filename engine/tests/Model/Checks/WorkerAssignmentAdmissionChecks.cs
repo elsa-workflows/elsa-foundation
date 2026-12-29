@@ -279,7 +279,8 @@ internal static class WorkerAssignmentAdmissionChecks
                 async Task VerifyHeldTurnAsync(bool dispose)
                 {
                     var attachment = typeof(QualifiedWorkerResults).GetField("_attachment", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(binding)!;
-                    var owner = (Worker)attachment.GetType().GetProperty("Owner")!.GetValue(attachment)!;
+                    var endpoint = attachment.GetType().GetProperty("Owner")!.GetValue(attachment)!;
+                    var owner = (Worker)endpoint.GetType().GetField("_worker", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(endpoint)!;
                     var turnLock = typeof(Worker).GetField("_turnSync", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
                     using var release = new ManualResetEventSlim();
                     using var caller = new CancellationTokenSource();
@@ -1053,7 +1054,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 {
                     var results = new QualifiedWorkerResults();
                     var watchdog = new Watchdog(owner.Lease, message => throw new InvalidOperationException(message));
-                    results.Attach(backing, owner, watchdog, scope => Check(scope == 0, "staged result signals the owning partition"));
+                    results.Attach(backing, new(owner), watchdog, scope => Check(scope == 0, "staged result signals the owning partition"));
                     return results;
                 }
 
@@ -1347,7 +1348,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         "ordinary Park keeps exact timed rows and the entered grant");
                     if (retainReceipt && !brokenResult)
                     {
-                        var receipt = store.QueueWorkerJobResultAsync(owner, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
+                        var receipt = store.QueueWorkerJobResultAsync(new(owner), grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
                         await DriveAsync(owner, () => Task.FromResult(receipt.IsCompleted));
                         Check(await receipt == ResultDisposition.Accepted, "timely result exchanged while Park stays selected");
                         rows = await TimedAsync(read);
@@ -1494,7 +1495,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     }
                     if (retainReceipt)
                     {
-                        var replay = successor.QueueWorkerJobResultAsync(reopened, grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
+                        var replay = successor.QueueWorkerJobResultAsync(new(reopened), grant!, outcome, TimeSpan.FromSeconds(35), TimeSpan.FromMinutes(2), token);
                         await DriveAsync(reopened, () => Task.FromResult(replay.IsCompleted));
                         Check(await replay == ResultDisposition.AlreadyAccepted, "cold replay uses the same accepted receipt without application");
                     }
@@ -1761,7 +1762,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     Check(await store.TryEnterWorkerJobAsync(grant, token) is not null && await store.TryEnterWorkerJobAsync(other, token) is not null &&
                         await Assign(queued, "queued") is null, $"{scenario}: two exact entered grants hold the two slots");
                     var outcome = new JobFinished(JobKey, Json.Write("worker value"), null);
-                    Task<ResultDisposition> QueueAsync(Worker writer, Grant attempt) => store.QueueWorkerJobResultAsync(writer, attempt, outcome,
+                    Task<ResultDisposition> QueueAsync(Worker writer, Grant attempt) => store.QueueWorkerJobResultAsync(new(writer), attempt, outcome,
                         TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
                     var fence = owner.Fences.Single();
                     var ticketKey = InboxKey.Ticket(job.Actor, job.Key, job.Creation, job.Generation);
@@ -1807,7 +1808,7 @@ internal static class WorkerAssignmentAdmissionChecks
                         Check(await QueueAsync(successor, grant) == ResultDisposition.Refused &&
                             (await ReadTimedJobAsync(job)).Select(row => row.Kind).SequenceEqual([Kinds.JobDeadline, Kinds.Job]),
                             "the former backing store cannot submit through a new owner with a different provider binding");
-                        var afterTransfer = successorStore.QueueWorkerJobResultAsync(successor, grant, outcome,
+                        var afterTransfer = successorStore.QueueWorkerJobResultAsync(new(successor), grant, outcome,
                             TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
                         await successor.RunAsync(token);
                         Check(await afterTransfer == ResultDisposition.Accepted && successor.Epoch > fence.Epoch &&
@@ -1918,7 +1919,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(idle > TimeSpan.Zero && owner.Owns, "the owned pass is idle before result arrival");
                 var epoch = owner.Epoch;
                 Task<ResultDisposition>? response = null;
-                void Submit() => response = store.QueueWorkerJobResultAsync(owner, grant, outcome,
+                void Submit() => response = store.QueueWorkerJobResultAsync(new(owner), grant, outcome,
                     TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
                 if (afterIntake) atIdleCutoff = Submit;
                 else Submit();
@@ -1956,7 +1957,7 @@ internal static class WorkerAssignmentAdmissionChecks
                     await resume.Task.WaitAsync(ct);
                     return page;
                 };
-                Task<ResultDisposition> QueueAsync() => backing.QueueWorkerJobResultAsync(owner, grant,
+                Task<ResultDisposition> QueueAsync() => backing.QueueWorkerJobResultAsync(new(owner), grant,
                     new JobFinished(JobKey, Json.Write("held pass"), null), TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
                 await owner.WokenAsync(null, token);
                 var pass = owner.RunAsync(token).AsTask();
@@ -2006,7 +2007,7 @@ internal static class WorkerAssignmentAdmissionChecks
                 Check(await backing.TryEnterWorkerJobAsync(grant, token) is not null, "settlement-entry check starts with an entered worker grant");
                 before = (await ReadAssignmentsAsync()).Single(row => row.Actor == root.Actor.Id && row.Generation == 0);
                 var fence = owner.Fences.Single();
-                var pending = backing.QueueWorkerJobResultAsync(owner, grant, new JobFinished(JobKey, Json.Write("lease boundary"), null),
+                var pending = backing.QueueWorkerJobResultAsync(new(owner), grant, new JobFinished(JobKey, Json.Write("lease boundary"), null),
                     TimeSpan.FromSeconds(35), TimeSpan.FromSeconds(30), token);
                 Check(!pending.IsCompleted && shift is null, "a live authority queues the result before the clock moves");
                 await owner.RunAsync(token);

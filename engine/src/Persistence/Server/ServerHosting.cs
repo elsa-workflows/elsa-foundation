@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Elsa.Actors.Ownership;
 using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -234,11 +235,11 @@ public static partial class ServerHosting
             }
             if (wake is not null) requestEdge!.Wake!.Attach(wake);
             await runtime.StartAsync(host, cancellationToken);
-            inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
+            inlineStarts?.Attach(store, host.InlineStartOwner ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                 runtime.WakeLocal, requestEdge?.HeldEdge);
             if (workerResults is not null)
             {
-                var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                var owner = host.WorkerResultOwner ?? throw new InvalidOperationException("Worker results require an owned Worker.");
                 runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                 workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
             }

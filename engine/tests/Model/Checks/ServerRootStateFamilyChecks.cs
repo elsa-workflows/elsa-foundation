@@ -105,7 +105,7 @@ internal static class ServerRootStateFamilyChecks
             reply: new(route, deadline)) is { Duplicate: false }, $"the store admits a held Terminate on the same root");
         Check(await admission.AdmitDirectRequestAsync(Tenant, held.Reference, "signal", "\"Ada\"", Node, request, false, ct)
             == DirectResult.Duplicate, $"the held request stays deduplicated beside the held operator");
-        var rows = await db.Messages.AsNoTracking().Where(m => m.Target == held.Actor && m.InboxScope == InboxKey.FoundationOccurrenceScope)
+        var rows = await db.Messages.AsNoTracking().Where(m => m.Target == held.Actor && m.InboxScope == InboxKey.OccurrenceScope)
             .OrderBy(m => m.Seq).ToListAsync(ct);
         Check(rows is [{ ReplyTo: not null }, { ReplyTo: not null }], $"both occurrences carry their reply routes");
         var direct = (await admission.ReadPendingDirectAsync(Tenant, held.Reference, ct)).Single();

@@ -1,5 +1,6 @@
-using System.Security.Claims;
 using System.Collections.Concurrent;
+using System.Security.Claims;
+using System.Text;
 using Elsa.Foundation.Identity.Authorization;
 using Elsa.Foundation.Identity.Core.Authorization;
 using Elsa.Foundation.Identity.Extensions;
@@ -53,6 +54,17 @@ public sealed class SecretsCanaryHost : IAsyncDisposable
     public IServiceProvider Services => host.Services;
 
     public IReadOnlyList<EndpointDataSource> EndpointDataSources { get; }
+
+    internal Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? identity, string? json = null) =>
+        SendAsync(method, path, identity, json is null ? null : new StringContent(json, Encoding.UTF8, "application/json"));
+
+    internal async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? identity, HttpContent? content)
+    {
+        using var request = new HttpRequestMessage(method, path) { Content = content };
+        if (identity is not null)
+            request.Headers.TryAddWithoutValidation(IdentityHeader, identity);
+        return await Client.SendAsync(request);
+    }
 
     public static void ResetPermissionEvaluatorObservations() =>
         RecordingPermissionEvaluator.Reset();

@@ -314,7 +314,7 @@ internal static class SqlitePreparedStartChecks
         var birth = PreparedStartRules.Verify(key, scope, offer.Actor, offer.Issuance)
             ?? throw new InvalidOperationException("The protected start did not issue a valid identity.");
         var wake = new OwnerWake();
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         var partitions = new List<int>();
         signal.Listen(actor => partitions.Add(actor.Partition));
         wake.Attach(signal);
@@ -338,7 +338,7 @@ internal static class SqlitePreparedStartChecks
             .AddInterceptors(pause).Options;
         EngineDb Open() => new EngineDb(options);
         var wake = new OwnerWake();
-        var signal = new InProcessWakeSignal();
+        var signal = IWakeSignal.InProcess();
         var woken = false;
         signal.Listen(_ => woken = true);
         wake.Attach(signal);

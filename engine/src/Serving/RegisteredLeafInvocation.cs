@@ -20,7 +20,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// The .NET activities a host or module installs, run on the engine: each registered leaf that runs once and finishes, or
 /// waits. A run creates the activity from the scope's services, sets its inputs by their keys, runs it
 /// and answers with its result as JSON. Each input is read, and the result written, with the JSON conversion its own
-/// property or type declares (<see cref="JsonConversionContract"/>), as before the engine, so that an enum authored by
+/// property or type declares (<see cref="JsonConversionContract"/>), so that an enum authored by
 /// its member's name sets the input and the contract's result paths read the result. A shell that registers no types
 /// installs none.
 /// </summary>
@@ -63,8 +63,8 @@ internal sealed class RegisteredLeafInvocation
     private async ValueTask<Native.Transition> RunCoreAsync(IServiceProvider services, Native.NativeHostedCall call, Func<ValueTask>? dispose,
         CancellationToken cancellationToken, bool appliesConnections, string? secretTenant)
     {
-        // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. Its
-        // attempt ids are named after it, as before the engine.
+        // The occurrence is the node at its iteration path, which a replay keeps; Native's frame ids it does not. It
+        // names the invocation for the connection admission and the secret mask.
         var invocation = string.IsNullOrEmpty(call.IterationPath) ? call.Node : $"{call.Node}@{call.IterationPath}";
         // Resolved before anything the activity uses, so the scope disposes it last: a service that fails while the scope
         // is disposed fails while the mask still holds what the activity revealed.
@@ -629,7 +629,7 @@ internal sealed class RegisteredLeafInvocation
         return true;
     }
 
-    // As the input hydrator before the engine read it: a nullable value type, or a reference type whose setter is not
+    // An input may be null when it is a nullable value type, or a reference type whose setter is not
     // annotated non-null. A NullabilityInfoContext is not thread-safe, so each property gets its own.
     private static bool AcceptsNullValue(PropertyInfo property) =>
         Nullable.GetUnderlyingType(property.PropertyType) is not null ||

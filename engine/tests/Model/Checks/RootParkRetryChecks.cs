@@ -100,7 +100,7 @@ internal static class RootParkRetryChecks
                     "a workflow that has a state offers a Retry and a Resume");
                 for (var index = 0; index <= ParkLimits.PageRows; index++)
                     await admission.AdmitDirectAsync(tenant, crowded.Id, "arrival-" + index, "note", null, cancellationToken: token);
-                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Done) > ParkLimits.PageRows);
+                await DriveAsync(owner, crowded, _ => db.Messages.Count(row => row.Target == failed.Actor.Id && row.InboxScope == InboxKey.OccurrenceScope && row.Done) > ParkLimits.PageRows);
                 Check(!await CanRecoverAsync(crowded, ActorCore.RecoverMode.Retry) && !await CanRecoverAsync(crowded, ActorCore.RecoverMode.Resume),
                     "it offers neither once more has arrived than one recovery can deliver");
             }
@@ -121,7 +121,7 @@ internal static class RootParkRetryChecks
             }
 
             async Task CheckNothingIsKeptAsync(EfStore.RootImage ended) =>
-                Check(!await db.Messages.AnyAsync(row => row.Target == ended.Actor.Id && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+                Check(!await db.Messages.AnyAsync(row => row.Target == ended.Actor.Id && row.InboxScope != InboxKey.OccurrenceScope, token),
                     "nothing that the workflow kept is left");
 
             async Task<ActorCore.ActorRef> StartAsync(string operation, string definition = "{}") =>

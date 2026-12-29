@@ -58,6 +58,10 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             : null;
         var promotion = promotionOf(unit);
         var inlinePark = InlinePark(unit, promotion, held);
+        var rootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
+            (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
+                unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
+                ? qualified.Message : null;
         return new TurnCommit(unit.Instance, unit.Row, unit.Expected,
             Has(Flaw.KeepConsumedMessages) ? [] : [.. consumed, .. settled, .. cancelled],
             Has(Flaw.KeepConsumedMessages) ? [] : done.ToList(),
@@ -70,12 +74,8 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
             FoundationInlinePark = inlinePark,
-            FoundationParkedJob = unit.FoundationParkedJob,
-            FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
-                (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
-                    unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
-                    ? qualified.Message : null,
-            FoundationRootRefusedInput = unit.FoundationRootRefusedInput,
+            Command = CommandOf(unit, rootOperator),
+            FoundationRootOperator = rootOperator,
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || type.RootTimedJobPublicationClock is not null)
@@ -107,6 +107,23 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
             FoundationPublicationSequence = unit.FoundationPublicationSequence,
             FoundationCascade = unit.FoundationCascade
         };
+    }
+
+    /// <summary>What kind of turn this was, for the kinds that are commands already. The other kinds answer null and travel in the properties of the commit.</summary>
+    private static TurnCommand? CommandOf(TurnOutcome unit, Message? rootOperator)
+    {
+        if (unit.FoundationParkedJob is { } result) return new SaveParkedJobResult(result);
+        if (unit.FoundationRootRefusedInput is { } refused) return new RefuseInput(refused);
+        if (unit.Delete) return new DeleteActor(rootOperator);
+        if (unit.Row is null)
+        {
+            // A fenced event step has no row either: the worker delivers a kept or published event to its subscribers, or records
+            // that the delivery failed. It is not a command yet.
+            var eventStep = unit.FoundationCatchUpStep is not null || unit.FoundationCatchUpFailed is not null ||
+                unit.FoundationPublicationSequence is not null;
+            return eventStep ? null : new SettleWithoutTurn(rootOperator);
+        }
+        return null;
     }
 
     private static InlineParkWitness? InlinePark(TurnOutcome unit, RootCreatorWitness? promotion, IReadOnlyDictionary<InboxKey, Delivery> held)

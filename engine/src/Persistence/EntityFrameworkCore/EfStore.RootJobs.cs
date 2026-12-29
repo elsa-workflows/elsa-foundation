@@ -17,7 +17,7 @@ public sealed partial class EfStore
         if (split < 2 || !int.TryParse(key.Id.AsSpan(1, split - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
             length <= 0 || length > key.Id.Length - split - 1) return null;
         var actor = key.Id.Substring(split + 1, length);
-        var origin = CreationProtocol.Origin(actor, 1);
+        var origin = CreationAddress.Origin(actor, 1);
         return key.Scope == origin.Length + 1 && key.Id.StartsWith(origin + "!", StringComparison.Ordinal) ? actor : null;
     }
 

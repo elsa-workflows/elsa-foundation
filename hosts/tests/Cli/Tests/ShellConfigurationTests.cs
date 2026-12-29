@@ -76,7 +76,7 @@ public sealed class ShellConfigurationTests : IDisposable
     [Theory]
     [InlineData("MySql", "PostgreSql", "SqlServer", "MySql")]
     [InlineData(null, "PostgreSql", "SqlServer", "PostgreSql")]
-    [InlineData(null, " ", "SqlServer", "SqlServer")]
+    [InlineData(null, " ", "SqlServer", null)]
     [InlineData(null, null, null, null)]
     public void Each_feature_carries_the_provider_its_host_names(string? shell, string? shells, string? appSettings, string? expected)
     {
@@ -91,6 +91,23 @@ public sealed class ShellConfigurationTests : IDisposable
 
         static string HostProvider(string? provider) =>
             $$""" "Elsa": { "Persistence": { "EntityFramework": { "Provider": {{JsonSerializer.Serialize(provider)}} } } }""";
+    }
+
+    /// <summary>A baked image keeps the base host's demo shells beside the host, and starts from the profile's shells instead.</summary>
+    [Fact]
+    public void A_baked_profiles_shells_replace_the_ones_beside_the_host_and_the_overlay_still_applies()
+    {
+        Directory.CreateDirectory(host.File("profile"));
+        File.WriteAllText(host.File("profile/profile-desired.json"), "{}");
+        File.WriteAllText(host.File("profile/shells.json"), Shells("Baked"));
+        File.WriteAllText(host.File("shells.json"), Shells("Demo"));
+        File.WriteAllText(host.File("shells.Production.json"), Shells("Overlay"));
+
+        var features = ShellConfiguration.Read(host.Path, "Production")!.EnabledFeatures("default");
+
+        Assert.Equal(["Baked", "Overlay"], features.Select(feature => feature.Feature));
+
+        static string Shells(string feature) => $$"""{ "CShells": { "Shells": { "default": { "Features": { "{{feature}}": {} } } } } }""";
     }
 
     private CliRun List(string shells)

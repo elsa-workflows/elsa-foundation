@@ -36,9 +36,9 @@ public sealed record PlanOptions(
 /// <item>A publish computes against <c>publish-state</c>'s tip, which the publish job requires to be unchanged.</item>
 /// <item>The bootstrap, and a dry run on <c>main</c> before it, compute against an empty record: every package's first
 /// version.</item>
-/// <item>A branch build computes against the newest revision of the record whose latest publish its commit descends from,
-/// so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
-/// none is; it never pushes.</item>
+/// <item>A branch build, and a preview fix, computes against the newest revision of the record whose latest publish its
+/// commit descends from, so a branch cut before a publish still builds (FR-021 holds for it as for main), and against an empty record when
+/// none is.</item>
 /// <item>A release candidate computes against <c>publish-state</c>'s tip, so its versions follow every published one.</item>
 /// </list>
 /// </remarks>
@@ -58,7 +58,7 @@ public static class PlanCommand
         var stateCommit = mode switch
         {
             PublishMode.Publish or PublishMode.Candidate => tip,
-            PublishMode.Branch when tip is not null => state.Revisions(tip).FirstOrDefault(revision => Descends(git, commit, state.Read(revision))),
+            PublishMode.Branch or PublishMode.PreviewFix when tip is not null => state.Revisions(tip).FirstOrDefault(revision => Descends(git, commit, state.Read(revision))),
             _ => null
         };
 

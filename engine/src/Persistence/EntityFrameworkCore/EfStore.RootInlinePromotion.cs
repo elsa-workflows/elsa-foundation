@@ -27,7 +27,7 @@ public sealed partial class EfStore : IInlineRootStore
         ProtectInlineCommitAsync? atomicPrimary, CommitGroup? commitGroup) =>
         EnableInlinePromotionAsync(scope, validate, protect, receiptWindow, token, additionalScope, SharedTransactions.Opened(atomicPrimary), commitGroup);
 
-    (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(Worker worker, string operationId, StartSpec start,
+    (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? IInlineRootStore.QueueInlineRoot(InlineStartOwner worker, string operationId, StartSpec start,
         object material, Action<InstanceRef>? wake, ActorCore.BoundScope? selectedScope, HeldRootRequest? held) =>
         QueueInlineRoot(worker, operationId, start, material, wake, selectedScope, held);
 
@@ -55,12 +55,12 @@ public sealed partial class EfStore : IInlineRootStore
         }
     }
 
-    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(InlineStartOwner worker, string operationId,
         ActorCore.StartSpec spec, object material) => ProtectedStartRules.CreateInlineSpec(operationId, spec) is { } start
         ? QueueInlineRoot(worker, operationId, start, material, wake: null)
         : null;
 
-    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(Worker worker, string operationId,
+    internal (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome)? QueueInlineRoot(InlineStartOwner worker, string operationId,
         StartSpec start, object material, Action<InstanceRef>? wake, ActorCore.BoundScope? selectedScope = null, HeldRootRequest? held = null)
     {
         if (_inlineStarts is not { } inline || !ReferenceEquals(_owner?.InlineIssuer, inline)) return null;

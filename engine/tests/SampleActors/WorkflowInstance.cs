@@ -222,5 +222,5 @@ internal sealed class WorkflowInstance(IEnumerable<IExecutionModel> models) : IA
         new Message(CreationProtocol.TerminalNoticeId(row.Id, row.Creation, row.Revision), new InstanceRef(row.Parent!), WorkflowKinds.ChildFinished, Json.Write(new ChildFinished(row.Id, row.Status, output, row.Creation)), row.Id,
             TargetCreation: row.ParentCreation > 0 ? row.ParentCreation : null, SenderCreation: row.Creation).AsIssued();
 
-    private static string Origin(InstanceRow row) => CreationProtocol.Origin(row.Id, row.Creation);
+    private static string Origin(InstanceRow row) => CreationAddress.Origin(row.Id, row.Creation);
 }

@@ -194,7 +194,7 @@ internal sealed partial class World
         var (_, caller, id) = Asked.FindLast(c => c.Process == node && c.Request.Registration == reply.Request);
         if (caller is null || caller.Done || _httpStarters.GetValueOrDefault(id) != caller ||
             Store.Instances.GetValueOrDefault(id) is not { Model: "http", Status: InstanceStatus.Cancelled, Retired: false } row ||
-            reply.Key != CreationProtocol.Origin(id, row.Creation) + "#end") return;
+            reply.Key != CreationAddress.Origin(id, row.Creation) + "#end") return;
         (_issuedHttpEnds ??= new()).Add(reply, new(row, caller));
     }
 

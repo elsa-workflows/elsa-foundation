@@ -195,7 +195,7 @@ internal sealed class ParkReader(EngineDb db, EngineDbContext engine, StoredActo
         if (failed is not [{ ReplyTo: null } row]) return null;
 
         // What the workflow sent to itself (its failed start too), the result of its job, and what its parent or child sent can always be delivered again.
-        var isFromOutside = row.InboxScope == InboxKey.FoundationOccurrenceScope && row.Sender is null;
+        var isFromOutside = row.InboxScope == InboxKey.OccurrenceScope && row.Sender is null;
         var direct = isFromOutside ? InspectDirect(row) : null;
         if (isFromOutside && direct is null || row.InboxScope == RootPublicEventTicket.Scope) return null;
         // The operator's command carries this digest, so that it cannot deliver another message than the one the operator saw.

@@ -16,14 +16,14 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
 
     /// <summary>The messages from outside and from the workflow itself that nobody has settled. The results of its jobs are not among them.</summary>
     private IQueryable<StoredMessage> Pending =>
-        Messages.Where(row => (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
+        Messages.Where(row => (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope) && !row.Done);
 
     /// <summary>
     /// What a parked workflow keeps for a recovery: the messages on which it failed, and the ones that arrived later. The park remembers a job result
     /// and an event that it could not publish in other ways.
     /// </summary>
     internal IQueryable<StoredMessage> Kept => Messages.Where(row => row.Done && row.KeptBy != null &&
-        (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope));
+        (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope));
 
     /// <summary>
     /// Settles the first messages that are due, in the order in which they arrived, and returns them. They must be exactly
@@ -97,7 +97,7 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
     /// </summary>
     internal static async Task DiscardAsync(IQueryable<StoredMessage> kept, long until, CancellationToken token)
     {
-        await kept.Where(row => row.InboxScope != InboxKey.FoundationOccurrenceScope).ExecuteDeleteAsync(token);
+        await kept.Where(row => row.InboxScope != InboxKey.OccurrenceScope).ExecuteDeleteAsync(token);
         await kept.ExecuteUpdateAsync(set => set.SetProperty(row => row.KeptBy, (short?)null).SetProperty(row => row.Payload, (string?)null)
             .SetProperty(row => row.Start, (string?)null).SetProperty(row => row.ReplyTo, (string?)null).SetProperty(row => row.KeepUntil, until), token);
     }
@@ -114,18 +114,18 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
     /// <summary>Settles every message that is still pending when its workflow is deleted.</summary>
     internal Task SettleRestAsync(CancellationToken token) =>
         engine.Set<StoredMessage>().Where(row => row.Partition == workflow.Partition && row.Target == workflow.Id && !row.Done &&
-                row.InboxScope == InboxKey.FoundationOccurrenceScope)
+                row.InboxScope == InboxKey.OccurrenceScope)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Done, true).SetProperty(row => row.Payload, (string?)null)
                 .SetProperty(row => row.Start, (string?)null).SetProperty(row => row.ReplyTo, (string?)null), token);
 
     /// <summary>Whether a message is pending that did not come from outside.</summary>
     internal Task<bool> HasOtherWorkAsync(CancellationToken token) =>
         engine.Set<StoredMessage>().AnyAsync(row => row.Partition == workflow.Partition && row.Target == workflow.Id && !row.Done &&
-            (row.InboxScope != InboxKey.FoundationOccurrenceScope || row.KeepUntil == null || row.EventMatch != null), token);
+            (row.InboxScope != InboxKey.OccurrenceScope || row.KeepUntil == null || row.EventMatch != null), token);
 
     /// <summary>Lets the owner read every pending message again, in the order that the workflow now takes them.</summary>
     internal Task ReadAllAgainAsync(CancellationToken token) =>
-        Messages.Where(row => !row.Done && (row.InboxScope == InboxKey.FoundationOccurrenceScope || row.InboxScope == RootSelfScope ||
+        Messages.Where(row => !row.Done && (row.InboxScope == InboxKey.OccurrenceScope || row.InboxScope == RootSelfScope ||
                 row.InboxScope == RootTimedJobScope))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
@@ -134,13 +134,13 @@ internal sealed class WorkflowInbox(EngineDb db, EngineDbContext engine, StoredA
     /// no longer holds once the park has changed.
     /// </summary>
     internal Task ReadAgainAfterParkAsync(CancellationToken token) =>
-        Pending.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope &&
+        Pending.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
                 (row.Id.StartsWith(OperatorEnvelope.OccurrencePrefix) && row.Start!.Contains(ParkInCommand) || row.Start!.StartsWith(ChildWirePrefix)))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0).SetProperty(row => row.Trial, 0), token);
 
     /// <summary>Lets the owner read these commands again. False when one of them is not pending any more.</summary>
     internal async Task<bool> ReturnAsync(string[] commands, CancellationToken token) => commands.Length == 0 ||
-        await Pending.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope && commands.Contains(row.Id))
+        await Pending.Where(row => row.InboxScope == InboxKey.OccurrenceScope && commands.Contains(row.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.Seen, 0), token) == commands.Length;
 
     // A workflow that takes no messages still takes an operator's command, and its parent's request to end.

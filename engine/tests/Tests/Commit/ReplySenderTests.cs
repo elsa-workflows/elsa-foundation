@@ -293,7 +293,7 @@ public sealed class ReplySenderTests
     public void A_command_that_a_parking_run_gives_back_does_not_leave_its_caller_waiting_on_the_park()
     {
         var command = new Delivery(new Message("terminate", new InstanceRef(Workflow), Kinds.Terminate, ReplyTo: Caller("operator"))
-            { Operator = new(Selection: null) { RootHeldReply = true } }.WithInboxScope(InboxKey.FoundationOccurrenceScope), 1);
+            { Operator = new(Selection: null) { RootHeldReply = true } }.WithInboxScope(InboxKey.OccurrenceScope), 1);
         var fault = Input(Caller("request-1"));
         var turn = Turn(consumed: [command, fault], status: InstanceStatus.Faulted);
         (turn.Row, turn.OpensPark) = (RootRun() with { Status = InstanceStatus.Faulted }, true);

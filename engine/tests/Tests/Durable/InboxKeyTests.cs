@@ -30,7 +30,7 @@ public sealed class InboxKeyTests
         Assert.Equal(long.MaxValue, InboxKey.ChildCreatorScope);
         Assert.Equal(-2L, InboxKey.EventDeliveryScope);
         Assert.Equal(-3L, InboxKey.EventCreatorScope);
-        Assert.Equal(-4L, InboxKey.FoundationOccurrenceScope);
+        Assert.Equal(-4L, InboxKey.OccurrenceScope);
         var first = new InboxKey("same", InboxKey.EventDeliveryScope, "first");
         Assert.NotEqual(first, first with { Match = "second" });
     }

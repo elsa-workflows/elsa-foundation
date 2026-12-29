@@ -159,6 +159,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Default.get -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePersistenceModeResolver.Resolve(Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable! executable) -> Elsa.Workflows.Runtime.Core.Models.PersistenceMode
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor
+Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor.DeliverAsync(string! outboxItemId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePostCommitOutboxProcessor.ProcessAsync(int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.RuntimePostCommitOutboxProcessResult!>
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter
 Elsa.Workflows.Runtime.Core.Contracts.IRuntimePreparedRequestAdapter.Classify(Elsa.Workflows.Runtime.Core.Models.RuntimeStandaloneIngressSource! source) -> Elsa.Workflows.Runtime.Core.Contracts.RuntimePreparedRequestKind
@@ -335,10 +336,7 @@ Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ActivateAsync(string! activationId, string? replacedActivationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.DeleteByActivationAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.FindActivationStateAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowActivationProjectionState>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ListByActivationAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage!>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ListByArtifactAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage!>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ListByStimulusAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage!>
-Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ListByStimulusTypeAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage!>
+Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.ListByActivationAsync(string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore.PrepareActivationAsync(string! activationId, System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>! bindings, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerIndexObserver
 Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerIndexObserver.OnTriggersIndexedAsync(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot! snapshot, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
@@ -469,7 +467,6 @@ Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.NodeId.init -> v
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.WaitId.get -> string!
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.WaitId.init -> void
 Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.WorkflowTestRunActiveWait(string! WaitId, string! FrameId, string! NodeId, string! Event) -> void
-Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreExtensions
 Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException
 Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException.Implementations.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Elsa.Workflows.Runtime.Core.Exceptions.MultipleRuntimeSecretMasksException.MultipleRuntimeSecretMasksException(System.Collections.Generic.IReadOnlyList<string!>! implementations) -> void
@@ -2191,7 +2188,7 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure!
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.Artifacts.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.Artifacts.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.Deconstruct(out int FormatVersion, out string! RootArtifactId, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>! Artifacts, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>! SourceReferences, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>! TriggerBindings) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.Deconstruct(out int FormatVersion, out string! RootArtifactId, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>! Artifacts, out System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>! SourceReferences) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure? other) -> bool
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.FormatVersion.get -> int
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.FormatVersion.init -> void
@@ -2199,9 +2196,7 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.RootArtifactId.get ->
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.RootArtifactId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.SourceReferences.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>!
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.SourceReferences.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.TriggerBindings.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!
-Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.TriggerBindings.init -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.WorkflowArtifactClosure(int FormatVersion, string! RootArtifactId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>! Artifacts, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>! SourceReferences, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>! TriggerBindings) -> void
+Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosure.WorkflowArtifactClosure(int FormatVersion, string! RootArtifactId, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutable!>! Artifacts, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>! SourceReferences) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowArtifactClosureFormat
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission
 Elsa.Workflows.Runtime.Core.Models.WorkflowConnectionAdmission.Applies.get -> bool
@@ -3184,35 +3179,6 @@ Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.StimulusType.init -> v
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.TriggerBindingId.get -> string!
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.TriggerBindingId.init -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.WorkflowTriggerBinding(string! TriggerBindingId, string! ArtifactId, string! DefinitionId, string! ArtifactVersion, string! ArtifactHash, string! ExecutableNodeId, string! StimulusType, string! StimulusHash, string? CorrelationScope, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Metadata, System.DateTimeOffset CreatedAt, string? ActivationId = null, string? SlotId = null, Elsa.Workflows.Runtime.Core.Models.TriggerCardinality Cardinality = Elsa.Workflows.Runtime.Core.Models.TriggerCardinality.FanOut, bool IsActive = true) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.ActivationId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.WorkflowTriggerBindingActivationPageQuery(string! activationId, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.ArtifactId.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.WorkflowTriggerBindingArtifactPageQuery(string! artifactId, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.Items.get -> System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.NextContinuationToken.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.TotalCount.get -> long
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.WorkflowTriggerBindingPage(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest! query, System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>! items, long totalCount, string? nextContinuationToken) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.StimulusHash.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.StimulusType.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.WorkflowTriggerBindingPageQuery(string! stimulusType, string! stimulusHash, int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.ContinuationToken.get -> string?
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.Limit.get -> int
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.WorkflowTriggerBindingPageRequest(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest! original) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.WorkflowTriggerBindingPageRequest(int limit = 100, string? continuationToken = null) -> void
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery? other) -> bool
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.StimulusType.get -> string!
-Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.WorkflowTriggerBindingTypePageQuery(string! stimulusType, int limit = 100, string? continuationToken = null) -> void
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot!
 Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.ArtifactId.get -> string!
@@ -4309,7 +4275,6 @@ abstract Elsa.Workflows.Runtime.Core.Models.IncidentResolutionActionContext.Keep
 abstract Elsa.Workflows.Runtime.Core.Models.IncidentResolutionActionContext.OpenIncident() -> void
 abstract Elsa.Workflows.Runtime.Core.Models.IncidentResolutionActionContext.RequestWorkflowFault() -> void
 abstract Elsa.Workflows.Runtime.Core.Models.IncidentResolutionActionContext.ResolveIncident() -> void
-abstract Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest!
 const Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal.Code = "VF-BG-001" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.Break = "Break" -> string!
 const Elsa.Workflows.Runtime.Core.Constants.ActivityOutcomes.Default = "Default" -> string!
@@ -4412,9 +4377,6 @@ const Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionRequest.DefaultAct
 const Elsa.Workflows.Runtime.Core.Models.WorkflowRunInspectionRequest.MaxActivityPageSize = 50 -> int
 const Elsa.Workflows.Runtime.Core.Models.WorkflowTestScope.MaximumScopeIdLength = 128 -> int
 const Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.MaximumIdLength = 128 -> int
-const Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.DefaultLimit = 100 -> int
-const Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.MaximumContinuationTokenLength = 16384 -> int
-const Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.MaximumLimit = 500 -> int
 const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeIngressReservation.PublicationSlotOwner = "publication-slot" -> string!
 const Elsa.Workflows.Runtime.Core.StandaloneTriggers.RuntimeIngressReservation.StandaloneTriggerOwner = "standalone-trigger" -> string!
 override Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal.Equals(object? obj) -> bool
@@ -4819,28 +4781,6 @@ override Elsa.Workflows.Runtime.Core.Models.WorkflowTestScopeRecord.ToString() -
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.ToString() -> string!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.<Clone>$() -> Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery!
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.Equals(object? obj) -> bool
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.GetHashCode() -> int
-override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.ToString() -> string!
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.Equals(object? obj) -> bool
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.GetHashCode() -> int
 override Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.ToString() -> string!
@@ -4999,10 +4939,6 @@ override sealed Elsa.Workflows.Runtime.Core.Models.RecurringTriggerScheduleArtif
 override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReferenceArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReferenceDefinitionVersionPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReferencePageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
-override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? other) -> bool
-override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? other) -> bool
-override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? other) -> bool
-override sealed Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? other) -> bool
 static Elsa.Workflows.Runtime.Core.Background.BackgroundEligibility.Check(Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilitySubject! subject) -> Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal?
 static Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal.operator !=(Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal? left, Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal? right) -> bool
 static Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal.operator ==(Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal? left, Elsa.Workflows.Runtime.Core.Background.BackgroundEligibilityRefusal? right) -> bool
@@ -5035,10 +4971,6 @@ static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtens
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowExecutableStorePagingExtensions.ListAllByDefinitionVersionAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowExecutableSourceReferenceReader! store, string! definitionVersionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyCollection<Elsa.Workflows.Runtime.Core.Models.WorkflowExecutableSourceReference!>!>
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.operator !=(Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait? right) -> bool
 static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait.operator ==(Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait? left, Elsa.Workflows.Runtime.Core.Contracts.WorkflowTestRunActiveWait? right) -> bool
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreExtensions.ListAllByActivationAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore! store, string! activationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreExtensions.ListAllByArtifactAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore! store, string! artifactId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreExtensions.ListAllByStimulusAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore! store, string! stimulusType, string! stimulusHash, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>
-static Elsa.Workflows.Runtime.Core.Contracts.WorkflowTriggerBindingStoreExtensions.ListAllByStimulusTypeAsync(this Elsa.Workflows.Runtime.Core.Contracts.IWorkflowTriggerBindingStore! store, string! stimulusType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding!>!>
 static Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.EncryptionRequiredBindingRefused(string! nodeId, string! inputKey) -> System.ArgumentException!
 static Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.EncryptionRequiredDefaultRefused(string! nodeId, string! inputKey) -> System.ArgumentException!
 static Elsa.Workflows.Runtime.Core.Exceptions.SecretBindingDiagnostics.IntrinsicInputRefused(string! nodeId, string! inputKey) -> System.ArgumentException!
@@ -5398,18 +5330,6 @@ static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.BuildId(string!
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.ValidateId(string! triggerBindingId) -> void
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBinding? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingActivationPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingArtifactPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPage? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery? right) -> bool
-static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingTypePageQuery? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.operator !=(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot.operator ==(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot? left, Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerIndexSnapshot? right) -> bool
 static Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies.Off.get -> Elsa.Workflows.Runtime.Core.Models.WorkflowValuePolicies!
@@ -5541,6 +5461,3 @@ virtual Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest.<Clone>$() ->
 virtual Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest.EqualityContract.get -> System.Type!
 virtual Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest.Equals(Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest? other) -> bool
 virtual Elsa.Workflows.Runtime.Core.Models.RuntimeStorePageRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool
-virtual Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.EqualityContract.get -> System.Type!
-virtual Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.Equals(Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest? other) -> bool
-virtual Elsa.Workflows.Runtime.Core.Models.WorkflowTriggerBindingPageRequest.PrintMembers(System.Text.StringBuilder! builder) -> bool

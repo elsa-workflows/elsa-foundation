@@ -23,12 +23,10 @@ internal sealed record FoundationChildNotice(string Child, InstanceStatus Status
 /// <summary>Prototype shared lifecycle rules. The execution model never owns the creation header.</summary>
 public static class CreationProtocol
 {
-    public static string Origin(string actor, long creation) => CreationAddress.Origin(actor, creation);
-
     public static bool HasTerminalNoticeId(Message message, string child, long creation) =>
         !string.IsNullOrEmpty(child) && creation > 0 &&
         (message.InboxKey == InboxKey.Issued(message.Id) || message.FoundationRootChildNotice) &&
-        IsCompatibleTerminalHandle(message.Id, Origin(child, creation));
+        IsCompatibleTerminalHandle(message.Id, CreationAddress.Origin(child, creation));
 
     internal static bool IsTerminalHandle(string id, string origin)
     {
@@ -56,7 +54,7 @@ public static class CreationProtocol
     }
 
     public static string TerminalNoticeId(string actor, long creation, long revision) => creation > 0
-        ? FormattableString.Invariant($"{Origin(actor, creation)}#{revision}.end") : $"{actor}#{revision}.end";
+        ? FormattableString.Invariant($"{CreationAddress.Origin(actor, creation)}#{revision}.end") : $"{actor}#{revision}.end";
 
     public static string? Fingerprint(StartSpec? start, string kind = Kinds.Start, string? payload = null) => start?.Creation is null ? null
         : "v1:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Json.Write(new { Start = start, Kind = kind, Payload = payload }))));

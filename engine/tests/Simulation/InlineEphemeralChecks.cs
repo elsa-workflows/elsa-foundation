@@ -53,7 +53,7 @@ internal static class InlineEphemeralChecks
             }
             var worker = MakeOwner("inline-owner");
             await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-            ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "inline-owner", inlineOwner: worker);
+            ActorCore.IIngress ingress = new InMemoryIngress(store, requests, "inline-owner", inlineOwner: worker.InMemoryStarts);
             ActorCore.IActorReads reads = new ActorList(store, 5);
 
             var recipe = shape is "lost-before" or "lost-after" ? "child" :

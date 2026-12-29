@@ -221,7 +221,7 @@ internal sealed class EngineShellStorage(BoundScope? publisherScope, int tenantR
             (occurrence, actor, token) =>
             {
                 var start = EngineScheduleAuthority.ReadPinnedStart(occurrence.PinnedStart, scope.Tenant, occurrence.Executable,
-                    occurrence.TriggerNode, occurrence.ScheduleKey) ?? throw new InvalidDataException("The accepted workflow start is invalid.");
+                    occurrence.TriggerNode, occurrence.ScheduleKey)?.Start ?? throw new InvalidDataException("The accepted workflow start is invalid.");
                 return occurrences.ConfirmRetiredAsync(Select(occurrence), start, actor, token);
             })
         {

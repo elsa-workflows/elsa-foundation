@@ -1,5 +1,4 @@
 using Elsa.Actors.Core;
-using Elsa.Workflows.Engine.Core;
 using Durable = Elsa.Workflows.Engine.Durable;
 
 namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
@@ -8,7 +7,7 @@ namespace Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 internal sealed class OrdinaryIngress(Elsa.Workflows.Engine.Durable.InMemoryStore store)
 {
     public ValueTask<Admission> SendAsync(BoundScope scope, Target.Start target, string id, AddOptions? options = null,
-        CancellationToken cancellationToken = default, string? replyTo = null, Elsa.Workflows.Engine.Durable.Worker? inlineOwner = null)
+        CancellationToken cancellationToken = default, string? replyTo = null, Elsa.Workflows.Engine.Durable.InMemoryStartOwner? inlineOwner = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         cancellationToken.ThrowIfCancellationRequested();

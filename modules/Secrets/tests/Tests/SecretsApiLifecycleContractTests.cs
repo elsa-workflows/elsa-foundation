@@ -14,23 +14,23 @@ public sealed class SecretsApiLifecycleContractTests
         const string valueMarker = "lifecycle-value-marker";
         const string configurationMarker = "lifecycle:configuration:marker";
 
-        using var encrypted = await host.Client.SendAsync(JsonRequest(
+        using var encrypted = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name = "  Lifecycle.Encrypted  ", value = valueMarker, metadata = new { provider = valueMarker }})));
+            JsonSerializer.Serialize(new { name = "  Lifecycle.Encrypted  ", value = valueMarker, metadata = new { provider = valueMarker } }));
         Assert.Equal(HttpStatusCode.Created, encrypted.StatusCode);
-        await AssertSafeAsync(encrypted, valueMarker);
+        await encrypted.AssertDoesNotContainMarkersAsync(valueMarker);
         using var encryptedDocument = JsonDocument.Parse(await encrypted.Content.ReadAsStringAsync());
         Assert.Equal("Lifecycle.Encrypted", encryptedDocument.RootElement.GetProperty("name").GetString());
 
-        using var configuration = await host.Client.SendAsync(JsonRequest(
+        using var configuration = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name = "lifecycle.configuration", storeName = "configuration", configurationKey = configurationMarker })));
+            JsonSerializer.Serialize(new { name = "lifecycle.configuration", storeName = "configuration", configurationKey = configurationMarker }));
         Assert.Equal(HttpStatusCode.Created, configuration.StatusCode);
-        await AssertSafeAsync(configuration, configurationMarker);
+        await configuration.AssertDoesNotContainMarkersAsync(configurationMarker);
     }
 
     [Fact]
@@ -39,25 +39,25 @@ public sealed class SecretsApiLifecycleContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string routeName = "lifecycle-route-authority";
 
-        using (var create = await host.Client.SendAsync(JsonRequest(
+        using (var create = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name = routeName, displayName = "Original", value = "never-returned" }))))
+                   JsonSerializer.Serialize(new { name = routeName, displayName = "Original", value = "never-returned" })))
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
 
-        using var update = await host.Client.SendAsync(JsonRequest(
+        using var update = await host.SendAsync(
             HttpMethod.Put,
             $"/secrets/{routeName}",
             "write",
-            JsonSerializer.Serialize(new { name = "different-body-name", displayName = "Updated", description = "safe description" })));
+            JsonSerializer.Serialize(new { name = "different-body-name", displayName = "Updated", description = "safe description" }));
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
-        await AssertSafeAsync(update, "never-returned");
+        await update.AssertDoesNotContainMarkersAsync("never-returned");
         using var updatedDocument = JsonDocument.Parse(await update.Content.ReadAsStringAsync());
         Assert.Equal(routeName, updatedDocument.RootElement.GetProperty("name").GetString());
         Assert.Equal("Updated", updatedDocument.RootElement.GetProperty("displayName").GetString());
 
-        using var read = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{routeName}", "read"));
+        using var read = await host.SendAsync(HttpMethod.Get, $"/secrets/{routeName}", "read");
         using var readDocument = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
         Assert.Equal("Updated", readDocument.RootElement.GetProperty("displayName").GetString());
     }
@@ -68,29 +68,29 @@ public sealed class SecretsApiLifecycleContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "Lifecycle-Duplicate";
 
-        using (var create = await host.Client.SendAsync(JsonRequest(
+        using (var create = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name, displayName = "Original", value = "original-value" }))))
+                   JsonSerializer.Serialize(new { name, displayName = "Original", value = "original-value" })))
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
 
-        using var duplicate = await host.Client.SendAsync(JsonRequest(
+        using var duplicate = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name = $" {name.ToUpperInvariant()} ", displayName = "Overwritten", value = "duplicate-marker" })));
+            JsonSerializer.Serialize(new { name = $" {name.ToUpperInvariant()} ", displayName = "Overwritten", value = "duplicate-marker" }));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         // Every response of an Elsa JSON API operation, a problem included, is application/json with nosniff
         // (ADR 0091, spec 1207 FR-010).
         Assert.Equal("application/json", duplicate.Content.Headers.ContentType?.MediaType);
         Assert.Equal("nosniff", Assert.Single(duplicate.Headers.GetValues("X-Content-Type-Options")));
-        await AssertSafeAsync(duplicate, "duplicate-marker");
+        await duplicate.AssertDoesNotContainMarkersAsync("duplicate-marker");
         using var conflict = JsonDocument.Parse(await duplicate.Content.ReadAsStringAsync());
         Assert.Equal("A secret with the same name already exists.", ErrorOf(conflict));
         Assert.DoesNotContain("SecretNameInUseException", await duplicate.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-        using var read = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
+        using var read = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read");
         using var document = JsonDocument.Parse(await read.Content.ReadAsStringAsync());
         Assert.Equal("Original", document.RootElement.GetProperty("displayName").GetString());
     }
@@ -102,28 +102,28 @@ public sealed class SecretsApiLifecycleContractTests
         const string name = "lifecycle-recreated";
 
         string originalId;
-        using (var create = await host.Client.SendAsync(JsonRequest(
+        using (var create = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name, displayName = "Original", value = "original-value" }))))
+                   JsonSerializer.Serialize(new { name, displayName = "Original", value = "original-value" })))
         {
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
             using var document = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
             originalId = document.RootElement.GetProperty("id").GetString()!;
         }
 
-        using (var delete = await host.Client.SendAsync(Request(HttpMethod.Delete, $"/secrets/{name}", "delete")))
+        using (var delete = await host.SendAsync(HttpMethod.Delete, $"/secrets/{name}", "delete"))
             Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
 
-        using var recreate = await host.Client.SendAsync(JsonRequest(
+        using var recreate = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name, displayName = "Recreated", value = "recreated-value" })));
+            JsonSerializer.Serialize(new { name, displayName = "Recreated", value = "recreated-value" }));
         Assert.Equal(HttpStatusCode.Created, recreate.StatusCode);
 
-        using var read = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
+        using var read = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read");
         using (var document = JsonDocument.Parse(await read.Content.ReadAsStringAsync()))
         {
             Assert.Equal("Recreated", document.RootElement.GetProperty("displayName").GetString());
@@ -131,13 +131,13 @@ public sealed class SecretsApiLifecycleContractTests
             Assert.Equal(1, document.RootElement.GetProperty("currentVersion").GetInt32());
         }
 
-        using var overRevoked = await host.Client.SendAsync(JsonRequest(
+        using var overRevoked = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "write",
-            JsonSerializer.Serialize(new { name = "revoked.secret", value = "replacement-marker" })));
+            JsonSerializer.Serialize(new { name = "revoked.secret", value = "replacement-marker" }));
         Assert.True((int)overRevoked.StatusCode >= 400);
-        await AssertSafeAsync(overRevoked, "replacement-marker");
+        await overRevoked.AssertDoesNotContainMarkersAsync("replacement-marker");
     }
 
     [Fact]
@@ -146,37 +146,37 @@ public sealed class SecretsApiLifecycleContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "lifecycle-transitions";
 
-        using (var create = await host.Client.SendAsync(JsonRequest(
+        using (var create = await host.SendAsync(
                    HttpMethod.Post,
                    "/secrets",
                    "write",
-                   JsonSerializer.Serialize(new { name, value = "first-value" }))))
+                   JsonSerializer.Serialize(new { name, value = "first-value" })))
             Assert.Equal(HttpStatusCode.Created, create.StatusCode);
 
-        using var rotate = await host.Client.SendAsync(JsonRequest(
+        using var rotate = await host.SendAsync(
             HttpMethod.Post,
             $"/secrets/{name}/rotate",
             "update-value",
-            "{\"value\":\"second-value\"}"));
+            "{\"value\":\"second-value\"}");
         Assert.Equal(HttpStatusCode.OK, rotate.StatusCode);
         using var rotatedDocument = JsonDocument.Parse(await rotate.Content.ReadAsStringAsync());
         Assert.Equal(2, rotatedDocument.RootElement.GetProperty("currentVersion").GetInt32());
-        await AssertSafeAsync(rotate, "second-value");
+        await rotate.AssertDoesNotContainMarkersAsync("second-value");
 
-        using var revoke = await host.Client.SendAsync(Request(HttpMethod.Post, $"/secrets/{name}/revoke", "delete"));
+        using var revoke = await host.SendAsync(HttpMethod.Post, $"/secrets/{name}/revoke", "delete");
         Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
         using var revokedDocument = JsonDocument.Parse(await revoke.Content.ReadAsStringAsync());
         Assert.Equal("revoked", revokedDocument.RootElement.GetProperty("status").GetString());
 
-        using var test = await host.Client.SendAsync(Request(HttpMethod.Post, $"/secrets/{name}/test", "test"));
+        using var test = await host.SendAsync(HttpMethod.Post, $"/secrets/{name}/test", "test");
         Assert.Equal(HttpStatusCode.OK, test.StatusCode);
         using var testDocument = JsonDocument.Parse(await test.Content.ReadAsStringAsync());
         Assert.False(testDocument.RootElement.GetProperty("succeeded").GetBoolean());
         Assert.Equal("inactive", testDocument.RootElement.GetProperty("code").GetString());
 
-        using var delete = await host.Client.SendAsync(Request(HttpMethod.Delete, $"/secrets/{name}", "delete"));
+        using var delete = await host.SendAsync(HttpMethod.Delete, $"/secrets/{name}", "delete");
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
-        using var repeatedDelete = await host.Client.SendAsync(Request(HttpMethod.Delete, $"/secrets/{name}", "delete"));
+        using var repeatedDelete = await host.SendAsync(HttpMethod.Delete, $"/secrets/{name}", "delete");
         Assert.Equal(HttpStatusCode.NotFound, repeatedDelete.StatusCode);
     }
 
@@ -186,13 +186,13 @@ public sealed class SecretsApiLifecycleContractTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string name = "lifecycle-malformed";
 
-        using var malformed = await host.Client.SendAsync(JsonRequest(HttpMethod.Post, "/secrets", "write", "{not-json"));
+        using var malformed = await host.SendAsync(HttpMethod.Post, "/secrets", "write", "{not-json");
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
 
-        using var empty = await host.Client.SendAsync(JsonRequest(HttpMethod.Post, "/secrets", "write", ""));
+        using var empty = await host.SendAsync(HttpMethod.Post, "/secrets", "write", "");
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
 
-        using var missing = await host.Client.SendAsync(Request(HttpMethod.Get, $"/secrets/{name}", "read"));
+        using var missing = await host.SendAsync(HttpMethod.Get, $"/secrets/{name}", "read");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
@@ -216,9 +216,7 @@ public sealed class SecretsApiLifecycleContractTests
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        using var response = await host.Client.SendAsync(body is null
-            ? Request(new HttpMethod(method), path, identity)
-            : JsonRequest(new HttpMethod(method), path, identity, body));
+        using var response = await host.SendAsync(new HttpMethod(method), path, identity, body);
 
         Assert.Equal(status, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -234,36 +232,12 @@ public sealed class SecretsApiLifecycleContractTests
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        using var response = await host.Client.SendAsync(JsonRequest(HttpMethod.Post, path, identity, """{"name":"value-in-url"}"""));
+        using var response = await host.SendAsync(HttpMethod.Post, path, identity, """{"name":"value-in-url"}""");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        await AssertSafeAsync(response, "from-the-url");
+        await response.AssertDoesNotContainMarkersAsync("from-the-url");
     }
 
     private static string ErrorOf(JsonDocument problem) =>
         Assert.Single(Assert.Single(problem.RootElement.GetProperty("errors").EnumerateObject()).Value.EnumerateArray()).GetString()!;
-
-    private static HttpRequestMessage Request(HttpMethod method, string path, string? identity)
-    {
-        var request = new HttpRequestMessage(method, path);
-        if (identity is not null)
-            request.Headers.TryAddWithoutValidation(SecretsCanaryHost.IdentityHeader, identity);
-        return request;
-    }
-
-    private static HttpRequestMessage JsonRequest(HttpMethod method, string path, string? identity, string body)
-    {
-        var request = Request(method, path, identity);
-        request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-        return request;
-    }
-
-    private static async Task AssertSafeAsync(HttpResponseMessage response, string marker)
-    {
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(marker, body, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            response.Headers.Concat(response.Content.Headers).SelectMany(header => header.Value),
-            value => value.Contains(marker, StringComparison.Ordinal));
-    }
 }

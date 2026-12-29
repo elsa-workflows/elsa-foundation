@@ -231,7 +231,7 @@ public sealed class EngineShellManagedScheduleTests
             var control = Assert.IsType<RuntimeScheduleControl>(
                 await controls.FindAsync(selected, $"schedule:{publication.Slot.WorkflowDefinitionId}:{Trigger}", token));
             var bindings = await services.GetRequiredService<IWorkflowTriggerBindingStore>()
-                .ListAllByActivationAsync(publication.Slot.ActiveActivationId!, token);
+                .ListByActivationAsync(publication.Slot.ActiveActivationId!, token);
             return (control, bindings.Where(binding => binding is { IsActive: true, Cardinality: TriggerCardinality.ReservationOnly }).ToArray());
         }
 

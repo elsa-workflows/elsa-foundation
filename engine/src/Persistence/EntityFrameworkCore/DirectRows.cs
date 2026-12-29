@@ -32,7 +32,7 @@ internal static class DirectRows
         if (header.ScheduleControl is { } control)
         {
             if (held || header.EventWait is not null || header.ExplicitZeroDue ||
-                row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.FoundationOccurrenceScope, EventMatch: null })
+                row is not { Due: 0, KeepUntil: not null, Sender: null, InboxScope: InboxKey.OccurrenceScope, EventMatch: null })
                 throw new StoreException(Failure.Definite, "Unsupported trusted schedule control envelope.");
             ScheduleControlIntent.RequireStored(control, header.Operation, kind, payload);
         }
@@ -42,7 +42,7 @@ internal static class DirectRows
             var separator = header.EventWait?.Key?.IndexOf('_') ?? -1;
             if (!held && !authoredEvent && !publicEvent || kind != Kinds.Event || row.Sender is not null || row.Due != 0 ||
                 header.ExplicitZeroDue || row.KeepUntil is null || header.EventWait is not { Key: { } key, Wait: { } wait } ||
-                header.ScheduleControl is not null || row.InboxScope != InboxKey.FoundationOccurrenceScope || row.EventMatch is not null ||
+                header.ScheduleControl is not null || row.InboxScope != InboxKey.OccurrenceScope || row.EventMatch is not null ||
                 separator is not (> 0 and <= 64) ||
                 !FoundationMetadataLimits.FitsLiveWaitName(key[(separator + 1)..]) || !FoundationMetadataLimits.FitsLiveWaitName(wait))
                 throw new StoreException(Failure.Definite, "Invalid root event delivery.");

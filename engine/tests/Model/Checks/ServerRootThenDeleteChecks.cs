@@ -166,7 +166,7 @@ internal static class ServerRootThenDeleteChecks
                 current.State!, current.Revision, null, Creation: current.Actor.Creation);
             var turn = new TurnCommit(current.Actor.Id, CreationProtocol.Retire(terminated), current.Revision,
                 [], [command.InboxKey], [], [], [], """["delete"]""", Unsubscribe: true, Delete: true)
-                { FoundationRootOperator = command };
+                { Command = new DeleteActor(command), FoundationRootOperator = command };
             try
             {
                 await using var db = Open();

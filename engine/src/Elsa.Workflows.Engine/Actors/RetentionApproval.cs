@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Actors.Core;
 

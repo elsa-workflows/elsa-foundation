@@ -278,7 +278,7 @@ internal static class ServerChildWorkflowChecks
                 "the original owner accepts the parent's exact request to terminate the child's Park");
             await WaitForAsync(parkedRef, row => row is { Revision: 2, Status: InstanceStatus.Cancelled, ParkAt: null }, service);
             await WaitForAsync(parent, row => row.Children is null, service);
-            Check(!await db.Messages.AnyAsync(row => row.Target == parkedActor && row.InboxScope != InboxKey.FoundationOccurrenceScope, token),
+            Check(!await db.Messages.AnyAsync(row => row.Target == parkedActor && row.InboxScope != InboxKey.OccurrenceScope, token),
                 "terminal settlement removes the child's failed start and closes the parent registry");
 
             (parent, parkedRef, _) = await ParkCreatorAsync("recover");

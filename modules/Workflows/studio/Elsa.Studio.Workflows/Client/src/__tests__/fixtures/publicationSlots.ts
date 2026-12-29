@@ -88,8 +88,6 @@ export function publicationPreflight(overrides: Partial<PublicationPreflight> = 
     resolvedAction: "replace",
     policySource: "host",
     canActivate: true,
-    claims: [],
-    triggers: [],
     conflicts: [],
     targetSlotOwner: null,
     ...overrides

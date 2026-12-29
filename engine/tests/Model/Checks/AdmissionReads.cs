@@ -34,7 +34,7 @@ internal static class AdmissionReads
         (await admission.Store.RunAsync((store, ct) => (
             from birth in store.Engine.Set<RootBirthEntity>()
             join message in store.Engine.Set<StoredMessage>() on birth.Actor equals message.Target
-            where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == InboxKey.FoundationOccurrenceScope &&
+            where birth.Tenant == tenant && birth.Reference == reference && message.InboxScope == InboxKey.OccurrenceScope &&
                 message.EventMatch == null && !message.Done
             orderby message.Seq
             select message).AsNoTracking().ToListAsync(ct), token, readOnly: true)).Select(WorkflowInbox.ToEngine);

@@ -698,7 +698,7 @@ internal static class ServerRootParkOpeningChecks
             await using var db = Open();
             return await db.Database.SqlQuery<InputImage>($"""
                 SELECT "Id", "Kind", "Done", "Trial", "Payload", "Start" AS "Header", "KeepUntil", "Due", "KeptBy"
-                FROM "elsa_engine_message" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                FROM "elsa_engine_message" WHERE "Target" = {id} AND "InboxScope" = {InboxKey.OccurrenceScope}
                 ORDER BY "Seq"
                 """).ToArrayAsync(stop);
         }

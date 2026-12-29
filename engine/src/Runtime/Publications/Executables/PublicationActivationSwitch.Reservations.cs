@@ -26,7 +26,7 @@ internal sealed partial class PublicationActivationSwitch
         if (source?.ActivationId != slot.ActiveActivationId || source.SlotId != slot.SlotId || _reservationBindings is null)
             throw new InvalidDataException("The publication reservation does not name the exact prepared slot source.");
         var scope = new TriggerScope(persistence, source.TenantId);
-        var bindings = _reservationBindings.ListAllByActivationAsync(slot.ActiveActivationId).AsTask().GetAwaiter().GetResult();
+        var bindings = _reservationBindings.ListByActivationAsync(slot.ActiveActivationId).AsTask().GetAwaiter().GetResult();
         var descriptors = bindings.Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly)
             .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
                 new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();

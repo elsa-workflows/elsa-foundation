@@ -34,6 +34,7 @@ internal static class ServerRootParkedOperatorChecks
     private const string ClearingSchema = "parked_clearing";
     private const string ThenDeleteSchema = "parked_then_delete";
     private const string DeleteSchema = "parked_delete";
+    private const string CommandsSchema = "parked_commands";
     private const string Fault = "deliberate actor failure";
 
     // Keeps one more arrival on a parked root under each id. They are copies of an arrival that it keeps, or of the first message in "from".
@@ -99,7 +100,7 @@ internal static class ServerRootParkedOperatorChecks
             ("job-published", () => LiveJobParkSet(publishFirst: true)),
             ("joint-recovery", ComposedParkRecoveryAsync),
             ("withheld", WithheldArrivalAsync), ("withheld-progress", WithheldProgressAsync), ("arrivals", ArrivalsSet),
-            ("reread", RereadAfterKeepSet), ("clearing", ClearingSet), ("then-delete", ThenDeleteSet), ("delete", DeleteSet), ("jobs", JobsInspection)
+            ("reread", RereadAfterKeepSet), ("clearing", ClearingSet), ("then-delete", ThenDeleteSet), ("delete", DeleteSet), ("commands", CommandsSet), ("jobs", JobsInspection)
         ];
         if (only is not null && parts.All(part => part.Name != only))
             throw new ArgumentException("Unknown part. Use one of: " + string.Join(", ", parts.Select(part => part.Name)));
@@ -1481,7 +1482,7 @@ internal static class ServerRootParkedOperatorChecks
                 async Task SeedAsync(int ordinal, string kind, long? due)
                 {
                     // Seed qualified private envelopes without adding authored timer support to this fixture's actor.
-                    var handle = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(parked.Actor.Id, 1), 1, ordinal, due);
+                    var handle = FoundationSelfSend.Issue(issuer.Handle, CreationAddress.Origin(parked.Actor.Id, 1), 1, ordinal, due);
                     var sent = FoundationSelfSend.Create(parked.Actor.Id, 1, handle, kind, null, due);
                     var wire = set.Cold.EncodeRootSelf(parked.Actor.Id, 1, ordinal, sent);
                     await set.ExecuteAsync($"""
@@ -2060,6 +2061,44 @@ internal static class ServerRootParkedOperatorChecks
             }
         }
 
+        // The owner says what kind of turn a commit is, and the store does not guess a kind that is a command.
+        async Task CommandsSet()
+        {
+            var options = new DbContextOptionsBuilder<EngineDb>()
+                .UseServer(ServerDatabase.Separate(connection, CommandsSchema)).Options;
+            EngineDb OpenCommands() => OpenStore(options);
+            var refused = new HashSet<Type>();
+            await using var set = new Set("parked-commands", OpenCommands, tenant, stop);
+            set.Write = async (store, batch, token) =>
+            {
+                foreach (var turn in batch.Turns.Where(turn => turn.Command is not null))
+                {
+                    var without = batch with { Turns = [.. batch.Turns.Select(other => ReferenceEquals(other, turn) ? turn with { Command = null } : other)] };
+                    try
+                    {
+                        await store.CommitAsync(without, token);
+                        throw new InvalidOperationException($"A {turn.Command!.GetType().Name} turn committed without its command.");
+                    }
+                    catch (NotSupportedException) { refused.Add(turn.Command!.GetType()); }
+                }
+                return await store.CommitAsync(batch, token);
+            };
+            await set.InstallAsync();
+            await set.OwnAsync();
+            var root = await set.StartAsync("cmd-root");
+            var due = HostClock.Now + 1_500;
+            Check(await set.SendAsync(root, "cmd-late", "ordinary", due) && await set.TerminateAsync(root, "cmd-end"),
+                "an input that is due later and a Terminate of the running root are admitted");
+            await set.DriveAsync(root, image => image is { Status: InstanceStatus.Cancelled });
+            while (HostClock.Now <= due) await Task.Delay(100, stop);
+            await set.SettledInputsAsync(root);
+            Check(await set.OperateAsync(root, "cmd-delete", ActorCore.Kinds.Delete, await set.SelectionAsync(root)),
+                "a Delete of the ended root is admitted");
+            await set.RetiredAsync(root);
+            Check(refused.SetEquals([typeof(SettleWithoutTurn), typeof(DeleteActor)]),
+                "the store refused the late input's settlement and the deletion without their commands, and then took both with them");
+        }
+
         async Task RereadAfterKeepSet()
         {
             const string schema = RecoverySchema;
@@ -2110,7 +2149,7 @@ internal static class ServerRootParkedOperatorChecks
                 await set.ExecuteAsync($"""
                     INSERT INTO "elsa_engine_message" ("InboxScope", "Id", "Partition", "Target", "Kind", "Start", "Due", "KeepUntil", "ReplyTo",
                         "Seen", "Attempts", "Trial", "Done")
-                    VALUES ({InboxKey.FoundationOccurrenceScope}, {id}, 0, {parked.Actor.Id}, {Kinds.Terminate}, {header}, 0, {until},
+                    VALUES ({InboxKey.OccurrenceScope}, {id}, 0, {parked.Actor.Id}, {Kinds.Terminate}, {header}, 0, {until},
                         {reply}, 0, 0, 0, false)
                     """);
             }

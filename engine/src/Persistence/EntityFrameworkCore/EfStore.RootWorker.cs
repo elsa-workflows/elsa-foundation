@@ -19,7 +19,7 @@ public sealed partial class EfStore
         {
             0 => key.Id == "root:" + Actor,
             -1 => SelfActor(key) == Actor || DeadlineActor(key) == Actor,
-            InboxKey.FoundationOccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
+            InboxKey.OccurrenceScope => key.Id.StartsWith(Reference + "/", StringComparison.Ordinal) ||
                 key.Id.StartsWith(OperatorEnvelope.OccurrencePrefix + Reference + "/", StringComparison.Ordinal),
             > 0 => JobActor(key) == Actor,
             _ => false
@@ -82,7 +82,7 @@ public sealed partial class EfStore
         if (SelfActor(key) is { } self) return (self, true);
         if (DeadlineActor(key) is { } deadline) return (deadline, true);
         if (JobActor(key) is { } job) return (job, true);
-        if (key.Match is null && key.Scope == InboxKey.FoundationOccurrenceScope)
+        if (key.Match is null && key.Scope == InboxKey.OccurrenceScope)
         {
             var start = OperatorEnvelope.IsOccurrence(key) ? OperatorEnvelope.OccurrencePrefix.Length : 0;
             var split = key.Id.IndexOf('/', start);
@@ -536,7 +536,7 @@ public sealed partial class EfStore
     }
 
     private static bool InputsMatch(WorkerRoot root, TurnCommit turn) =>
-        turn.Done.All(k => k.Scope == InboxKey.FoundationOccurrenceScope && root.Owns(k)) &&
+        turn.Done.All(k => k.Scope == InboxKey.OccurrenceScope && root.Owns(k)) &&
         turn.Consumed.All(k => (k.Scope == -1 || k.Scope > 0 ||
             IsChildOccurrence(root, k)) && root.Owns(k));
 
@@ -549,29 +549,48 @@ public sealed partial class EfStore
             keys.GroupBy(k => k.Scope).All(group => group.SequenceEqual(expected.Where(key => key.Scope == group.Key)));
     }
 
+    private async Task<PreparedRoot> PrepareSettlementWithoutTurnAsync(WorkerRoot root, TurnCommit turn, SettleWithoutTurn command, CancellationToken cancellationToken)
+    {
+        var held = command.Operator;
+        if (held is not null && (held.Operator?.RootHeldReply != true || held.Target.Id != root.Actor ||
+            held.TargetCreation != 1 || turn.Done is not [var key] || key != held.InboxKey || turn.Consumed.Count != 0))
+            throw RootShape();
+        var settlement = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
+            turn.Unsubscribed, null, Held: turn.Held) { Command = command, FoundationRootOperator = held };
+        if (turn != settlement || turn.Done.Count + turn.Consumed.Count == 0 || turn.Sent.Count != 0 ||
+            turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
+            !InputsMatch(root, turn)) throw RootShape();
+        if (turn.Done is [var refused] && turn.Consumed.Count == 0 && OperatorEnvelope.IsOccurrence(refused) &&
+            await PrepareLiveCompoundRefusalAsync(root, refused, held, cancellationToken) is { } liveRefusal)
+            return new(null, liveRefusal);
+        // A job that was running when its root ended (a Terminate or a Faulted end settled it) finishes where nothing waits
+        // for it: its ticket and deadline rows left with the end, so the job's own input settles nothing.
+        var settled = turn.Consumed.Where(IsRootJobInput).Select(StoredJobId).ToArray();
+        return new(null, new TerminalRootInputs(root, [.. turn.Done, .. turn.Consumed.Where(key => !IsRootJobInput(key))], RootSelfIssuer,
+            WithoutParkFacts(held), settled, _rootChildReference, _rootChildMessageHandle));
+    }
+
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
-        if (turn.FoundationParkedJob is { } completion)
-        {
-            var parkedShape = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent,
-                turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held) { FoundationParkedJob = completion };
-            if (turn != parkedShape || turn.Held is { Count: > 0 } ||
-                turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
-                turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
-                throw RootShape();
-            return new(null, new ParkedTimedJobCheckpoint(root, completion));
-        }
         // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
             throw RootShape();
-        if (turn.FoundationRootRefusedInput is { } refusal)
-            return PrepareRootRefusal(root, turn, refusal);
+        switch (turn.Command)
+        {
+            case SaveParkedJobResult save: return PrepareParkedJobResult(root, turn, save);
+            case RefuseInput refuse: return PrepareRootRefusal(root, turn, refuse);
+            case DeleteActor delete: return await PrepareRootRetirementAsync(root, turn, delete, cancellationToken);
+            case SettleWithoutTurn settle: return await PrepareSettlementWithoutTurnAsync(root, turn, settle, cancellationToken);
+            case null: break; // A kind of turn that still travels in the properties of the commit.
+            default: throw RootShape();
+        }
+        // A deletion, and a settlement without a turn, are commands. What follows writes the actor's row and does not delete it.
+        if (turn.Delete || turn.Row is null) throw RootShape();
         if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
             throw RootShape();
-        if (turn.FoundationRetainedResponse is { } response &&
-            (turn.Row is not { Parent: null } || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete } ||
-                turn.Delete && (response.Present || turn.FoundationRootOperator?.Operator?.RootThenDelete != true)))
+        if (turn.FoundationRetainedResponse is not null &&
+            (turn.Row.Parent is not null || turn.OpensPark || turn.FoundationRootOperator is { Kind: Kinds.Delete }))
             throw RootShape();
         if (turn.Contributions is { } contributions && !SupportsContributions(turn, contributions))
             throw RootShape();
@@ -579,9 +598,8 @@ public sealed partial class EfStore
                 Operator: { RootParkMark: not null, RootParkClear: false } } stale })
             return await PrepareRecoveredParkRefusalAsync(root, turn, stale, cancellationToken);
         if (turn.FoundationRootOperator is { Kind: Kinds.Recover }) return await PrepareRootParkRecoverAsync(root, turn, cancellationToken);
-        // A delete, or a retired marker, of an ended Faulted root goes on to retirement below.
         if (turn is { FoundationRootOperator: not null, Row: { Status: InstanceStatus.Faulted or InstanceStatus.Cancelled, Retired: false },
-                OpensPark: false, FoundationKept: null, Delete: false } &&
+                OpensPark: false, FoundationKept: null } &&
             (turn.Row.Status == InstanceStatus.Faulted || turn.FoundationRootOperator.Operator?.RootParkMark is not null))
         {
             // S5b-2: an Open ("clearing" entry) or a page (no entry) of a clearing, or the end of the Park, clears kept rows.
@@ -597,27 +615,6 @@ public sealed partial class EfStore
         if (turn.OpensPark || turn.FoundationKept is { Count: > 0 })
         {
             return await PrepareRootParkOpeningAsync(root, turn, cancellationToken);
-        }
-        if (turn.Delete) return await PrepareRootRetirementAsync(root, turn, cancellationToken);
-        if (turn.Row is null)
-        {
-            var held = turn.FoundationRootOperator;
-            if (held is not null && (held.Operator?.RootHeldReply != true || held.Target.Id != root.Actor ||
-                held.TargetCreation != 1 || turn.Done is not [var key] || key != held.InboxKey || turn.Consumed.Count != 0))
-                throw RootShape();
-            var ended = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
-                turn.Unsubscribed, null, Held: turn.Held) { FoundationRootOperator = held };
-            if (turn != ended || turn.Done.Count + turn.Consumed.Count == 0 || turn.Sent.Count != 0 ||
-                turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
-                !InputsMatch(root, turn)) throw RootShape();
-            if (turn.Done is [var refused] && turn.Consumed.Count == 0 && OperatorEnvelope.IsOccurrence(refused) &&
-                await PrepareLiveCompoundRefusalAsync(root, refused, held, cancellationToken) is { } liveRefusal)
-                return new(null, liveRefusal);
-            // A job that was running when its root ended (a Terminate or a Faulted end settled it) finishes where nothing waits
-            // for it: its ticket and deadline rows left with the end, so the job's own input settles nothing.
-            var settled = turn.Consumed.Where(IsRootJobInput).Select(StoredJobId).ToArray();
-            return new(null, new TerminalRootInputs(root, [.. turn.Done, .. turn.Consumed.Where(key => !IsRootJobInput(key))], RootSelfIssuer,
-                WithoutParkFacts(held), settled, _rootChildReference, _rootChildMessageHandle));
         }
         var row = turn.Row;
         var childEffects = PrepareRootChildEffects(root, row, turn.FoundationRootChildSends ?? [], fence);
@@ -742,7 +739,7 @@ public sealed partial class EfStore
         await using var pinned = owned is null ? null : await Database.BeginHoldingFormatAsync(owned, readOnly: true, cancellationToken);
         var ids = turn.Done.Concat(inputKeys).Select(key => key.Scope > 0 ? StoredJobId(key) : key.Id).ToArray();
         var records = await db.Messages.AsNoTracking().Where(m => m.Target == root.Actor && m.Partition == root.Partition &&
-            (m.InboxScope == InboxKey.FoundationOccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
+            (m.InboxScope == InboxKey.OccurrenceScope || m.InboxScope == RootSelfScope) && m.EventMatch == null && ids.Contains(m.Id) && !m.Done).OrderBy(m => m.Seq).ToListAsync(cancellationToken);
         var inputs = records.Select(record => DecodeRootInput(record, root.Reference, RootSelfIssuer)).ToArray();
         if (!SameInputs(inputs, turn.Done.Concat(inputKeys))) return null;
         if (turn.FoundationRootOperator is { } command)

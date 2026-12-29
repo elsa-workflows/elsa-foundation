@@ -104,7 +104,7 @@ internal static partial class EngineAuthoredEventChecks
                 var requests = ServerHosting.CreateRequests(open, "event-pressure", PublicWorkflow.ActorType,
                     deduplicationWindow: null, pressure, (_, _) => ValueTask.FromResult(true));
                 pressureRelay = ServerHosting.BindEventStarts(open, scope, requests);
-                var signal = new InProcessWakeSignal();
+                var signal = IWakeSignal.InProcess();
                 signal.Listen(target => woken.Add(target.Partition));
                 requests.Wake!.Attach(signal);
                 await using var db = open();

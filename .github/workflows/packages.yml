@@ -1,11 +1,11 @@
 name: Packages
 
-# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish from main pushes
-# only the packages whose inputs changed, recording each on the publish-state branch. The logic lives in
+# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish pushes only
+# the packages whose inputs changed, and one from main records each on the publish-state branch. The logic lives in
 # tools/versioning/Elsa.Versioning.Publisher (tools/versioning/README.md, Publishing); this workflow only runs it.
-# Every run starts with the publisher's plan, which takes one of five modes:
+# Every run starts with the publisher's plan, which takes one of six modes:
 #
-#   - branch     a manual run from any branch but main: packs the affected set at
+#   - branch     a manual run from any other branch: packs the affected set at
 #                branch-scoped versions for the run's artifact, and never pushes to a feed (spec 150 FR-008).
 #   - dry-run    the nightly run, or a manual run from main, while publish-state does not exist: packs every package at
 #                the version the bootstrap would publish, uploads them, and publishes nothing. The job summary says the
@@ -21,6 +21,8 @@ name: Packages
 #                named packages (FR-003). Force inputs alone do not authorize a push.
 #   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
 #                ship, and what they reference, at final versions for the run's artifact. It never pushes.
+#   - preview-fix  a manual run from preview-fix/*, a branch that fixes an earlier preview at its commit: packs the
+#                affected set. With publish: true it is pushed as in publish, but never recorded.
 #
 # A run that publishes or builds a candidate first requires a green `Build & test` on its commit: 4.0.23-preview went out
 # from a red one (#4002).
@@ -38,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'From main only: attest and publish affected packages to Feedz and update publish-state.'
+        description: 'From main or preview-fix/* only: attest and publish the affected packages to Feedz. From main, update publish-state.'
         type: boolean
         default: false
       bootstrap:
@@ -109,6 +111,10 @@ jobs:
         with:
           # The calculator compares trees at the commits the record names and proves ancestry (FR-021).
           fetch-depth: 0
+
+      - name: Require a preview fix to start at its preview
+        if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+        run: bash tools/versioning/require-preview-start.sh
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -197,7 +203,8 @@ jobs:
     # packages a later promotion publishes unchanged.
     if: >-
       ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch'
-      && (needs.pack.outputs.mode == 'candidate' || (github.ref == 'refs/heads/main'
+      && (needs.pack.outputs.mode == 'candidate'
+      || (inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main'
       && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
       || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))))
       && needs.pack.outputs.affected != '0' }}
@@ -233,10 +240,10 @@ jobs:
     name: Publish to feedz.io
     needs: [pack, attest]
     if: >-
-      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.ref == 'refs/heads/main'
-      && github.event_name == 'workflow_dispatch'
+      ${{ github.repository == 'elsa-workflows/elsa-foundation' && github.event_name == 'workflow_dispatch'
+      && ((inputs.publish == true && needs.pack.outputs.mode == 'preview-fix') || (github.ref == 'refs/heads/main'
       && ((inputs.publish == true && needs.pack.outputs.mode == 'publish')
-      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))
+      || (inputs.bootstrap == true && needs.pack.outputs.mode == 'bootstrap'))))
       && needs.pack.outputs.affected != '0' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

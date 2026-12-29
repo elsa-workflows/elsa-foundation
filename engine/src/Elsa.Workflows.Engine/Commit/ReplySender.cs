@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
@@ -38,7 +39,7 @@ internal sealed class ReplySender(WorkerOptions options, Func<long> now)
             // Opening a generated root's Park returns its held control to the durable inbox. Its
             // caller belongs to the later command settlement, while a kept fault input answers here.
             if (unit.OpensPark && unit.Row?.FoundationDispatchHeader is not null &&
-                item.Message is { InboxScope: InboxKey.FoundationOccurrenceScope, Operator.RootHeldReply: true }) continue;
+                item.Message is { InboxScope: InboxKey.OccurrenceScope, Operator.RootHeldReply: true }) continue;
             if (item.ReplyRoute is not { } route || Expired(route.Address) || unit.Replied.Any(r => r.Message == item.Message.InboxKey))
                 continue;
             // An opted-out bound caller already reached its first authored output on the early pass.
@@ -93,7 +94,7 @@ internal sealed class ReplySender(WorkerOptions options, Func<long> now)
         foreach (var slot in slots) slot.Replies.RemoveWhere(route => Expired(route.Address));
     }
 
-    private static string Origin(TurnOutcome unit) => CreationProtocol.Origin(unit.Instance, (unit.Row ?? unit.Slot?.Row)?.Creation ?? 0);
+    private static string Origin(TurnOutcome unit) => CreationAddress.Origin(unit.Instance, (unit.Row ?? unit.Slot?.Row)?.Creation ?? 0);
 
     private void Send(LiveReplyRoute route, string key, string? channel, object? item, InstanceStatus? status = null, string? error = null, long revision = 0, ReplyRelease? release = null, Message? refusedInput = null)
     {

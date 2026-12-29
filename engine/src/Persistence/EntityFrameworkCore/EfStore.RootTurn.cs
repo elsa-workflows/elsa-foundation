@@ -25,11 +25,11 @@ public sealed partial class EfStore
         {
             RootTimedJobScope => timed ? DecodeRootTimedRow(row) : throw RootShape(),
             RootSelfScope => DecodeRootSelf(row, issue),
-            InboxKey.FoundationOccurrenceScope when IsStoredRootChildNotice(row.Start) =>
+            InboxKey.OccurrenceScope when IsStoredRootChildNotice(row.Start) =>
                 DecodeRootChildNotice(row, reference),
-            InboxKey.FoundationOccurrenceScope when IsStoredRootChildInput(row.Start) =>
+            InboxKey.OccurrenceScope when IsStoredRootChildInput(row.Start) =>
                 DecodeRootChildInput(row, reference),
-            InboxKey.FoundationOccurrenceScope when row.Start == RootChildCascadeWire =>
+            InboxKey.OccurrenceScope when row.Start == RootChildCascadeWire =>
                 DecodeChildCascadeControl(row, reference),
             _ => OperatorEnvelope.IsOccurrence(new(row.Id, row.InboxScope))
                 ? OperatorRows.Decode(row, reference)
@@ -67,7 +67,7 @@ public sealed partial class EfStore
         var turn = new TurnCommit(image.Id, null, null, [], [], [], [], [], journal);
         return new(turn, root);
 
-        bool QualifiedInput(Message message) => timedJob || message.InboxKey.Scope == InboxKey.FoundationOccurrenceScope ||
+        bool QualifiedInput(Message message) => timedJob || message.InboxKey.Scope == InboxKey.OccurrenceScope ||
             RootSelfIssuer is { } issue && FoundationSelfSend.IsSelfInput(message, current.Actor.Id, current.Actor.Creation);
     }
 }

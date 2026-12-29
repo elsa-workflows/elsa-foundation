@@ -36,6 +36,14 @@ internal sealed class StandaloneTriggerDeliveryProcessor(IRuntimePostCommitOutbo
         return new(delivered, failed, superseded);
     }
 
+    public async ValueTask DeliverAsync(string outboxItemId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outboxItemId);
+        var request = new RuntimePostCommitOutboxClaimRequest(_ownerId, clock.GetUtcNow(), ClaimVisibilityTimeout, limit: 1) { OutboxItemId = outboxItemId };
+        foreach (var claim in await outbox.ClaimAsync(request, cancellationToken))
+            await DeliverAsync(claim, cancellationToken);
+    }
+
     /// <summary>Returns the recorded status, or <see langword="null"/> when a peer took the item over.</summary>
     private async ValueTask<RuntimePostCommitOutboxStatus?> DeliverAsync(RuntimePostCommitOutboxClaim claim, CancellationToken cancellationToken)
     {

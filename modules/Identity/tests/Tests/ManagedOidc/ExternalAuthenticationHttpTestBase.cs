@@ -134,7 +134,9 @@ public abstract class ExternalAuthenticationHttpTestBase
 
         public static async Task<HttpHost> Start(Action<IServiceCollection>? configure = null, bool databaseManagement = true)
         {
-            var host = new HttpHost { Company = await ControlledOidcServer.Start(), Partner = await ControlledOidcServer.Start() };
+            var host = new HttpHost();
+            host.Company = await ControlledOidcServer.Start(host.Clock);
+            host.Partner = await ControlledOidcServer.Start(host.Clock);
             Directory.CreateDirectory(host.directory);
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
             builder.Logging.ClearProviders();

@@ -1,4 +1,5 @@
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore;
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -10,6 +11,28 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.Tests;
 /// <summary>Rules that a trigger used to enforce and that the EF model now holds.</summary>
 public sealed class SchemaRuleTests
 {
+    [Fact]
+    public void Actor_mappings_and_message_numbering_only_add_actor_rows()
+    {
+        Type[] expected =
+        [
+            typeof(PartitionEntity), typeof(NodeEntity), typeof(InstanceEntity), typeof(MessageEntity), typeof(SubscriptionEntity),
+            typeof(JournalEntryEntity), typeof(ActorListItemEntity), typeof(ReferenceIssuerEntity), typeof(RootBirthEntity),
+            typeof(StartReceiptEntity), typeof(ExclusiveStartEntity), typeof(DirectReceiptEntity), typeof(ChildCascadeEntity),
+            typeof(WorkerAssignmentEntity), typeof(OperatorReceiptEntity), typeof(ParkSkippedEventEntity), typeof(RetentionPolicyEntity)
+        ];
+        var builder = new ModelBuilder();
+        ActorMappings.Apply(builder);
+        AssertActorRows();
+
+        // Entity<MessageEntity>() would create a missing message type without its key and indexes.
+        ActorMappings.NumberMessages(builder, "Npgsql:ValueGenerationStrategy", "bigserial");
+        AssertActorRows();
+
+        void AssertActorRows() => Assert.Equal(expected.OrderBy(type => type.Name, StringComparer.Ordinal),
+            builder.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name, StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task A_run_keeps_the_revision_it_was_admitted_at()
     {

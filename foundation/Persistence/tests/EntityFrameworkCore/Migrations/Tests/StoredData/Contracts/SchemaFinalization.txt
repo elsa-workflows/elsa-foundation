@@ -1,0 +1,92 @@
+__ElsaSchemaFinalization_*.FinishHistoryJson
+  $[].actor.member.hostId: required
+  $[].actor.member.hostId: string
+  $[].actor.member.incarnation: required
+  $[].actor.member.incarnation: string
+  $[].actor.member: required
+  $[].actor.operator: required
+  $[].actor.operator: string
+  $[].actor: required
+  $[].at: required
+  $[].at: string (date and time)
+  $[].reason: string
+  $[].run.claimedAt: required
+  $[].run.claimedAt: string (date and time)
+  $[].run.expiresAt: required
+  $[].run.expiresAt: string (date and time)
+  $[].run.member.hostId: required
+  $[].run.member.hostId: string
+  $[].run.member.incarnation: required
+  $[].run.member.incarnation: string
+  $[].run.member: required
+  $[].run.targetVersion: required
+  $[].run.targetVersion: string
+  $[].run.worker: required
+  $[].run.worker: string
+  $[].transition: required
+  $[].transition: string {Completed, Withdrawn}
+  $[].version: required
+  $[].version: string
+__ElsaSchemaFinalization_*.FinishJson
+  $.completionVersion: required
+  $.completionVersion: string
+  $.recordedBy.member.hostId: required
+  $.recordedBy.member.hostId: string
+  $.recordedBy.member.incarnation: required
+  $.recordedBy.member.incarnation: string
+  $.recordedBy.member: required
+  $.recordedBy.operator: required
+  $.recordedBy.operator: string
+  $.recordedBy: required
+  $.run.claimedAt: required
+  $.run.claimedAt: string (date and time)
+  $.run.expiresAt: required
+  $.run.expiresAt: string (date and time)
+  $.run.member.hostId: required
+  $.run.member.hostId: string
+  $.run.member.incarnation: required
+  $.run.member.incarnation: string
+  $.run.member: required
+  $.run.targetVersion: required
+  $.run.targetVersion: string
+  $.run.worker: required
+  $.run.worker: string
+  $.verificationEndedAt: required
+  $.verificationEndedAt: string (date and time)
+  $.verificationStartedAt: required
+  $.verificationStartedAt: string (date and time)
+__ElsaSchemaFinalization_*.HistoryJson
+  $[].actor.member.hostId: required
+  $[].actor.member.hostId: string
+  $[].actor.member.incarnation: required
+  $[].actor.member.incarnation: string
+  $[].actor.member: required
+  $[].actor.operator: required
+  $[].actor.operator: string
+  $[].actor: required
+  $[].at: required
+  $[].at: string (date and time)
+  $[].reason: string
+  $[].transition: required
+  $[].transition: string {Created, IntentRecorded, IntentAbandoned, Finalized, HoldPlaced, HoldReleased}
+  $[].version: required
+  $[].version: string
+__ElsaSchemaFinalization_*.HoldsJson
+  $[].placedAt: required
+  $[].placedAt: string (date and time)
+  $[].placedBy: required
+  $[].placedBy: string
+  $[].reason: required
+  $[].reason: string
+  $[].version: required
+  $[].version: string
+__ElsaSchemaFinalization_*.IntentJson
+  $.at: required
+  $.at: string (date and time)
+  $.member.hostId: required
+  $.member.hostId: string
+  $.member.incarnation: required
+  $.member.incarnation: string
+  $.member: required
+  $.version: required
+  $.version: string

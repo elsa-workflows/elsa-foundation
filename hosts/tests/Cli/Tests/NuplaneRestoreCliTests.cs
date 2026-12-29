@@ -1,6 +1,7 @@
 using Acme.Widgets;
 using Elsa.Cli.Worker;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Xunit;
 
@@ -91,6 +92,23 @@ public sealed class NuplaneRestoreCliTests : IDisposable
         Assert.Equal(ToolExitCode.Success, populated.ExitCode);
         Assert.DoesNotContain("restore:", populated.Error, StringComparison.Ordinal);
         ArtifactAssert.SameBytes(output.Path, again.Path);
+    }
+
+    /// <summary>
+    /// A host image with baked packages starts from its profile folder and never reads the feeds beside the host, so a restore
+    /// that followed those feeds would migrate a different set of modules than the one that image runs.
+    /// </summary>
+    [Fact]
+    public void A_baked_profile_is_restored_instead_of_the_feeds_beside_the_host()
+    {
+        host.Configure("""      "remote": { "ServiceIndex": "https://example.invalid/v3/index.json", "IncludePatterns": [ "Acme.Gadgets" ] }""");
+        host.Feed(Module, Version);
+        host.BakeProfile(Module, Version);
+
+        var restored = Script(output.Path, "--restore");
+
+        Assert.True(restored.ExitCode == ToolExitCode.Success, restored.Text);
+        Assert.Contains("restore: 1 package(s) installed under", restored.Error, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -367,6 +385,26 @@ internal sealed class RestoreHost : IDisposable
     /// <summary>Writes the <c>appsettings.&lt;environment&gt;.json</c> overlay the host would layer on top.</summary>
     public void ConfigureOverlay(string environment, string feeds) =>
         File.WriteAllText(System.IO.Path.Join(Path, $"appsettings.{environment}.json"), Settings(feeds));
+
+    /// <summary>Moves the fed package into the profile folder an image builder leaves in a host image, pinned by a lock.</summary>
+    public void BakeProfile(string packageId, string version)
+    {
+        var profile = Directory.CreateDirectory(System.IO.Path.Join(Path, "profile")).FullName;
+        Directory.Move(FeedDirectory, System.IO.Path.Join(profile, "packages"));
+        var package = Directory.EnumerateFiles(System.IO.Path.Join(profile, "packages")).Single();
+        var hash = Convert.ToBase64String(SHA512.HashData(File.ReadAllBytes(package)));
+        File.WriteAllText(System.IO.Path.Join(profile, "shells.json"), """{ "CShells": { "Shells": { "default": { "Features": {} } } } }""");
+        File.WriteAllText(System.IO.Path.Join(profile, "profile-desired.json"),
+            $$"""
+              { "schemaVersion": "1.0", "generatedAtUtc": "1970-01-01T00:00:00+00:00",
+                "packages": [ { "id": "{{packageId}}", "version": "{{version}}", "sourceHint": "baked" } ] }
+              """);
+        File.WriteAllText(System.IO.Path.Join(profile, "nuplane.lock.json"),
+            $$"""
+              { "schemaVersion": "2.0", "generatedAt": "1970-01-01T00:00:00+00:00",
+                "packages": [ { "id": "{{packageId}}", "version": "{{version}}", "feed": "baked", "hash": "sha512:{{hash}}", "timestamp": "1970-01-01T00:00:00+00:00" } ] }
+              """);
+    }
 
     /// <summary>
     /// The host's own dependency file — the one the worker is launched with (<c>--depsfile</c>), and so the

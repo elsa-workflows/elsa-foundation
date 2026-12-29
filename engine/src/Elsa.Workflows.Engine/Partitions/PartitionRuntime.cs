@@ -58,7 +58,7 @@ internal sealed class PartitionRuntime(string node, IMembership membership, int 
 
     public string Node => node;
     public int Partitions => partitions;
-    public IWakeSignal Wake { get; } = wake ?? new InProcessWakeSignal();
+    public IWakeSignal Wake { get; } = wake ?? IWakeSignal.InProcess();
 
     public int ScopeOf(InstanceRef actor) => actor.Partition;
 

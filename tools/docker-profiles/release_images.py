@@ -38,7 +38,7 @@ def prepare(packages, studio, inputs):
     source = read(studio / "nuget/studio-package-build.json")
     plan = read(packages / "plan.json")
     commit = plan["commit"]
-    if plan["mode"] not in ("candidate", "publish"):
+    if plan["mode"] not in ("candidate", "publish", "preview-fix"):
         raise ValueError(f"The Packages run built neither a release candidate nor a preview, but a {plan['mode']}")
     if source["commit"] != commit:
         raise ValueError(f"Studio was built from {source['commit']}, the packages from {commit}")
