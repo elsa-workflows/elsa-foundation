@@ -35,13 +35,23 @@ target "_release" {
   }
 }
 
-target "elsa-foundation-host" {
-  inherits   = ["_release"]
+target "_foundation" {
   context    = "."
   dockerfile = "hosts/src/Elsa.Foundation.Host/Dockerfile"
   contexts   = merge(DOTNET, { packagefeed = "${INPUTS}/feed" })
   args       = { ELSA_PACKAGE_VERSIONS = PACKAGE_VERSIONS }
-  output     = ["type=oci,dest=${OUTPUT}/elsa-foundation-host.oci.tar"]
+}
+
+# Built first, into Docker: the packages of the Essentials image depend on what this image supplies.
+target "foundation" {
+  inherits = ["_platform", "_foundation"]
+  tags     = [SERVER_FOUNDATION]
+  output   = ["type=docker"]
+}
+
+target "elsa-foundation-host" {
+  inherits = ["_release", "_foundation"]
+  output   = ["type=oci,dest=${OUTPUT}/elsa-foundation-host.oci.tar"]
 }
 
 target "elsa-studio-foundation" {
@@ -53,33 +63,12 @@ target "elsa-studio-foundation" {
   output     = ["type=oci,dest=${OUTPUT}/elsa-studio-foundation.oci.tar"]
 }
 
-target "profile-builder" {
-  inherits   = ["_platform"]
-  context    = "."
-  dockerfile = "docker/profiles/builder.Dockerfile"
-  contexts   = merge(DOTNET, { "${SERVER_FOUNDATION}" = "target:elsa-foundation-host", versions = "${INPUTS}/versions" })
-  args       = { FOUNDATION_IMAGE = SERVER_FOUNDATION }
-}
-
-target "_essentials" {
-  context = "${INPUTS}/server"
-  contexts = {
-    "${SERVER_FOUNDATION}" = "target:elsa-foundation-host"
-    profile-builder-image  = "target:profile-builder"
-    packagefeed            = "${INPUTS}/feed"
-  }
-  args = { FOUNDATION_IMAGE = SERVER_FOUNDATION, PROFILE_BUILDER_IMAGE = "profile-builder-image" }
-}
-
-# Resolved first: the image build takes its package locks from the context.
-target "locks" {
-  inherits = ["_platform", "_essentials"]
-  target   = "locks"
-  output   = ["type=local,dest=${INPUTS}/server"]
-}
-
 target "elsa-essentials-host" {
-  inherits = ["_release", "_essentials"]
+  inherits = ["_release"]
+  context  = "${INPUTS}/server"
+  contexts = { "${SERVER_FOUNDATION}" = "target:elsa-foundation-host" }
+  args     = { FOUNDATION_IMAGE = SERVER_FOUNDATION }
+  network  = "none"
   output   = ["type=oci,dest=${OUTPUT}/elsa-essentials-host.oci.tar"]
 }
 
