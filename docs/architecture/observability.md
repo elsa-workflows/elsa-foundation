@@ -151,7 +151,7 @@ Restore and recovery, the remaining resolution kinds and the physical providers 
    within their window, have no `KeptBy` and are never restored, so none is applied twice (invariant 4).
 
    **Rows are told apart by the kept reason and by their full key, never by id.** The store keys a message by
-   `(Id, Scope, Match)` ([Messages.cs](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs), `InboxKey`), so
+   `(Id, Scope, Match)` ([InboxKey.cs](../../foundation/Actors/src/Actors/Storage/InboxKey.cs)), so
    two rows can share a wire id: a private delivery and an ordinary one, or two event matches. The conformance suite
    creates such twins and consumes them one at a time
    ([PhysicalRetirementChecks.cs](../../engine/tests/Persistence/Conformance/PhysicalRetirementChecks.cs)).
@@ -1933,7 +1933,7 @@ calls one new model hook.
   - **The ticket key is injective in (instance, creation, job key, generation)** (proposed, fifth review). Existing
     prototype behaviour: for a positive creation a ticket's id is `{origin}!{key length}_{key}`, under the scope of the
     origin's length plus one, so the scope fixes where the origin ends and the length prefix fixes where the key ends;
-    for creation 0 it is `{instance}!{key}`, with no length prefix (`InboxKey.Ticket` in `Messages.cs`).
+    for creation 0 it is `{instance}!{key}`, with no length prefix (`InboxKey.Ticket` in `InboxKey.cs`).
     Generations exist only on rows with a positive creation: a restart under a
     positive `JobGeneration` happens only at a creation-qualified row, and release 1's key admission gives every row
     a positive creation once K3 lands ([data lifecycle](data-lifecycle.md#proposed-the-qualified-delete), "What the
@@ -2094,10 +2094,10 @@ calls one new model hook.
   - **Its identity.** The result row's id is the ticket's id with the suffix `/result`, under the ticket's scope
     (the origin's length plus one), so its full key derives from the ticket's (instance, creation,
     job key, `JobGeneration`). The ticket's job key keeps its length prefix in the id (`InboxKey.Ticket`
-    in `Messages.cs`), so the suffix never makes the id equal to another key's ticket. **No producer outside layer
+    in `InboxKey.cs`), so the suffix never makes the id equal to another key's ticket. **No producer outside layer
     2 can write that scope** (existing prototype behaviour for every producer named here):
     - the only turn method that writes a ticket scope is `StartJob`, which mints the ticket itself, of kind
-      `engine.job`, under `InboxKey.Ticket` (`Turns.cs` 401; `Messages.cs` 31);
+      `engine.job`, under `InboxKey.Ticket` in `InboxKey.cs`;
     - every other turn send takes the issued scope, −1 (`SendNext`, `Turns.cs` 327–330), and an actor type's `Add`
       takes the issued, the custom (`int.MaxValue` + 2 plus the actor's length) or the ordinary scope (`Turns.cs`
       347–351; `Messages.cs` 30);

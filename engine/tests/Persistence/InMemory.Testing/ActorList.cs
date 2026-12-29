@@ -124,7 +124,7 @@ internal sealed class ActorList : IActorReads
     {
         var message = row.Message;
         var id = message.Start is null && Elsa.Workflows.Engine.Durable.EventRouting.MatchFor(message) is { } match ? match.Event :
-            (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Workflows.Engine.Durable.InboxKey.EventCreatorScope) && message.StorageId is null ? _store.MessageHandle("inbox:" + message.Id) : message.Id;
+            (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Actors.Storage.InboxKey.EventCreatorScope) && message.StorageId is null ? _store.MessageHandle("inbox:" + message.Id) : message.Id;
         var state = row.KeptBy switch
         {
             Elsa.Workflows.Engine.Durable.ParkKeepReason.Arrived => DeliveryState.Arrived,

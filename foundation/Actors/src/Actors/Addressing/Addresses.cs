@@ -28,4 +28,8 @@ public readonly record struct InstanceRef(string Id)
 }
 
 /// <summary>An exact actor creation. Zero is the explicitly unqualified legacy protocol.</summary>
-public sealed record CreationAddress(string Id, long Creation);
+public sealed record CreationAddress(string Id, long Creation)
+{
+    /// <summary>Length-prefix the full physical address so user punctuation cannot change the split. Legacy IDs stay unqualified.</summary>
+    public static string Origin(string actor, long creation) => creation > 0 ? FormattableString.Invariant($"c{actor.Length}_{actor}_{creation}") : actor;
+}

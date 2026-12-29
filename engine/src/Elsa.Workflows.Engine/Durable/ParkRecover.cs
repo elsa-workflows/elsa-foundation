@@ -6,7 +6,7 @@ namespace Elsa.Workflows.Engine.Durable;
 internal sealed partial class ActorAdapter
 {
     Elsa.Workflows.Engine.Durable.ParkPageCursor? Elsa.Workflows.Engine.Durable.IActorType.FirstUnheldRecoveryInput(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.ParkRelease release,
-        Predicate<Elsa.Workflows.Engine.Durable.InboxKey> isHeld) => store.FirstUnheldRecoveryInput(row, release, isHeld);
+        Predicate<Elsa.Actors.Storage.InboxKey> isHeld) => store.FirstUnheldRecoveryInput(row, release, isHeld);
     bool Elsa.Workflows.Engine.Durable.IActorType.OwnsParkCatchUp(Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.Message ticket) => store.OwnsParkCatchUp(row, ticket);
 
     private Elsa.Workflows.Engine.Durable.TurnOutcome OpenRecover(Elsa.Workflows.Engine.Durable.TurnInput input)
@@ -136,7 +136,7 @@ internal sealed partial class ActorAdapter
         var restored = 0;
         var written = 0;
         var (rows, bytes) = (credit.Rows, credit.Bytes);
-        Elsa.Workflows.Engine.Durable.InboxKey? gate = null;
+        Elsa.Actors.Storage.InboxKey? gate = null;
         foreach (var item in page)
         {
             if (drain.Restores(item, row.Status))

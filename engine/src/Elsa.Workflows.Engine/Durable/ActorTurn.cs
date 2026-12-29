@@ -69,7 +69,7 @@ internal sealed partial class ActorAdapter
         private readonly Dictionary<ActorCore.ActorRef, Elsa.Actors.Addressing.CreationAddress> _stagedChildren = [];
         private readonly Dictionary<ActorCore.Message, Elsa.Workflows.Engine.Durable.Message> _messages = new(ReferenceEqualityComparer.Instance);
         private readonly List<object> _entries = [];
-        private readonly HashSet<Elsa.Workflows.Engine.Durable.InboxKey> _repliedAfterEmit = [];
+        private readonly HashSet<Elsa.Actors.Storage.InboxKey> _repliedAfterEmit = [];
         private readonly Elsa.Workflows.Engine.Durable.InstanceRow _row;
         private Elsa.Workflows.Engine.Durable.FoundationHeaderChange? _header;
         private ActorCore.ActorStatus _status;
@@ -222,18 +222,18 @@ internal sealed partial class ActorAdapter
                 if (_turn.StartedThisTurn(key)) _turn.CancelJob(key, null, null);
                 return;
             }
-            var ticketKey = Elsa.Workflows.Engine.Durable.InboxKey.Ticket(_row.Id, key, _row.Creation, generation);
+            var ticketKey = Elsa.Actors.Storage.InboxKey.Ticket(_row.Id, key, _row.Creation, generation);
             var ticket = Store.FoundationJob(_row.Id, _row.Creation, key, generation).Ticket;
             if (ticket is null && _input.VolatileMessage(ticketKey) is { Kind: Elsa.Workflows.Engine.Durable.Kinds.Job } local)
                 ticket = local.Read<Elsa.Workflows.Engine.Durable.JobTicket>();
 
-            var pending = ticket is null ? (Elsa.Workflows.Engine.Durable.InboxKey?)null : ticketKey;
+            var pending = ticket is null ? (Elsa.Actors.Storage.InboxKey?)null : ticketKey;
             if (Store.HasFoundationJobResult(_row.Id, _row.Creation, key, generation))
-                pending = Elsa.Workflows.Engine.Durable.InboxKey.JobResult(_row.Id, key, _row.Creation, generation);
+                pending = Elsa.Actors.Storage.InboxKey.JobResult(_row.Id, key, _row.Creation, generation);
 
             var deadline = ticket?.Timer;
             if (deadline is not null && !Store.HasStoredJobDeadline(_row.Id, _row.Creation, deadline) &&
-                _input.VolatileMessage(Elsa.Workflows.Engine.Durable.InboxKey.Issued(deadline)) is not { Kind: Elsa.Workflows.Engine.Durable.Kinds.JobDeadline })
+                _input.VolatileMessage(Elsa.Actors.Storage.InboxKey.Issued(deadline)) is not { Kind: Elsa.Workflows.Engine.Durable.Kinds.JobDeadline })
                 deadline = null;
 
             _turn.CancelJob(key, pending, deadline);
@@ -436,7 +436,7 @@ internal sealed partial class ActorAdapter
             var logicalId = message.Kind == ActorCore.Kinds.JobFinished && !message.FoundationJobResult ? message.Id + "/result" : message.Id;
             var id = _roots?.SupportsChildren == true && (message.BindFoundationChild || message.FoundationRootChildNotice)
                 ? "~" + Elsa.Workflows.Engine.Durable.FoundationRootCreator.OperationDigest(message.Id)
-                : (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Workflows.Engine.Durable.InboxKey.EventCreatorScope) && message.StorageId is null
+                : (message.InboxKey.HasIssuedOrigin || message.InboxScope == Elsa.Actors.Storage.InboxKey.EventCreatorScope) && message.StorageId is null
                 ? message.Kind == ActorCore.Kinds.JobFinished && _rootJobHandle is { } handle
                     ? handle("inbox:" + logicalId) : Store.MessageHandle("inbox:" + logicalId)
                 : message.Id;

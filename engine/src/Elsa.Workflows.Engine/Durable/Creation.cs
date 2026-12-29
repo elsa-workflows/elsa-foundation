@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -22,8 +23,7 @@ internal sealed record FoundationChildNotice(string Child, InstanceStatus Status
 /// <summary>Prototype shared lifecycle rules. The execution model never owns the creation header.</summary>
 public static class CreationProtocol
 {
-    // Length-prefix the full physical address: neither user punctuation nor a different parent partition aliases it.
-    public static string Origin(string actor, long creation) => creation > 0 ? FormattableString.Invariant($"c{actor.Length}_{actor}_{creation}") : actor;
+    public static string Origin(string actor, long creation) => CreationAddress.Origin(actor, creation);
 
     public static bool HasTerminalNoticeId(Message message, string child, long creation) =>
         !string.IsNullOrEmpty(child) && creation > 0 &&
