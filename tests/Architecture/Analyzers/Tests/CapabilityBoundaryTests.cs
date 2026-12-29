@@ -192,6 +192,12 @@ public sealed class CapabilityBoundaryTests
     [InlineData(": Management.Policy", "Management.Policy.Apply()", false)]
     [InlineData(": Management.Policy", "base.Check()", false)]
     [InlineData(": Management.Policy", "other.Check()", false)]
+    [InlineData(": Management.Policy", "other?.Check()", false)]
+    [InlineData(": Management.Policy", "other.Callback()", false)]
+    [InlineData(": Management.Policy", "other.Callback.Invoke()", false)]
+    [InlineData(": Management.Policy", "policy.Callback()", true)]
+    [InlineData(": Management.Policy", "other?.Notify()", false)]
+    [InlineData(": Management.Policy", "policy?.Notify()", true)]
     [InlineData(": Management.Policy", "policy.Check()", true)]
     [InlineData(": Management.Policy", "policy?.Check()", true)]
     [InlineData(": Management.Policy", "policy.State = 1", true)]
@@ -213,6 +219,8 @@ public sealed class CapabilityBoundaryTests
                 protected internal Policy() { }
                 protected internal static void Apply() { }
                 protected internal void Check() { }
+                protected internal System.Action Callback = () => { };
+                protected internal System.Action Notify => () => { };
                 public int State { get; protected internal set; }
             }
             internal class CheckPolicy { public void Run() => Policy.Apply(); }

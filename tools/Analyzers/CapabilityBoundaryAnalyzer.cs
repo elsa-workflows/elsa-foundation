@@ -175,14 +175,20 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
+    private static SyntaxNode MemberAccess(SyntaxNode name) => name.Parent switch
+    {
+        MemberAccessExpressionSyntax access when access.Name == name => access,
+        MemberBindingExpressionSyntax binding => binding,
+        _ => name
+    };
+
     private static IMethodSymbol? RestrictedAccessor(SemanticModel model, SyntaxNode name,
         IPropertySymbol property, CancellationToken cancellationToken)
     {
         if (!IsRestricted(property.GetMethod) && !IsRestricted(property.SetMethod))
             return null;
 
-        var access = name.Parent is MemberAccessExpressionSyntax member && member.Name == name ? (SyntaxNode)member : name;
-        var operation = model.GetOperation(access, cancellationToken);
+        var operation = model.GetOperation(MemberAccess(name), cancellationToken);
         while (operation?.Parent is ITupleOperation tuple)
             operation = tuple;
         if (operation?.Parent is INameOfOperation)
@@ -329,8 +335,11 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             if (member.IsStatic || member is INamedTypeSymbol)
                 return true;
 
-            var access = name.Parent is MemberAccessExpressionSyntax path && path.Name == name ? path : name;
-            if (access.Parent is InvocationExpressionSyntax call && call.Expression == access)
+            // A delegate invocation has the delegate as its receiver. Check the owning
+            // instance of the field or property before following the invocation.
+            var access = MemberAccess(name);
+            if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } &&
+                access.Parent is InvocationExpressionSyntax call && call.Expression == access)
                 access = call;
             var receiver = model.GetOperation(access, cancellationToken) switch
             {
