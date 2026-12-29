@@ -8,14 +8,12 @@ namespace Elsa.Workflows.Engine.Actors;
 /// <summary>Snapshot and checkpoint policy for the composed engine.</summary>
 internal static class WorkflowContributions
 {
-    private static readonly ContributionRule Value = ContributionRule.For<ActorValueRecord>(
+    internal static readonly ContributionRule Value = ContributionRule.For<ActorValueRecord>(
         value => value.Payload is { } bytes ? value with { Payload = [.. bytes] } : value);
-    private static readonly ContributionRule Output = ContributionRule.For<WorkflowOutputProjection>(SnapshotOutput, onFinish: true);
+    internal static readonly ContributionRule Output = ContributionRule.For<WorkflowOutputProjection>(SnapshotOutput, onFinish: true);
+    private static readonly ContributionRule[] Rules = [Value, Output];
 
-    internal static ContributionRules? For(Elsa.Actors.Core.IActorType actor) =>
-        actor is Elsa.Actors.Core.IActorContributions declaration
-            ? new(actor.Type, declaration.ContributionTypes, Value, Output)
-            : null;
+    internal static ReadOnlySpan<ContributionRule> Supported => Rules;
 
     private static WorkflowOutputProjection SnapshotOutput(WorkflowOutputProjection output)
     {

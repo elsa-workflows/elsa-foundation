@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using ActorCore = Elsa.Actors.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Hosting.Testing.Compiled;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -477,7 +478,8 @@ internal static class ShippedDelayRecoveryChecks
                 var actor = new PublicActor([new NativeExecutionModel(serving.Registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
                 var roots = keeper.BindWorkerNode(actor, null);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, issuer, rootJobHandle: keeper.RootJobHandle,
-                    rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+                    rootTimedJobClock: keeper.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
+                    supported: WorkflowContributions.Supported);
                 var observed = System.Reflection.DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
                 var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = keeper;

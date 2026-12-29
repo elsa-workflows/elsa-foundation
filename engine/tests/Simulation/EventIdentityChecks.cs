@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using Elsa.Workflows.Engine.Model;
 using ActorCore = Elsa.Actors.Core;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -64,7 +65,7 @@ internal static class EventIdentityChecks
         var native = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new NativeOptions())]);
         var router = new ActorTypeRouter(adapter, new Dictionary<string, IActorType>
         {
-            [native.Type] = new ActorAdapter(store, native)
+            [native.Type] = new ActorAdapter(store, native, supported: WorkflowContributions.Supported)
         });
         var worker = new Worker("native-publication", 0, store, router, new WorkerOptions { Monotonic = () => 0 });
         var edge = new InMemoryIngress(store, new Requests(worker.Node), worker.Node);

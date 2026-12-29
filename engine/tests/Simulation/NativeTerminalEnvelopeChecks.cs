@@ -6,6 +6,7 @@ using ActorCore = Elsa.Actors.Core;
 using PublicRuntime = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowRuntime;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -188,7 +189,8 @@ internal static class NativeTerminalEnvelopeChecks
         async Task<IScopeActivation> Own(string suffix)
         {
             var node = name + suffix;
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node)),
+            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor, (requests, node),
+                supported: WorkflowContributions.Supported),
                 new WorkerOptions { Monotonic = () => 0, Transport = new Replies(requests) });
             return await new DurableHost([worker]).ActivateAsync(0) ?? throw new InvalidOperationException("The partition is already owned.");
         }

@@ -271,7 +271,8 @@ internal static class InlineRootPromotionChecks
                 await physical.PrepareOwnerAsync(token);
                 var firstRoots = physical.BindWorkerNode(actor, null);
                 var ownerAdapter = new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
-                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync);
+                    rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync,
+                    supported: WorkflowContributions.Supported);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
                 requests.Attach(physical, owner, _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
@@ -438,7 +439,8 @@ internal static class InlineRootPromotionChecks
                     await cold.PrepareOwnerAsync(token);
                     var roots = cold.BindWorkerNode(coldActor, null);
                     var adapter = new ActorAdapter(cold.WorkerHeaders(roots), coldActor, cold.RootSelfIssuer, cold.RootJobHandle,
-                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync);
+                        rootTimedJobClock: cold.ReadRootTimedJobPublicationTimeAsync,
+                        supported: WorkflowContributions.Supported);
                     var observed = 0;
                     var turns = 0;
                     var replayedOrder = new List<string>();
@@ -505,7 +507,8 @@ internal static class InlineRootPromotionChecks
                     var shortLease = TimeSpan.FromMilliseconds(1_200);
                     await using var expiringOwner = Worker.ForNode("inline-protection-deadline", physical,
                         new ActorAdapter(physical.WorkerHeaders(firstRoots), actor, physical.RootSelfIssuer, physical.RootJobHandle,
-                            rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync), new WorkerOptions { Lease = shortLease });
+                            rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync,
+                            supported: WorkflowContributions.Supported), new WorkerOptions { Lease = shortLease });
                     Check(await expiringOwner.GainAsync(0, token), "a fresh owner claims a short physical lease for the protection deadline");
                     var blocked = Queue("blocked-protection", shortWait, expiringOwner);
                     protectionDeadline = blocked.Reference.Id;

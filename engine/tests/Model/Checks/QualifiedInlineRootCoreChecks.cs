@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
 using Contract = Elsa.Workflows.Engine.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -36,14 +37,16 @@ internal static class QualifiedInlineRootCoreChecks
         WriteLine.Out = trace;
         try
         {
-            var ordinary = new Worker("ordinary", 0, store, new ActorAdapter(new InlineHeaders(), actor), options);
+            var ordinary = new Worker("ordinary", 0, store, new ActorAdapter(new InlineHeaders(), actor,
+                supported: WorkflowContributions.Supported), options);
             await ordinary.TakeAsync(token);
             var excluded = Creator(pure);
             Check(TryQueue(ordinary, excluded, model.CaptureInlineMaterial(pure)) is null,
                 "a default qualified owner refuses local Ephemeral starts");
             await ordinary.ReleaseAsync(token);
 
-            var owner = Worker.ForNode("inline", store, new ActorAdapter(new InlineHeaders(MatchesMaterial), actor, self), options);
+            var owner = Worker.ForNode("inline", store, new ActorAdapter(new InlineHeaders(MatchesMaterial), actor, self,
+                supported: WorkflowContributions.Supported), options);
             await owner.GainSetAsync([0, 1], token);
             var fresh = Creator(pure);
             var differentModel = new NativeExecutionModel(new WorkflowRegistry().Add(pure), new NativeOptions());
@@ -112,7 +115,8 @@ internal static class QualifiedInlineRootCoreChecks
             Check(await shutdown.WaitAsync(token) == new InlineRootResult(InlineRootDisposition.OwnershipLost),
                 "shutdown settles a queued start whose owner was lost");
 
-            await using var bounded = Worker.ForNode("bounded-inline", store, new ActorAdapter(new InlineHeaders(MatchesMaterial), actor, self),
+            await using var bounded = Worker.ForNode("bounded-inline", store, new ActorAdapter(new InlineHeaders(MatchesMaterial), actor, self,
+                supported: WorkflowContributions.Supported),
                 options with { MaxBatch = 4 });
             await bounded.GainSetAsync([0, 1], token);
             // Retain a full-sized creator without making its waiting actor state large as well.

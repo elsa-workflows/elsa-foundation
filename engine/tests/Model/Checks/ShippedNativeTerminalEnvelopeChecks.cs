@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
 using PublicActor = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
 using static Elsa.Workflows.Engine.Testing.NativeTerminalFixture;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -127,7 +128,8 @@ internal static class ShippedNativeTerminalEnvelopeChecks
                 await store.PrepareOwnerAsync(token);
                 var roots = store.BindWorkerNode(actor, null);
                 var adapter = new ActorAdapter(new EfStore.RootHeaders(roots), actor, rootJobHandle: store.RootJobHandle,
-                    rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+                    rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
+                    supported: WorkflowContributions.Supported);
                 var observed = DispatchProxy.Create<IWorkerStore, ServerRootParkOpeningChecks.ObservedCommit>();
                 var proxy = (ServerRootParkOpeningChecks.ObservedCommit)observed;
                 proxy.Store = store;

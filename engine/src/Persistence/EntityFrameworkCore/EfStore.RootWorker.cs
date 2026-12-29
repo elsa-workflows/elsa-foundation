@@ -93,7 +93,7 @@ public sealed partial class EfStore
 
     internal OwnerBinding BindWorkerNode(Contract.IActorType primary, Contract.IActorType? auxiliary)
     {
-        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary);
+        var (main, other) = ActorAdapter.RequireRootActors(primary, auxiliary, WorkflowContributions.Supported);
         Contract.IActorType[] actors = auxiliary is null ? [primary] : [primary, auxiliary];
         var bindings = new ContributionBindings(actors,
             WorkflowMappers(primary.Type, main).Concat(WorkflowMappers(auxiliary?.Type, other)));

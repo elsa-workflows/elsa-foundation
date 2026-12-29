@@ -7,6 +7,7 @@ using Elsa.Workflows.Engine.Partitions;
 using Xunit;
 using ActorCore = Elsa.Actors.Core;
 using Contract = Elsa.Workflows.Engine.Core;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
@@ -20,7 +21,7 @@ public sealed partial class ActorContributionTests
     {
         var plain = new Actor("counter", turn => Assert.IsNotAssignableFrom<ActorCore.IActorContributionSink>(turn));
         var contributing = new Contributor(turn => Assert.IsAssignableFrom<ActorCore.IActorContributionSink>(turn));
-        var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing);
+        var adapter = new ActorAdapter(new Headers(), plain, auxiliaryActor: contributing, supported: WorkflowContributions.Supported);
         Assert.Null((await Invoke(adapter, plain.Type)).Contributions);
         Assert.Null((await Invoke(adapter, contributing.Type)).Contributions);
     }
@@ -42,7 +43,7 @@ public sealed partial class ActorContributionTests
             sink.Add(Omission with { Status = Contract.ActorRecordedValueStatus.Recorded, Size = 1, Payload = payload });
             payload[0] = 50;
         });
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
 
         var first = await Invoke(adapter, actor.Type);
         Assert.Throws<InvalidOperationException>(() => previous!.Add(Omission));
@@ -105,7 +106,7 @@ public sealed partial class ActorContributionTests
     public async Task A_provider_without_a_binding_cannot_drop_contributions()
     {
         var actor = new Contributor(turn => ((ActorCore.IActorContributionSink)turn).Add(Omission));
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
         var outcome = await Invoke(adapter, actor.Type);
         var builder = new TurnCommitBuilder(adapter, Flaw.None);
         var turn = Assert.Single(builder.Build([outcome], _ => null, new Dictionary<InboxKey, Delivery>()));
@@ -125,7 +126,7 @@ public sealed partial class ActorContributionTests
         var context = new HeldContinuation();
         ActorCore.IActorContributionSink? sink = null;
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(completion.Task));
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var previous = SynchronizationContext.Current;
@@ -157,7 +158,7 @@ public sealed partial class ActorContributionTests
         ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => Assert.Throws<InvalidOperationException>(() => sink!.Add(Omission)));
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var invocation = adapter.TurnAsync(Input(worker, actor.Type));
@@ -179,7 +180,7 @@ public sealed partial class ActorContributionTests
         ActorCore.IActorContributionSink? sink = null;
         var source = new HeldSource(() => { });
         var actor = new Contributor(turn => sink = (ActorCore.IActorContributionSink)turn, new ValueTask(source, 0));
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
         var worker = new Worker("owner", 0, new InMemoryStore(1, () => 1), adapter);
         await using var active = await new DurableHost([worker]).ActivateAsync(0);
         var invocation = adapter.TurnAsync(Input(worker, actor.Type));
@@ -255,7 +256,7 @@ public sealed partial class ActorContributionTests
             retained.Add(Omission);
             throw failure;
         });
-        var adapter = new ActorAdapter(new Headers(), actor);
+        var adapter = new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported);
         Assert.Same(failure, await Record.ExceptionAsync(async () => await Invoke(adapter, actor.Type)));
         Assert.Throws<InvalidOperationException>(() => retained!.Add(Omission));
     }
@@ -268,9 +269,11 @@ public sealed partial class ActorContributionTests
         foreach (var types in new Type[][] { [], [typeof(string)], [value, value] })
         {
             var actor = new Contributor(_ => { }) { ContributionTypes = types };
-            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), actor));
-            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor));
-            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), actor, supported: WorkflowContributions.Supported));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new Headers(), plain, auxiliaryActor: actor,
+                supported: WorkflowContributions.Supported));
+            Assert.Throws<NotSupportedException>(() => new ActorAdapter(new InMemoryStore(1, () => 1), actor,
+                supported: WorkflowContributions.Supported));
         }
     }
 

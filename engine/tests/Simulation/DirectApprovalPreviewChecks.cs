@@ -3,6 +3,7 @@ using Elsa.Workflows.Engine.Model;
 using Elsa.Workflows.Engine.Model.Checks;
 using ActorCore = Elsa.Actors.Core;
 using WorkflowActorType = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -77,7 +78,8 @@ internal static class DirectApprovalPreviewChecks
         {
             var registry = new WorkflowRegistry().Add(DirectApprovalWorkflow.Build());
             var actor = new WorkflowActorType([new NativeExecutionModel(registry, new NativeOptions())]);
-            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor), new WorkerOptions { Monotonic = () => 0 });
+            var worker = new Worker(node, 0, wire, new ActorAdapter(store, actor,
+                supported: WorkflowContributions.Supported), new WorkerOptions { Monotonic = () => 0 });
             return (await new DurableHost([worker]).ActivateAsync(0))!;
         }
 

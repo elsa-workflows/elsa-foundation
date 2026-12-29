@@ -86,7 +86,7 @@ public sealed partial class SqliteEmbeddedFoundation
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (actor.Type != actorType) throw new ArgumentException("The actor type must match the Embedded foundation.", nameof(actor));
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
         return SqliteEmbeddedHostedService.ForShipped(node, actor, endProcess, options, logger,
             () => (InstalledPath, requests.Value), auxiliaryActor, protectChildBirths);
     }

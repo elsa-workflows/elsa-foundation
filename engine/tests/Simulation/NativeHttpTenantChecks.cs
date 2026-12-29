@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using ActorCore = Elsa.Actors.Core;
 using PublicWorkflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -44,7 +45,8 @@ internal static partial class NativeHttpEdgeChecks
         });
         var transport = new TenantReplyTransport(receiver, requests);
         var worker = new Worker(ownerNode, 0, wire,
-            new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (new Requests(ownerNode), ownerNode)),
+            new ActorAdapter(store, new PublicWorkflow([new NativeExecutionModel(registry, new NativeOptions())]), (new Requests(ownerNode), ownerNode),
+                supported: WorkflowContributions.Supported),
             new WorkerOptions { Lease = TimeSpan.FromMinutes(1), Monotonic = () => 0, Transport = transport, Flaws = flaws });
         await using var activation = await new DurableHost([worker]).ActivateAsync(0, token)
             ?? throw new InvalidOperationException("The tenant fixture owner could not activate.");

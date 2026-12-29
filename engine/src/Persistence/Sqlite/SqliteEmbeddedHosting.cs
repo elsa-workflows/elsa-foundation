@@ -66,7 +66,7 @@ public static partial class SqliteEmbeddedHosting
     {
         ArgumentNullException.ThrowIfNull(actor);
         RootAdmission.RequireActorType(actor.Type);
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(node);
         ArgumentNullException.ThrowIfNull(endProcess);
@@ -111,7 +111,8 @@ public static partial class SqliteEmbeddedHosting
             var adapter = new ActorAdapter(
                 store.WorkerHeaders(store.BindWorkerNode(actor, auxiliaryActor)), actor, store.RootSelfIssuer,
                 rootJobHandle: store.RootJobHandle, rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
-                local: requests is null ? null : (requests.Pending, node));
+                local: requests is null ? null : (requests.Pending, node),
+                supported: WorkflowContributions.Supported);
             var host = DurableHost.ForNode(node, watched, adapter, partitions, workers);
             await store.PrimeAdmissionPressureAsync(cancellationToken);
             var publicEvents = new RootAdmission(OpenMaintenance, TimeSpan.Zero);

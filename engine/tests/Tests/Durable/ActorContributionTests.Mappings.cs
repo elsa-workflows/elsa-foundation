@@ -2,6 +2,7 @@ using Elsa.Actors.Core;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Core;
 using Xunit;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Tests.Durable;
 
@@ -15,9 +16,10 @@ public sealed partial class ActorContributionTests
         var store = new InMemoryStore(1, () => 1);
         var declaring = new Contributor(_ => { });
         var ordinary = new Actor(declaring.Type, _ => { });
-        _ = new ActorAdapter(store, contributes ? declaring : ordinary);
-        _ = new ActorAdapter(store, contributes ? declaring : ordinary);
-        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring));
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary, supported: WorkflowContributions.Supported);
+        _ = new ActorAdapter(store, contributes ? declaring : ordinary, supported: WorkflowContributions.Supported);
+        Assert.Throws<NotSupportedException>(() => new ActorAdapter(store, contributes ? ordinary : declaring,
+            supported: WorkflowContributions.Supported));
         _ = new ActorAdapter(store, new Actor("counter", _ => { }));
     }
 

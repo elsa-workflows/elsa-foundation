@@ -159,7 +159,7 @@ public static partial class ServerHosting
         requestEdge?.RequireSharedStore(create, actor.Type);
         if (requestEdge is not null && requestEdge.Node != node)
             throw new ArgumentException("The local reply registry must belong to the owner node.", nameof(replies));
-        ActorAdapter.RequireRootActors(actor, auxiliaryActor);
+        ActorAdapter.RequireRootActors(actor, auxiliaryActor, WorkflowContributions.Supported);
 
         options ??= new LoopOptions();
         var millisecond = TimeSpan.FromMilliseconds(1);
@@ -192,7 +192,8 @@ public static partial class ServerHosting
         var adapter = new ActorAdapter(store.WorkerHeaders(scope), actor, store.RootSelfIssuer, rootJobHandle: store.RootJobHandle,
             rootTimedJobClock: store.ReadRootTimedJobPublicationTimeAsync,
             rootHeldReplies: true, auxiliaryActor: auxiliaryActor,
-            local: requestEdge is not null ? (requestEdge.Pending, node) : null);
+            local: requestEdge is not null ? (requestEdge.Pending, node) : null,
+            supported: WorkflowContributions.Supported);
         // A store error a drain retried is reported as a loop error of the node made below: counted, and reported once per
         // distinct error per window, so a drain the deadline kills shows why it made no progress.
         RuntimeNode? reporter = null;

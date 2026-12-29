@@ -2,6 +2,7 @@ using Elsa.Workflows.Engine.Persistence.InMemory.Testing;
 using ActorCore = Elsa.Actors.Core;
 using Models = Elsa.Workflows.Engine.Core;
 using Workflow = Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Simulation;
 
@@ -132,7 +133,8 @@ internal static class ContractHttpWorkload
 
         private async Task<Worker> Activate(string node, int partition)
         {
-            var worker = new Worker(node, partition, _store, new ActorAdapter(_store, _workflows, (_requests, node)), _options);
+            var worker = new Worker(node, partition, _store, new ActorAdapter(_store, _workflows, (_requests, node),
+                supported: WorkflowContributions.Supported), _options);
             Require(await new DurableHost([worker]).ActivateAsync(partition) is not null, "the request owner could not activate");
             return worker;
         }

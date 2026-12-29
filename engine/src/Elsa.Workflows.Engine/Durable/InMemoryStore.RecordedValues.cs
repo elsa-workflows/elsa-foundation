@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Elsa.Actors.Addressing;
 using Elsa.Actors.Core;
 using Elsa.Actors.Storage;
+using Elsa.Workflows.Engine.Actors;
 using Elsa.Workflows.Engine.Core;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -20,10 +21,11 @@ internal sealed partial class InMemoryStore
     // Owners can be replaced while their store survives. They must agree on the declaration for an actor key.
     internal void BindContributions(Elsa.Actors.Core.IActorType actor, ContributionRules? declaration)
     {
+        // Each mapper requires its own snapshot rule, even for the first owner of a fresh store.
         List<ContributionMapper> mappers = [];
-        if (declaration?.Accepts<ActorValueRecord>() == true)
+        if (declaration?.Uses(WorkflowContributions.Value) == true)
             mappers.Add(ContributionMapper.For<ActorValueRecord, RecordedValue>(actor.Type, declaration, new RecordedValueMapper()));
-        if (declaration?.Accepts<WorkflowOutputProjection>() == true)
+        if (declaration?.Uses(WorkflowContributions.Output) == true)
             mappers.Add(ContributionMapper.For<WorkflowOutputProjection, RecordedOutput>(actor.Type, declaration, new WorkflowOutputMapper()));
         var bindings = new ContributionBindings([actor], mappers);
         lock (_gate)

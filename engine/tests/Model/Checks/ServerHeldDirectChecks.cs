@@ -4,6 +4,7 @@ using Elsa.Workflows.Engine.Persistence.Server;
 using Elsa.Workflows.Engine.Model.WorkflowActors;
 using Microsoft.EntityFrameworkCore;
 using ActorCore = Elsa.Actors.Core;
+using WorkflowContributions = Elsa.Workflows.Engine.Actors.WorkflowContributions;
 
 namespace Elsa.Workflows.Engine.Model.Checks;
 
@@ -180,7 +181,8 @@ internal static class ServerHeldDirectChecks
         await source.PrepareOwnerAsync(stop);
         var actor = new Elsa.Workflows.Engine.Model.WorkflowActors.WorkflowActor([new NativeExecutionModel(registry, new FixtureNativeOptions { RunRegisteredLeaf = TestActivity.RunAsync })]);
         var type = new ActorAdapter(source.WorkerHeaders(source.BindWorkerNode(actor, null)), actor, source.RootSelfIssuer, rootJobHandle: source.RootJobHandle,
-            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true);
+            rootTimedJobClock: source.ReadRootTimedJobPublicationTimeAsync, rootHeldReplies: true,
+            supported: WorkflowContributions.Supported);
         var worker = new Worker(node, 0, source, type, options with { Partitions = await source.PartitionCountAsync(stop) ?? 0 });
         return (new DurableHost([worker]), worker);
     }
