@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -10,20 +11,38 @@ public sealed partial class ArchitectureGuardTests
     [Fact]
     public void Core_projects_do_not_compile_against_implementation_or_provider_assemblies()
     {
-        var projects = ProjectFiles()
-            .Where(project => ModuleRoots.IsProductionPath(project.RelativePath)
-                && project.Name.EndsWith(".Core", StringComparison.Ordinal))
-            .ToArray();
+        var production = ProjectFiles().Where(project => ModuleRoots.IsProductionPath(project.RelativePath)).ToArray();
+        var projects = production.Where(project => project.Name.EndsWith(".Core", StringComparison.Ordinal)).ToArray();
         Assert.NotEmpty(projects);
 
+        var references = production.Select(project => project.Name).Where(CoreDependencyGraph.AllowsProject)
+            .Union(projects.Select(project => project.Name))
+            .ToDictionary(name => name, name => References(Assembly.Load(new AssemblyName(name))));
         var violations = projects.SelectMany(project =>
-            ForbiddenCoreReferences(Assembly.Load(new AssemblyName(project.Name)))
-                .Select(reference => $"{project.RelativePath} -> {reference}"));
-        Assert.Empty(violations);
+            ForbiddenCoreReferences(references[project.Name], references)
+                .Select(reference => $"{project.RelativePath} -> {reference}")).ToArray();
+
+        // Remove both compiled references with the remaining HTTP framework dependency.
+        string[] known =
+        [
+            "modules/Http/src/Core/Elsa.Http.Core.csproj -> Microsoft.AspNetCore.Http.Abstractions",
+            "modules/Http/src/Core/Elsa.Http.Core.csproj -> Microsoft.AspNetCore.Routing"
+        ];
+        Assert.Empty(CoreDependencyGraph.Differences(known, violations));
+    }
+
+    [Theory]
+    [InlineData("Example.Http.Core", "Microsoft.AspNetCore.Http.Abstractions")]
+    [InlineData("Example.Primitives", "MySqlConnector")]
+    public void Core_projects_cannot_hide_a_DLL_dependency_behind_a_helper(string helper, string dependency)
+    {
+        Assert.Equal([helper], ForbiddenCoreReferences([helper], []));
+        var paths = ForbiddenCoreReferences([helper], new() { [helper] = [dependency] });
+        Assert.Equal([$"{helper} -> {dependency}"], paths);
     }
 
     [Fact]
-    public void An_ordinary_default_can_use_an_injected_logger_in_Core()
+    public void Core_projects_can_use_an_ordinary_default_with_an_injected_logger()
     {
         var image = FixtureCompiler.Compile("Elsa.Example.Core", """
             using Microsoft.Extensions.Logging;
@@ -33,7 +52,7 @@ public sealed partial class ArchitectureGuardTests
             }
             """, [typeof(ILogger<>).Assembly]);
 
-        Assert.Empty(ForbiddenCoreReferences(Assembly.Load(image)));
+        Assert.Empty(ForbiddenCoreReferences(References(Assembly.Load(image)), []));
     }
 
     [Theory]
@@ -41,27 +60,46 @@ public sealed partial class ArchitectureGuardTests
     [InlineData(typeof(MySqlConnector.MySqlConnection))]
     [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Sqlite.SqliteEngineStoreProvider))]
     [InlineData(typeof(Elsa.Workflows.Engine.Persistence.Server.ServerFoundation))]
-    public void A_provider_reference_in_an_internal_default_is_still_a_Core_dependency(Type dependency)
+    [InlineData(typeof(Microsoft.CodeAnalysis.CSharp.CSharpCompilation))]
+    [InlineData(typeof(Microsoft.AspNetCore.Http.HttpContext))]
+    public void Core_projects_cannot_bypass_dependency_rules_with_a_direct_DLL_reference(Type dependency)
     {
         var image = FixtureCompiler.Compile("Elsa.Example.Core", $$"""
             internal sealed class OrderStore
             {
-                internal System.Type Provider => typeof({{dependency.FullName}});
+                internal System.Type Dependency => typeof({{dependency.FullName}});
             }
             """, [dependency.Assembly]);
 
-        Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(Assembly.Load(image)));
+        Assert.Equal([dependency.Assembly.GetName().Name], ForbiddenCoreReferences(References(Assembly.Load(image)), []));
     }
 
-    [Fact]
-    public void A_third_party_provider_is_recognized_by_its_EFCore_assembly_name() =>
-        Assert.True(IsForbiddenCoreReference("Example.EFCore.Sqlite"));
+    private static string[] References(Assembly assembly) =>
+        [.. assembly.GetReferencedAssemblies().Select(reference => reference.Name!)];
 
-    private static IEnumerable<string> ForbiddenCoreReferences(Assembly assembly) =>
-        assembly.GetReferencedAssemblies().Select(reference => reference.Name!).Where(IsForbiddenCoreReference);
+    private static string[] ForbiddenCoreReferences(string[] references, Dictionary<string, string[]> projects)
+    {
+        var findings = new List<string>();
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        Visit(references, string.Empty);
+        return [.. findings];
 
-    private static bool IsForbiddenCoreReference(string name) =>
-        IsDatabaseProviderPackage(name)
-        || PersistenceProviderNeutralityBoundary.IsConcreteProviderProject(name, string.Empty)
-        || ProjectGraph.IsElsa(name) && !IsCoreSafeReference(name);
+        void Visit(string[] current, string prefix)
+        {
+            foreach (var name in current)
+            {
+                if (CoreDependencyGraph.AllowsProject(name) && projects.TryGetValue(name, out var helper))
+                {
+                    if (!visiting.Add(name))
+                        throw new InvalidDataException($"Cyclic compiled reference to {prefix}{name}.");
+
+                    Visit(helper, $"{prefix}{name} -> ");
+                    visiting.Remove(name);
+                }
+                else if (!CoreDependencyGraph.AllowsPackage(name)
+                         && !File.Exists(Path.Join(RuntimeEnvironment.GetRuntimeDirectory(), name + ".dll")))
+                    findings.Add(prefix + name);
+            }
+        }
+    }
 }
