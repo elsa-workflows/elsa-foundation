@@ -30,7 +30,7 @@ public sealed class SecretsApiAuthorizationTests
     {
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
 
-        using var response = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets", identity));
+        using var response = await host.SendAsync(HttpMethod.Get, "/secrets", identity);
 
         Assert.Equal(expected, response.StatusCode);
     }
@@ -47,10 +47,10 @@ public sealed class SecretsApiAuthorizationTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         var httpMethod = new HttpMethod(method);
 
-        using var adjacent = await host.Client.SendAsync(Request(httpMethod, path, adjacentIdentity, body));
+        using var adjacent = await host.SendAsync(httpMethod, path, adjacentIdentity, body);
         Assert.Equal(HttpStatusCode.Forbidden, adjacent.StatusCode);
 
-        using var exact = await host.Client.SendAsync(Request(httpMethod, path, exactIdentity, body));
+        using var exact = await host.SendAsync(httpMethod, path, exactIdentity, body);
         Assert.Equal(expected, exact.StatusCode);
     }
 
@@ -60,10 +60,10 @@ public sealed class SecretsApiAuthorizationTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string path = ActiveSecretPath + "/test";
 
-        using var denied = await host.Client.SendAsync(Request(HttpMethod.Post, path, "delete"));
+        using var denied = await host.SendAsync(HttpMethod.Post, path, "delete");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
-        using var granted = await host.Client.SendAsync(Request(HttpMethod.Post, path, "test"));
+        using var granted = await host.SendAsync(HttpMethod.Post, path, "test");
         Assert.Equal(HttpStatusCode.OK, granted.StatusCode);
         using var result = JsonDocument.Parse(await granted.Content.ReadAsStringAsync());
         Assert.True(result.RootElement.GetProperty("succeeded").GetBoolean());
@@ -75,14 +75,14 @@ public sealed class SecretsApiAuthorizationTests
         await using var host = await SecretsCanaryHost.StartMigratedAsync();
         const string marker = "authorization-rejected-marker";
 
-        using var response = await host.Client.SendAsync(Request(
+        using var response = await host.SendAsync(
             HttpMethod.Post,
             "/secrets",
             "denied",
-            JsonSerializer.Serialize(new { name = "authorization-rejected", value = marker })));
+            JsonSerializer.Serialize(new { name = "authorization-rejected", value = marker }));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
-        using var read = await host.Client.SendAsync(Request(HttpMethod.Get, "/secrets/authorization-rejected", "read"));
+        using var read = await host.SendAsync(HttpMethod.Get, "/secrets/authorization-rejected", "read");
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
     }
 
@@ -103,18 +103,8 @@ public sealed class SecretsApiAuthorizationTests
                      (HttpMethod.Post, "/secrets/picker", "read|no-tenant", "{}")
                  })
         {
-            using var response = await host.Client.SendAsync(Request(method, path, identity, body));
+            using var response = await host.SendAsync(method, path, identity, body);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
-    }
-
-    private static HttpRequestMessage Request(HttpMethod method, string path, string? identity, string? body = null)
-    {
-        var request = new HttpRequestMessage(method, path);
-        if (identity is not null)
-            request.Headers.TryAddWithoutValidation(SecretsCanaryHost.IdentityHeader, identity);
-        if (body is not null)
-            request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-        return request;
     }
 }
