@@ -108,6 +108,7 @@ const context = { baseUrl: `${window.location.origin}/`, http: {
     if (target.pathname.startsWith("/fixture/library/organization/")) {
       const organization = organizations.get(target.pathname.split("/").at(-1)!);
       if (!organization) throw new Error("Workflow unavailable");
+      if (parameters.get("organization") === "held") await new Promise<void>(resolve => Object.assign(window, { releaseOrganization: resolve }));
       return structuredClone(organization);
     }
     if (target.pathname === "/fixture/library/pages") {

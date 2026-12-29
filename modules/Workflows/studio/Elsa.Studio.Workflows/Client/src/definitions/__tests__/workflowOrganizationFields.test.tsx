@@ -3,10 +3,11 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { hasCapabilityLink } from "../../shared/capabilities";
 import { WorkflowOrganizationFields } from "../WorkflowOrganizationFields";
 
 const pending = vi.hoisted(() => [] as Array<() => void>);
-vi.mock("../../shared/capabilities", () => ({ capabilityIds: { workflowDesign: "design" }, hasCapabilityLink: vi.fn(async () => true) }));
+vi.mock("../../shared/capabilities", () => ({ capabilityIds: { workflowDesign: "design" }, hasCapabilityLink: vi.fn() }));
 const api = vi.hoisted(() => ({ getWorkflowOrganization: vi.fn(), getWorkflowTag: vi.fn() }));
 vi.mock("../workflowOrganizationApi", async original => ({ ...await original<typeof import("../workflowOrganizationApi")>(), ...api }));
 // Only the delayed child-completion boundary is controlled here; real move HTTP success/error is exercised by bpmnEditor tests.
@@ -17,7 +18,7 @@ const saved = vi.fn();
 const first = { baseUrl: "https://first.example", http: {} } as StudioEndpointContext;
 const organization = (change = {}) => ({ definitionId: "first", folderId: null, folderBreadcrumb: [], tags: [], revision: "1", permissions: { canManageFolders: true, canAssignTags: true }, ...change });
 const rows = () => [...container.querySelectorAll("dd")].map(row => row.textContent);
-beforeEach(() => { pending.length = 0; saved.mockReset();
+beforeEach(() => { pending.length = 0; saved.mockReset(); vi.mocked(hasCapabilityLink).mockReset().mockResolvedValue(true);
   api.getWorkflowOrganization.mockReset().mockResolvedValue(organization()); api.getWorkflowTag.mockReset().mockImplementation(async (_, tagId) => { if (tagId === "gone") throw new Error("Not found"); return { id: tagId, name: "Critical", values: [] }; });
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container); });
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); });
@@ -50,6 +51,12 @@ it("shows the folder path and the tags, also a tag that can't be read", async ()
   render();
   await vi.waitFor(() => expect(rows()).toEqual(["Finance / InvoicesChange", "CriticalUnavailable tag: goneChange"]));
 });
+it("shows nothing when the server has no folders and tags", async () => {
+  vi.mocked(hasCapabilityLink).mockResolvedValue(false);
+  render();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(container.childElementCount).toBe(0);
+});
 it("offers no change without the permission", async () => {
   api.getWorkflowOrganization.mockResolvedValue(organization({ permissions: {} }));
   render();
@@ -75,8 +82,10 @@ it("says that loading failed, and tries again", async () => {
   api.getWorkflowOrganization.mockRejectedValue(new Error("offline"));
   render();
   const alert = await vi.waitFor(() => { const node = container.querySelector("[role='alert']"); expect(node).not.toBeNull(); return node!; });
-  api.getWorkflowOrganization.mockResolvedValue(organization());
+  let answer!: (value: ReturnType<typeof organization>) => void;
+  api.getWorkflowOrganization.mockReturnValue(new Promise(resolve => { answer = resolve; }));
   flushSync(() => alert.querySelector("button")!.click());
-  expect(container.querySelector("[role='status']")?.textContent).toBe("Loading the folder and tags…");
+  await vi.waitFor(() => expect(rows()).toEqual(["Loading…", "Loading…"]));
+  answer(organization());
   await vi.waitFor(() => expect(rows()).toEqual(["UnfiledChange", "No tagsChange"]));
 });
