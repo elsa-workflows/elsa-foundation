@@ -6,10 +6,10 @@
    * (violet/advanced) are color-mix derivations over those same tokens, keeping the badge
    * hues distinct without depending on anything outside the --studio-* contract.
    */
-  --fm-tone-info: var(--studio-accent);
-  --fm-tone-violet: color-mix(in srgb, var(--studio-accent) 50%, var(--studio-danger));
+  --fm-tone-info: var(--studio-info);
+  --fm-tone-violet: color-mix(in srgb, var(--studio-info) 50%, var(--studio-danger));
   --fm-tone-enabled: var(--studio-success);
-  --fm-tone-advanced: color-mix(in srgb, var(--studio-accent) 55%, var(--studio-success));
+  --fm-tone-advanced: color-mix(in srgb, var(--studio-info) 55%, var(--studio-success));
   --fm-tone-experimental: var(--studio-warning);
   --fm-tone-danger: var(--studio-danger);
   --fm-overlay-strong: color-mix(in srgb, var(--studio-text) 38%, transparent);

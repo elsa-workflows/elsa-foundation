@@ -14,7 +14,7 @@ namespace Elsa.Workflows.Engine.Serving;
 /// The composites a host or module installs, run on the engine (spec 1265, ADR 0101 slice 4): each registration whose class
 /// derives from <see cref="Activities.CompositeActivity"/>. For every callback of an installed composite's node the engine
 /// asks this runner, which resolves the registration the node pins through the activity registry, creates the class in a
-/// service scope of its own (a fresh object per callback), sets its <see cref="Activities.ActivityInputAttribute"/> properties
+/// service scope of its own (a fresh object per callback), sets its inputs
 /// from the node's bindings as they evaluate now, and calls it with a <see cref="Activities.CompositeContext"/> over the
 /// engine's own context. No callback of a second contract is involved: the class decides, the engine schedules.
 /// </summary>
@@ -267,9 +267,7 @@ internal sealed class InstalledComposites(IServiceScopeFactory scopes,
     });
 
     private static (string Key, PropertyInfo Property)[] Discover(Type type) =>
-        [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.CanWrite && property.GetCustomAttribute<Activities.ActivityInputAttribute>() is not null)
-            .Select(property => (property.GetCustomAttribute<Activities.ActivityInputAttribute>()!.Key ?? property.Name, property))];
+        [.. Activities.ActivityInputAttribute.InputsOf(type).Where(input => input.Property.CanWrite)];
 
     // State written by an earlier state version is migrated before the callback runs, and committed in its new shape.
     private static Native.ActivityFault? MigrateState(Activities.CompositeActivity activity, Native.CompositeContext context)

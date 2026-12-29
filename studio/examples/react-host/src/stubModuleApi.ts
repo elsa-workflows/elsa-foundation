@@ -64,8 +64,6 @@ export function createStubModuleApi(backendBaseUrl: string): ElsaStudioModuleApi
     settingEditors: createContributionRegistry({ slot: studioSlots.settingEditors }),
     assistant: agent,
     workflowDesigner: {
-      nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers }),
-      toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems }),
       panels: createContributionRegistry({ slot: studioSlots.workflowDesignerPanels })
     },
     ai: agent,

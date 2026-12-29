@@ -261,9 +261,7 @@ internal static partial class NativeExecutableMapper
             node.InputBindings[key] is not { Literal: { } literal } binding)
             return false;
         if (literal.Presence == ValuePresence.Absent) return true;
-        var omitted = added.DefaultValue ??
-            (!added.IsNullable && NullPolicyDefaults.TryGetTypeDefault(added.Type.Alias, out var value) ? JsonSerializer.SerializeToElement(value) : null);
-        return binding.LiteralValue is { } actual && omitted is { } expected && JsonElement.DeepEquals(actual, expected);
+        return binding.LiteralValue is { } actual && added.DefaultValue is { } expected && JsonElement.DeepEquals(actual, expected);
     }
 
     private static HashSet<string> ResolveOutcomes(ExecutableNode node, Registration registration)

@@ -69,6 +69,8 @@ Editor-owned trailing actions are retained; the supplied actions do not propagat
 fields or popovers. Collection editors and contributors without field ownership retain their
 existing host action placement. With `labelHidden` the host shows the label itself, and the field
 keeps it for assistive technology only.
+With `errorId` the host shows an error itself, and the field refers to
+that element and marks its control as invalid.
 Registered host editors also import their field from `@elsa-workflows/studio-ui`, externalized
 through the host import map, so host and module editors share the same action context at runtime.
 
@@ -292,8 +294,9 @@ export function ChecklistEditor({ name, savedSteps, onPublish }: { name: string;
 | Prop | Use it for |
 |---|---|
 | `subject` | What is being edited, in lower case. The page words its messages with it. |
-| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. A failure can show more below its message through `detail`, such as a trace id. |
-| `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. |
+| `breadcrumbs` | The way back to the list, before the name. The name is the last step, so leave out `current`. |
+| `save` | What happened to the last edits: `saving`, `saved`, `unsaved`, `failed` or `conflict`. The page shows the text and the button that helps; `saved` is only a check mark, with the time in its tooltip. Save edits by yourself after a short pause, and pass `save` to `useStudioUnsavedChanges` too, so that leaving saves the last one. A failure can show more below its message through `detail`, such as a trace id. |
+| `status`, `live` | The state of the draft as a `StatusChip`, and which version is in use. Leave `live` out while nothing is published. |
 | `primaryAction` | Publishing. `disabledReason` says why there is nothing to do. `options` turn it into a split button with other ways to do the same. While there are errors in `issues`, the button and its options open the list of issues instead. A `disabledReason` stops only the button: set `disabled` on options that can't run either. |
 | `secondaryAction` | Trying the item out, such as a test run. It has the same fields as the primary action, but errors don't stop it. |
 | `history` | Undo and Redo. |

@@ -1570,10 +1570,11 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     [Fact]
-    public async Task RejectsExpressionInputWithoutExpressionText()
+    public async Task RejectsRequiredExpressionInputWithoutExpressionText()
     {
         var workflowVersion = WorkflowVersion(Node("write-one", new WorkflowArgumentState("Text", ArgumentValue.FromClr("", "JavaScript"), null, null, null, null)));
-        var handler = Handler(workflowVersion);
+        var handler = Handler(workflowVersion, ActivityVersion("activity-write-line", "Test.WriteLine",
+            [new InputDefinition("Text", "Text", new TypeReference("String"), null, "Text", null, IsNullable: false, IsRequired: true)]));
 
         var exception = await Assert.ThrowsAsync<WorkflowExecutableCompilationException>(() => handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None));
 

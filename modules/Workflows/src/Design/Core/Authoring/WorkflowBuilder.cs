@@ -480,10 +480,8 @@ internal class WorkflowBuilder<TRequest> : IWorkflowBuilder<TRequest>
             }
 
             private static PropertyInfo? FindInput(string inputKey) =>
-                typeof(TActivity).GetProperties(BindingFlags.Public | BindingFlags.Instance).FirstOrDefault(property =>
-                    property.SetMethod is { IsPublic: true } &&
-                    property.GetCustomAttribute<ActivityInputAttribute>(inherit: true) is { } input &&
-                    (input.Key ?? property.Name) == inputKey);
+                ActivityInputAttribute.InputsOf(typeof(TActivity))
+                    .FirstOrDefault(input => input.Key == inputKey && input.Property.SetMethod is { IsPublic: true }).Property;
 
             private ActivityInputBuilder<TActivity> Add(string inputKey, ArgumentValue value)
             {

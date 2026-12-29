@@ -107,7 +107,7 @@ internal sealed partial class World
     {
         if (Store.Ghost.Count > 0) return Store.Ghost[0];
         ReadLifecycleChanges();
-        if (Config.Native) ScanJournal();      // the native checks read the journal (NativeSim.cs)
+        Workload?.ScanJournal();
         if (Faults.Count > 0) return Faults[0];
         _watched.RemoveAll(t => t.IsCompletedSuccessfully);
         if (_watched.Find(t => t.IsFaulted) is { } bug) return "BUG " + bug.Exception!.InnerException;
@@ -367,7 +367,9 @@ internal sealed partial class World
         if (rows.FirstOrDefault(g => Store.Instances.GetValueOrDefault(g.Key) is { Status: InstanceStatus.Faulted }) is { } faulted)
             return $"I8 faulted instance {faulted.Key} still has active subscriptions";
         // A running tree leaf waits; nothing else that is no waiter may, and a terminated leaf's wait is gone with its commit.
-        if (rows.FirstOrDefault(g => !Oracle.Waiters.ContainsKey(g.Key) && Store.Instances.GetValueOrDefault(g.Key) is not { Model: "tree" or Elsa.Workflows.Engine.Model.NativeModel.ModelKey, Status: InstanceStatus.Running }) is { } stray)
+        bool CanWait(string id) => Oracle.Waiters.ContainsKey(id) ||
+            Store.Instances.GetValueOrDefault(id) is { Status: InstanceStatus.Running } row && (row.Model == "tree" || (Workload is not null && row.Model == Workload.Key));
+        if (rows.FirstOrDefault(g => !CanWait(g.Key)) is { } stray)
             return $"I8 {stray.Key} has a subscription and is {(Store.Instances.GetValueOrDefault(stray.Key) is { } row ? row.Status.ToString() : "no waiter")}";
         foreach (var id in Oracle.Waiters.Keys)
         {
@@ -579,7 +581,7 @@ internal sealed partial class World
                     return $"I15 actor {Of(node, partition).Id} still holds the reply address {late} past its deadline";
             if (Store.Messages.Values.Any(m => !m.Done && m.Message.Kind != "expire") || slots.Select(s => Of(s.Node, s.Partition)).Any(a => a.Worker.Owns && (a.Worker.NeedsFlush || a.Worker.Ready.Any() || a.Jobs.Count > 0))) continue;
             if (Unfair() is not null) continue;
-            if (published && (!Config.Native || NativeMeet() == 0))    // native waits that appeared since get their events too
+            if (published && (Workload is null || Workload.PublishAtIdle() == 0))
             {
                 // A dying owner may commit after its observer disappears. Normal settlement still runs first;
                 // only the final idle check waits for live callers to reach their existing deadlines.
@@ -635,10 +637,25 @@ internal sealed partial class World
             if (hubs.Find(Oracle.Published.Contains) is { } hub) return $"I13 the wait of {id} and an event sent to {hub} never met";
             Store.AddAsync(Correlation.Published("last-" + id, keys[0], Config.Partitions, new Publish("last-" + id, null, 3_600_000), Time + 3_600_000)).AsTask().Wait();
         }
-        // Native waits do not ask for kept events (the owner's default of 12 November), so an event published before
-        // one committed is not owed to it: they get, once, what is published at idle (NativeSim.cs).
-        if (Config.Native) NativeMeet();
+        Workload?.PublishAtIdle();
         return null;
+    }
+
+    /// <summary>
+    /// N7, the landed half: a second sending of a key is a redelivery only while the first one's turn did not
+    /// land (its commit was lost, refused, or never made because its owner died). When both turns landed, the key left in
+    /// two turns that are not a redelivery of each other: two activations under one key, whatever the reference run says
+    /// (its one run takes every available event in one turn, so a collision that needs two turns hides from it). Called by
+    /// the wire at the moment the store lands the commit, so a commit whose answer is then lost still counts.
+    /// </summary>
+    public void Landed((string Instance, string Key)[] sendings)
+    {
+        foreach (var group in sendings.GroupBy(s => $"{s.Instance}|{s.Key}"))
+        {
+            var (instance, key) = group.First();
+            if (group.Count() > 1) Faults.Add($"N7 {instance}: the key {key} left twice in one landed turn");
+            if (!LandedKeys.Add(group.Key) && group.Count() == 1) Faults.Add($"N7 {instance}: the key {key} left in two turns that both landed and are not a redelivery of each other");
+        }
     }
 
     private string? End()
@@ -714,7 +731,7 @@ internal sealed partial class World
         }
         foreach (var (id, bad) in Oracle.Fragiles)
             if (!Parked.Contains(id) && Store.Instances.GetValueOrDefault(id)?.Status != (bad || Oracle.KillerJobs.Contains(id) ? InstanceStatus.Faulted : InstanceStatus.Running)) return $"I14 {id} ended as {Store.Instances.GetValueOrDefault(id)?.Status.ToString() ?? "no row"}";
-        if (Config.Native && NativeEnd() is { } native) return native;
+        if (Workload?.CheckEnd() is { } violation) return violation;
         return Faults.FirstOrDefault() ?? Check();
     }
 }

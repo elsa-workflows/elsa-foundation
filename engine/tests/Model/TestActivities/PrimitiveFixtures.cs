@@ -40,7 +40,8 @@ internal sealed class WriteLines : Activity
 
 /// <summary>
 /// Ends the nearest enclosing loop (For, ForEach, While, Do): it completes with the Break outcome, and Sequence, If,
-/// Switch and Flowchart pass that outcome up to the loop. Outside a loop it ends what passes it up.
+/// Switch and Flowchart pass that outcome up to the loop, a Flowchart only when nothing is connected to it. Outside a loop
+/// it ends what passes it up.
 /// </summary>
 internal sealed class Break : Activity
 {

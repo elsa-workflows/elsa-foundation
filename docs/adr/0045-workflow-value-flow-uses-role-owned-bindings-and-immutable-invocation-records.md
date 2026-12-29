@@ -134,10 +134,9 @@ a visible policy, never through where it came from.
   - An optional authored member without a declared default materializes as `null`, whatever its type. For example,
     an optional workflow input `ExpiresAt` of type `Date/Time` that the caller leaves out reads `null`, and so does
     an optional `RetryCount` of type `Integer`; neither reads a date of year 1 or `0`.
-  - An optional .NET activity input without a declared default materializes as `null` when its declaration is
-    nullable, and otherwise as its type's default. This is defined behaviour from the contract, not a silent
-    fallback. A non-nullable declaration without a non-null default needs a declared default; publication refuses
-    the input without one (`VF-ACT-003`).
+  - An optional .NET activity input without a declared default holds no value, so the activity keeps what its class
+    gives the property, such as `= 10`. *Amended 2026-12-29:* a non-nullable input read its type's default instead,
+    which replaced the class's own, or was refused when its type had none.
   - An omitted required activity input still fails publication (`VF-ACT-003`).
   - An omitted required workflow-request member is refused when the workflow instance is admitted, before the start
     checkpoint, on every start path, not when a later step reads it. A rejected request executes no activities and

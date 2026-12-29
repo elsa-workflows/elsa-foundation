@@ -586,31 +586,10 @@ public sealed class RuntimeInputBindingCompiler(
         return Compile(nodeId, inputDefinition, defaultValue, ValuePolicyCombiner.ToProtectionPolicy(policy), conversion: null);
     }
 
-    private RuntimeInputBinding CompileOmitted(InputDefinition inputDefinition, ValueProtectionPolicy policy)
+    // The binding holds no value, so a .NET activity keeps what its class gives the property.
+    private static RuntimeInputBinding CompileOmitted(InputDefinition inputDefinition, ValueProtectionPolicy policy)
     {
-        var inputType = ResolveInputType(inputDefinition);
         var targetType = ToValueTypeDescriptor(inputDefinition);
-        if (!AcceptsNull(inputDefinition))
-        {
-            // Only Boolean, numeric and enum types have supported implicit defaults.
-            if (!NullPolicyDefaults.TryGetTypeDefault(inputType, out var defaultValue))
-            {
-                throw new ArgumentException(
-                    $"VF-ACT-003: Optional input '{inputDefinition.ReferenceKey}' with non-nullable type alias '{inputDefinition.Type.Alias}' " +
-                    "requires an authored binding or pinned default.",
-                    nameof(inputDefinition));
-            }
-
-            var pinnedLiteral = ConversionFor(inputType, inputDefinition).Write(defaultValue, inputType);
-            return new RuntimeInputBinding(
-                inputKey: inputDefinition.ReferenceKey,
-                targetType: targetType,
-                effectivePolicy: policy,
-                source: RuntimeInputBindingSource.Literal,
-                literal: ValueEnvelope.Inline(targetType, pinnedLiteral, policy),
-                metadata: BuildInputMetadata(inputDefinition));
-        }
-
         return new RuntimeInputBinding(
             inputKey: inputDefinition.ReferenceKey,
             targetType: targetType,

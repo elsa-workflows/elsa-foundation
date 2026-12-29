@@ -13,4 +13,3 @@
   .ad-authoring-state { align-items: flex-start; }
 }
 .ad-designed-overview button, .ad-technical-disclosure > button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.4rem; padding: .45rem .75rem; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); color: var(--studio-text); background: var(--studio-surface); cursor: pointer; }
-.ad-workbench .ad-header-actions > .ad-primary-action { border-color: var(--studio-accent); color: var(--studio-accent-text); background: var(--studio-accent); }

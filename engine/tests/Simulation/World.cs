@@ -1,12 +1,21 @@
-using Elsa.Workflows.Engine.Model;
-
 namespace Elsa.Workflows.Engine.Simulation;
 
-// Native and NativeFlaws: native workflow instances in the mix (sim/NativeSim.cs), and the model broken on purpose.
+/// <summary>One model's inputs and checks for a single run. Replaying a seed creates a fresh workload.</summary>
+internal interface IModelWorkload
+{
+    string Key { get; }
+    IExecutionModel ModelFor(Actor actor);
+    Act Next(Random random, List<Actor> alive, int serial);
+    void ScanJournal();
+    int PublishAtIdle();
+    string? CheckEnd();
+}
+
 // Count is the store's virtual partitions, a fence row and a journal each (0: Partitions); the world places
 // and addresses the first Partitions of them. Set: each node runs one worker for its owned set (DurableHost.ForNode);
 // otherwise a worker per partition, as on a store without owned sets.
-internal sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false, bool Native = false, NativeFlaw NativeFlaws = NativeFlaw.None, int Count = 0, bool Set = false)
+internal sealed record Config(int Nodes, int Partitions, Flaw Flaws, int Attempts = 3, int Group = 1, bool Upgrade = false,
+    Func<World, IModelWorkload>? CreateWorkload = null, int Count = 0, bool Set = false)
 {
     public int Rows => Count > 0 ? Count : Partitions;
 }
@@ -327,6 +336,8 @@ internal sealed class Wire(World world, Actor actor) : IWorkerStore
 internal sealed partial class World
 {
     public readonly Config Config;
+    public readonly IModelWorkload? Workload;
+    public readonly HashSet<string> LandedKeys = new(StringComparer.Ordinal);    // instance|key, including a commit whose answer was lost
     public readonly InMemoryStore Store;
     public readonly List<Actor> Actors = [];
     public readonly int[,] Current;
@@ -440,7 +451,6 @@ internal sealed partial class World
         _extraModel = extraModel;
         Config = config;
         if (config.Partitions > config.Rows) throw new ArgumentOutOfRangeException(nameof(config), "A world places at most the store's partitions.");
-        Native = new NativeOracle(config.Partitions);
         Store = new InMemoryStore(config.Rows, () => Time, config.Flaws) { ObserveLifecycles = true, Refuses = row => row.State.Contains(Fragile.Sour) };
         Store.Lifecycle!.AppliedCancellation = (state, consumed) => state is HttpState { AppliedCancellations: { } applied }
             ? applied.Find(cancel => _httpCancelInputs?.TryGetValue(cancel, out _) == true && consumed.Any(d => ReferenceEquals(d.Message, cancel))) : null;
@@ -451,6 +461,7 @@ internal sealed partial class World
         Versions = Enumerable.Range(0, config.Nodes).Select(node => config.Upgrade && node % 2 == 0 ? 1 : 2).ToArray();     // a deploy in progress
         Runtimes = new PartitionRuntime[config.Nodes];
         _gates = Enumerable.Range(0, config.Nodes).Select(_ => new TrialGate()).ToArray();
+        Workload = config.CreateWorkload?.Invoke(this);
         for (var node = 0; node < config.Nodes; node++)
         {
             if (config.Set) Spawn(node, -1);
@@ -519,7 +530,8 @@ internal sealed partial class World
         [
             new Counter(Versions[node]), new Parent(Config.Flaws.HasFlag(Flaw.CancelKnownChildren)), new Child(), new Waiter(), new Sequence(), new Correlation(Config.Flaws.HasFlag(Flaw.CorrelationForgets)), new CWaiter(Config.Partitions),
             new Runner((job, cancel) => Work(actor, job, cancel)), new Fragile(() => MarkDying(actor)), new Http(actor.Id, (job, cancel) => Work(actor, job, cancel)) { ObserveAmbient = (turn, state) => ObserveHttpTurn(actor, turn, state) },
-            new Tree((job, cancel) => Work(actor, job, cancel)), new OnEvent(), NativeModelFor(actor),
+            new Tree((job, cancel) => Work(actor, job, cancel)), new OnEvent(),
+            .. Workload is null ? Array.Empty<IExecutionModel>() : new[] { Workload.ModelFor(actor) },
             .. _extraModel is null ? Array.Empty<IExecutionModel>() : new[] { _extraModel(node) },
         ];
         // A node's name is unique per process start: a restarted process is not its predecessor (finding F9).
@@ -653,7 +665,7 @@ internal sealed partial class World
             Faults.Add($"I14 {what} started on actor {actor.Id} while {trial[0].Message.Id} was on trial in partition {trial[0].Message.Target.Partition} of the same process");
     }
 
-    private ValueTask<object?> Work(Actor actor, IJob job, CancellationToken cancel)
+    internal ValueTask<object?> Work(Actor actor, IJob job, CancellationToken cancel)
     {
         Alone(actor, job.Instance.Id, $"job {job.Key} of {job.Instance}");
         var done = new TaskCompletionSource<object?>();
@@ -957,7 +969,7 @@ internal sealed class Generator(int seed, World world)
 
     private Act Outside(Random r, List<Actor> alive)
     {
-        if (world.Config.Native && r.Next(100) < 40) return world.NativeAct(r, alive, _serial++);     // native instances (NativeSim.cs)
+        if (world.Workload is { } workload && r.Next(100) < 40) return workload.Next(r, alive, _serial++);
         var (n, p) = (_serial++, r.Next(world.Config.Partitions));
         long keep = world.Time + (r.Next(3) == 0 ? 5_000 : 3_600_000);
         Message To(string name, string kind, object? payload, StartSpec? start) =>

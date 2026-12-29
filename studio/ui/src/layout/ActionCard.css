@@ -102,6 +102,12 @@
   color: var(--studio-accent);
 }
 
+.studio-action-card-icon[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--studio-info) 30%, transparent);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
+}
+
 .studio-action-card-icon[data-tone="success"] {
   border-color: color-mix(in srgb, var(--studio-success) 30%, transparent);
   background: color-mix(in srgb, var(--studio-success) 14%, var(--studio-surface));
