@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Elsa.Persistence.EntityFrameworkCore;
 using Elsa.Persistence.Core.Contracts;
@@ -81,8 +79,14 @@ public sealed class EfWorkflowTriggerBindingStore(
         }
     }
 
-    public async ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(WorkflowTriggerBindingActivationPageQuery query, CancellationToken cancellationToken = default) =>
-        await QueryPageAsync(query, query.ActivationId, x => x.ActivationIdHash == Hash(query.ActivationId) && x.ActivationId == Encode(query.ActivationId), cancellationToken);
+    public async ValueTask<IReadOnlyList<WorkflowTriggerBinding>> ListByActivationAsync(string activationId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(activationId);
+        cancellationToken.ThrowIfCancellationRequested();
+        var scope = RequireScope();
+        var rows = await RowsForActivation(scope, activationId, cancellationToken, QueryTrackingBehavior.NoTracking);
+        return [.. rows.Select(row => Read(row, scope))];
+    }
 
     public async ValueTask ActivateAsync(string activationId, string? replacedActivationId, CancellationToken cancellationToken = default)
     {
@@ -267,36 +271,14 @@ public sealed class EfWorkflowTriggerBindingStore(
         await context.CommitMutationAndClearAsync(transaction, $"Trigger-binding activation projection '{activationId}' deletion", cancellationToken);
     }
 
-    public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, $"exact\0{query.StimulusType}\0{query.StimulusHash}", x => x.StimulusLookupKey == Lookup(query.StimulusType, query.StimulusHash) && x.StimulusType == Encode(query.StimulusType) && x.StimulusHash == Encode(query.StimulusHash) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
-
-    public ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(WorkflowTriggerBindingArtifactPageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, query.ArtifactId, x => x.ArtifactIdHash == Hash(query.ArtifactId) && x.ArtifactId == Encode(query.ArtifactId), cancellationToken);
-
-    public ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(WorkflowTriggerBindingTypePageQuery query, CancellationToken cancellationToken = default) =>
-        QueryPageAsync(query, $"type\0{query.StimulusType}", x => x.StimulusTypeLookupKey == Lookup(query.StimulusType) && x.StimulusType == Encode(query.StimulusType) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
-
-    private async ValueTask<WorkflowTriggerBindingPage> QueryPageAsync(WorkflowTriggerBindingPageRequest query, string binding, System.Linq.Expressions.Expression<Func<WorkflowTriggerBindingEntity, bool>> predicate, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(query); cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope(); var source = context.WorkflowTriggerBindings.AsNoTracking().Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope)).Where(predicate);
-        var total = await source.LongCountAsync(cancellationToken);
-        var cursor = DecodeCursor(query.ContinuationToken, query, scope, binding);
-        if (cursor is not null) source = source.Where(x => x.TriggerBindingIdOrderKey.CompareTo(cursor) > 0);
-        var rows = await source.OrderBy(x => x.TriggerBindingIdOrderKey).Take(checked(query.Limit + 1)).ToArrayAsync(cancellationToken);
-        var more = rows.Length > query.Limit; if (more) rows = rows[..query.Limit];
-        var items = rows.Select(x => Read(x, scope, Decode(x.TriggerBindingId))).ToArray();
-        var next = more ? EncodeCursor(query, scope, binding, items[^1].TriggerBindingId) : null;
-        return new WorkflowTriggerBindingPage(query, items, total, next);
-    }
-
-    private async Task<WorkflowTriggerBindingEntity[]> RowsForActivation(string scope, string activationId, CancellationToken ct)
+    private async Task<WorkflowTriggerBindingEntity[]> RowsForActivation(string scope, string activationId, CancellationToken ct,
+        QueryTrackingBehavior tracking = QueryTrackingBehavior.TrackAll)
     {
         var rows = new List<WorkflowTriggerBindingEntity>();
         string? after = null;
         while (true)
         {
-            var page = await context.WorkflowTriggerBindings
+            var page = await context.WorkflowTriggerBindings.AsTracking(tracking)
                 .Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope) && x.ActivationIdHash == Hash(activationId) && x.ActivationId == Encode(activationId) && (after == null || x.TriggerBindingIdOrderKey.CompareTo(after) > 0))
                 .OrderBy(x => x.TriggerBindingIdOrderKey)
                 .Take(MaterializationBatchSize)
@@ -369,10 +351,4 @@ public sealed class EfWorkflowTriggerBindingStore(
     private static InvalidDataException ProjectionMismatch(string activation) => new($"Trigger-binding activation projection '{activation}' does not match its rows.");
     private static string Fingerprint(IEnumerable<WorkflowTriggerBinding> xs) => Elsa.Serialization.Core.JsonHashInput.Hash(
         RuntimeJsonHashProjection.Project(xs.Select(x => x with { IsActive = false }).OrderBy(x => x.TriggerBindingId, StringComparer.Ordinal).ToArray())).ToUpperInvariant();
-
-    private static string EncodeCursor(WorkflowTriggerBindingPageRequest q, string scope, string binding, string id) { var payload = Encoding.UTF8.GetBytes($"{Hash(QueryBinding(q))}\0{Hash(scope)}\0{id}"); var sum = SHA256.HashData(payload); return $"tbq1.{B64(payload)}.{B64(sum)}"; }
-    private static string? DecodeCursor(string? token, WorkflowTriggerBindingPageRequest q, string scope, string binding) { if (token is null) return null; try { var p = token.Split('.'); if (p is not ["tbq1", var a, var b]) throw new FormatException(); var payload = B64D(a); var sum = B64D(b); if (!CryptographicOperations.FixedTimeEquals(sum, SHA256.HashData(payload))) throw new FormatException(); var parts = Encoding.UTF8.GetString(payload).Split('\0'); if (parts.Length != 3 || parts[0] != Hash(QueryBinding(q)) || parts[1] != Hash(scope) || string.IsNullOrWhiteSpace(parts[2])) throw new FormatException(); return Order(parts[2]); } catch (Exception e) when (e is FormatException or ArgumentException) { throw new ArgumentException("The trigger-binding continuation token is invalid or belongs to another query.", nameof(token), e); } }
-    private static string QueryBinding(WorkflowTriggerBindingPageRequest q) => q switch { WorkflowTriggerBindingPageQuery x => $"exact\0{x.StimulusType}\0{x.StimulusHash}", WorkflowTriggerBindingTypePageQuery x => $"type\0{x.StimulusType}", WorkflowTriggerBindingActivationPageQuery x => $"activation\0{x.ActivationId}", WorkflowTriggerBindingArtifactPageQuery x => $"artifact\0{x.ArtifactId}", _ => throw new ArgumentOutOfRangeException(nameof(q)) };
-    private static string B64(byte[] x) => Convert.ToBase64String(x).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    private static byte[] B64D(string x) => Convert.FromBase64String(x.Replace('-', '+').Replace('_', '/').PadRight(x.Length + ((4 - x.Length % 4) % 4), '='));
 }

@@ -4,8 +4,8 @@ namespace Elsa.Workflows.Publishing.Core.Contracts;
 
 /// <summary>
 /// Builds the portable <see cref="WorkflowArtifactClosure"/> for one Published workflow definition version:
-/// the pinned executable, its complete transitive dependency closure, the exporting engine's
-/// <c>Published</c>-scope source references, and the trigger bindings those artifacts currently own.
+/// the pinned executable, its complete transitive dependency closure and the exporting engine's
+/// <c>Published</c>-scope source references.
 /// </summary>
 /// <remarks>
 /// <para>

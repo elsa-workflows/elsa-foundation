@@ -1079,7 +1079,7 @@ internal sealed class EngineActivationCoordinator(
 
     private async ValueTask<WorkflowTriggerBinding[]> ReadPublicationClaimsAsync(string activationId, CancellationToken cancellationToken)
     {
-        return (await triggerBindingStore.ListAllByActivationAsync(activationId, cancellationToken))
+        return (await triggerBindingStore.ListByActivationAsync(activationId, cancellationToken))
             .Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly).ToArray();
     }
 

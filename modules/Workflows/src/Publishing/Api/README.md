@@ -150,8 +150,8 @@ a new preflight; `OutcomeUnknown` requires receipt reconciliation before choosin
 - Publication records expose pending/failed lifecycle facts. A host must retain them long enough for operational
   diagnosis; HTTP success must not be synthesized while projections are only partially switched.
 - Unpublish and restore use the same revisioned slot lifecycle and projection compensation rules as publish.
-- HTTP route tables are derived from active trigger bindings. Runtime HTTP contributes a neutral trigger-index
-  observer; Publishing does not reference the HTTP or Scheduling modules.
+- The engine reads the HTTP routes from the active publications, through the HTTP module's trigger index; Publishing
+  does not reference the HTTP or Scheduling modules.
 
 ### Problem codes
 

@@ -422,7 +422,6 @@ public sealed class WorkflowExecutableExportEndpointTests
                 WorkflowArtifactClosureFormat.CurrentVersion,
                 root.Identity.ArtifactId,
                 [root],
-                [],
                 []);
         }
 

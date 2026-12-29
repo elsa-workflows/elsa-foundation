@@ -6,9 +6,9 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Publishing.Services;
 
 /// <summary>
-/// Default <see cref="IWorkflowArtifactClosureFactory"/>: assembles the portable export unit out of the three
-/// stores a publish-capable engine already owns — the content-addressed executable store, the source-reference
-/// store, and the trigger-binding index.
+/// Default <see cref="IWorkflowArtifactClosureFactory"/>: assembles the portable export unit out of the two
+/// stores a publish-capable engine already owns: the content-addressed executable store and the source-reference
+/// store.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -37,8 +37,7 @@ namespace Elsa.Workflows.Publishing.Services;
 /// </remarks>
 internal sealed class WorkflowArtifactClosureFactory(
     IWorkflowExecutableStore executableStore,
-    IWorkflowExecutableSourceReferenceReader sourceReferenceReader,
-    IWorkflowTriggerBindingStore triggerBindingStore) : IWorkflowArtifactClosureFactory
+    IWorkflowExecutableSourceReferenceReader sourceReferenceReader) : IWorkflowArtifactClosureFactory
 {
     public async Task<WorkflowArtifactClosure> CreateAsync(string definitionVersionId, CancellationToken cancellationToken = default)
     {
@@ -71,8 +70,7 @@ internal sealed class WorkflowArtifactClosureFactory(
             WorkflowArtifactClosureFormat.CurrentVersion,
             root.Identity.ArtifactId,
             artifacts,
-            await ReadCarriedReferencesAsync(definitionVersionId, memberIds, cancellationToken),
-            await ReadCarriedBindingsAsync(definitionVersionId, memberIds, cancellationToken));
+            await ReadCarriedReferencesAsync(definitionVersionId, memberIds, cancellationToken));
     }
 
     /// <summary>
@@ -238,29 +236,6 @@ internal sealed class WorkflowArtifactClosureFactory(
         return references
             .OrderBy(reference => reference.ArtifactId, StringComparer.Ordinal)
             .ThenBy(reference => reference.SourceReferenceId, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    /// <summary>The bindings this engine currently has indexed for the closure's members — expectations only.</summary>
-    private async Task<IReadOnlyList<WorkflowTriggerBinding>> ReadCarriedBindingsAsync(
-        string definitionVersionId,
-        IReadOnlySet<string> memberIds,
-        CancellationToken cancellationToken)
-    {
-        var bindings = new List<WorkflowTriggerBinding>();
-
-        foreach (var artifactId in memberIds.Order(StringComparer.Ordinal))
-        {
-            var artifactBindings = await ReadAsync(
-                definitionVersionId,
-                $"read the trigger bindings of artifact '{artifactId}'",
-                async () => await triggerBindingStore.ListAllByArtifactAsync(artifactId, cancellationToken));
-            bindings.AddRange(artifactBindings.Where(binding => binding.Cardinality != TriggerCardinality.ReservationOnly));
-        }
-
-        return bindings
-            .OrderBy(binding => binding.ArtifactId, StringComparer.Ordinal)
-            .ThenBy(binding => binding.TriggerBindingId, StringComparer.Ordinal)
             .ToArray();
     }
 

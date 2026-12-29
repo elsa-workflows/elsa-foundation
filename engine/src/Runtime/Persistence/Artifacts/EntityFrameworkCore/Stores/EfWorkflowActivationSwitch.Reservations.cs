@@ -29,7 +29,7 @@ public sealed partial class EfWorkflowActivationSwitch
             if (source.ActivationId != activation || source.SlotId != slot.SlotId)
                 throw new InvalidDataException("The publication reservation does not name the selected logical slot.");
             scope = new(persistence, source.TenantId);
-            var bindings = await _bindings.ListAllByActivationAsync(activation, ct);
+            var bindings = await _bindings.ListByActivationAsync(activation, ct);
             var descriptors = bindings.Where(binding => binding.Cardinality == TriggerCardinality.ReservationOnly)
                 .GroupBy(binding => (binding.StimulusType, binding.StimulusHash)).Select(group =>
                     new RuntimeIngressReservationDescriptor(group.Key.StimulusType, group.Key.StimulusHash, group.First().Metadata)).ToArray();

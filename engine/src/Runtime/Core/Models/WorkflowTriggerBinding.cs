@@ -5,10 +5,8 @@ using System.Text;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
-/// A durable index entry mapping an external stimulus identity to a start-trigger activity inside a
-/// published workflow executable. It is written at publish time and read by the stimulus
-/// router to start a new workflow instance when a matching stimulus arrives — the piece Elsa 4 was
-/// missing that made "start a workflow from an external event" impossible.
+/// One trigger activity of a workflow executable and the key it claims. A publication stores one for each schedule,
+/// event and HTTP route that starts its workflow, and its activation switches them on and off.
 /// </summary>
 public sealed record WorkflowTriggerBinding(
     string TriggerBindingId,
@@ -82,6 +80,6 @@ public enum TriggerCardinality
     /// <summary>Multiple authoritative publications may intentionally receive the stimulus.</summary>
     FanOut,
 
-    /// <summary>An activation claim that is never available to the stimulus router.</summary>
+    /// <summary>A claim that a publication stores, such as a schedule or a route.</summary>
     ReservationOnly
 }

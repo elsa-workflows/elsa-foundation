@@ -420,7 +420,7 @@ internal abstract class ProjectionStoreHarness(Func<IInterceptor[], RuntimeDbCon
         protected override ValueTask DeleteAsync(ActivationStores stores, string activationId) => stores.Bindings.DeleteByActivationAsync(activationId);
 
         protected override async Task<(int Generation, bool IsActive)[]> RowsAsync(ActivationStores stores, string activationId) =>
-            (await stores.Bindings.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery(activationId))).Items
+            (await stores.Bindings.ListByActivationAsync(activationId))
             .Select(binding => (int.Parse(binding.Metadata[GenerationKey], CultureInfo.InvariantCulture), binding.IsActive))
             .ToArray();
 

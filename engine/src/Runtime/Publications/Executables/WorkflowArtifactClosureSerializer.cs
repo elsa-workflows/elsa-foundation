@@ -21,13 +21,6 @@ namespace Elsa.Workflows.Runtime.Services.Executables;
 /// for no semantic reason.
 /// </para>
 /// <para>
-/// <b>What the durable document shape deliberately does NOT do here.</b> That shape also <em>adds</em>
-/// synthetic stimulus lookup-key properties to <c>BookmarkState</c> and <c>WorkflowTriggerBinding</c>. Those are
-/// index fields the document providers query on — storage machinery, not artifact content — and an envelope that
-/// carried them would be asserting one engine's index layout on another's. The envelope's carried bindings are
-/// provenance the importer recomputes anyway (D4).
-/// </para>
-/// <para>
 /// Options are derived per <see cref="IPayloadSerializer.GetOptions"/> instance rather than per call. That
 /// serializer rebuilds and caches its options only when the converter registry's revision changes, so caching on
 /// reference identity of the returned instance tracks its invalidation exactly, and System.Text.Json's reflected
