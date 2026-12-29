@@ -33,7 +33,9 @@ it("gives a value that is picked right after another one an output of its own", 
 });
 it.each([
   ["{{ old ^}}", "{{ old }}{{ data}}"], ["{{ old | append: ^ }}", "{{ old | append: data }}"],
-  ["{{ old | append: other^ }}", "{{ old | append: other }}{{ data }}"], ["{{ old == ^ }}", "{{ old == data }}"]
+  ["{{ old | append: other^ }}", "{{ old | append: other }}{{ data }}"], ["{{ old == ^ }}", "{{ old == data }}"],
+  ["{{ old and ^ }}", "{{ old and data }}"], ["{{ old contains^ }}", "{{ old contains data }}"], ["{{ old.contains^ }}", "{{ old.contains }}{{ data }}"],
+  ["{{ old == ^ and other }}", "{{ old == data and other }}"]
 ])("inserts at the caret in %s", (marked, expected) => {
   const caret = marked.indexOf("^"), source = marked.replace("^", "");
   const result = adapter.render({ alias: "data", memberPath: [], source, selection: { anchor: caret, head: caret } });
@@ -41,4 +43,12 @@ it.each([
 });
 it.each(["{{ o^ld }}", "{{ ^old }}", "{{ old^ | upcase }}"])("refuses to run two values together in %s", marked => {
   expect(render(marked.replace("^", ""), marked.indexOf("^")).supported).toBe(false);
+});
+it("treats a selected space after a value as a caret", () => {
+  const result = adapter.render({ alias: "data", memberPath: [], source: "{{ old }}", selection: { anchor: 6, head: 7 } });
+  expect(result).toMatchObject({ supported: true, insert: " }}{{ data" });
+});
+it("refuses to replace a part of a value", () => {
+  expect(render("{{ old }}", 3, 4).supported).toBe(false);
+  expect(render("{{ old }}", 4, 6).supported).toBe(false);
 });

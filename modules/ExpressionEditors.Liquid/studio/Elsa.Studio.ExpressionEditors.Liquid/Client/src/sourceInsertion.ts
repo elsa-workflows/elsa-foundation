@@ -28,12 +28,14 @@ export const liquidSourceInsertion: StudioExpressionSourceInsertion = {
     const reference = alias + memberPath.map(segment => `[${JSON.stringify(segment)}]`).join("");
     // In template text the caret lands before the closing tag, ready for a transformation filter.
     if (!output) return at(`{{ ${reference} }}`, 3 + reference.length);
-    if (from === to && (endsWithValue(output.before) || startsWithValue(output.after))) {
+    if (source.slice(from, to).trim()) {
+      if (/\w$/.test(output.before) || /^\w/.test(output.after)) return { supported: false, reason: "Only a part of this value is selected. Select all of it to replace it." };
+    } else if (endsWithValue(output.before) || startsWithValue(output.after)) {
       // Two values can't share an output, so a value after a finished one gets an output of its own.
       if (!output.after.trim()) return at(`${/\s$/.test(output.before) ? "" : " "}}}{{ ${reference}`);
       return { supported: false, reason: "There is already a value here. Select it to replace it, or insert outside this output." };
     }
-    return at(reference);
+    return at(/\w$/.test(output.before) ? ` ${reference}` : reference);
   }
 };
 
@@ -42,7 +44,7 @@ function at(insert: string, caret = insert.length) {
 }
 
 function endsWithValue(text: string) {
-  return /[\w\])"']\s*$/.test(text) && !/\b(and|or|contains)\s+$/.test(text);
+  return /[\w\])"']\s*$/.test(text) && !/(?<![\w.-])(and|or|contains)\s*$/.test(text);
 }
 
 function startsWithValue(text: string) {
