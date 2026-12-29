@@ -77,15 +77,12 @@ public sealed class FlowchartExecutionEngine
             return PersistAndMaybeComplete(context, state);
         }
 
-        // Break propagation (#304): when any path inside the Flowchart reaches a Break outcome, the whole
-        // Flowchart ends — it completes itself with the Break outcome so the nearest enclosing loop
-        // (For/ForEach/While/Do) ends early, mirroring the linear/branch composites (Sequence/If/Switch).
-        // The breaking path is marked completed and every other in-flight path (e.g. sibling branches of a
-        // parallel fork that has not yet joined) is canceled so no further nodes are scheduled; the late
-        // completions of those canceled children are ignored because the Flowchart's activity execution is
-        // no longer Running by then. Matched by outcome name so the Flowchart takes no dependency on the
-        // (separate) Break activity module.
-        if (completionContext.OutcomeNames.Contains(FlowchartOutcomes.Break, StringComparer.Ordinal))
+        // A connected Break is handled here: its connection is followed below like that of any other outcome. A Break
+        // nothing is connected to ends the whole Flowchart with Break, so that the nearest enclosing loop ends early (#304),
+        // as it does from a Sequence, If or Switch. The other paths, such as parallel branches that have not joined yet, are
+        // cancelled. Matched by outcome name, so the Flowchart needs no reference to the Break activity's module.
+        if (completionContext.OutcomeNames.Contains(FlowchartOutcomes.Break, StringComparer.Ordinal) &&
+            graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, [FlowchartOutcomes.Break]).Count == 0)
         {
             state = UpdatePath(state, path with
             {
