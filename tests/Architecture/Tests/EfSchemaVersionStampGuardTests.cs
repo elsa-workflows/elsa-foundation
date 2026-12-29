@@ -337,6 +337,7 @@ public sealed class EfSchemaVersionStampGuardTests
     /// <summary>
     /// Every provider context the <see cref="EfModuleAttribute"/> declarations on the compiled runtime libraries name, mapped to
     /// its one model snapshot under <c>src/</c>. Fails when a declared context has no snapshot or more than one.
+    /// Leaves out <see cref="ThirdPartyModule"/>, whose tables can't carry the stamp.
     /// </summary>
     private static Dictionary<string, string> DeclaredSnapshots()
     {
@@ -346,19 +347,19 @@ public sealed class EfSchemaVersionStampGuardTests
             .ToLookup(file => Path.GetFileName(file)[..^"ModelSnapshot.cs".Length], StringComparer.Ordinal);
         var contexts = RuntimeLibraries.Assemblies
             .SelectMany(assembly => assembly.GetCustomAttributes<EfModuleAttribute>())
-            .Where(module => module.Name != ThirdPartyModule)
-            .SelectMany(module => new[] { module.Sqlite, module.SqlServer, module.PostgreSql, module.MySql })
-            .OfType<Type>()
-            .Select(context => context.Name)
-            .Distinct(StringComparer.Ordinal)
+            .SelectMany(module => new[] { module.Sqlite, module.SqlServer, module.PostgreSql, module.MySql }
+                .OfType<Type>()
+                .Select(context => (Module: module.Name, context.Name)))
+            .Distinct()
             .ToArray();
 
-        var unmatched = contexts.Where(context => snapshots[context].Count() != 1).Order(StringComparer.Ordinal).ToArray();
+        var unmatched = contexts.Select(context => context.Name).Where(context => snapshots[context].Count() != 1).Order(StringComparer.Ordinal).ToArray();
         Assert.True(
             unmatched.Length == 0,
             "Every provider context an [EfModule] declares needs exactly one model snapshot under src/. Contexts without one:" +
             Environment.NewLine + string.Join(Environment.NewLine, unmatched));
-        return contexts.ToDictionary(context => context, context => snapshots[context].Single(), StringComparer.Ordinal);
+        return contexts.Where(context => context.Module != ThirdPartyModule)
+            .ToDictionary(context => context.Name, context => snapshots[context.Name].Single(), StringComparer.Ordinal);
     }
 
     /// <summary>The tables <paramref name="detector"/> flags in any declared snapshot, each prefixed with its snapshot.</summary>

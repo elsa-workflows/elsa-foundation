@@ -27,4 +27,4 @@ The store is the EF module `Identity.OpenIddict`. It follows the host's policy, 
 dotnet elsa persistence apply --host "<host directory>" --modules Identity.OpenIddict --provider PostgreSql --connection-env ELSA_EF_CONNECTION
 ```
 
-The tables and their history table are always in the schema `Identity`, whatever schema the host or `--schema` names.
+On PostgreSQL and SQL Server, the tables and their history table are always in the schema `Identity`, whatever schema the host or `--schema` names.

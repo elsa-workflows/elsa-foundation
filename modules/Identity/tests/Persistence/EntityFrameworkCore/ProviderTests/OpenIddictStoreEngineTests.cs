@@ -153,19 +153,20 @@ public sealed class PostgreSqlOpenIddictStoreEngineTests(PostgreSqlOpenIddictDat
     {
         Skip.If(_engine.SkipReason is not null, _engine.SkipReason);
         await OpenIddictStoreTestHost.ApplyWithToolAsync(_engine.Provider, ConnectionString);
+        var password = Guid.NewGuid().ToString("N");
         await using (var connection = new NpgsqlConnection(ConnectionString))
         {
             await connection.OpenAsync();
             await using var command = new NpgsqlCommand(
-                """
-                CREATE ROLE rows_only LOGIN PASSWORD 'rows-only';
+                $"""
+                CREATE ROLE rows_only LOGIN PASSWORD '{password}';
                 GRANT USAGE ON SCHEMA "Identity" TO rows_only;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "Identity" TO rows_only;
                 """, connection);
             await command.ExecuteNonQueryAsync();
         }
 
-        var rowsOnly = new NpgsqlConnectionStringBuilder(ConnectionString) { Username = "rows_only", Password = "rows-only" }.ConnectionString;
+        var rowsOnly = new NpgsqlConnectionStringBuilder(ConnectionString) { Username = "rows_only", Password = password }.ConnectionString;
         await using (var connection = new NpgsqlConnection(rowsOnly))
         {
             await connection.OpenAsync();
