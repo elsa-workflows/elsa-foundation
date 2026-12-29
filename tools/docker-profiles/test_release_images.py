@@ -19,13 +19,14 @@ class ReleaseImagesTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
-    def platform(self, architecture, version="4.0.0", locks="same", predicates=(PROVENANCE, SBOM), base=b"base"):
+    def platform(self, architecture, version="4.0.0", locks="same", predicates=(PROVENANCE, SBOM), base=b"base",
+                 preview_fix=False):
         output = self.directory / architecture
         output.mkdir(exist_ok=True)
         for name, below in release_images.IMAGES.items():
             image_archive(output / f"{name}.oci.tar", f"linux/{architecture}", payload=name.encode() if below else b"base",
                           base_payloads=(base,) if below else (), predicates=predicates)
-        (output / release_images.RECORD).write_text(json.dumps({"version": version, "locks": locks}))
+        (output / release_images.RECORD).write_text(json.dumps({"version": version, "locks": locks, "preview_fix": preview_fix}))
         return output
 
     def join(self, *platforms):
@@ -48,6 +49,10 @@ class ReleaseImagesTests(unittest.TestCase):
         rows = self.join(self.platform("amd64", "4.1.0-rc.1"), self.platform("arm64", "4.1.0-rc.1"))
         self.assertEqual(rows[0]["tags"], ["4.1.0-rc.1"])
 
+    def test_a_preview_fix_publishes_only_the_images_that_carry_their_packages(self):
+        rows = self.join(*(self.platform(name, "4.0.0-preview.4001.1", preview_fix=True) for name in ("amd64", "arm64")))
+        self.assertEqual([row["repository"] for row in rows], ["elsaworkflows/elsa-essentials-host", "elsaworkflows/elsa-studio"])
+
     def test_join_refuses_images_that_do_not_belong_together(self):
         for message, change in (("different versions", {"locks": "other"}), ("no https://spdx.dev", {"predicates": (PROVENANCE,)}),
                                 ("not built on this", {"base": b"other"})):
@@ -56,11 +61,11 @@ class ReleaseImagesTests(unittest.TestCase):
                 release_images.join(argparse.Namespace(
                     platforms=[self.platform("amd64"), self.platform("arm64", **change)], output=output))
 
-    def candidate(self, studio_commit="a", mode="candidate"):
+    def candidate(self, studio_commit="a", mode="candidate", ref="refs/heads/release/4.0"):
         packages, studio, inputs = (self.directory / name for name in ("packages", "studio", "inputs"))
         for path in (packages / "nuget", packages / "sboms", studio / "nuget", inputs):
             path.mkdir(parents=True)
-        (packages / "plan.json").write_text(json.dumps({"commit": "a", "mode": mode}))
+        (packages / "plan.json").write_text(json.dumps({"commit": "a", "mode": mode, "ref": ref}))
         (packages / "package-versions.props").write_text("<Project />")
         (packages / "nuget/Elsa.Tasks.4.0.0.nupkg").write_bytes(b"package")
         (packages / "sboms/subjects.json").write_text('[{"id": "Elsa.Tasks"}]')
@@ -70,7 +75,7 @@ class ReleaseImagesTests(unittest.TestCase):
     def test_the_server_restores_the_candidate_s_own_packages(self):
         packages, studio, inputs = self.candidate()
         with mock.patch.object(release_images.subprocess, "run"):
-            self.assertEqual(release_images.prepare(packages, studio, inputs), ("4.0.0", "a"))
+            self.assertEqual(release_images.prepare(packages, studio, inputs), ("4.0.0", "a", False))
         sources = {mapping.get("key"): [package.get("pattern").casefold() for package in mapping]
                    for mapping in ET.parse(inputs / "feed/NuGet.config").find("packageSourceMapping")}
         self.assertEqual([key for key, patterns in sources.items() if "elsa.tasks" in patterns], ["Selected Packages artifact"])
@@ -81,9 +86,14 @@ class ReleaseImagesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Studio was built from b"):
             release_images.prepare(*self.candidate(studio_commit="b"))
 
-    def test_a_branch_s_packages_are_refused(self):
-        with self.assertRaisesRegex(ValueError, "neither a release candidate nor a preview"):
-            release_images.prepare(*self.candidate(mode="branch"))
+    def test_of_the_branches_only_a_preview_fix_is_built(self):
+        with self.assertRaisesRegex(ValueError, "no release candidate, preview or preview fix"):
+            release_images.prepare(*self.candidate(mode="branch", ref="refs/heads/fix/4001.1"))
+
+    def test_a_preview_fix_is_recorded_as_one(self):
+        with mock.patch.object(release_images.subprocess, "run"):
+            *_, preview_fix = release_images.prepare(*self.candidate(mode="branch", ref="refs/heads/preview-fix/4001.1"))
+        self.assertTrue(preview_fix)
 
 
 if __name__ == "__main__":

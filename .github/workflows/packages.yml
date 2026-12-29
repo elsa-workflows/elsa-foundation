@@ -22,8 +22,8 @@ name: Packages
 #   - candidate  a manual run from a release branch with candidate: true: packs the packages the server images
 #                ship, and what they reference, at final versions for the run's artifact. It never pushes.
 #
-# A run that publishes or builds a candidate first requires a green `Build & test` on its commit: 4.0.23-preview went out
-# from a red one (#4002).
+# A run that publishes, or builds a candidate or a preview fix (preview-fix/*), first requires a green `Build & test`
+# on its commit: 4.0.23-preview went out from a red one (#4002).
 #
 # Nothing publishes on its own. The nightly run packs main to catch a packaging break; Release images takes the
 # artifact of a manual run of its commit.
@@ -92,8 +92,8 @@ jobs:
       affected: ${{ steps.plan.outputs.affected }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Require green CI before publishing or building a candidate
-        if: ${{ inputs.publish || inputs.bootstrap || inputs.candidate }}
+      - name: Require green CI before publishing or building a candidate or a preview fix
+        if: ${{ inputs.publish || inputs.bootstrap || inputs.candidate || startsWith(github.ref, 'refs/heads/preview-fix/') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

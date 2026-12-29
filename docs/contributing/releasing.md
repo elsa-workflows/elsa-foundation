@@ -25,6 +25,22 @@ The environment `release` must require the owner's approval, because nothing els
    already names other images. If it stops part way, run the failed job again.
 5. Announce the number and the commit with a link to [Try a preview](../try-a-preview.md).
 
+### Fix an earlier preview
+
+A preview can be fixed without what `main` got after it. This publishes only the Essentials Server and Studio images, which
+carry their packages. The packages themselves go to no feed, so it doesn't help the bare hosts or a module that needs the
+fixed package. The fix must leave the database schema alone, so that the preview keeps its data.
+
+1. Create the branch `preview-fix/4001.1` at the commit of preview 4001. The name gives the version,
+   `4.0.0-preview.4001.1`. A second fix gets a new branch, `preview-fix/4001.2`, from the first one.
+2. Fix it on `main` first when `main` still has the defect, and cherry-pick that commit. Review what goes on the branch as
+   any other change.
+3. Run **CI** on the branch with tier `all`. When it has passed, start **Packages** on the branch with no input set, and
+   **Studio Packages** with target `none`. Neither signs or publishes anything. If the Packages summary says that no
+   package changed, start it again with `force_advance: dotnet-elsa` and a reason.
+4. Run **Release images** on the branch with the two run ids. The owner approves the push, as for a preview.
+5. Announce the number with a link to [Take a fix](../try-a-preview.md#take-a-fix-of-your-preview).
+
 ## Before the release branch
 
 1. Merge the last change to a package's public API, folder or stored data. Each one invalidates a candidate.

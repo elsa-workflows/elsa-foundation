@@ -79,9 +79,12 @@ class WorkflowGuardTests(unittest.TestCase):
             ("none", "false", "branch", "main", "", "4.0.0-preview.17"),
             ("none", "false", "branch", "feat/some_fix", "", "4.0.0-some-fix.17"),
             ("none", "false", "branch", "release/4.0", "", "4.0.0"),
+            ("none", "false", "branch", "preview-fix/4001.1", "", "4.0.0-preview.4001.1"),
+            ("none", "false", "branch", "preview-fix/4001", "", None),
             ("feedz-preview", "true", "branch", "main", "4.0.0-preview.18", "4.0.0-preview.18"),
             ("feedz-preview", "false", "branch", "main", "4.0.0-preview.18", None),
             ("feedz-preview", "true", "branch", "release/4.0", "4.0.0-preview.18", None),
+            ("feedz-preview", "true", "branch", "preview-fix/4001.1", "4.0.0-preview.18", None),
         )
         for target, enabled, ref_type, ref_name, preview, version in cases:
             with self.subTest(target=target, enabled=enabled, ref=ref_name), tempfile.TemporaryDirectory() as directory:
