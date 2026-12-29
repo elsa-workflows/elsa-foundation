@@ -17,19 +17,6 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
     private readonly Dictionary<string, WorkflowTriggerBinding> _bindings = new(StringComparer.Ordinal);
     private readonly InMemoryActivationProjectionStates _activations = new();
 
-    public ValueTask<WorkflowTriggerBinding> SaveAsync(WorkflowTriggerBinding binding, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(binding);
-        WorkflowTriggerBinding.ValidateId(binding.TriggerBindingId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            _bindings[binding.TriggerBindingId] = binding;
-            return new ValueTask<WorkflowTriggerBinding>(binding);
-        }
-    }
-
     public ValueTask PrepareActivationAsync(
         string activationId,
         IReadOnlyCollection<WorkflowTriggerBinding> bindings,
@@ -136,27 +123,6 @@ public sealed class InMemoryWorkflowTriggerBindingStore : IWorkflowTriggerBindin
             Delete(activationId);
 
         return ValueTask.CompletedTask;
-    }
-
-    public ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(artifactId);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        lock (_syncRoot)
-        {
-            var doomedBindings = _bindings.Values
-                .Where(binding => StringComparer.Ordinal.Equals(binding.ArtifactId, artifactId))
-                .ToArray();
-            var doomed = doomedBindings.Select(binding => binding.TriggerBindingId).ToArray();
-
-            foreach (var id in doomed)
-                _bindings.Remove(id);
-            foreach (var activationId in doomedBindings.Select(binding => binding.ActivationId).OfType<string>().Distinct(StringComparer.Ordinal))
-                _activations.Remove(activationId);
-
-            return new ValueTask<int>(doomed.Length);
-        }
     }
 
     public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(

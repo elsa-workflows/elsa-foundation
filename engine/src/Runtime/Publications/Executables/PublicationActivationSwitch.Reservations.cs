@@ -51,7 +51,7 @@ internal sealed partial class PublicationActivationSwitch
         return claims;
     }
 
-    private bool KnownOtherScope(WorkflowTriggerBinding binding, PersistenceScope current) => binding.SlotId is not null &&
+    private bool KnownOtherScope(WorkflowTriggerBinding binding, PersistenceScope current) =>
         _reservationState!.Reservations.Values.Any(claim => claim.OwnerKind == RuntimeIngressReservation.PublicationSlotOwner &&
             claim.OwnerId == binding.SlotId && claim.StimulusType == binding.StimulusType && claim.StimulusHash == binding.StimulusHash && claim.Scope.Persistence != current);
 

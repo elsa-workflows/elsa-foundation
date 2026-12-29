@@ -20,10 +20,6 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// two calls can make the same switch at once (#2265). <c>EfWorkflowActivationSwitch</c> stages the switch and the
 /// deletion through <see cref="StageSwitchAsync"/> and <see cref="StageDeletionAsync"/> in the transaction that moves the
 /// slot (#2230).
-/// <see cref="SaveAsync"/> writes a binding row and moves no state. That is safe: it serves the artifact-scoped index,
-/// whose rows belong to no projection; one that rewrote an activation's row would leave it disagreeing with a state that
-/// stood still, which is reported as the corruption it is; and the row's own revision moves, so a switch that read the row
-/// loses its write and reads again.
 /// </remarks>
 public sealed class EfWorkflowTriggerBindingStore(
     RuntimeDbContext context,
@@ -31,47 +27,6 @@ public sealed class EfWorkflowTriggerBindingStore(
 {
     private const string ProjectionKind = "triggerBindings";
     private const int MaterializationBatchSize = 256;
-
-    public async ValueTask<WorkflowTriggerBinding> SaveAsync(WorkflowTriggerBinding binding, CancellationToken cancellationToken = default)
-    {
-        Validate(binding);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        var id = Id(scope, binding.TriggerBindingId);
-        context.ChangeTracker.Clear();
-        var existing = await context.WorkflowTriggerBindings.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (existing is not null)
-        {
-            var current = Read(existing, scope, binding.TriggerBindingId);
-            if (Elsa.Serialization.Core.JsonCanonicalForm.Equals(RuntimeJsonHashProjection.Project(current), RuntimeJsonHashProjection.Project(binding)))
-                return binding;
-            Copy(existing, binding, scope, revision: checked(existing.Revision + 1));
-        }
-        else
-        {
-            context.WorkflowTriggerBindings.Add(ToEntity(binding, scope, id, 1));
-        }
-
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-            context.ChangeTracker.Clear();
-            return binding;
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            context.ChangeTracker.Clear();
-            throw new InvalidOperationException($"Workflow trigger binding '{binding.TriggerBindingId}' changed concurrently.", exception);
-        }
-        catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey))
-        {
-            context.ChangeTracker.Clear();
-            var winner = await context.WorkflowTriggerBindings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
-            if (winner is not null && Elsa.Serialization.Core.JsonCanonicalForm.Equals(RuntimeJsonHashProjection.Project(Read(winner, scope, binding.TriggerBindingId)), RuntimeJsonHashProjection.Project(binding)))
-                return binding;
-            throw new InvalidOperationException($"Workflow trigger binding '{binding.TriggerBindingId}' changed concurrently.", exception);
-        }
-    }
 
     public async ValueTask PrepareActivationAsync(string activationId, IReadOnlyCollection<WorkflowTriggerBinding> bindings, CancellationToken cancellationToken = default)
     {
@@ -81,11 +36,11 @@ public sealed class EfWorkflowTriggerBindingStore(
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var state = await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x =>
             x.Id == ProjectionId(scope, activationId), cancellationToken);
-        var existing = await RowsForActivation(scope, activationId, cancellationToken);
         var prepared = bindings.Select(x => x with { IsActive = false }).ToArray();
         if (state is not null)
         {
             ActivationProjectionStateLifecycle.EnsurePreparable(state.IsActive, state.Revision, "trigger-binding", activationId);
+            var existing = await RowsForActivation(scope, activationId, cancellationToken);
             if (ProjectionMatches(state, existing, scope, activationId) && ProjectionsEqual(existing, prepared, scope))
             {
                 await context.CommitAndClearAsync(transaction, cancellationToken, noChanges: true);
@@ -94,16 +49,7 @@ public sealed class EfWorkflowTriggerBindingStore(
             throw new InvalidOperationException($"Trigger-binding activation projection '{activationId}' is already prepared with different state.");
         }
 
-        var byId = existing.ToDictionary(x => Decode(x.TriggerBindingId), StringComparer.Ordinal);
-        var desired = prepared.ToDictionary(x => x.TriggerBindingId, StringComparer.Ordinal);
-        foreach (var row in existing)
-        {
-            if (desired.TryGetValue(Decode(row.TriggerBindingId), out var replacement))
-                Copy(row, replacement, scope, checked(row.Revision + 1));
-            else
-                context.WorkflowTriggerBindings.Remove(row);
-        }
-        foreach (var binding in prepared.Where(x => !byId.ContainsKey(x.TriggerBindingId)))
+        foreach (var binding in prepared)
             context.WorkflowTriggerBindings.Add(ToEntity(binding, scope, Id(scope, binding.TriggerBindingId), 1));
         context.WorkflowTriggerBindingProjectionStates.Add(new WorkflowTriggerBindingProjectionStateEntity
         {
@@ -116,11 +62,6 @@ public sealed class EfWorkflowTriggerBindingStore(
         try
         {
             await context.CommitAndClearAsync(transaction, cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException exception)
-        {
-            await context.RollbackAndClearAsync(transaction);
-            throw new InvalidOperationException($"Trigger-binding activation projection '{activationId}' changed concurrently; retry the operation.", exception);
         }
         catch (Exception exception) when (EfRelationalExceptionClassifier.IsSaveConflict(exception, EfWriteConflict.UniqueKey))
         {
@@ -358,31 +299,6 @@ public sealed class EfWorkflowTriggerBindingStore(
         await context.CommitMutationAndClearAsync(transaction, $"Trigger-binding activation projection '{activationId}' deletion", cancellationToken);
     }
 
-    public async ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(artifactId);
-        cancellationToken.ThrowIfCancellationRequested();
-        var scope = RequireScope();
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var rows = await RowsForArtifact(scope, artifactId, cancellationToken);
-        // Artifact lookup is intentionally projection-backed for bounded reads. Validate every
-        // matched row, including activation-less rows, before deleting anything so a corrupt
-        // authoritative payload cannot be silently removed by the lookup path.
-        foreach (var row in rows)
-            _ = Read(row, scope);
-        foreach (var activation in rows.Select(x => x.ActivationId).Where(x => x is not null).Distinct(StringComparer.Ordinal))
-        {
-            // Rows, then state, without ActivateAsync's re-read: a switch committed between them fails this loudly as corrupt (#2265).
-            var all = await RowsForActivation(scope, Decode(activation!), cancellationToken);
-            if (all.Any(x => x.ArtifactId != Encode(artifactId))) throw new InvalidOperationException($"Cannot delete artifact '{artifactId}' because its activation contains another artifact.");
-            var state = await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x => x.Id == ProjectionId(scope, Decode(activation!)), cancellationToken);
-            if (state is not null) { EnsureProjection(state, all, scope, Decode(activation!)); context.WorkflowTriggerBindingProjectionStates.Remove(state); }
-        }
-        context.WorkflowTriggerBindings.RemoveRange(rows);
-        await context.CommitMutationAndClearAsync(transaction, $"Trigger-binding artifact '{artifactId}' deletion", cancellationToken);
-        return rows.Length;
-    }
-
     public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(WorkflowTriggerBindingPageQuery query, CancellationToken cancellationToken = default) =>
         QueryPageAsync(query, $"exact\0{query.StimulusType}\0{query.StimulusHash}", x => x.StimulusLookupKey == Lookup(query.StimulusType, query.StimulusHash) && x.StimulusType == Encode(query.StimulusType) && x.StimulusHash == Encode(query.StimulusHash) && x.IsActive && x.Cardinality != (int)TriggerCardinality.ReservationOnly, cancellationToken);
 
@@ -423,23 +339,6 @@ public sealed class EfWorkflowTriggerBindingStore(
         }
     }
 
-    private async Task<WorkflowTriggerBindingEntity[]> RowsForArtifact(string scope, string artifactId, CancellationToken ct)
-    {
-        var rows = new List<WorkflowTriggerBindingEntity>();
-        string? after = null;
-        while (true)
-        {
-            var page = await context.WorkflowTriggerBindings
-                .Where(x => x.ScopeKeyHash == Hash(scope) && x.ScopeKey == Encode(scope) && x.ArtifactIdHash == Hash(artifactId) && x.ArtifactId == Encode(artifactId) && (after == null || x.TriggerBindingIdOrderKey.CompareTo(after) > 0))
-                .OrderBy(x => x.TriggerBindingIdOrderKey)
-                .Take(MaterializationBatchSize)
-                .ToArrayAsync(ct);
-            rows.AddRange(page);
-            if (page.Length < MaterializationBatchSize) return rows.ToArray();
-            after = page[^1].TriggerBindingIdOrderKey;
-        }
-    }
-
     private Task<bool> StateMovedAsync(string scope, string activationId, WorkflowTriggerBindingProjectionStateEntity? read, CancellationToken ct) =>
         EfRuntimeOperationalStoreSupport.StateMovedAsync(context.WorkflowTriggerBindingProjectionStates.Where(x => x.Id == ProjectionId(scope, activationId)), read, ct);
 
@@ -453,9 +352,9 @@ public sealed class EfWorkflowTriggerBindingStore(
     private static string Lookup(string type, string hash) => Hash($"{type.Length}:{type}{hash}");
     private static string Lookup(string type) => Hash(type);
 
-    private WorkflowTriggerBindingEntity ToEntity(WorkflowTriggerBinding x, string scope, string id, long revision) { var e = new WorkflowTriggerBindingEntity(); Copy(e, x, scope, revision); e.Id = id; return e; }
-    private void Copy(WorkflowTriggerBindingEntity e, WorkflowTriggerBinding x, string scope, long revision)
-    { Validate(x); e.ScopeKey = Encode(scope); e.ScopeKeyHash = Hash(scope); e.TriggerBindingId = Encode(x.TriggerBindingId); e.TriggerBindingIdHash = Hash(x.TriggerBindingId); e.TriggerBindingIdOrderKey = Order(x.TriggerBindingId); e.ArtifactId = Encode(x.ArtifactId); e.ArtifactIdHash = Hash(x.ArtifactId); e.ArtifactIdOrderKey = Order(x.ArtifactId); e.DefinitionId = Encode(x.DefinitionId); e.ArtifactVersion = Encode(x.ArtifactVersion); e.ArtifactHash = Encode(x.ArtifactHash); e.ExecutableNodeId = Encode(x.ExecutableNodeId); e.StimulusType = Encode(x.StimulusType); e.StimulusHash = Encode(x.StimulusHash); e.StimulusLookupKey = Lookup(x.StimulusType, x.StimulusHash); e.StimulusTypeLookupKey = Lookup(x.StimulusType); e.CorrelationScope = x.CorrelationScope is null ? null : Encode(x.CorrelationScope); e.ActivationId = x.ActivationId is null ? null : Encode(x.ActivationId); e.ActivationIdHash = x.ActivationId is null ? null : Hash(x.ActivationId); e.ActivationIdOrderKey = x.ActivationId is null ? null : Order(x.ActivationId); e.SlotId = x.SlotId is null ? null : Encode(x.SlotId); e.Cardinality = (int)x.Cardinality; e.IsActive = x.IsActive; e.CreatedAtUtcTicks = x.CreatedAt.UtcTicks; e.CreatedAtOffsetMinutes = (int)x.CreatedAt.Offset.TotalMinutes; e.ContentJson = RuntimeArtifactJson.Serialize(x); e.SchemaVersion = RuntimeSchemaWriteVersion.TriggerBinding(context, e.SchemaVersion); e.Revision = revision; }
+    // Every write has passed ValidateActivation, so the binding names its activation and its slot.
+    private WorkflowTriggerBindingEntity ToEntity(WorkflowTriggerBinding x, string scope, string id, long revision)
+    { Validate(x); var e = new WorkflowTriggerBindingEntity { Id = id }; e.ScopeKey = Encode(scope); e.ScopeKeyHash = Hash(scope); e.TriggerBindingId = Encode(x.TriggerBindingId); e.TriggerBindingIdHash = Hash(x.TriggerBindingId); e.TriggerBindingIdOrderKey = Order(x.TriggerBindingId); e.ArtifactId = Encode(x.ArtifactId); e.ArtifactIdHash = Hash(x.ArtifactId); e.ArtifactIdOrderKey = Order(x.ArtifactId); e.DefinitionId = Encode(x.DefinitionId); e.ArtifactVersion = Encode(x.ArtifactVersion); e.ArtifactHash = Encode(x.ArtifactHash); e.ExecutableNodeId = Encode(x.ExecutableNodeId); e.StimulusType = Encode(x.StimulusType); e.StimulusHash = Encode(x.StimulusHash); e.StimulusLookupKey = Lookup(x.StimulusType, x.StimulusHash); e.StimulusTypeLookupKey = Lookup(x.StimulusType); e.CorrelationScope = x.CorrelationScope is null ? null : Encode(x.CorrelationScope); e.ActivationId = Encode(x.ActivationId!); e.ActivationIdHash = Hash(x.ActivationId!); e.ActivationIdOrderKey = Order(x.ActivationId!); e.SlotId = Encode(x.SlotId!); e.Cardinality = (int)x.Cardinality; e.IsActive = x.IsActive; e.CreatedAtUtcTicks = x.CreatedAt.UtcTicks; e.CreatedAtOffsetMinutes = (int)x.CreatedAt.Offset.TotalMinutes; e.ContentJson = RuntimeArtifactJson.Serialize(x); e.SchemaVersion = RuntimeSchemaWriteVersion.TriggerBinding(context); e.Revision = revision; return e; }
     private static WorkflowTriggerBinding Read(WorkflowTriggerBindingEntity e, string scope, string? expectedId = null)
     {
         if (EfSchemaVersion.NotReadable(RuntimeTriggerBindingEfModule.Chain, e.SchemaVersion) || e.Id != Id(scope, Decode(e.TriggerBindingId)) || e.ScopeKey != Encode(scope) || e.ScopeKeyHash != Hash(scope) || expectedId is not null && e.TriggerBindingId != Encode(expectedId) || e.Revision <= 0)

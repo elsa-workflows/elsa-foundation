@@ -28,18 +28,19 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        var binding = Binding("json", null, "stimulus") with { Metadata = new Dictionary<string, string> { ["A"] = "one", ["b"] = "two" } };
-        await store.SaveAsync(binding);
-        await store.SaveAsync(binding with { Metadata = new Dictionary<string, string> { ["b"] = "two", ["A"] = "one" } });
-        Assert.Equal(1, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
-        await store.SaveAsync(binding with { Metadata = new Dictionary<string, string> { ["a"] = "one", ["b"] = "two" } });
-        Assert.Equal(2, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
+        var binding = Binding("json", "activation-json", "stimulus") with { Metadata = new Dictionary<string, string> { ["A"] = "one", ["b"] = "two" } };
+        await store.PrepareActivationAsync("activation-json", [binding]);
+        await store.PrepareActivationAsync("activation-json", [binding with { Metadata = new Dictionary<string, string> { ["b"] = "two", ["A"] = "one" } }]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.PrepareActivationAsync("activation-json",
+            [binding with { Metadata = new Dictionary<string, string> { ["a"] = "one", ["b"] = "two" } }]).AsTask());
 
         // SQLite storage uses escaped UTF-16 identities; the content comparison must not collapse
         // distinct code units through UTF-8 replacement fallback.
-        await store.SaveAsync(binding with { Metadata = new Dictionary<string, string> { ["A"] = "one\ud800" } });
-        await store.SaveAsync(binding with { Metadata = new Dictionary<string, string> { ["A"] = "one\ud801" } });
-        Assert.Equal(4, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
+        var surrogate = Binding("surrogate", "activation-surrogate", "stimulus");
+        await store.PrepareActivationAsync("activation-surrogate", [surrogate with { Metadata = new Dictionary<string, string> { ["A"] = "one\ud800" } }]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.PrepareActivationAsync("activation-surrogate",
+            [surrogate with { Metadata = new Dictionary<string, string> { ["A"] = "one\ud801" } }]).AsTask());
+        Assert.All(await context.WorkflowTriggerBindings.Select(x => x.Revision).ToArrayAsync(), revision => Assert.Equal(1, revision));
     }
 
     [Fact]
@@ -110,10 +111,9 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.True(property.IsConcurrencyToken);
 
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        var binding = Binding("revision", null, "revision-a");
-        await store.SaveAsync(binding);
+        await store.PrepareActivationAsync("activation-revision", [Binding("revision", "activation-revision", "revision-a")]);
         Assert.Equal(1, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
-        await store.SaveAsync(binding with { StimulusHash = "revision-b" });
+        await store.ActivateAsync("activation-revision", null);
         Assert.Equal(2, await context.WorkflowTriggerBindings.Select(x => x.Revision).SingleAsync());
     }
 
@@ -133,11 +133,12 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.Empty((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a"))).Items);
         await store.ActivateAsync("activation-a", null);
         Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "hash-a"))).Items);
-        Assert.Equal(2, await store.DeleteByArtifactAsync("artifact-a"));
+        await store.DeleteByActivationAsync("activation-a");
         Assert.Empty((await store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("activation-a"))).Items);
 
         var other = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-b"));
-        await other.SaveAsync(Binding("a", null, "hash-a"));
+        await other.PrepareActivationAsync("activation-a", [first]);
+        await other.ActivateAsync("activation-a", null);
         Assert.Empty((await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event"))).Items);
         Assert.Single((await other.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event"))).Items);
     }
@@ -168,24 +169,6 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Preparation_reconciles_activation_rows_saved_before_projection_state()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
-        await context.Database.EnsureCreatedAsync();
-        var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        var binding = Binding("saved-first", "activation-saved-first", "saved-first-hash");
-
-        await store.SaveAsync(binding);
-        await store.PrepareActivationAsync(binding.ActivationId!, [binding]);
-
-        var row = await context.WorkflowTriggerBindings.SingleAsync();
-        Assert.Equal(2, row.Revision);
-        Assert.Equal(binding.TriggerBindingId, (await store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery(binding.ActivationId!))).Items.Single().TriggerBindingId);
-    }
-
-    [Fact]
     public void Registration_replaces_the_stock_trigger_default_when_the_feature_has_run()
     {
         var services = new ServiceCollection();
@@ -208,8 +191,8 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        await store.SaveAsync(Binding("a", null, "hash-a"));
-        await store.SaveAsync(Binding("b", null, "hash-b"));
+        await store.PrepareActivationAsync("activation-a", [Binding("a", "activation-a", "hash-a"), Binding("b", "activation-a", "hash-b")]);
+        await store.ActivateAsync("activation-a", null);
         var page = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1));
         Assert.NotNull(page.NextContinuationToken);
         var next = await store.ListByStimulusTypeAsync(new WorkflowTriggerBindingTypePageQuery("Event", 1, page.NextContinuationToken));
@@ -229,7 +212,8 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
         await context.Database.EnsureCreatedAsync();
         var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        await store.SaveAsync(Binding("skew", null, "hash-skew"));
+        await store.PrepareActivationAsync("activation-skew", [Binding("skew", "activation-skew", "hash-skew")]);
+        await store.ActivateAsync("activation-skew", null);
 
         // The composite identity this build recomputes from the row no longer matches it, which is what
         // a shape change looks like from here. The version moved, so that is the diagnosis (#1950).
@@ -301,7 +285,7 @@ public sealed class EfWorkflowTriggerBindingStoreTests
     }
 
     [Fact]
-    public async Task Activation_replaces_only_the_prior_active_projection_and_split_artifacts_roll_back()
+    public async Task Activation_replaces_only_the_prior_active_projection()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -314,10 +298,6 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         await store.ActivateAsync("new", "old");
         Assert.Empty((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "old-hash"))).Items);
         Assert.Single((await store.ListByStimulusAsync(new WorkflowTriggerBindingPageQuery("Event", "new-hash"))).Items);
-
-        await store.PrepareActivationAsync("split", [Binding("split-a", "split", "split-a", "artifact-a"), Binding("split-b", "split", "split-b", "artifact-b")]);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteByArtifactAsync("artifact-a").AsTask());
-        Assert.Equal(2, (await store.ListByActivationAsync(new WorkflowTriggerBindingActivationPageQuery("split"))).Items.Count);
     }
 
     /// <summary>
@@ -383,23 +363,6 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.Equal("Trigger-binding activation projection 'activation-a' does not match its rows.", corrupt.Message);
     }
 
-    [Fact]
-    public async Task Artifact_delete_validates_activationless_authoritative_rows_before_removing_them()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var context = new RuntimeSqliteDbContext(new DbContextOptionsBuilder<RuntimeSqliteDbContext>().UseSqlite(connection).Options);
-        await context.Database.EnsureCreatedAsync();
-        var store = new EfWorkflowTriggerBindingStore(context, new Accessor("tenant-a"));
-        await store.SaveAsync(Binding("corrupt-delete", null, "corrupt-delete-hash", "corrupt-delete-artifact"));
-        var row = await context.WorkflowTriggerBindings.SingleAsync();
-        row.StimulusTypeLookupKey = "corrupt";
-        await context.SaveChangesAsync();
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => store.DeleteByArtifactAsync("corrupt-delete-artifact").AsTask());
-        Assert.Equal(1, await context.WorkflowTriggerBindings.CountAsync());
-    }
-
     [Theory]
     [InlineData("envelope")]
     [InlineData("active-state")]
@@ -420,8 +383,8 @@ public sealed class EfWorkflowTriggerBindingStoreTests
         Assert.False((await context.WorkflowTriggerBindings.AsNoTracking().SingleAsync()).IsActive);
     }
 
-    private static WorkflowTriggerBinding Binding(string id, string? activationId, string stimulusHash, string artifactId = "artifact-a") =>
-        new(WorkflowTriggerBinding.BuildId(activationId is null ? artifactId : activationId, artifactId, "node-" + id, stimulusHash), artifactId, "definition-a", "1", "artifact-hash", "node-" + id, "Event", stimulusHash, null, new Dictionary<string, string> { ["k"] = id }, DateTimeOffset.UnixEpoch, activationId, activationId is null ? null : "slot-a");
+    private static WorkflowTriggerBinding Binding(string id, string activationId, string stimulusHash, string artifactId = "artifact-a") =>
+        new(WorkflowTriggerBinding.BuildId(activationId, artifactId, "node-" + id, stimulusHash), artifactId, "definition-a", "1", "artifact-hash", "node-" + id, "Event", stimulusHash, null, new Dictionary<string, string> { ["k"] = id }, DateTimeOffset.UnixEpoch, activationId, "slot-a");
 
     /// <summary>Keeps the plan SQLite chooses for every query of a context.</summary>
     private sealed class QueryPlans : DbCommandInterceptor

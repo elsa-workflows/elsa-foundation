@@ -129,10 +129,14 @@ internal static partial class EngineScheduleOccurrenceContract
         Assert.Equal(delayed, Assert.Single(await relay.ListPendingAsync(scope, null, 1)).Occurrence);
         await relay.MarkMaterializedAsync(delayed, new string('D', 64));
 
-        var binding = Assert.Single(await bindings.ListAllByActivationAsync(replacement.ActivationId));
-        await bindings.SaveAsync(binding with { IsActive = false });
+        // A slot and its claims switch in one commit, so only a row edited by hand stops serving under a slot that still names it.
+        var (claimScope, claimActivation) = (EfRelationalIdentity.Encode(tenant), EfRelationalIdentity.Encode(replacement.ActivationId));
+        var storedClaim = context.WorkflowTriggerBindings.Where(row => row.ScopeKey == claimScope && row.ActivationId == claimActivation);
+        var claimRow = await storedClaim.AsNoTracking().SingleAsync();
+        var notServing = RuntimeArtifactJson.Serialize(RuntimeArtifactJson.Deserialize<WorkflowTriggerBinding>(claimRow.ContentJson) with { IsActive = false });
+        Assert.Equal(1, await storedClaim.ExecuteUpdateAsync(set => set.SetProperty(row => row.IsActive, false).SetProperty(row => row.ContentJson, notServing)));
         Assert.False(await AcceptAsync(replacement with { ArmGeneration = 5, TimerDeliveryId = "inactive-binding" }));
-        await bindings.SaveAsync(binding);
+        Assert.Equal(1, await storedClaim.ExecuteUpdateAsync(set => set.SetProperty(row => row.IsActive, true).SetProperty(row => row.ContentJson, claimRow.ContentJson)));
 
         await PrepareAsync(first, "malformed-claim", "Malformed", metadata: ClaimMetadata("another-definition"));
         await Assert.ThrowsAsync<InvalidDataException>(() => activationSwitch.TryActivateAsync(Request("malformed-claim", "Malformed", 0)).AsTask());

@@ -21,8 +21,11 @@ public sealed partial class StandaloneTriggerManagementTests
         var fixture = HttpPreviewFixture(reader, provider.GetServices<IIngressReservationPolicy>(), bindings, [new SemanticPlanner()]);
         var metadata = RouteMetadata("orders/{id}", method);
         if (owner == "legacy")
-            await bindings.SaveAsync(new("legacy-route", "artifact", "private-definition", "1", "hash", "root", HttpEndpointRouting.StimulusType,
-                "old-original", null, metadata, fixture.Clock.Now)); // The default cardinality remains FanOut.
+        {
+            await bindings.PrepareActivationAsync("private-activation", [new("legacy-route", "artifact", "private-definition", "1", "hash", "root",
+                HttpEndpointRouting.StimulusType, "old-original", null, metadata, fixture.Clock.Now, "private-activation", "private-slot")]); // The default cardinality remains FanOut.
+            await bindings.ActivateAsync("private-activation", null);
+        }
         else
             reader.Row = new("reservation", fixture.Access.Scope, HttpEndpointRouting.StimulusType, "old-original",
                 owner == "resource" ? RuntimeIngressReservation.StandaloneTriggerOwner : RuntimeIngressReservation.PublicationSlotOwner,

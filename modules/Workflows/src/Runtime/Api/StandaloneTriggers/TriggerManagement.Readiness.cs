@@ -68,8 +68,8 @@ internal sealed partial class TriggerManagement
         { throw new TriggerOperationException("unavailable", "Published source routes cannot be inspected in this composition.", innerException: exception); }
         foreach (var binding in active)
         {
-            // Native legacy bindings predate scoped reservations. Preserve original bindings and exclude a known
-            // foreign publication before interpreting its route metadata, as the physical publication writer does.
+            // Exclude a publication known to live in another physical scope before interpreting its route metadata, as
+            // the physical publication writer does.
             if (binding.ActivationId is { } activation && triggerSources is not null)
             {
                 var source = await triggerSources.FindAsync(WorkflowActivationReferenceIdentity.Create(activation), ct);

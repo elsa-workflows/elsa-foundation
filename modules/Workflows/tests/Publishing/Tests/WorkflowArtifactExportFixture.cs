@@ -219,15 +219,16 @@ internal sealed class WorkflowArtifactExportFixture
         return reference;
     }
 
-    /// <summary>Adds a start-trigger binding of the artifact.</summary>
-    public async Task<WorkflowTriggerBinding> AddTriggerBindingAsync(
+    /// <summary>Adds a serving start-trigger binding of the artifact.</summary>
+    public async Task AddTriggerBindingAsync(
         WorkflowExecutable executable,
         string executableNodeId,
         string stimulusType = "Test.Probe")
     {
         var stimulusHash = $"sha256:probe-{executableNodeId}";
+        var activationId = $"activation-{executable.Identity.ArtifactId}-{executableNodeId}";
         var binding = new WorkflowTriggerBinding(
-            TriggerBindingId: WorkflowTriggerBinding.BuildId(executable.Identity.ArtifactId, executableNodeId, stimulusHash),
+            TriggerBindingId: WorkflowTriggerBinding.BuildId(activationId, executable.Identity.ArtifactId, executableNodeId, stimulusHash),
             ArtifactId: executable.Identity.ArtifactId,
             DefinitionId: executable.Identity.DefinitionId,
             ArtifactVersion: executable.Identity.ArtifactVersion,
@@ -237,9 +238,12 @@ internal sealed class WorkflowArtifactExportFixture
             StimulusHash: stimulusHash,
             CorrelationScope: null,
             Metadata: new Dictionary<string, string>(StringComparer.Ordinal),
-            CreatedAt: PublishedAt);
+            CreatedAt: PublishedAt,
+            ActivationId: activationId,
+            SlotId: "Default");
 
-        return await TriggerBindings.SaveAsync(binding);
+        await TriggerBindings.PrepareActivationAsync(activationId, [binding]);
+        await TriggerBindings.ActivateAsync(activationId, replacedActivationId: null);
     }
 
     public static WorkflowExecutable Build(
