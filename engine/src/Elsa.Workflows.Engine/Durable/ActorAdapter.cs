@@ -186,7 +186,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         var delivery = input.Taken[input.From];
         var message = delivery.Message;
         if (input.Row is null && input.Spec is { } spec && !HeaderLimits.FitsStart(spec.Model, spec.Definition, spec.Input))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, null, input.Taken, "StartHeaderTooLarge");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, null, input.Taken, "StartHeaderTooLarge");
         if (RootActor(input.Row?.Model ?? input.Spec?.Model) is null)
             return RefuseRootInput(input, "UnknownActorType");
         if (RefusesAuxiliaryInput(input.Row, delivery))
@@ -221,11 +221,11 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         {
             var identity = store.FoundationIdentity(deletionTarget.Id, deletionTarget.Creation);
             if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, deletion.Selection, requireTerminal: true))
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, deletionTarget, input.Taken, "StaleSelection");
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, deletionTarget, input.Taken, "StaleSelection");
         }
         if (message.Operator?.DeleteTarget is not null &&
             (input.Row is not { } intended || !store.MatchesThenDeleteTarget(intended, message)))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "TargetMismatch");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "TargetMismatch");
         if (input.Row is { ParkDiscard: not null } draining)
         {
             if (message is { Kind: ActorCore.Kinds.Delete, Operator.Selection: { } deleteSelection })
@@ -246,7 +246,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             message.Kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Delete or ActorCore.Kinds.Terminate)
             return RefuseDuringResolution(input, recovering);
         if (message.CascadeOrigin && !Elsa.Workflows.Engine.Durable.CreationProtocol.MatchesCascadeParent(input.Row, message))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "WrongParent");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "WrongParent");
         if (message.Kind == ActorCore.Kinds.Discard && message.Operator is not null)
             return OpenDiscard(input);
         if (message.Kind == ActorCore.Kinds.Recover && message.Operator is not null)
@@ -254,8 +254,8 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (input.Row is { } terminalParent && SettlesEndedChildNotice(terminalParent, message))
         {
             if (ChildNoticeError(terminalParent, message) is { } noticeError)
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, terminalParent, input.Taken, noticeError);
-            if (message.Payload is null) return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, terminalParent, input.Taken, "InvalidChildCompletion");
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, terminalParent, input.Taken, noticeError);
+            if (message.Payload is null) return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, terminalParent, input.Taken, "InvalidChildCompletion");
             try
             {
                 if (message.Read<Elsa.Workflows.Engine.Durable.FoundationChildNotice>() is not { Final: true })
@@ -263,16 +263,16 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
             }
             catch (System.Text.Json.JsonException)
             {
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, terminalParent, input.Taken, "InvalidChildCompletion");
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, terminalParent, input.Taken, "InvalidChildCompletion");
             }
             var children = Elsa.Workflows.Engine.Durable.ChildRegistry.Read(terminalParent.Children);
             children.Remove(new(message.Sender!, message.SenderCreation));
             return ParkCheckpoint(input, terminalParent, terminalParent with { Children = Elsa.Workflows.Engine.Durable.ChildRegistry.Write(children) });
         }
         if (input.Row is { ParkRecovery: not null, Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running } endedDuringRecovery && !message.IsControl)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, endedDuringRecovery, input.Taken, "Ended");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, endedDuringRecovery, input.Taken, "Ended");
         if (input.Row is { ParkDiscarded: true } discarded && !message.IsControl)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, discarded, input.Taken, "Ended");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, discarded, input.Taken, "Ended");
         var parked = IsParked(input.Row);
         if (parked && CapturesParkArrival(delivery) &&
             input.Taken.All(item => item.Attempts < input.MaxAttempts || item.Message.Kind == Elsa.Workflows.Engine.Durable.Kinds.JobFinished))
@@ -294,20 +294,20 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         {
             var identity = store.FoundationIdentity(selected.Id, selected.Creation);
             if (!store.MatchesFoundationSelection(identity.Tenant, identity.Reference, selection))
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, selected, input.Taken, "StaleSelection");
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, selected, input.Taken, "StaleSelection");
         }
         if (message is { Kind: ActorCore.Kinds.Delete, Operator: not null } && input.Row is { } ended)
         {
             var checkpoint = store.FoundationTurnHeader(ended);
             if (ended.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running)
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, ended, input.Taken, "Protected");
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, ended, input.Taken, "Protected");
             if (checkpoint.Park is not null)
                 return message.Operator.Selection is null
-                    ? Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, ended, input.Taken, "StaleSelection")
+                    ? Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, ended, input.Taken, "StaleSelection")
                     : OpenParkDelete(input, ended, checkpoint);
             var protection = DeletionRefusal(Header(checkpoint), ended.State, input.Services.Now);
             if (protection is not null)
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, ended, input.Taken, protection);
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, ended, input.Taken, protection);
 
             var marker = Elsa.Workflows.Engine.Durable.CreationProtocol.Retire(ended, Elsa.Workflows.Engine.Durable.CascadeRegistry.ForRetirement(ended));
             return new(input.Actor)
@@ -319,13 +319,13 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (message.Kind == ActorCore.Kinds.Terminate && input.Row is { } row && store.FoundationTurnHeader(row).Park is { } park)
             return OpenParkTerminate(input, row, park);
         if (message.Kind is ActorCore.Kinds.Recover or ActorCore.Kinds.Discard or ActorCore.Kinds.Delete)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "ResolutionUnavailable");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "ResolutionUnavailable");
         if (message.Operator?.DeleteTarget is not null && input.Row is { Status: not Elsa.Workflows.Engine.Durable.InstanceStatus.Running } endedThenDelete)
         {
             var header = Header(store.FoundationTurnHeader(endedThenDelete));
             var protection = DeletionRefusal(header, endedThenDelete.State, input.Services.Now);
             if (protection is not null)
-                return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, endedThenDelete, input.Taken, protection);
+                return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, endedThenDelete, input.Taken, protection);
             var outcome = ParkCheckpoint(input, endedThenDelete, endedThenDelete);
             if (endedThenDelete.Cascade is null)
                 Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(outcome, Elsa.Workflows.Engine.Durable.CascadeRegistry.From(endedThenDelete));
@@ -346,7 +346,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         if (message.Kind != ActorCore.Kinds.ChildFinished) return null;
 
         if (ChildNoticeError(input.Row, message) is { } error)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, error);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, error);
         return null;
     }
 
@@ -567,7 +567,7 @@ internal sealed partial class ActorAdapter : Elsa.Workflows.Engine.Durable.IActo
         IReadOnlyList<Elsa.Workflows.Engine.Durable.Delivery> taken, Elsa.Workflows.Engine.Durable.StartSpec? spec, string error, object? pending)
     {
         if (row is null && spec is not null && !HeaderLimits.FitsStart(spec.Model, spec.Definition, spec.Input))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(address, null, taken, "StartHeaderTooLarge");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(address, null, taken, "StartHeaderTooLarge");
 
         var result = new Elsa.Workflows.Engine.Durable.TurnOutcome(address) { Expected = row?.Revision, Spec = spec, Consumed = [.. taken] };
         if (row is null && spec is null)

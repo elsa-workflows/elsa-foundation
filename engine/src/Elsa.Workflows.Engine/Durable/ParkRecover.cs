@@ -14,11 +14,11 @@ internal sealed partial class ActorAdapter
         var delivery = input.Taken[input.From];
         if (input.Row is not { Status: Elsa.Workflows.Engine.Durable.InstanceStatus.Faulted, ParkDiscard: null, ParkRecovery: null } row ||
             delivery.Message.Operator is not { Selection: { } selection, RecoverMode: { } mode } request)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "StaleSelection");
         var checkpoint = store.FoundationTurnHeader(row);
         var header = Header(checkpoint);
         if (checkpoint.Park is not { } park || !store.MatchesFoundationSelection(header.Tenant, header.Ref.Id, selection))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         var expiry = store.FoundationExpiry(row);
 
         Elsa.Workflows.Engine.Durable.ParkTimerRecipe[] timerRecipes;
@@ -42,7 +42,7 @@ internal sealed partial class ActorAdapter
             retry = store.PlanFoundationRetry(row, header.Tenant, header.Ref.Id, park, request.RecoverHandles, timerRecipes);
             if (retry is null)
             {
-                var refusal = Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidRetrySelection");
+                var refusal = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidRetrySelection");
                 refusal.Journal = Elsa.Workflows.Engine.Durable.Json.Write(new { Outcome = "refused", Operation = delivery.Message.Id, Reason = "selection" });
                 return refusal;
             }
@@ -54,7 +54,7 @@ internal sealed partial class ActorAdapter
         var subscriptions = store.PlanFoundationSubscriptions(row, header.Tenant, subscriptionRecipes, jobs.Bytes);
         if (subscriptions is null) return InvalidPlan();
 
-        Elsa.Workflows.Engine.Durable.TurnOutcome InvalidPlan() => Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "Plan");
+        Elsa.Workflows.Engine.Durable.TurnOutcome InvalidPlan() => Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "Plan");
 
         var next = row with
         {
@@ -92,10 +92,10 @@ internal sealed partial class ActorAdapter
     {
         var delivery = input.Taken[input.From];
         if (input.Row is not { ParkRecovery: { } drain } row || store.FoundationTurnHeader(row) is not { Park: { } park } checkpoint)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, input.Row, input.Taken, "InvalidControl");
         var envelope = Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(row, park);
         if (!envelope.Matches(delivery.Message, row, drain.Control))
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
         var serial = checked(drain.Serial + 1);
         var running = row.Status == Elsa.Workflows.Engine.Durable.InstanceStatus.Running;
         var credit = running ? store.FoundationRecoveryCredit(row, input.RecoveryHandedOff) : default;
@@ -107,11 +107,11 @@ internal sealed partial class ActorAdapter
         var page = store.ReadFoundationRecoveryPage(address, park, release.Generation, drain.Cursor);
         if (page is not { Count: > 0 })
         {
-            if (page is null) return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+            if (page is null) return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
             if (!running)
             {
                 var terminal = store.ReadEndedFoundationRecoveryPage(address, park, release.Generation);
-                if (terminal is null) return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InvalidControl");
+                if (terminal is null) return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InvalidControl");
                 if (terminal.Count != 0)
                     return NextPage(envelope.Issue(row, serial), drain with { Gate = null }, new(park, terminal, TerminalInputs: true));
             }
@@ -187,7 +187,7 @@ internal sealed partial class ActorAdapter
         var authorized = thenDelete && store.AuthorizesEndedRecoverThenDelete(row, delivery.Message);
         if (drain.Deletion is { } prior)
         {
-            var refusal = Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "InProgress", prior.Operation);
+            var refusal = Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "InProgress", prior.Operation);
             if (!authorized || row.Cascade is not null) return refusal;
             var registry = Elsa.Workflows.Engine.Durable.CascadeRegistry.From(row);
             if (registry.Count == 0) return refusal;
@@ -197,10 +197,10 @@ internal sealed partial class ActorAdapter
             return Elsa.Workflows.Engine.Durable.CascadeProtocol.Open(refusal, registry);
         }
         if (thenDelete && !authorized)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, "StaleSelection");
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, "StaleSelection");
         var protection = DeletionRefusal(Header(store.FoundationTurnHeader(row)), row.State, input.Services.Now);
         if (protection is not null)
-            return Elsa.Workflows.Engine.Durable.CreationProtocol.Refuse(input.Actor, row, input.Taken, protection);
+            return Elsa.Workflows.Engine.Durable.TurnOutcome.Refuse(input.Actor, row, input.Taken, protection);
 
         var next = row with { ParkRecovery = drain with { Deletion = new(delivery.Message.Id, selection, thenDelete) } };
         var outcome = ParkCheckpoint(input, row, next);

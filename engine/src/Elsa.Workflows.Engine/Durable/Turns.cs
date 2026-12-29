@@ -287,6 +287,15 @@ internal sealed class TurnOutcome(string instance)
     internal Message? FoundationRootRefusedInput;
     public List<RequestReply> Replied = [];
 
+    internal static TurnOutcome Refuse(string actor, InstanceRow? row, IReadOnlyList<Delivery> taken, string reason, string? owningOperation = null)
+    {
+        var outcome = new TurnOutcome(actor) { Consumed = [.. taken], Status = row?.Status, CreationRefused = true };
+        foreach (var item in taken)
+            outcome.ReplyTo(item, new CreationResult(actor, reason, item.Message.TargetCreation ?? item.Message.Start?.Creation?.Generation, row?.Creation)
+                { OwningOperation = owningOperation }, creationRefusal: true);
+        return outcome;
+    }
+
     /// <summary>Reply on the consumed delivery's own route when this outcome lands.</summary>
     public void ReplyTo(Delivery delivery, object? value) => ReplyTo(delivery, value, creationRefusal: false);
 

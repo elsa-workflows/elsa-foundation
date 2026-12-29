@@ -164,7 +164,7 @@ on its way still ends its subtree: its retirement marker keeps its parent, child
 parent-bound terminate refused there as `RetiredCreation` cascades from the marker (proposed, fourth review R4-B2;
 [data lifecycle](data-lifecycle.md#proposed-the-qualified-delete)). Each cancelled child still sends its
 Cancelled notice (built: `Terminate` adds it). Its combiner has already ended: the engine consumes the notice, through
-the creation protocol's refusal (`CreationProtocol.Refuse`) for a generation-tracked combiner, without a model turn.
+the creation protocol's refusal (`TurnOutcome.Refuse`) for a generation-tracked combiner, without a model turn.
 
 **Faults.** A leaf that faults reports status Faulted. The combiner applies its policy:
 

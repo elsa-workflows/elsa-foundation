@@ -53,7 +53,7 @@ internal static class CascadeProtocol
 
     internal static TurnOutcome OpenRetired(InstanceRow row, Delivery input)
     {
-        var refusal = CreationProtocol.Refuse(row.Id, row, [input], "RetiredCreation");
+        var refusal = TurnOutcome.Refuse(row.Id, row, [input], "RetiredCreation");
         refusal.Row = row with { HeldCascade = null, Revision = checked(row.Revision + 1) };
         refusal.Expected = row.Revision;
         refusal.Revision = refusal.Row.Revision;

@@ -2259,13 +2259,13 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
             var refusal = creationError == "RetiredCreation" && slot.Row is { } marker && due is [var terminate] &&
                 CascadeProtocol.MatchesRetiredTerminate(marker, request)
                     ? CascadeProtocol.OpenRetired(marker, terminate)
-                    : CreationProtocol.Refuse(instance, slot.Row, due, creationError);
+                    : TurnOutcome.Refuse(instance, slot.Row, due, creationError);
             Enqueue(Bound(refusal, slot), cancellationToken);
             return;
         }
         if (request.Kind == Kinds.Cascade)
         {
-            Enqueue(Bound(CreationProtocol.Refuse(instance, slot.Row, due, "InvalidControl"), slot), cancellationToken);
+            Enqueue(Bound(TurnOutcome.Refuse(instance, slot.Row, due, "InvalidControl"), slot), cancellationToken);
             return;
         }
         var creator = slot.Row is null or { Retired: true } ? due.FindIndex(i => i.Message.Start is not null) : -1;
@@ -2274,7 +2274,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
         if (creator >= 0) slot.Ambient = due[creator].StarterAmbient;
         var input = new TurnInput(this, slot, instance, due, Math.Max(creator, 0), spec, now);
         if (request.Operator is not null && !_type.AcceptsFoundationOperator(input.Row, request))
-            Enqueue(Bound(CreationProtocol.Refuse(instance, input.Row, due, "OperatorUnavailable"), slot), cancellationToken);
+            Enqueue(Bound(TurnOutcome.Refuse(instance, input.Row, due, "OperatorUnavailable"), slot), cancellationToken);
         else if (_type.Command(input) is { } command)
         {
             if (command.PrepareCommand is { } prepare)
@@ -3169,7 +3169,7 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
                     // A refused Open leaves the committed recovery and its jobs intact. Parent commands
                     // must remain pending for the next take so the parent's cascade can still reach this actor.
                     if (terminate.Message.Operator is null) break;
-                    var refusal = CreationProtocol.Refuse(unit.Instance, recovering.CurrentRow, unit.Consumed, "ResolutionUnavailable");
+                    var refusal = TurnOutcome.Refuse(unit.Instance, recovering.CurrentRow, unit.Consumed, "ResolutionUnavailable");
                     Bound(refusal, recovering);
                     ReleaseJobRestriction(unit);
                     outcome = await CommitAsync([refusal], marks, trial, generation, cancellationToken);
