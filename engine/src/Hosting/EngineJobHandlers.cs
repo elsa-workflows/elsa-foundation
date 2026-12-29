@@ -47,8 +47,8 @@ internal sealed class EngineJobHandlers(EngineJobs jobs, PersistenceScope persis
     {
         if (schedules?.ReadPickupOccurrence(job.Tenant, job.Actor, job.Key, job.Arguments, job.Deadline, job.ScheduleState) is not { } occurrence) return null;
         var scope = new TriggerScope(persistenceScope, persistenceScope.Value == PersistenceScope.DefaultValue ? null : tenant.Tenant);
-        return EngineScheduleAuthority.ReadOffer(occurrence, scope, tenant, out _, out _) is { } offer
-            ? new(offer.Executable.DefinitionId, offer.ScheduleKey) : null;
+        return EngineScheduleAuthority.ReadOffer(occurrence, scope, tenant) is { Occurrence: var verified }
+            ? new(verified.Executable.DefinitionId, verified.ScheduleKey) : null;
     }
 
     private RegisteredWorkRequest? ReadWork(WaitingJob job, string wait) =>

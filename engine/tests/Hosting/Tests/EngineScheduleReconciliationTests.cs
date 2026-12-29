@@ -58,9 +58,11 @@ public sealed class EngineScheduleReconciliationTests
                 new(new string('C', 64), EngineScheduleClaim.Stimulus(new("artifact", "trigger", Native.NativeSchedule.Interval, "PT1S")), Now)));
         var stop = active with { Scope = Unqualified, Owner = null, Revision = 3 };
         var foreign = stop with { Scope = new(new("foreign"), "foreign") };
-        // Existing persisted deliveries keep their original token-less start.
         var pinned = Actor.Start(Native.NativeExecutionModel.Start("artifact", triggerNode: "trigger",
-            trigger: System.Text.Json.Nodes.JsonValue.Create(Key), definition: "definition"));
+            trigger: System.Text.Json.Nodes.JsonValue.Create(Key), definition: "definition") with
+        {
+            ExecutableSelection = JsonSerializer.Serialize(executable.Identity)
+        });
         var older = Offer(Unqualified, 5);
         var named = Offer(Named, 6);
         var malformed = Offer(Unqualified, 7) with { PinnedStart = "{}" };
