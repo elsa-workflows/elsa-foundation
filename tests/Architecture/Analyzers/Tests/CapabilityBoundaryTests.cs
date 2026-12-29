@@ -22,7 +22,7 @@ public sealed class CapabilityBoundaryTests
         """;
 
     private const string Transport = """
-        namespace MinimalEndpoints { public abstract class ApiEndpointBase { } public abstract class ApiEndpoint<T> : ApiEndpointBase { } }
+        namespace MinimalEndpoints { public abstract class ApiEndpointBase { public void HandleAsync() { } } public abstract class ApiEndpoint<T> : ApiEndpointBase { } }
         namespace FastEndpoints { public abstract class BaseEndpoint { } public abstract class Endpoint<T> : BaseEndpoint { } }
         """;
 
@@ -89,6 +89,164 @@ public sealed class CapabilityBoundaryTests
             internal class Report { public void Run() => {{call}}; }
             """, Management);
         AssertFinding(findings, "ELSAARCH001", "SecretPolicy.Apply");
+    }
+
+    [Theory]
+    [InlineData("value.Rotate();")]
+    [InlineData("SecretExtensions.Rotate(value);")]
+    [InlineData("value.Rotate(); SecretExtensions.Rotate(value);")]
+    public async Task Both_extension_spellings_identify_the_same_declaring_method(string statements)
+    {
+        var findings = await AnalyzeAsync($$"""
+            using Example.Core.Management;
+            namespace Example.Core.Reporting;
+            internal class Report
+            {
+                public void Run(string value)
+                {
+                    {{statements}}
+                }
+            }
+            """, """
+            namespace Example.Core.Management;
+            public static class SecretExtensions { internal static void Rotate(this string value) { } }
+            """);
+        AssertFinding(findings, "ELSAARCH001", "Management.SecretExtensions.Rotate");
+    }
+
+    [Theory]
+    [InlineData("Management.Dispatch.Current().HandleAsync()")]
+    [InlineData("Management.Dispatch.Current()?.HandleAsync()")]
+    [InlineData("System.Action run = Management.Dispatch.Current().HandleAsync")]
+    public async Task A_framework_member_used_on_an_inferred_endpoint_identifies_the_endpoint(string statement)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() { {{statement}}; } }
+            """, Api + """
+            namespace Example.Core.Management
+            {
+                public static class Dispatch { public static RotateSecret Current() => new(); }
+            }
+            """);
+        AssertFinding(findings, "ELSAARCH002", "Management.RotateSecret");
+    }
+
+    [Theory]
+    [InlineData("var values = new Management.Batch { 1, 2 };", "Add")]
+    [InlineData("Management.Batch values = [1, 2];", "Add")]
+    [InlineData("Management.Batch values = [..new int[] { 1, 2 }];", "Add")]
+    [InlineData("_ = new Management.Batch() is (1, 2);", "Deconstruct")]
+    [InlineData("var (left, right) = new Management.Batch();", "Deconstruct")]
+    [InlineData("var results = from value in new Management.Batch() select value + 1;", "Select")]
+    public async Task Implicit_calls_to_an_internal_operation_identify_its_owner(string statement, string operation)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() { {{statement}} } }
+            """, DeclareBatch("""
+                internal void Add(int value) { }
+                public void Add(string other) { }
+                internal void Deconstruct(out int left, out int right) { left = right = 0; }
+                internal int Select(System.Func<int, int> selector) => selector(0);
+                """));
+        AssertFinding(findings, "ELSAARCH001", "Management.Batch." + operation);
+    }
+
+    [Theory]
+    [InlineData("new Management.DispatchResult().Execute()")]
+    [InlineData("Management.Dispatch.Current().Execute()")]
+    public async Task An_inherited_application_method_identifies_the_actual_endpoint(string call)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run() => {{call}}; }
+            """, """
+            namespace Example.Core.Reporting
+            {
+                public abstract class Operation : MinimalEndpoints.ApiEndpointBase { public void Execute() { } }
+            }
+            namespace Example.Core.Management
+            {
+                public sealed class DispatchResult : Reporting.Operation { }
+                public static class Dispatch { public static DispatchResult Current() => new(); }
+            }
+            """);
+        // The base declaration in Owner.cs is independently visible across the capability boundary.
+        var calls = findings.Where(finding => finding.Location.SourceTree?.FilePath == "Caller.cs").ToImmutableArray();
+        AssertFinding(calls, "ELSAARCH002", "Management.DispatchResult");
+        Assert.Single(findings, finding => finding.Location.SourceTree?.FilePath == "Owner.cs");
+    }
+
+    [Theory]
+    [InlineData("var batch = new Management.Batch { other.Value };", true)]
+    [InlineData("var batch = new Report { 1 };", false)]
+    [InlineData("Report batch = [1];", false)]
+    [InlineData("Management.Batch batch = [other.Value];", true)]
+    [InlineData("Management.Batch batch = [];", false)]
+    public async Task Access_to_add_depends_on_the_collection_instead_of_the_element(string statement, bool needsGrant)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report : Management.Batch
+            {
+                public int Value => 1;
+                public void Run(Report other) { {{statement}} }
+            }
+            """, DeclareBatch("protected internal void Add(int value) { }"));
+        if (needsGrant)
+            AssertFinding(findings, "ELSAARCH001", "Management.Batch.Add");
+        else
+            Assert.Empty(findings);
+    }
+
+    [Theory]
+    [InlineData("Management.Batch batch = [];", "Batch.Batch")]
+    [InlineData("var (a, b) = parent;", "Batch.Deconstruct")]
+    [InlineData("var (a, b) = other;", null)]
+    [InlineData("var ((a, b), c) = (other, 1);", null)]
+    [InlineData("var ((a, b), c) = (parent, 1);", "Batch.Deconstruct")]
+    [InlineData("var ((a, b), c) = new Pair<Report>(other);", null)]
+    [InlineData("var ((a, b), c) = new Pair<Management.Batch>(parent);", "Batch.Deconstruct")]
+    [InlineData("_ = parent is (1, 2);", "Batch.Deconstruct")]
+    [InlineData("_ = other is (1, 2);", null)]
+    [InlineData("foreach (var (a, b) in new[] { other }) { }", null)]
+    public async Task Implicit_access_distinguishes_inheritance_from_an_assembly_grant(string statement, string? dependency)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report : Management.Batch
+            {
+                public void Run(Report other, Management.Batch parent) { {{statement}} }
+            }
+            internal record Pair<T>(T First, int Second = 0);
+            """, DeclareBatch("""
+                protected internal Batch() { }
+                protected internal void Deconstruct(out int a, out int b) { a = b = 0; }
+                public void Add(int value) { }
+                """));
+        if (dependency is null)
+            Assert.Empty(findings);
+        else
+            AssertFinding(findings, "ELSAARCH001", dependency);
+    }
+
+    [Fact]
+    public async Task Public_collection_operations_and_calls_on_the_framework_itself_are_allowed()
+    {
+        Assert.Empty(await AnalyzeAsync("""
+            namespace Example.Core.Reporting;
+            internal class Report
+            {
+                public void Run(MinimalEndpoints.ApiEndpointBase handler)
+                {
+                    handler.HandleAsync();
+                    var values = new System.Collections.Generic.List<int> { 1, 2 };
+                    System.Collections.Generic.List<int> more = [1, ..values];
+                    var (left, right) = (1, 2);
+                }
+            }
+            """));
     }
 
     [Theory]
@@ -532,6 +690,16 @@ public sealed class CapabilityBoundaryTests
         else
             AssertFinding(findings, "ELSAARCH001", "Management.SecretAdministration");
     }
+
+    private static string DeclareBatch(string members) => $$"""
+        namespace Example.Core.Management;
+        public class Batch : System.Collections.Generic.IEnumerable<int>
+        {
+            {{members}}
+            public System.Collections.Generic.IEnumerator<int> GetEnumerator() => throw new System.NotSupportedException();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+        """;
 
     private static void AssertFinding(ImmutableArray<Diagnostic> findings, string id, string target)
     {

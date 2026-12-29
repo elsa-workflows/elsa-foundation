@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -79,6 +80,22 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                 ImplicitBaseConstructor(model, baseType, cancellationToken) is { } implicitConstructor)
                 Check(baseType, implicitConstructor);
 
+            if (node is AssignmentExpressionSyntax { Left: TupleExpressionSyntax or DeclarationExpressionSyntax } assignment)
+                CheckDeconstruction(assignment, model.GetDeconstructionInfo(assignment),
+                    model.GetTypeInfo(assignment.Right, cancellationToken).Type);
+            else if (node is ForEachVariableStatementSyntax loop)
+                CheckDeconstruction(loop, model.GetDeconstructionInfo(loop), model.GetForEachStatementInfo(loop).ElementType);
+            else if (node is CollectionExpressionSyntax collection &&
+                     model.GetOperation(collection, cancellationToken) is ICollectionExpressionOperation operation)
+            {
+                if (operation.ConstructMethod is { } construction)
+                    Check(collection, construction);
+                foreach (var add in CollectionAddMethods(model, collection, operation, cancellationToken))
+                    Check(collection, add);
+            }
+            else if (ImplicitCall(model, node, cancellationToken) is { } method)
+                Check(node.Parent is InitializerExpressionSyntax initializer ? initializer : node, method);
+
             if (node is not (SimpleNameSyntax or ElementAccessExpressionSyntax or ElementBindingExpressionSyntax))
                 continue;
             var name = node;
@@ -96,13 +113,40 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                     Check(name, argument);
         }
 
-        void Check(SyntaxNode name, ISymbol symbol)
+        void CheckDeconstruction(SyntaxNode node, DeconstructionInfo info, ITypeSymbol? receiverType)
         {
+            if (info.Method is { } method)
+                Check(node, method, receiverType);
+            if (info.Nested.IsDefaultOrEmpty)
+                return;
+
+            // Each nested receiver comes from one tuple element or one output of the outer method.
+            for (var index = 0; index < info.Nested.Length; index++)
+            {
+                var nestedType = receiverType is INamedTypeSymbol { IsTupleType: true } tuple && index < tuple.TupleElements.Length
+                    ? tuple.TupleElements[index].Type
+                    : info.Method?.Parameters.Where(parameter => parameter.RefKind == RefKind.Out).ElementAtOrDefault(index)?.Type;
+                CheckDeconstruction(node, info.Nested[index], nestedType);
+            }
+        }
+
+        void Check(SyntaxNode name, ISymbol symbol, ITypeSymbol? receiverType = null)
+        {
+            // receiver.Go() and Extensions.Go(receiver) must identify the same declaring type and method.
+            if (symbol is IMethodSymbol { ReducedFrom: { } definition })
+                symbol = definition;
+
             var target = (symbol as INamedTypeSymbol ?? symbol.ContainingType)?.OriginalDefinition;
             if (target is null || target.TypeKind == TypeKind.Error || target.IsAnonymousType)
                 return;
 
             var endpoint = IsEndpoint(target, minimal, fast);
+            if (symbol is IMethodSymbol { IsStatic: false } && (endpoint || IsFrameworkBase(target, minimal, fast)) &&
+                EndpointReceiver(model, name, cancellationToken) is { } receiver && IsEndpoint(receiver, minimal, fast))
+            {
+                target = receiver.OriginalDefinition;
+                endpoint = true;
+            }
             var restriction = AssemblyRestriction(symbol);
             if (!endpoint && restriction is null)
                 return;
@@ -117,7 +161,7 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
                 return;
 
             if (!endpoint && restriction?.DeclaredAccessibility == Accessibility.ProtectedOrInternal &&
-                HasProtectedAccess(model, name, caller, restriction, cancellationToken))
+                HasProtectedAccess(model, name, caller, restriction, receiverType, cancellationToken))
                 return;
 
             var sameProject = SymbolEqualityComparer.Default.Equals(caller.ContainingAssembly, target.ContainingAssembly);
@@ -143,6 +187,50 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             var subject = endpoint || restriction is INamedTypeSymbol ? target : symbol.OriginalDefinition;
             if (seen.Add((rule.Id, caller.ToDisplayString(), subject.ToDisplayString())))
                 context.ReportDiagnostic(Diagnostic.Create(rule, name.GetLocation(), caller, subject));
+        }
+    }
+
+    // The compiler can bind an Add or a query operator even when the method name is absent.
+    private static IMethodSymbol? ImplicitCall(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken) =>
+        node switch
+        {
+            ExpressionSyntax { Parent: InitializerExpressionSyntax initializer } element
+                when initializer.IsKind(SyntaxKind.CollectionInitializerExpression) =>
+                model.GetCollectionInitializerSymbolInfo(element, cancellationToken).Symbol as IMethodSymbol,
+            RecursivePatternSyntax { PositionalPatternClause: not null } pattern =>
+                (model.GetOperation(pattern, cancellationToken) as IRecursivePatternOperation)?.DeconstructSymbol as IMethodSymbol,
+            QueryClauseSyntax clause => model.GetQueryClauseInfo(clause, cancellationToken).OperationInfo.Symbol as IMethodSymbol,
+            SelectOrGroupClauseSyntax or OrderingSyntax => model.GetSymbolInfo(node, cancellationToken).Symbol as IMethodSymbol,
+            _ => null
+        };
+
+    // Unlike an initializer, a collection expression exposes its constructor but no Add invocations.
+    // Ask Roslyn to resolve each element against the receiver, including overloads and extensions.
+    private static IEnumerable<IMethodSymbol> CollectionAddMethods(SemanticModel model, CollectionExpressionSyntax collection,
+        ICollectionExpressionOperation operation, CancellationToken cancellationToken)
+    {
+        if (operation.ConstructMethod?.MethodKind != MethodKind.Constructor || collection.Elements.Count == 0 ||
+            operation.Type is not INamedTypeSymbol type || !model.LookupSymbols(collection.SpanStart, type, "Add",
+                includeReducedExtensionMethods: true).Any(candidate => AssemblyRestriction(candidate) is not null))
+            yield break;
+
+        var receiver = SyntaxFactory.ParseExpression($"default({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}).Add");
+        foreach (var element in collection.Elements)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var value = element switch
+            {
+                ExpressionElementSyntax item => item.Expression,
+                SpreadElementSyntax spread when model.GetOperation(spread, cancellationToken) is ISpreadOperation { ElementType: { } source } =>
+                    SyntaxFactory.ParseExpression($"default({source.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})"),
+                _ => null
+            };
+            if (value is null)
+                continue;
+            var call = SyntaxFactory.InvocationExpression(receiver).AddArgumentListArguments(SyntaxFactory.Argument(value));
+            if (model.GetSpeculativeSymbolInfo(element.SpanStart, call, SpeculativeBindingOption.BindAsExpression).Symbol
+                is IMethodSymbol add)
+                yield return add;
         }
     }
 
@@ -324,14 +412,14 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
     // Protected internal permits two access paths. A derived caller can use the protected
     // path on its own instances, but needs assembly access to use an arbitrary base instance.
     private static bool HasProtectedAccess(SemanticModel model, SyntaxNode name, INamedTypeSymbol caller,
-        ISymbol member, CancellationToken cancellationToken)
+        ISymbol member, ITypeSymbol? implicitReceiver, CancellationToken cancellationToken)
     {
         for (var scope = caller; scope != null; scope = scope.ContainingType)
         {
             if (!DerivesFrom(scope, member.ContainingType))
                 continue;
             if (member is IMethodSymbol { MethodKind: MethodKind.Constructor })
-                return name is not BaseObjectCreationExpressionSyntax;
+                return name is ConstructorInitializerSyntax or BaseTypeSyntax;
             if (member.IsStatic || member is INamedTypeSymbol)
                 return true;
 
@@ -341,13 +429,20 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } &&
                 access.Parent is InvocationExpressionSyntax call && call.Expression == access)
                 access = call;
-            var receiver = model.GetOperation(access, cancellationToken) switch
+            var operation = model.GetOperation(access, cancellationToken);
+            var receiver = operation switch
             {
+                IObjectOrCollectionInitializerOperation or ICollectionExpressionOperation => operation,
                 IMemberReferenceOperation reference => reference.Instance,
                 IInvocationOperation invocation => invocation.Instance,
                 _ => null
             };
-            if (receiver?.Syntax is BaseExpressionSyntax || DerivesFrom(receiver?.Type, scope))
+            var receiverType = operation switch
+            {
+                IRecursivePatternOperation pattern => pattern.MatchedType,
+                _ => implicitReceiver ?? receiver?.Type
+            };
+            if (receiver?.Syntax is BaseExpressionSyntax || DerivesFrom(receiverType, scope))
                 return true;
         }
         return false;
@@ -361,22 +456,39 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
+    // An inherited method can be called on a concrete endpoint returned by a factory.
+    private static INamedTypeSymbol? EndpointReceiver(SemanticModel model, SyntaxNode name, CancellationToken cancellationToken)
+    {
+        var receiver = name.Parent switch
+        {
+            MemberAccessExpressionSyntax access when access.Name == name => access.Expression,
+            MemberBindingExpressionSyntax binding => binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
+            _ => null
+        };
+        return receiver is null ? null : model.GetTypeInfo(receiver, cancellationToken).Type as INamedTypeSymbol;
+    }
+
+    private static bool IsFrameworkBase(INamedTypeSymbol type, INamedTypeSymbol? minimal, INamedTypeSymbol? fast) =>
+        type.IsAbstract && (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, minimal?.ContainingAssembly) ||
+                            SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, fast?.ContainingAssembly));
+
     private static bool IsEndpoint(INamedTypeSymbol type, INamedTypeSymbol? minimal, INamedTypeSymbol? fast)
     {
         if (minimal is null && fast is null)
             return false;
 
         // A framework's generic base class is transport infrastructure, not an operation.
-        if (type.IsAbstract && (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, minimal?.ContainingAssembly) ||
-                                SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, fast?.ContainingAssembly)))
+        if (IsFrameworkBase(type, minimal, fast))
             return false;
 
         for (var parent = type.BaseType; parent != null; parent = parent.BaseType)
-            if (SymbolEqualityComparer.Default.Equals(parent, minimal) || SymbolEqualityComparer.Default.Equals(parent, fast))
+            if (SymbolEqualityComparer.Default.Equals(parent.OriginalDefinition, minimal) ||
+                SymbolEqualityComparer.Default.Equals(parent.OriginalDefinition, fast))
                 return true;
         return false;
     }
 
+    // ADR 0103, “Vertical slices inside a module” and “Ports and adapters for the engine”.
     // The first segment owns nested operations and local technical folders. The project root owns shared types.
     private static string? Capability(INamedTypeSymbol type, string root)
     {
