@@ -44,7 +44,6 @@
     <Compile Include="..\Tests\EngineExecutableProtectionContract.cs" Link="EngineExecutableProtectionContract.cs" />
     <Compile Include="..\Tests\UnusedExecutableContract.cs" Link="UnusedExecutableContract.cs" />
     <Compile Include="..\Tests\EngineScheduleOccurrenceContract.cs" Link="EngineScheduleOccurrenceContract.cs" />
-    <Compile Include="..\Tests\EngineScheduleOccurrenceContract.Adoption.cs" Link="EngineScheduleOccurrenceContract.Adoption.cs" />
     <Compile Include="..\Tests\EngineScheduleOccurrenceContract.ControlScan.cs" Link="EngineScheduleOccurrenceContract.ControlScan.cs" />
     <Compile Include="..\Tests\EngineEventPublicationScanContract.cs" Link="EngineEventPublicationScanContract.cs" />
     <Compile Include="..\Tests\RuntimeEventExecutableTestFixture.cs" Link="RuntimeEventExecutableTestFixture.cs" />
