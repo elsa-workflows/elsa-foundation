@@ -101,7 +101,7 @@ internal static class ServerRootSelfChecks
 
         var ready = (await cold.PollAsync(0, lease.Epoch, TimeSpan.Zero, 2, stop)).Messages.Select(m => m.Message).ToArray();
         Check(ready.SequenceEqual([zero, sibling]) && ready[0].Due == 0 && zero.Id != FoundationSelfSend.Issue(
-            scoped.RootSelfIssuer!.Handle, CreationProtocol.Origin(actor, 1), 2, 1, null),
+            scoped.RootSelfIssuer!.Handle, CreationAddress.Origin(actor, 1), 2, 1, null),
             "cold poll distinguishes the explicit zero deadline from an immediate send");
         row = (await cold.LoadAsync([actor], stop)).Single();
         TurnCommit Advance(Message input) => new(actor, row with { Revision = row.Revision + 1 }, row.Revision, [input.InboxKey], [], [], [], [], null);

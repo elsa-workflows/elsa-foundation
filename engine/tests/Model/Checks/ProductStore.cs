@@ -50,7 +50,7 @@ internal static class ProductStore
     /// <summary>A message a turn sends to its own actor, remembered as issued by that turn the way the runner does.</summary>
     internal static Message SelfSend(EfStore store, string actor, long revision, int ordinal, string kind, string? payload, long? due = null)
     {
-        var id = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, CreationProtocol.Origin(actor, 1), revision, ordinal, due);
+        var id = FoundationSelfSend.Issue(store.RootSelfIssuer!.Handle, CreationAddress.Origin(actor, 1), revision, ordinal, due);
         var message = FoundationSelfSend.Create(actor, 1, id, kind, payload, due);
         FoundationSelfSend.RememberIssuance(message, revision, ordinal);
         return message;

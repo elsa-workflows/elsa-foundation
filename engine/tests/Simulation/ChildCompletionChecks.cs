@@ -41,7 +41,7 @@ internal static class ChildCompletionChecks
                 var ended = store.Instances[child.Id];
                 var notice = store.Messages.Values.Select(m => m.Message).Single(m =>
                     m.Kind == WorkflowKinds.ChildFinished && m.Sender == child.Id);
-                var expectedId = FormattableString.Invariant($"{CreationProtocol.Origin(child.Id, generation)}#{ended.Revision}.end");
+                var expectedId = FormattableString.Invariant($"{CreationAddress.Origin(child.Id, generation)}#{ended.Revision}.end");
                 check(ended.Status == InstanceStatus.Finished && notice.InboxKey == InboxKey.Issued(expectedId) &&
                     notice.Target == parent && notice.TargetCreation == addressed && notice.SenderCreation == generation &&
                     notice.Read<ChildFinished>() == new ChildFinished(child.Id, InstanceStatus.Finished, Json.Write("done"), generation),
@@ -85,7 +85,7 @@ internal static class ChildCompletionChecks
             worker.RunTurn(child); await worker.FlushAsync();
             var ended = store.Instances[child];
             var notice = store.Messages.Values.Select(m => m.Message).Single(m => m.Kind == WorkflowKinds.ChildFinished);
-            var origin = CreationProtocol.Origin(child, generation);
+            var origin = CreationAddress.Origin(child, generation);
             var expected = generation == 0 ? origin + "#minus1.end" : origin + "#-1.end";
             await Pump(worker);
             check(ended is { Revision: -1, Status: InstanceStatus.Finished } && notice.InboxKey == InboxKey.Issued(expected) &&

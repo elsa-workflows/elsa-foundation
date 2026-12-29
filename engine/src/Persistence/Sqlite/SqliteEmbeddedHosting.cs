@@ -127,11 +127,11 @@ public static partial class SqliteEmbeddedHosting
             try
             {
                 await runtime.StartAsync(host, cancellationToken);
-                inlineStarts?.Attach(store, host.NodeWorker ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
+                inlineStarts?.Attach(store, host.InlineStartOwner ?? throw new InvalidOperationException("Inline starts need an owned Worker."),
                     runtime.WakeLocal, requests?.HeldEdge);
                 if (workerResults is not null)
                 {
-                    var owner = host.NodeWorker ?? throw new InvalidOperationException("Worker results require an owned Worker.");
+                    var owner = host.WorkerResultOwner ?? throw new InvalidOperationException("Worker results require an owned Worker.");
                     runtime.CloseQualifiedResults = owner.CloseQualifiedWorkerResults;
                     workerResults.Attach(store, owner, watchdog, runtime.WakeQualifiedWorkerResult);
                 }

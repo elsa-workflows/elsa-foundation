@@ -58,7 +58,7 @@ internal static class OwnershipLossChecks
     {
         await using var world = await World.Start();
         world.PostWithCallers("a", "b");
-        ActorCore.IIngress ingress = new InMemoryIngress(world.Store, world.Requests, "owner", inlineOwner: world.Worker);
+        ActorCore.IIngress ingress = new InMemoryIngress(world.Store, world.Requests, "owner", inlineOwner: world.Worker.InMemoryStarts);
         var start = ingress.RequestAsync(ContractScopes.Bind("loss"),
             new ActorCore.Target.Start(new ActorCore.StartSpec(World.Root.Type, "recipe", null, Ephemeral: true)), "handed-over",
             ActorCore.Kinds.Start, null, null, new("caller", world.DatabaseClock + 10 * (long)Lease.TotalMilliseconds, Inline: true)).AsTask();

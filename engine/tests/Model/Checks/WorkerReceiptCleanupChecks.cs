@@ -163,7 +163,7 @@ internal static class WorkerReceiptCleanupChecks
             await SeedReceiptsAsync(reader, Tenant, "held", Due, 65, token);
             var errors = new ConcurrentQueue<Exception>();
             var results = new QualifiedWorkerResults();
-            results.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
+            results.Attach(store, new(owner), new Watchdog(TimeSpan.FromSeconds(20),
                 message => errors.Enqueue(new InvalidOperationException(message))), _ => { });
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
             probe.Arm();

@@ -12,7 +12,7 @@ internal static class RootJobTicket
     {
         if (message is not { Kind: Kinds.Job, JobGeneration: >= 0 and < long.MaxValue, Payload: { } payload } ||
             Json.Read<JobTicket>(payload) is not { Key.Length: > 0 } ticket || ticket.Model != model ||
-            (timed ? ticket.Deadline is not > 0 || ticket.Timer != DurableTurn.FoundationJobDeadlineId(actor, 1, message.JobGeneration)
+            (timed ? ticket.Deadline is not > 0 || ticket.Timer != JobDeadline.TimerId(actor, 1, message.JobGeneration)
                 : ticket.Deadline is not null || ticket.Timer is not null)) return null;
 
         var key = InboxKey.Ticket(actor, ticket.Key, 1, message.JobGeneration);
@@ -26,7 +26,7 @@ internal static class RootJobTicket
             Due: ticket.Deadline, TargetCreation: 1, SenderCreation: 1).AsIssued();
 
     internal static Message Deadline(string actor, string key, long generation, long due) =>
-        new Message(DurableTurn.FoundationJobDeadlineId(actor, 1, generation), new(actor), Kinds.JobDeadline,
+        new Message(JobDeadline.TimerId(actor, 1, generation), new(actor), Kinds.JobDeadline,
             Json.Write(new JobDeadline(key)), actor, Due: due, TargetCreation: 1, SenderCreation: 1).AsIssued();
 
     internal static Message RecordedResult(string actor, string key, long generation, string payload)

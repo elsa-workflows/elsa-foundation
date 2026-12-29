@@ -45,7 +45,7 @@ internal static class CheckJobWorkers
         internal Running(EfStore store, Worker owner, ActorAdapter adapter, JobWorkers workers, int partitions)
         {
             var results = new QualifiedWorkerResults();
-            results.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
+            results.Attach(store, new(owner), new Watchdog(TimeSpan.FromSeconds(20),
                 message => _errors.Enqueue(new InvalidOperationException(message))), _ => { });
             _loop = workers.RunAsync(store.WorkerJobs, adapter, results.AcceptStagedAsync, partitions, owner.Holds,
                 () => _stop.IsCancellationRequested, _errors.Enqueue, TimeSpan.FromMilliseconds(100), _stop.Token);

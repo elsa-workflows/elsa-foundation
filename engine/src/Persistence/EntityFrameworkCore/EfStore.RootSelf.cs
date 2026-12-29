@@ -42,14 +42,14 @@ public sealed partial class EfStore
         if (cut < 2 || !int.TryParse(key.Id.AsSpan(1, cut - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var length) ||
             length <= 0 || length > key.Id.Length - cut - 1) return null;
         var actor = key.Id.Substring(cut + 1, length);
-        var prefix = CreationProtocol.Origin(actor, 1) + "#";
+        var prefix = CreationAddress.Origin(actor, 1) + "#";
         return key.Id.StartsWith(prefix, StringComparison.Ordinal) && FoundationSelfSend.IsHandle(key.Id[prefix.Length..]) ? actor : null;
     }
 
     internal Message EncodeRootSelf(string actor, long revision, int ordinal, Message m)
     {
         if (RootSelfIssuer is null || !FoundationSelfSend.IsSelfInput(m, actor, 1) ||
-            m.Id != FoundationSelfSend.Issue(RootSelfIssuer.Handle, CreationProtocol.Origin(actor, 1), revision, ordinal, m.Due)) throw RootShape();
+            m.Id != FoundationSelfSend.Issue(RootSelfIssuer.Handle, CreationAddress.Origin(actor, 1), revision, ordinal, m.Due)) throw RootShape();
         return EncodeRootSelfEnvelope(m, new(revision, ordinal, m.Kind, m.Due));
     }
 
@@ -97,7 +97,7 @@ public sealed partial class EfStore
     private static string AuthenticateRootSelfId(FoundationSelfIssuer issue, string actor, string storageId, string kind, long due,
         RootSelfHeader body)
     {
-        var origin = CreationProtocol.Origin(actor, 1);
+        var origin = CreationAddress.Origin(actor, 1);
         var prefix = origin + "#";
         if (!storageId.StartsWith(prefix, StringComparison.Ordinal) ||
             due != (body.Due ?? 0) || kind != SelfWire(body.Due) ||

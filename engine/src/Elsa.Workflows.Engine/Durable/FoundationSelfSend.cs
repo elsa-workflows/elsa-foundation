@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using Elsa.Actors.Addressing;
 
 namespace Elsa.Workflows.Engine.Durable;
 
@@ -42,7 +43,7 @@ internal static class FoundationSelfSend
 
     internal static Message Create(string actor, long creation, string id, string kind, string? payload, long? due = null) =>
         new Message(id, new(actor), kind, payload, actor, Due: due, TargetCreation: creation, SenderCreation: creation)
-            { ActorAuthored = true, StorageId = CreationProtocol.Origin(actor, creation) + "#" + id }.AsIssued();
+            { ActorAuthored = true, StorageId = CreationAddress.Origin(actor, creation) + "#" + id }.AsIssued();
 
     internal static bool IsSelfInput(Message message, string actor, long creation) =>
         IsHandle(message.Id) && FoundationMetadataLimits.IsOrdinaryKind(message.Kind) &&

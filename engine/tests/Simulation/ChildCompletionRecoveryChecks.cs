@@ -92,12 +92,12 @@ internal static class ChildCompletionRecoveryChecks
             var sequence = s.Messages[actual.InboxKey].Seq; await w.DisposeAsync();
             s.Messages.Remove(actual.InboxKey);
             // A persisted previous-writer spelling; external qualification also runs both real old producers.
-            var old = (actual with { Id = CreationProtocol.Origin(kid, 1) + "#" + sign + "1.end" }).WithInboxScope(actual.InboxScope);
+            var old = (actual with { Id = CreationAddress.Origin(kid, 1) + "#" + sign + "1.end" }).WithInboxScope(actual.InboxScope);
             var calls = f.Calls;
             await using var recovery = Open(s, f); await new DurableHost([recovery]).ActivateAsync(0);
             foreach (var suffix in new[] { "#minus01.end", "#minus.end", "#minus9223372036854775809.end", "#١1.end", "#minus1\0.end", "-wrong-origin#minus1.end" })
             {
-                var bad = old with { Id = CreationProtocol.Origin(kid, 1) + suffix };
+                var bad = old with { Id = CreationAddress.Origin(kid, 1) + suffix };
                 s.Messages[bad.InboxKey] = new(bad, ++sequence, 0); await Pump(recovery);
                 check(s.Instances[id.Id] == prior && f.Calls == calls && !s.Messages.ContainsKey(bad.InboxKey),
                     $"a malformed or wrong-origin issued old spelling cannot close the registry: {suffix}, terminal={terminal}");
@@ -141,7 +141,7 @@ internal static class ChildCompletionRecoveryChecks
         public bool RevisitsHeld(string? m, InstanceRow r, Delivery d) => inner.RevisitsHeld(m, r, d);
         public TurnOutcome? Command(TurnInput input)
         {
-            var origin = CreationProtocol.Origin(input.Actor, input.Creation);
+            var origin = CreationAddress.Origin(input.Actor, input.Creation);
             foreach (var suffix in new[] { "#2.end", "#-1.end", "#−1.end", "#minus1.end", "#−9223372036854775808.end", "#02.end", "#minus01.end", "#minus.end", "#minus9223372036854775809.end", "#2.ordinary" })
             {
                 var m = new Message(origin + suffix, new(input.Actor), "marker", Sender: input.Actor); var turn = new DurableTurn(input); var rejected = false;

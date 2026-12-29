@@ -507,7 +507,7 @@ internal static class EventRouting
     /// allocates the physical target and returns it with the acceptance receipt.
     /// </summary>
     internal static Message Deliver(EventRow e, SubscriptionRow s, int partitions = 1) => s.Start is null
-        ? new(s.Creation > 0 ? FormattableString.Invariant($"evq:{e.Id.Length}:{e.Id}:{CreationProtocol.Origin(s.Instance, s.Creation)}:{s.Wait}")
+        ? new(s.Creation > 0 ? FormattableString.Invariant($"evq:{e.Id.Length}:{e.Id}:{CreationAddress.Origin(s.Instance, s.Creation)}:{s.Wait}")
             : $"ev:{e.Id}:{s.Instance}:{s.Wait}", new InstanceRef(s.Instance), Kinds.Event, e.Payload, KeepUntil: e.KeepUntil,
             TargetCreation: s.Creation > 0 ? s.Creation : null)
         : new($"ev:{e.Id}::{s.Wait}", InstanceRef.In(InstanceRef.Spread($"{e.Id}:{s.Wait}", partitions), ""), Kinds.Event, e.Payload, Start: s.Start, KeepUntil: e.KeepUntil);
@@ -526,7 +526,7 @@ internal static class EventRouting
             if (split < 0 || !int.TryParse(m.Id.AsSpan(4, split - 4), System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out var length) || length > m.Id.Length - split - 1) return null;
             var start = split + 1;
-            var qualifiedMarker = $":{CreationProtocol.Origin(m.Target.Id, m.TargetCreation.Value)}:";
+            var qualifiedMarker = $":{CreationAddress.Origin(m.Target.Id, m.TargetCreation.Value)}:";
             if (!m.Id.AsSpan(start + length).StartsWith(qualifiedMarker, StringComparison.Ordinal)) return null;
             return (m.Id.Substring(start, length), m.Id[(start + length + qualifiedMarker.Length)..]);
         }

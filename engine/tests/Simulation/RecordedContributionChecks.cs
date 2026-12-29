@@ -20,7 +20,7 @@ internal static class RecordedContributionChecks
             supported: WorkflowContributions.Supported, mappings: WorkflowContributions.InMemory),
             new WorkerOptions { Monotonic = () => now - initial, Transport = new Replies(requests) });
         await using var owner = (await new DurableHost([worker]).ActivateAsync(0))!;
-        ActorCore.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker);
+        ActorCore.IIngress ingress = new InMemoryIngress(store, requests, worker.Node, (bound, _) => bound == scope, worker.InMemoryStarts);
         var started = await ingress.SendAsync(scope, new ActorCore.Target.Key("key", new(actor.Type, "worker")), "first", ActorCore.Kinds.Start);
         await Pass();
         var reference = started.Actor!.Value;

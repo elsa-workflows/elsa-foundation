@@ -318,7 +318,7 @@ internal sealed partial class ActorAdapter
             {
                 if (pending != envelope) return false;
             }
-            else if (Elsa.Workflows.Engine.Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Elsa.Workflows.Engine.Durable.CreationProtocol.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
+            else if (Elsa.Workflows.Engine.Durable.FoundationSelfSend.HasTimerTag(issuer.Handle, Elsa.Actors.Addressing.CreationAddress.Origin(row.Id, row.Creation), timer.Id)) rearms.Add(recipe);
             else return false;
             if (bytes > ParkLimits.MaxRestoreBytes) return false;
         }
