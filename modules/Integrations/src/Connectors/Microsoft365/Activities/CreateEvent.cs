@@ -14,6 +14,7 @@ public sealed class CreateEvent(
     : Microsoft365Activity<GraphEvent>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(Subject), DisplayName = "Subject", Tier = InputTier.Essential, Description = "Requires Calendars.ReadWrite.")]
+    [Required]
     public string Subject { get; set; } = "";
 
     [ActivityInput(Key = nameof(Start), DisplayName = "Start", Tier = InputTier.Essential)]

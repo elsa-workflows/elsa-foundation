@@ -14,6 +14,7 @@ public sealed class SendMail(
     : Microsoft365Activity<ActivityUnit>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(To), DisplayName = "To", Tier = InputTier.Essential, Description = "Comma-separated addresses, or a JSON array. Requires Mail.Send.")]
+    [Required]
     public string To { get; set; } = "";
 
     [ActivityInput(Key = nameof(Cc), DisplayName = "Cc", Tier = InputTier.Optional, Description = "Comma-separated addresses, or a JSON array.")]

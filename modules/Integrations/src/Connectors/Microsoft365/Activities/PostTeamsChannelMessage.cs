@@ -14,12 +14,15 @@ public sealed class PostTeamsChannelMessage(
     : Microsoft365Activity<GraphChatMessage>(httpClientFactory, connectionApplicator)
 {
     [ActivityInput(Key = nameof(TeamId), DisplayName = "Team id", Tier = InputTier.Essential, Description = "Requires ChannelMessage.Send.")]
+    [Required]
     public string TeamId { get; set; } = "";
 
     [ActivityInput(Key = nameof(ChannelId), DisplayName = "Channel id", Tier = InputTier.Essential)]
+    [Required]
     public string ChannelId { get; set; } = "";
 
     [ActivityInput(Key = nameof(Content), DisplayName = "Content", Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
+    [Required]
     public string Content { get; set; } = "";
 
     [ActivityInput(Key = nameof(ContentType), DisplayName = "Content type", Tier = InputTier.Optional, Description = "text or html. Default text. Attachments require html.")]
