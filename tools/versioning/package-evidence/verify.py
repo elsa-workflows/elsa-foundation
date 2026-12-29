@@ -161,14 +161,15 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="write the verified inventory")
     parser.add_argument("--destination", choices=["pushed", "recovered"], help="publisher read-back mode")
     parser.add_argument("--feed", default=FEED)
-    parser.add_argument("--source-ref", default="refs/heads/main", help="the ref it was built from; a release candidate's is its release branch")
+    parser.add_argument("--source-ref", default="refs/heads/main", help="the ref it was built from; a release candidate's or preview fix's is its own branch")
     parser.add_argument("--manifest-digest", help="publisher preflight for the downloaded plan directory")
     args = parser.parse_args()
     try:
         if args.manifest_digest is not None:
             verify_subjects(args.package, args.manifest_digest)
         elif args.destination:
-            verify_destination(args.package, args.destination == "recovered", args.feed)
+            verify_destination(args.package, args.destination == "recovered", args.feed,
+                               verify=lambda package: signed_inventory(package, source_ref=args.source_ref))
         else:
             if args.output and args.output.exists() and args.output.samefile(args.package):
                 raise ValueError("Inventory output refers to the input package")

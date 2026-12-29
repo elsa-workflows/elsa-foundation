@@ -14,9 +14,9 @@ public sealed record PublishOptions(string Repository, string Ref, string Commit
 /// packages to <see cref="PackagePublisher"/>.
 /// </summary>
 /// <remarks>
-/// It pushes only for a plan of <c>main</c> in the publish or bootstrap mode (spec 150 FR-008). It asks the remote for
+/// It pushes only for a plan of <c>main</c> in the publish or bootstrap mode (spec 150 FR-008), or for a preview fix. It asks the remote for
 /// <c>publish-state</c> again: a publish refuses when the branch moved since the versions were computed, and the
-/// bootstrap when the branch exists. It then recomputes the versions and requires them to be the bytes the pack job
+/// bootstrap when the branch exists; a preview fix keeps to the revision of the preview it fixes. It then recomputes the versions and requires them to be the bytes the pack job
 /// computed, so what it pushes and records is exactly what was packed, against the record it writes onto. The
 /// forward-only gate (FR-021) runs again in that recomputation.
 /// </remarks>
@@ -25,10 +25,10 @@ public static class PublishCommand
     public static async Task<PublishReport> RunAsync(PublishOptions options, IPackageFeed feed, IPublishState state, TextWriter log, CancellationToken cancellationToken = default)
     {
         var plan = PublishPlan.Load(Path.Join(options.PlanDirectory, PlanFiles.Plan));
-        if (plan.Mode is not (PublishMode.Publish or PublishMode.Bootstrap))
-            throw new PublishRefusedException($"The plan is a {plan.Mode.Name()} run, which pushes nothing; only a publish or the bootstrap does.");
-        if (options.Ref != PublishPlan.MainRef || plan.Ref != PublishPlan.MainRef)
-            throw new PublishRefusedException($"Only a build of main pushes (spec 150 FR-008); this is {options.Ref}, planned for {plan.Ref}.");
+        if (!plan.Pushes)
+            throw new PublishRefusedException($"The plan is a {plan.Mode.Name()} run, which pushes nothing; only a publish, the bootstrap or a preview fix does.");
+        if (options.Ref != plan.Ref || (plan.Mode != PublishMode.PreviewFix && plan.Ref != PublishPlan.MainRef))
+            throw new PublishRefusedException($"Only a build of main or a preview fix pushes (spec 150 FR-008); this is {options.Ref}, planned for {plan.Ref}.");
 
         var git = new GitRepository(options.Repository);
         var commit = git.ResolveCommit(options.Commit);
@@ -59,7 +59,7 @@ public static class PublishCommand
                 throw new PublishRefusedException("The public package verifier is missing from the checkout root. Nothing was pushed.");
         }
         var report = await new PackagePublisher(feed, state, log,
-            options.EvidenceFeed is { } feedUrl ? (packed, kind, token) => VerifyDestinationAsync(verifier!, feedUrl, packed, kind, log, token) : null,
+            options.EvidenceFeed is { } feedUrl ? (packed, kind, token) => VerifyDestinationAsync(verifier!, feedUrl, plan.Ref, packed, kind, log, token) : null,
             options.EvidenceDeadline).PublishAsync(
             plan, computation, record, Path.Join(options.PlanDirectory, PlanFiles.Packages), cancellationToken);
 
@@ -69,7 +69,7 @@ public static class PublishCommand
         return report;
     }
 
-    private static async Task VerifyDestinationAsync(string verifier, string feedUrl, PackedPackage package,
+    private static async Task VerifyDestinationAsync(string verifier, string feedUrl, string sourceRef, PackedPackage package,
         PackageOutcomeKind kind, TextWriter log, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -81,6 +81,8 @@ public static class PublishCommand
         start.ArgumentList.Add(kind == PackageOutcomeKind.AlreadyPublished ? "recovered" : "pushed");
         start.ArgumentList.Add("--feed");
         start.ArgumentList.Add(feedUrl);
+        start.ArgumentList.Add("--source-ref");
+        start.ArgumentList.Add(sourceRef);
         try
         {
             using var process = System.Diagnostics.Process.Start(start) ?? throw new FeedException("Could not start public package verification.");

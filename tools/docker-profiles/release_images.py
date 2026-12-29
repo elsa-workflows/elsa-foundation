@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the images of a release candidate, a preview or a preview fix as files, from its packages. Nothing is pulled from or pushed to our registries.
+"""Build the images of a release candidate or a preview as files, from its packages. Nothing is pulled from or pushed to our registries.
 
   build  one platform: an OCI archive per image, with its SBOM and provenance
   join   both platforms: one archive per image and images.json, which tools/releasing reads
 
 The packages are the artifacts of its runs, unpacked: elsa-foundation-nuget-packages of Packages and
-studio-signed-release of Studio Packages, or for a preview fix its unsigned packages in the folder nuget.
+studio-signed-release of Studio Packages.
 """
 
 import argparse
@@ -27,7 +27,6 @@ from server_recipe import LOCKS, ROOT, SERVER, load_assembler, package_source_co
 IMAGES = {"elsa-foundation-host": None, "elsa-studio-foundation": None,
           "elsa-essentials-host": "elsa-foundation-host", "elsa-studio": "elsa-studio-foundation"}
 RECORD = "release.json"
-PREVIEW_FIX = "refs/heads/preview-fix/"
 
 
 def read(path):
@@ -35,13 +34,12 @@ def read(path):
 
 
 def prepare(packages, studio, inputs):
-    """Write the build contexts and return the release version, its commit and whether it is a preview fix."""
+    """Write the build contexts and return the release version and commit."""
     source = read(studio / "nuget/studio-package-build.json")
     plan = read(packages / "plan.json")
     commit = plan["commit"]
-    preview_fix = plan["ref"].startswith(PREVIEW_FIX)
-    if plan["mode"] not in (["branch"] if preview_fix else ["candidate", "publish"]):
-        raise ValueError(f"Images cannot be built from a Packages run in mode {plan['mode']} on {plan['ref']}")
+    if plan["mode"] not in ("candidate", "publish", "preview-fix"):
+        raise ValueError(f"The Packages run built neither a release candidate nor a preview, but a {plan['mode']}")
     if source["commit"] != commit:
         raise ValueError(f"Studio was built from {source['commit']}, the packages from {commit}")
 
@@ -55,14 +53,14 @@ def prepare(packages, studio, inputs):
     use_package_feed(shutil.copytree(ROOT / SERVER / "essentials", inputs / "server") / "Dockerfile")
     subprocess.run([sys.executable, ROOT / "studio/docker/profiles/essentials/prepare.py", studio / "nuget",
                     "--version", source["version"], "--output", inputs / "studio"], check=True)
-    return source["version"], commit, preview_fix
+    return source["version"], commit
 
 
 def build(args):
     args.output.mkdir()
     inputs = args.output / "inputs"
     inputs.mkdir()
-    version, commit, preview_fix = prepare(args.packages, args.studio, inputs)
+    version, commit = prepare(args.packages, args.studio, inputs)
     versions = (inputs / "versions/package-versions.props").read_bytes()
     environment = os.environ | {
         "PLATFORM": args.platform, "VERSION": version, "COMMIT": commit, "INPUTS": str(inputs.resolve()),
@@ -72,7 +70,7 @@ def build(args):
         subprocess.run(["docker", "buildx", "bake", "--file", Path(__file__).with_name("release-images.hcl"),
                         "--allow", f"fs={args.output.resolve()}", "--progress", "plain", *args.bake_argument, target],
                        cwd=ROOT, env=environment, check=True)
-    (args.output / RECORD).write_text(json.dumps({"version": version, "commit": commit, "preview_fix": preview_fix, "locks": {
+    (args.output / RECORD).write_text(json.dumps({"version": version, "commit": commit, "locks": {
         name: read(inputs / "server" / name) for name in LOCKS}}), encoding="utf-8")
 
 
@@ -98,8 +96,6 @@ def join(args):
             below = layers[base, platform] if base else []
             if image["layers"][:len(below)] != below:
                 raise ValueError(f"{name} for {platform} is not built on this {base}")
-        if releases[0]["preview_fix"] and not base:
-            continue  # A fix's packages are on no feed, so only the images that carry their packages are published.
         tags = [version] if "-" in version else [version, "latest"]
         rows.append({"repository": f"elsaworkflows/{name}", "tags": tags, "archive": archive, "digest": joined["index"]})
     (args.output / "images.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
