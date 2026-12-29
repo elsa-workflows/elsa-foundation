@@ -132,18 +132,6 @@ export function PublicationReviewDialog({
   const activeSlot = review.slots.find(slot => slot.slotName === selectedChannel);
   const occupancy = publicationChannelOccupancy(review, selectedChannel);
   const changes = publicationChangesFor(review, activeSlot?.slotName ?? "");
-  const preflightChanges = reviewedPreflight?.triggers ?? reviewedPreflight?.changes ?? [];
-  const triggerCounts = preflightChanges.reduce((counts, change) => {
-    counts[change.change]++;
-    return counts;
-  }, { added: 0, removed: 0, retained: 0 });
-  const triggerSummary = reviewedPreflight
-    ? Object.entries(triggerCounts).filter(([, count]) => count > 0)
-      .map(([kind, count]) => `${count} ${kind}`).join(", ") || "No trigger changes."
-    : "Not checked";
-  const summaryChanges = changes
-    ? { ...changes, triggers: { added: reviewedPreflight ? triggerCounts.added : 0, removed: reviewedPreflight ? triggerCounts.removed : 0, changed: 0 } }
-    : null;
   const versionIssues = matchingVersionPreflight?.issues ?? [];
   // A host predating elsa-foundation#1659 can still block without reporting why: no targetSlotOwner
   // and no conflicts. Say so honestly instead of rendering neither blocker and leaving the author
@@ -356,8 +344,7 @@ export function PublicationReviewDialog({
 
                 <div className="wf-publication-overview">
                   {versionSelection.mode === "automatic" ? <p className="wf-publication-selection">Version <strong>{matchingVersionPreflight?.resolvedVersion || review.proposedVersion}</strong>{versionExists ? " already matches your draft, so no new version is made." : null}</p> : null}
-                  <p className="wf-publication-change-summary"><strong>Changes:</strong> {summaryChanges ? compactChangeSummary(summaryChanges, !!reviewedPreflight) : comparisonUnavailableMessage(occupancy, selectedChannel)}</p>
-                  {!reviewedPreflight || !changes ? <p className="wf-publication-change-summary">{reviewedPreflight ? `Trigger changes: ${triggerSummary}` : "Trigger changes have not been checked."}</p> : null}
+                  <p className="wf-publication-change-summary"><strong>Changes:</strong> {changes ? compactChangeSummary(changes) : comparisonUnavailableMessage(occupancy, selectedChannel)}</p>
                 </div>
 
                 <AdvancedSection label="Review changes">
@@ -369,8 +356,8 @@ export function PublicationReviewDialog({
                       <ChangeSummary label="Activities" value={changes?.activities} />
                       <ChangeSummary label="Inputs" value={changes?.inputs} />
                       <ChangeSummary label="Outputs" value={changes?.outputs} />
-                      <div><dt>Triggers</dt><dd>{triggerSummary}</dd></div>
                     </dl>
+                    <p className="wf-dialog-note">Publishing checks whether an HTTP route is already in use. This review does not.</p>
                   </div>
                 </AdvancedSection>
 
@@ -459,9 +446,6 @@ export function PublicationReviewDialog({
                 </AdvancedSection>
                 <TechnicalDetails>
                   <dl className="wf-publication-detail-grid">
-                    <DecisionFact label="Trigger changes" value={preflightChanges.length
-                      ? preflightChanges.map(change => `${change.change} ${change.key} (${change.cardinality})`).join("; ")
-                      : "No trigger changes."} />
                     <DecisionFact
                       label="Policy"
                       value={reviewedPreflight
@@ -472,12 +456,6 @@ export function PublicationReviewDialog({
                     <DecisionFact label="Internal slot" value={(reviewedPreflight?.slotName ?? selectedChannel) || "—"} />
                     <DecisionFact label="Preflight token" value={reviewedPreflight?.preflightToken ?? "—"} />
                   </dl>
-                  <div className="wf-publication-claims">
-                    <strong>Authoritative trigger claims</strong>
-                    {reviewedPreflight?.claims.length
-                      ? <ul>{reviewedPreflight.claims.map(claim => <li key={`${claim.key}-${claim.cardinality}`}>{claim.key} ({claim.cardinality})</li>)}</ul>
-                      : <p>No trigger claims.</p>}
-                  </div>
                   {reviewedPreflight?.conflicts.length ? <div className="wf-publication-claims">
                     <strong>Trigger conflict identifiers</strong>
                     <ul>{reviewedPreflight.conflicts.map(conflict => <li key={`${conflict.publicationId}-${conflict.key}`}>
@@ -589,17 +567,16 @@ function comparisonUnavailableMessage(occupancy: PublicationChannelOccupancy, ch
     : "Not compared: the current publication in this channel is unknown on this backend.";
 }
 
-function compactChangeSummary(changes: PublicationReviewState["changes"], triggersChecked: boolean) {
+function compactChangeSummary(changes: PublicationReviewState["changes"]) {
   const categories = [
     { single: "activity", plural: "activities", value: changes.activities },
     { single: "input", plural: "inputs", value: changes.inputs },
-    { single: "output", plural: "outputs", value: changes.outputs },
-    { single: "trigger", plural: "triggers", value: changes.triggers }
+    { single: "output", plural: "outputs", value: changes.outputs }
   ];
   return categories.flatMap(({ single, plural, value }) => {
     const count = value.added + value.changed + value.removed;
     return count ? [`${count} ${count === 1 ? single : plural}`] : [];
-  }).join(" · ") || (triggersChecked ? "No structural changes." : "No activity, input or output changes.");
+  }).join(" · ") || "No activity, input or output changes.";
 }
 
 function usefulFocusTarget(element: Element | null) {
@@ -644,7 +621,6 @@ function publicationStatusMessage(
     const messages = {
       saving: "Saving changes…",
       promoting: "Preparing the version…",
-      preflight: "Checking for conflicts…",
       publishing: "Publishing…"
     };
     return review.progressStep ? messages[review.progressStep] : "Publishing…";

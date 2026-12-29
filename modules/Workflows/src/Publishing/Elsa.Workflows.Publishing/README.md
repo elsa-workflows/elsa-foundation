@@ -96,8 +96,8 @@ The authority transition is one coordinated operation (identical to what the API
 
 1. Resolve intent using `explicit request > workflow policy > host policy`. With no override, publishing
    replaces the `default` slot; side-by-side publication requires an explicit non-default slot.
-2. Compile the candidate and preflight its publication-scoped trigger claims. `Exclusive` claims conflict
-   with authoritative claims in other slots; `FanOut` claims may coexist.
+2. Compile the candidate and check the owner of the slot. The engine checks HTTP routes when it activates the
+   candidate, so a preflight on an engine host lists no trigger claims and no route conflicts (#7676).
 3. Prepare inactive trigger-binding and recurring-schedule projections (invisible to new starts, the HTTP
    route table, and the recurring pump).
 4. Activate the slot with compare-and-swap on its expected revision, then switch the prepared serving

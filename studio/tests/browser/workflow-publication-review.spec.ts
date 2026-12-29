@@ -96,21 +96,17 @@ test("shows a generic primary label and the raw key as muted detail when no desc
   await expect(alert).not.toContainText("GET /orders/{id}");
 });
 
-test("shows trigger counts while keeping exact identifiers in an explicit technical disclosure", async ({ page }) => {
+test("says what it does not check, and keeps the technical details folded", async ({ page }) => {
   await page.goto("/?mode=publication-review&theme=dark");
   const dialog = page.getByRole("dialog", { name: "Publish workflow" });
   const technical = dialog.locator(".studio-technical-details");
   const changes = dialog.locator(".studio-advanced-section").filter({ has: page.getByRole("button", { name: "Review changes", exact: true }) });
   await changes.getByRole("button", { name: "Review changes", exact: true }).click();
-  await expect(changes).toContainText("1 added");
-  await expect(changes).not.toContainText("sha256:");
-  await expect(technical.locator(".wf-publication-claims")).not.toBeVisible();
+  await expect(changes).toContainText("Publishing checks whether an HTTP route is already in use.");
+  await expect(technical.getByText("Policy", { exact: true })).not.toBeVisible();
 
   await technical.getByRole("button", { name: "Technical details", exact: true }).click();
-  await expect(technical.locator(".wf-publication-claims")).toContainText("httpendpoint:sha256:");
-  await expect(technical.locator(".wf-publication-claims")).toBeVisible();
-  await technical.getByRole("button", { name: "Technical details", exact: true }).click();
-  await expect(technical.locator(".wf-publication-claims")).not.toBeVisible();
+  await expect(technical.getByText("Policy", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
 });
 
