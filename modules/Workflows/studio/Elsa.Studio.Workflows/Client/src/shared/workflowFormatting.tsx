@@ -1,4 +1,5 @@
 import { formatStudioDate } from "@elsa-workflows/studio-sdk";
+import { StudioTimestamp } from "@elsa-workflows/studio-ui";
 /** Shared presentational formatters used across the workflow editor and instance views. */
 
 import type { IncidentResolutionOutcomeSummary } from "../workflow-model/workflowTypes";
@@ -100,7 +101,12 @@ export function formatActivityDefinitionDate(value?: string | null) {
   return formatStudioDate(date);
 }
 
-export function isActivityDefinitionTimestamp(value?: string | null): value is string {
+/** The same rule for a row of a list, with a short date. */
+export function ActivityDefinitionListTimestamp({ value }: { value?: string | null }) {
+  return <StudioTimestamp value={isActivityDefinitionTimestamp(value) ? value : null} format="short" fallback="—" />;
+}
+
+function isActivityDefinitionTimestamp(value?: string | null): value is string {
   if (!value) return false;
   const date = new Date(value);
   return !Number.isNaN(date.getTime()) && date.getFullYear() >= 2000;

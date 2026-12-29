@@ -199,6 +199,9 @@ to another part, such as a folder or view, starts with an empty list. The page i
 | `create.disabled` | Creating is allowed, but can't start yet. |
 | `search.inputRef` | Moving the focus to the search, for example after a dialog closes. |
 
+Show a date in a list with `<StudioTimestamp format="short" />`, such as "Today, 8:53 PM". Its tooltip has the seconds and
+the UTC offset. Use `date-time` where the exact time matters, such as on a detail page.
+
 Without the hook, keep the last good items while a refresh fails: the page then reports the error above them.
 Clear the items when the user lost access to them: `useStudioListError` tells for a React Query result, and forgets what was loaded before.
 Apply a successful action to the local items before refreshing, so that a failed refresh can't show the old state. Offer only what the user may do. `useMay` from the SDK tells it with the permission that the server asks for, wildcards included:

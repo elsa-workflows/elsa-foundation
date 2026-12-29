@@ -147,7 +147,7 @@ export function WorkflowRuns({ context, navigate }: { context: StudioEndpointCon
     empty={{ icon: <Activity size={20} />, description: "Run a published workflow to see it here." }}
     columns={[
       { id: "workflow", header: "Workflow", render: run => <StudioLink className="studio-row-link" href={pathOf(run)} navigateToStudioPath={() => open(run)}>{nameOf(run)}</StudioLink> },
-      { id: "started", header: "Started", render: run => <StudioTimestamp value={run.startedAt ?? run.createdAt} format="date-time" /> },
+      { id: "started", header: "Started", render: run => <StudioTimestamp value={run.startedAt ?? run.createdAt} format="short" /> },
       { id: "status", header: "Status", kind: "status", render: run => <>
         <WorkflowStatusBadge status={run.status} subStatus={run.subStatus} />
         {run.needsAttention && run.status !== "Faulted" ? <> <StatusChip tone="warning">Retry needed</StatusChip></> : null}

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Redo2, RefreshCw, TriangleAlert, Undo2 } from "lucide-react";
-import { formatStudioDateParts, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
+import { formatStudioDate, formatStudioShortDate, useStudioTimeZone } from "@elsa-workflows/studio-sdk";
 import { OverflowMenu, StudioSplitButton } from "../disclosure/OverflowMenu";
 import type { OverflowMenuItem } from "../disclosure/types";
 import { SkeletonRows, StudioAlert } from "../feedback/FeedbackStates";
@@ -247,10 +247,8 @@ function ActionButton({ action, variant }: { action: StudioEditorAction; variant
 
 function SaveStatus({ save }: { save: StudioEditorSaveState }) {
   const preference = useStudioTimeZone();
-  const savedAt = (at: string) => {
-    const saved = formatStudioDateParts(new Date(at), preference);
-    return <time dateTime={at} title={saved.dateTime}>{saved.date === formatStudioDateParts(new Date(), preference).date ? saved.time : saved.date}</time>;
-  };
+  const savedAt = (at: string) =>
+    <time dateTime={at} title={formatStudioDate(at, preference)}>{formatStudioShortDate(new Date(at), undefined, preference)}</time>;
   return <span role="status" data-state={save.state}>
     {save.state === "saving" ? "Saving…" : null}
     {save.state === "saved" ? <>Saved{save.at ? <> {savedAt(save.at)}</> : null}</> : null}

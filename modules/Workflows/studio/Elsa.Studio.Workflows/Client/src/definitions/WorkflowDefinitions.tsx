@@ -357,8 +357,8 @@ export function WorkflowDefinitions({ context, ai, assistant, onOpen, createRequ
         { id: "tags", header: "Tags", optional: optional("tags"), render: (definition: WorkflowDefinitionSummary) => tagNames(definition, tags) || "No tags" },
         { id: "location", header: "Folder", optional: optional("location"), render: (definition: WorkflowDefinitionSummary) => definition.folderBreadcrumb?.map(item => item.name).join(" / ") || "Unfiled" }
       ] : []),
-      inRecycleBin ? { id: "deleted", header: "Deleted", render: definition => <StudioTimestamp value={definition.deletedAt} format="date-time" /> }
-        : { id: "modified", header: "Modified", render: definition => <StudioTimestamp value={definition.lastModifiedAt} format="date-time" /> },
+      inRecycleBin ? { id: "deleted", header: "Deleted", render: definition => <StudioTimestamp value={definition.deletedAt} format="short" /> }
+        : { id: "modified", header: "Modified", render: definition => <StudioTimestamp value={definition.lastModifiedAt} format="short" /> },
       { id: "id", header: "Definition ID", priority: "low", render: definition => <CopyableIdentifier label="Definition ID" labelPlacement="external" value={definition.id} /> },
       { id: "status", header: "Status", kind: "status", render: definition => <DefinitionStatus definition={definition} /> }
     ];
