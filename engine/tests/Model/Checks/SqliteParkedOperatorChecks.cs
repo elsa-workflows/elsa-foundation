@@ -59,14 +59,14 @@ internal static partial class SqliteHostLifetimeChecks
 
             var largeActor = (await store.ReadFirstRootAsync(scope.Tenant, large.Id, token))!.Actor.Id;
             var largeDeleteActor = (await store.ReadFirstRootAsync(scope.Tenant, largeDelete.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(largeActor, InMemoryStore.ParkPageLimit, 8);
+            await SeedKeptPageAsync(largeActor, ParkLimits.PageRows, 8);
             await SeedKeptPageAsync(largeDeleteActor, 2, ParkRecoveryCredit.LimitBytes / 2 + 1_024);
             var compoundRetireActor = (await store.ReadFirstRootAsync(scope.Tenant, compoundRetire.Id, token))!.Actor.Id;
             var compoundKeepActor = (await store.ReadFirstRootAsync(scope.Tenant, compoundKeep.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(compoundRetireActor, InMemoryStore.ParkPageLimit, 8);
-            await SeedKeptPageAsync(compoundKeepActor, InMemoryStore.ParkPageLimit, 8);
+            await SeedKeptPageAsync(compoundRetireActor, ParkLimits.PageRows, 8);
+            await SeedKeptPageAsync(compoundKeepActor, ParkLimits.PageRows, 8);
             var exhaustedActor = (await store.ReadFirstRootAsync(scope.Tenant, exhausted.Id, token))!.Actor.Id;
-            await SeedKeptPageAsync(exhaustedActor, InMemoryStore.ParkPageLimit, 8);
+            await SeedKeptPageAsync(exhaustedActor, ParkLimits.PageRows, 8);
             var park = await ReadAsync(plain);
             var otherPark = await ReadAsync(delete);
             Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(plain), "wrong", ActorCore.Kinds.Terminate, Command(plain, otherPark.Selection!),
@@ -150,9 +150,9 @@ internal static partial class SqliteHostLifetimeChecks
                         AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor}) = 1
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundRetireActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = 3
-                            AND "Entries" = {Json.Write(new { Outcome = "clearing", Operation = "compound-keep", Cleared = InMemoryStore.ParkPageLimit })})
+                            AND "Entries" = {Json.Write(new { Outcome = "clearing", Operation = "compound-keep", Cleared = ParkLimits.PageRows })})
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {compoundKeepActor} AND "Revision" = {kept.Revision}
-                            AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = InMemoryStore.ParkPageLimit + 1 })})
+                            AND "Entries" = {Json.Write(new { Outcome = "protected", Disposition = "terminated", Operation = "compound-keep", Cleared = ParkLimits.PageRows + 1 })})
                         AS "Value"
                     """).SingleAsync(token), "the last page retires one compound root and leaves the protected root Cancelled with its two outcomes");
             var originalEpoch = (await FenceAsync(file, token)).Epoch;
@@ -177,7 +177,7 @@ internal static partial class SqliteHostLifetimeChecks
             Require(await db.Database.SqlQuery<bool>($"""
                 SELECT NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" IN ({largeActor}, {largeDeleteActor}) AND "KeptBy" IS NOT NULL)
                     AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeActor} AND "Revision" = 4 AND "Entries" =
-                        {Json.Write(new { Outcome = "terminated", Operation = "large", Cleared = InMemoryStore.ParkPageLimit + 1 })})
+                        {Json.Write(new { Outcome = "terminated", Operation = "large", Cleared = ParkLimits.PageRows + 1 })})
                     AND (SELECT count(*) FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor}) = 1
                     AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {largeDeleteActor} AND "Revision" = -1 AND "Entries" = '["delete"]')
                     AS "Value"
@@ -201,7 +201,7 @@ internal static partial class SqliteHostLifetimeChecks
                     SELECT (SELECT count(*) FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "KeptBy" IS NOT NULL) = 1
                         AND NOT EXISTS (SELECT 1 FROM "elsa_engine_message" WHERE "Target" = {exhaustedActor} AND "Kind" = {Kinds.Delete} AND NOT "Done")
                         AND EXISTS (SELECT 1 FROM "elsa_engine_journal" WHERE "Actor" = {exhaustedActor} AND "Revision" = {stopped.Revision}
-                            AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", InMemoryStore.ParkPageLimit)}) AS "Value"
+                            AND "Entries" = {FoundationRootParkFacts.ProtectionStopped("exhausted-delete", ParkLimits.PageRows)}) AS "Value"
                     """).SingleAsync(token), "the retry ceiling stops the clearing, keeps its last page and publishes the exact stopped outcome");
             Volatile.Write(ref protectionRestored, true);
             Require(await ingress.SendAsync(scope, new ActorCore.Target.Ref(exhausted), "delete-after-ceiling", ActorCore.Kinds.Delete,

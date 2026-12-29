@@ -275,7 +275,7 @@ internal static class FoundationEventSendChecks
         var scope = ContractScopes.Bind("registrar-page");
         var edge = new EventIngress(store, new Requests("registrar-page"), "caller");
         var actor = new Probe();
-        const int count = InMemoryStore.ParkPageLimit + 1;
+        const int count = ParkLimits.PageRows + 1;
         for (var index = 0; index < count; index++)
             await EventRouting.PublishAsync(store, new EventRow(scope.Tenant + "_late", $"event-{index:D3}", "owed", now + 100)
                 { Tenant = scope.Tenant });
@@ -292,7 +292,7 @@ internal static class FoundationEventSendChecks
         await Step(worker);
         var prefix = store.Messages.Values.SingleOrDefault(row => row.Message.ParkCatchUp is not null);
         check(oldPage is not null && prefix?.Message.ParkCatchUp is { Page: 1, After.Event: "event-169" } &&
-            Births() == InMemoryStore.ParkPageLimit,
+            Births() == ParkLimits.PageRows,
             "the registrar commits 170 creator and delivery pairs with its exact successor cursor");
         if (oldPage is null) return;
 
@@ -591,8 +591,8 @@ internal static class FoundationEventSendChecks
         var store = new InMemoryStore(1, () => now, Flaw.None, StringComparer.OrdinalIgnoreCase);
         var scope = ContractScopes.Bind("broadcast");
         var edge = new EventIngress(store, new Requests("publisher"), "publisher");
-        var count = byteCut ? 2 : InMemoryStore.ParkPageLimit + 1;
-        var firstSize = byteCut ? 1 : InMemoryStore.ParkPageLimit;
+        var count = byteCut ? 2 : ParkLimits.PageRows + 1;
+        var firstSize = byteCut ? 1 : ParkLimits.PageRows;
         var typeData = largeStart ? new string('z', FoundationMetadataLimits.TypeDataBytes) : "subscriber";
         for (var i = count - 1; i >= 0; i--)
             await edge.SetStartAsync(scope, "Signal", $"wait-{i:D3}", new("event-send", typeData));
@@ -643,7 +643,7 @@ internal static class FoundationEventSendChecks
         {
             var written = Deliveries();
             var actualContent = store.Messages.Values.Sum(row => (row.Message.Payload?.Length ?? 0L) + (row.Message.Start?.Definition.Length ?? 0L));
-            check(written is > 0 and < InMemoryStore.ParkPageLimit && actualContent <= ParkRecoveryCredit.LimitBytes &&
+            check(written is > 0 and < ParkLimits.PageRows && actualContent <= ParkRecoveryCredit.LimitBytes &&
                 front.Message.FoundationPublish?.After?.Wait == $"wait-{written - 1:D3}",
                 "the byte cut counts stored start TypeData alongside every event payload");
         }

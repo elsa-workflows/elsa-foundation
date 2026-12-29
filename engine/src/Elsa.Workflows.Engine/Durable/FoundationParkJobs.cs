@@ -154,7 +154,7 @@ internal sealed partial class InMemoryStore
         bool Charge(string payload)
         {
             bytes += ParkJobRecipeBytes(payload);
-            return bytes <= MaxRestoreBytes && FoundationMetadataLimits.FitsContent(payload);
+            return bytes <= ParkLimits.MaxRestoreBytes && FoundationMetadataLimits.FitsContent(payload);
         }
     }
 
@@ -162,7 +162,7 @@ internal sealed partial class InMemoryStore
     {
         if (!FitsParkJobRecipe(recipe)) return false;
         var payload = EncodeParkJobRecipe(row, recipe, row.NextJobGeneration ?? 1, out _);
-        return otherWaitBytes + ParkJobRecipeBytes(payload) <= MaxRestoreBytes && FoundationMetadataLimits.FitsContent(payload);
+        return otherWaitBytes + ParkJobRecipeBytes(payload) <= ParkLimits.MaxRestoreBytes && FoundationMetadataLimits.FitsContent(payload);
     }
 
     internal static bool FitsRegisteredParkJobRecipes(InstanceRow row, IReadOnlyList<JobRegistration> registrations,
@@ -176,7 +176,7 @@ internal sealed partial class InMemoryStore
             var payload = EncodeParkJobRecipe(row, recipe, generation, out _);
             if (!FoundationMetadataLimits.FitsContent(payload)) return false;
             bytes += ParkJobRecipeBytes(payload);
-            if (bytes > MaxRestoreBytes) return false;
+            if (bytes > ParkLimits.MaxRestoreBytes) return false;
         }
         return remaining.Count == 0;
     }
@@ -184,7 +184,7 @@ internal sealed partial class InMemoryStore
     private static bool FitsParkJobRecipe(ParkJobRecipe recipe) => recipe.Key is not null &&
         FoundationMetadataLimits.FitsName(recipe.Key, preservesCodeUnits: true) && FoundationMetadataLimits.FitsContent(recipe.Arguments);
 
-    private static int ParkJobRecipeBytes(string payload) => RestoreWaitAllowance + Encoding.UTF8.GetByteCount(payload);
+    private static int ParkJobRecipeBytes(string payload) => ParkLimits.RestoreWaitAllowance + Encoding.UTF8.GetByteCount(payload);
 
     private static string EncodeParkJobRecipe(InstanceRow row, ParkJobRecipe recipe, long generation, out string? timerId)
     {

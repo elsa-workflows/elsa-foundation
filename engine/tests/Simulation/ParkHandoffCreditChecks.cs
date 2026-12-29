@@ -69,7 +69,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step(first);
         await Send("fault", "fault");
         await Step(first);
-        var arrivals = Enumerable.Range(0, 3 * InMemoryStore.ParkPageLimit).Select(index => $"arrival-{index:D4}").ToArray();
+        var arrivals = Enumerable.Range(0, 3 * ParkLimits.PageRows).Select(index => $"arrival-{index:D4}").ToArray();
         // A cold owner can take one restored input per driven pass. Budget each arrival and the intervening controls.
         var driveLimit = 3 * arrivals.Length;
         foreach (var input in arrivals) await Send(input, "input");
@@ -298,7 +298,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step();
         await Send("fault", "fault");
         await Step();
-        var limit = InMemoryStore.ParkPageLimit;
+        var limit = ParkLimits.PageRows;
         var arrivalCount = large ? (keepHeld ? 12 : 11) : 4 * limit;
         const int mib = 1024 * 1024;
         for (var index = 0; index < arrivalCount; index++)
@@ -512,7 +512,7 @@ internal static partial class ParkHandoffCreditChecks
         await Step(worker);
         await Send("fault", "fault");
         await Step(worker);
-        var limit = InMemoryStore.ParkPageLimit;
+        var limit = ParkLimits.PageRows;
         var arrivals = Enumerable.Range(0, 4 * limit).Select(index => $"arrival-{index:D4}").ToArray();
         foreach (var id in arrivals) await Send(id, "input");
         for (var pass = 0; pass < 5 && store.Messages.Values.Count(row => row.KeptBy is not null) != arrivals.Length + 1; pass++)
@@ -630,7 +630,7 @@ internal static partial class ParkHandoffCreditChecks
         check(parked, "HC-2 a real exhausted job is retained before testing the runner's handoff");
         if (!parked) return;
 
-        var limit = InMemoryStore.ParkPageLimit;
+        var limit = ParkLimits.PageRows;
         var arrivals = Enumerable.Range(0, 2 * limit + 1).Select(index => $"held-runner-{index:D3}").ToArray();
         foreach (var id in arrivals) await Send(id, "input");
         await Step(worker);

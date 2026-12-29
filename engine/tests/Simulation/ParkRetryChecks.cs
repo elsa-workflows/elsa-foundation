@@ -260,7 +260,7 @@ internal static class ParkRetryChecks
             check(false, "the bounds fixture parks a real Worker activation");
             return;
         }
-        var keys = Enumerable.Range(0, InMemoryStore.MaxRetryHandles + 1).Select(index =>
+        var keys = Enumerable.Range(0, ParkLimits.MaxRetryHandles + 1).Select(index =>
             fixture.Seed(parked, new($"short-{index}", 0), $"short-{index}", kind: index == 0 ? "trip" : "observation")).ToArray();
         var handles = keys.Select(key => fixture.Handle(parked, key)).ToArray();
         var wide = Enumerable.Range(0, 400).Select(index => fixture.Handle(parked,
@@ -275,10 +275,10 @@ internal static class ParkRetryChecks
             "ingress refuses 501 handles and more than 256 KiB without inserting an operation or marking a row");
 
         fixture.FaultNextTrip = true;
-        var accepted = await fixture.Retry(parked, "at-bound", handles[..InMemoryStore.MaxRetryHandles]);
+        var accepted = await fixture.Retry(parked, "at-bound", handles[..ParkLimits.MaxRetryHandles]);
         await fixture.Step(worker, parked);
         var opened = accepted.Outcome == ActorCore.AdmissionOutcome.Accepted && store.Instances[parked.Row.Id].ParkRecovery is { Cursor: null } &&
-            store.Messages.Values.Count(row => row.KeptBy == ParkKeepReason.Selected) == InMemoryStore.MaxRetryHandles &&
+            store.Messages.Values.Count(row => row.KeptBy == ParkKeepReason.Selected) == ParkLimits.MaxRetryHandles &&
             store.Messages[keys[^1]].KeptBy == ParkKeepReason.Consumed;
         check(opened, "500 distinct handles mark exactly 500 rows atomically");
         if (!opened) return;
@@ -340,7 +340,7 @@ internal static class ParkRetryChecks
     }
 
     private sealed record Parked(ActorCore.BoundScope Scope, ActorCore.Target.Ref Target, InstanceRow Row,
-        InMemoryStore.FoundationParkMark Park, string Selection);
+        FoundationParkMark Park, string Selection);
 
     private sealed class Fixture : ActorCore.IActorType
     {

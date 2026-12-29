@@ -88,7 +88,7 @@ internal sealed class OperatorIngress(Elsa.Workflows.Engine.Durable.InMemoryStor
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.EndArray) return handles.AsReadOnly();
-                if (reader.TokenType != JsonTokenType.String || handles.Count == Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRetryHandles ||
+                if (reader.TokenType != JsonTokenType.String || handles.Count == Elsa.Workflows.Engine.Durable.ParkLimits.MaxRetryHandles ||
                     (reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length) > 6 * Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRetryTokenChars)
                     throw new JsonException();
                 var handle = reader.GetString()!;

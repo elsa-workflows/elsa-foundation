@@ -9,10 +9,10 @@ internal sealed record ParkTimerRecipe(string Id, string Kind, string? Payload, 
     {
         get
         {
-            if (Payload is null) return InMemoryStore.RestoreWaitAllowance;
+            if (Payload is null) return ParkLimits.RestoreWaitAllowance;
             long size = Encoding.UTF8.GetByteCount(Payload);
             if (Payload.Contains('\0') || DurableKeyJson.HasUnpairedSurrogate(Payload)) size = (size + 2) / 3 * 4;
-            return InMemoryStore.RestoreWaitAllowance + size;
+            return ParkLimits.RestoreWaitAllowance + size;
         }
     }
 }
@@ -23,9 +23,6 @@ internal sealed record ParkTimerOpen(IReadOnlyList<ParkTimerRecipe> Recipes, IRe
 
 internal sealed partial class InMemoryStore
 {
-    internal const int MaxRestoreWaits = 4096;
-    internal const int MaxRestoreBytes = 24 * 1024 * 1024;
-    internal const int RestoreWaitAllowance = 5406;
     private const byte SuppressedTimer = 1;
     private const byte RearmedTimer = 2;
     private const int TimerDispositionEntryBytes = 33;
@@ -34,7 +31,7 @@ internal sealed partial class InMemoryStore
 
     internal ParkTimerOpen? PlanFoundationTimers(InstanceRow row, ParkRecoveryMode mode, IReadOnlyList<ParkTimerRecipe> recipes, ParkRetryOpen? retry = null)
     {
-        if (recipes.Count > MaxRestoreWaits) return null;
+        if (recipes.Count > ParkLimits.MaxRestoreWaits) return null;
         var previous = ReadTimerDispositions(row.ParkTimerDispositions);
         var keys = new HashSet<InboxKey>();
         var rearmSelection = retry?.TimerRearms.ToHashSet();
@@ -58,8 +55,8 @@ internal sealed partial class InMemoryStore
                 { ActorAuthored = true, StorageId = physical }.AsIssued();
                 var key = envelope.InboxKey;
                 if (!keys.Add(key) || !FoundationMetadataLimits.FitsComposed(envelope)) return null;
-                bytes += RestoreWaitAllowance + (timer.Payload is null ? 0 : Encoding.UTF8.GetByteCount(timer.Payload));
-                if (bytes > MaxRestoreBytes) return null;
+                bytes += ParkLimits.RestoreWaitAllowance + (timer.Payload is null ? 0 : Encoding.UTF8.GetByteCount(timer.Payload));
+                if (bytes > ParkLimits.MaxRestoreBytes) return null;
 
                 var stored = Messages.GetValueOrDefault(key);
                 var beforeRearms = rearms.Count;

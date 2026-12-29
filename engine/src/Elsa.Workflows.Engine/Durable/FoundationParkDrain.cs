@@ -20,7 +20,7 @@ internal sealed record ParkDrainEnvelope(long Creation, long ParkRevision, long 
 {
     internal const long Scope = 1L << 62;
 
-    internal static ParkDrainEnvelope For(InstanceRow row, InMemoryStore.FoundationParkMark park) =>
+    internal static ParkDrainEnvelope For(InstanceRow row, FoundationParkMark park) =>
         new(row.Creation, park.Revision, park.At, row.ParkResolutionGeneration);
 
     internal Message Issue(InstanceRow row, long serial, long? expiryAt = null, long? drainAt = null)

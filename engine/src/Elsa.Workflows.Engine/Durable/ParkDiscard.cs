@@ -41,7 +41,7 @@ internal sealed partial class ActorAdapter
         return outcome;
     }
 
-    private Elsa.Workflows.Engine.Durable.TurnOutcome OpenParkTerminate(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row, Elsa.Workflows.Engine.Durable.InMemoryStore.FoundationParkMark park)
+    private Elsa.Workflows.Engine.Durable.TurnOutcome OpenParkTerminate(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row, FoundationParkMark park)
     {
         var message = input.Taken[input.From].Message;
         if (!store.AuthorizesDrainingTerminate(row, message))
@@ -116,7 +116,7 @@ internal sealed partial class ActorAdapter
     }
 
     private static Elsa.Workflows.Engine.Durable.TurnOutcome BeginClear(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row,
-        Elsa.Workflows.Engine.Durable.InMemoryStore.FoundationParkMark park, Elsa.Workflows.Engine.Durable.ParkExpiry? expiry, Elsa.Workflows.Engine.Durable.ParkClearKind kind)
+        FoundationParkMark park, Elsa.Workflows.Engine.Durable.ParkExpiry? expiry, Elsa.Workflows.Engine.Durable.ParkClearKind kind)
     {
         var next = row with
         {
@@ -167,7 +167,7 @@ internal sealed partial class ActorAdapter
     }
 
     private static Elsa.Workflows.Engine.Durable.TurnOutcome AdvanceClear(Elsa.Workflows.Engine.Durable.TurnInput input, Elsa.Workflows.Engine.Durable.InstanceRow row,
-        Elsa.Workflows.Engine.Durable.InstanceRow next, Elsa.Workflows.Engine.Durable.InMemoryStore.FoundationParkMark park, string operation, IReadOnlyList<Elsa.Workflows.Engine.Durable.ParkPageRow>? page,
+        Elsa.Workflows.Engine.Durable.InstanceRow next, FoundationParkMark park, string operation, IReadOnlyList<Elsa.Workflows.Engine.Durable.ParkPageRow>? page,
         long cleared, long serial, Elsa.Workflows.Engine.Durable.ParkClearKind kind, bool thenDelete, Elsa.Workflows.Engine.Durable.ParkDrainDeletion? deletion = null)
     {
         var control = Elsa.Workflows.Engine.Durable.ParkDrainEnvelope.For(next, park).Issue(next, serial);

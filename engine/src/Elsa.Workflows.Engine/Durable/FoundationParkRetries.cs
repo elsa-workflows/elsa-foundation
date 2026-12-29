@@ -10,7 +10,6 @@ internal sealed record ParkRetryOpen(IReadOnlyList<ParkPageCursor> Marked, IRead
 
 internal sealed partial class InMemoryStore
 {
-    internal const int MaxRetryHandles = 500;
     internal const int MaxRetryHandleBytes = 256 * 1024;
     private const int MaxRetryKeyUnits = FoundationMetadataLimits.IssuedIdBytes;
     private const int MaxRetryMatchUnits = 64;
@@ -60,7 +59,7 @@ internal sealed partial class InMemoryStore
 
     internal static bool FitsFoundationRetryHandles(IReadOnlyList<string>? handles)
     {
-        if (handles is not { Count: > 0 and <= MaxRetryHandles }) return false;
+        if (handles is not { Count: > 0 and <= ParkLimits.MaxRetryHandles }) return false;
         var bytes = 0;
         foreach (var handle in handles)
         {
@@ -74,7 +73,7 @@ internal sealed partial class InMemoryStore
     internal ParkRetryOpen? PlanFoundationRetry(InstanceRow actor, string tenant, string reference, FoundationParkMark park,
         IReadOnlyList<string>? handles, IReadOnlyList<ParkTimerRecipe> timerRecipes)
     {
-        if (!FitsFoundationRetryHandles(handles) || timerRecipes.Count > MaxRestoreWaits) return null;
+        if (!FitsFoundationRetryHandles(handles) || timerRecipes.Count > ParkLimits.MaxRestoreWaits) return null;
         lock (_gate)
         {
             var address = new CreationAddress(actor.Id, actor.Creation);
@@ -221,9 +220,9 @@ internal sealed partial class InMemoryStore
 
     private void RevertFoundationRetryMarks(InstanceRow row)
     {
-        // Only Open can mark Selected, and its validated selection has at most MaxRetryHandles entries.
+        // Only Open can mark Selected, and its validated selection has at most ParkLimits.MaxRetryHandles entries.
         foreach (var selected in Messages.Values.Where(message => message.KeptBy == ParkKeepReason.Selected &&
-                     message.Message.Target.Id == row.Id && message.Message.TargetCreation == row.Creation).Take(MaxRetryHandles))
+                     message.Message.Target.Id == row.Id && message.Message.TargetCreation == row.Creation).Take(ParkLimits.MaxRetryHandles))
             selected.KeptBy = ParkKeepReason.Consumed;
     }
 }

@@ -28,14 +28,14 @@ internal sealed partial class ActorAdapter
         try
         {
             var plan = actor.RestoreWaits(header, row.State);
-            const int sample = Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreWaits + 1;
+            const int sample = ParkLimits.MaxRestoreWaits + 1;
             subscriptionRecipes = plan.Subscriptions.Take(sample).Select(wait => new Elsa.Workflows.Engine.Durable.ParkSubscriptionRecipe(wait.Key, wait.Wait, wait.Keep)).ToArray();
             timerRecipes = plan.Timers.Take(sample).Select(timer => new Elsa.Workflows.Engine.Durable.ParkTimerRecipe(timer.Id, timer.Kind, timer.Payload, timer.Due)).ToArray();
             jobRecipes = plan.Jobs.Take(sample).Select(job => new Elsa.Workflows.Engine.Durable.ParkJobRecipe(job.Key, job.Arguments, job.Deadline, job.Pool)).ToArray();
             withholds = actor.Withholds(header with { Status = Contract.ActorStatus.Running, Fault = null, EndedAt = null });
         }
         catch (Exception) { return InvalidPlan(); }
-        if (timerRecipes.Length + jobRecipes.Length + subscriptionRecipes.Length > Elsa.Workflows.Engine.Durable.InMemoryStore.MaxRestoreWaits) return InvalidPlan();
+        if (timerRecipes.Length + jobRecipes.Length + subscriptionRecipes.Length > ParkLimits.MaxRestoreWaits) return InvalidPlan();
         Elsa.Workflows.Engine.Durable.ParkRetryOpen? retry = null;
         if (mode == Elsa.Workflows.Engine.Durable.ParkRecoveryMode.Retry)
         {
@@ -144,7 +144,7 @@ internal sealed partial class ActorAdapter
                 if (running && !Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.IsTicket(item.Kind))
                 {
                     var charged = Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.StoredBytes(item.PayloadBytes);
-                    if (rows > 0 && (rows >= Elsa.Workflows.Engine.Durable.InMemoryStore.ParkPageLimit || bytes + charged > Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.LimitBytes)) break;
+                    if (rows > 0 && (rows >= ParkLimits.PageRows || bytes + charged > Elsa.Workflows.Engine.Durable.ParkRecoveryCredit.LimitBytes)) break;
                     rows++;
                     bytes += charged;
                 }

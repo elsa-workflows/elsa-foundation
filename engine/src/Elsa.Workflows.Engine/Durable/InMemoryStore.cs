@@ -1124,7 +1124,7 @@ internal sealed partial class InMemoryStore(int partitions, Func<long> clock, Fl
             var foundationEvents = FoundationEvents.Where(pair => pair.Value.KeepUntil < now &&
                     !UnsettledPublication(pair.Value) && !OwedToCatchUp(pair.Value))
                 .GroupBy(pair => pair.Value.Tenant, StringComparer.Ordinal)
-                .SelectMany(tenant => tenant.OrderBy(pair => pair.Value.KeepUntil).ThenBy(pair => pair.Value.Id, StringComparer.Ordinal).Take(ParkPageLimit)).ToArray();
+                .SelectMany(tenant => tenant.OrderBy(pair => pair.Value.KeepUntil).ThenBy(pair => pair.Value.Id, StringComparer.Ordinal).Take(ParkLimits.PageRows)).ToArray();
             foreach (var (key, publication) in foundationEvents) SweepFoundationPublication(key, publication);
             var eventReceipts = _foundationEventReceipts.Where(pair => pair.Value < now).Select(pair => pair.Key).ToList();
             eventReceipts.ForEach(key => _foundationEventReceipts.Remove(key));

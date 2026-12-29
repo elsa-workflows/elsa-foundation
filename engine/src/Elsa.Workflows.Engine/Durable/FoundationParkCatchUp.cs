@@ -83,7 +83,7 @@ internal sealed partial class InMemoryStore
             return null;
         var keeping = rows.FirstOrDefault(subscription => subscription.FoundationKeepsEvents);
         var bytes = rows.Sum(subscription => (long)(subscription.FoundationKeepsEvents ? KeepingRestoreAllowance : SubscriptionRestoreAllowance));
-        if (rows.Count > MaxRestoreWaits || bytes + (keeping is null ? 0 : CatchUpTicketAllowance) > MaxRestoreBytes)
+        if (rows.Count > ParkLimits.MaxRestoreWaits || bytes + (keeping is null ? 0 : CatchUpTicketAllowance) > ParkLimits.MaxRestoreBytes)
             throw new StoreException(Failure.Definite, "The subscription writes exceed the plan budget.");
         if (keeping is null)
             return new(rows, null);
@@ -145,7 +145,7 @@ internal sealed partial class InMemoryStore
         var matched = 0;
         CatchUpPosition? last = null;
         var needsNext = false;
-        foreach (var (publication, wait) in CatchUpMatches(ticket, source, revoked).Take(ParkPageLimit))
+        foreach (var (publication, wait) in CatchUpMatches(ticket, source, revoked).Take(ParkLimits.PageRows))
         {
             InboxKey? compactKey = publication.FoundationIncarnation is { } incarnation
                 ? new(FoundationEventIdentity.DeliveryId(publication, wait, incarnation), InboxKey.EventDeliveryScope,
@@ -176,7 +176,7 @@ internal sealed partial class InMemoryStore
             last = new(wait.Key, wait.Wait, publication.Id);
         }
         Message? successor = null;
-        if (needsNext || matched == ParkPageLimit)
+        if (needsNext || matched == ParkLimits.PageRows)
         {
             var next = ticket with { Page = checked(ticket.Page + 1), After = last };
             successor = CatchUpMessage(FoundationEventIdentity.CatchUpSuccessor(next.Chain, next.Page), turn.Instance,
