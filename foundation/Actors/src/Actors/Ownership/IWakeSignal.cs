@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Elsa.Actors.Addressing;
 
 namespace Elsa.Actors.Ownership;
@@ -6,6 +7,8 @@ namespace Elsa.Actors.Ownership;
 /// A transport for hints that an actor's partition may have work. Hints can be lost or repeated.
 /// The owner still polls the store for committed messages.
 /// </summary>
+/// <remarks>Experimental in Elsa 4.0. The storage contract may change in a minor release.</remarks>
+[Experimental("ELSAEXP001")]
 public interface IWakeSignal
 {
     /// <summary>Tell the owner to check the partition containing <paramref name="actor"/>.</summary>
@@ -21,6 +24,7 @@ public interface IWakeSignal
     static IWakeSignal InProcess() => new InProcessWakeSignal();
 }
 
+[Experimental("ELSAEXP001")]
 internal sealed class InProcessWakeSignal : IWakeSignal
 {
     private readonly List<Action<InstanceRef>> _listeners = [];

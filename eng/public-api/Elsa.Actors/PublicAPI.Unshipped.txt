@@ -34,10 +34,6 @@ Elsa.Actors.Ownership.ClusterView.Rank.get -> int
 Elsa.Actors.Ownership.ClusterView.Rank.init -> void
 Elsa.Actors.Ownership.IMembership
 Elsa.Actors.Ownership.IMembership.HeartbeatAsync(string! node, System.TimeSpan window, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.ClusterView!>
-Elsa.Actors.Ownership.IWakeSignal
-Elsa.Actors.Ownership.IWakeSignal.InProcess() -> Elsa.Actors.Ownership.IWakeSignal!
-Elsa.Actors.Ownership.IWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
-Elsa.Actors.Ownership.IWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
 Elsa.Actors.Ownership.Lease
 Elsa.Actors.Ownership.Lease.<Clone>$() -> Elsa.Actors.Ownership.Lease!
 Elsa.Actors.Ownership.Lease.Deconstruct(out long Epoch, out long Position, out long Now) -> void
@@ -98,6 +94,10 @@ Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.InProcess() -> Elsa.Actors.Ownership.IWakeSignal!
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Listen(System.Action<Elsa.Actors.Addressing.InstanceRef>! woken) -> void
+[ELSAEXP001]Elsa.Actors.Ownership.IWakeSignal.Send(Elsa.Actors.Addressing.InstanceRef actor) -> void
 Elsa.Actors.Storage.DurableKeyJson
 Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
 Elsa.Actors.Storage.Failure

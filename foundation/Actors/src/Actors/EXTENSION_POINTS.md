@@ -58,7 +58,9 @@ void Listen(Action<InstanceRef> woken);
 
 [`PartitionRuntime`](../../../../engine/src/Elsa.Workflows.Engine/Partitions/PartitionRuntime.cs)
 defaults to `IWakeSignal.InProcess()` from `Elsa.Actors`. Each signal calls its own listeners
-synchronously and reaches only this process. Supply a transport when other processes need the hint.
+synchronously and reaches only this process. Cross-process hints need a transport.
+In Elsa 4.0, only providers in this repository can connect a transport to the runtime.
+The interface is experimental and requires opting in to `ELSAEXP001`.
 For protected root starts, [server hosting](../../../../engine/src/Persistence/Server/ServerHosting.cs)
 uses [node signals](../../../../engine/src/Persistence/Server/NodeSignals.cs) when the reply relay
 supports them and [PostgreSQL notifications](../../../../engine/src/Persistence/EntityFrameworkCore/PostgresWakeSignal.cs)
