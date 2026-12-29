@@ -1335,6 +1335,12 @@
   font-weight: 600;
 }
 
+.wf-activity-filter-pill[data-tone="info"][aria-pressed="true"] {
+  border-color: var(--studio-info);
+  background: color-mix(in srgb, var(--studio-info) 10%, var(--studio-surface));
+  color: var(--studio-info-fg);
+}
+
 .wf-activity-filter-pill[data-tone="danger"][aria-pressed="true"] {
   border-color: var(--studio-danger);
   background: color-mix(in srgb, var(--studio-danger) 12%, var(--studio-surface));

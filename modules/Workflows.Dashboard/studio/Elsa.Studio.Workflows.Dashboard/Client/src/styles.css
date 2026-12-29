@@ -113,7 +113,7 @@
 }
 
 .workflow-run-health__legend-swatch--starts {
-  background: var(--studio-accent);
+  background: var(--studio-info);
 }
 
 .workflow-run-health__legend-swatch--failed {
@@ -163,7 +163,7 @@
   height: var(--workflow-dashboard-start-height);
   overflow: hidden;
   border-radius: var(--studio-radius-sm) var(--studio-radius-sm) 0 0;
-  background: var(--studio-accent);
+  background: var(--studio-info);
 }
 
 .workflow-run-health__bar-failed {

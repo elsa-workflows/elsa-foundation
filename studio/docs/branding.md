@@ -29,7 +29,7 @@ identity backend.
 |---|---|
 | `ProductName` | Name in the navigation and the browser title. Plain text. |
 | `Subtitle` | Second line under the name. Leave it empty to hide the line. |
-| `AccentColor` | Color of primary buttons, links, selection and focus. Status colors keep their own. Written as `#rgb` or `#rrggbb`. Studio keeps the hue and picks a lightness that stays readable in light and dark. High contrast ignores it. |
+| `AccentColor` | Color of primary buttons, links, selection and focus, written as `#rgb` or `#rrggbb`. Status colors don't follow it. Studio keeps the hue and picks a lightness that stays readable in light and dark. High contrast ignores it. |
 | `LogoUrl` | Logo in the navigation. Its background is dark now, but that isn't guaranteed, so prefer a logo that is readable on light and dark. A logo that fails to load is replaced by the Elsa logo. |
 | `FaviconUrl` | Browser tab icon. |
 | `HelpUrl`, `PrivacyUrl` | The two links in the header. Leave one empty to hide it. |
