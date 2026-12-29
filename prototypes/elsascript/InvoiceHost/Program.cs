@@ -18,6 +18,8 @@ static async Task ExecuteAsync(string[] args)
 {
     if (args.Length < 3 || args[0] switch
         {
+            "bundle" => args.Length < 4,
+            "deploy" => args.Length != 4,
             "contract" or "children" => args.Length != 3,
             "policy" => args.Length != 3,
             "publish" => args.Length != 4,
@@ -27,10 +29,15 @@ static async Task ExecuteAsync(string[] args)
             "approve" or "reject" => args.Length != 4,
             _ => true
         })
-        throw new ArgumentException("publish STATE FILE ENTRY | contract STATE ID | children STATE RUN | policy STATE CHANNEL | launch STATE ID [inputs-json] | run STATE DIRECTORY ID [inputs-json [after-step]] | start STATE DIRECTORY [invoice] | show STATE RUN | approve|reject STATE RUN TASK | wait STATE RUN | cancel STATE RUN");
-    var directory = Directory.CreateDirectory(args[1]).FullName;
+        throw new ArgumentException("bundle STATE NEW_FILE ID... | deploy NEW_STATE FILE SHA256 | publish STATE FILE ENTRY | contract STATE ID | children STATE RUN | policy STATE CHANNEL | launch STATE ID [inputs-json] | run STATE DIRECTORY ID [inputs-json [after-step]] | start STATE DIRECTORY [invoice] | show STATE RUN | approve|reject STATE RUN TASK | wait STATE RUN | cancel STATE RUN");
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
     var token = timeout.Token;
+    if (args[0] == "deploy")
+    {
+        await BundleCommands.DeployAsync(args[1], args[2], args[3], token);
+        return;
+    }
+    var directory = Directory.CreateDirectory(args[1]).FullName;
     await DemoHost.RunAsync(directory, factory => DemoHost.InScope(factory, async services =>
     {
         var scripts = services.GetRequiredService<ScriptDirectory>();
@@ -43,7 +50,12 @@ static async Task ExecuteAsync(string[] args)
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(children));
             return true;
         }
-        if (args[0] is "publish" or "start" or "run" or "launch" or "contract") await scripts.LoadWorkflowsAsync(token);
+        if (args[0] is "publish" or "start" or "run" or "launch" or "contract" or "bundle") await scripts.LoadWorkflowsAsync(token);
+        if (args[0] == "bundle")
+        {
+            await BundleCommands.ExportAsync(scripts, args[2], args[3..], token);
+            return true;
+        }
         if (args[0] == "contract")
         {
             var contract = scripts.Contracts.SingleOrDefault(x => x.Id == args[2])

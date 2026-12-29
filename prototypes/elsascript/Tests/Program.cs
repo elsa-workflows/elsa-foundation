@@ -448,6 +448,21 @@ using (var scope = app.CreateScope())
         "Published workflow completion includes a compatible floor");
     Check(assistance.Query(caller, caller.IndexOf("\"4\"")).Signature?.Parameter == "candidate", "Published parameter name");
 }
+{
+    const string unresolved = """
+        import { External } from "workflow:missing@1.2.0"
+        @id("local") workflow Caller() { return External() }
+        """;
+    Check(Script.Declarations(unresolved)["Caller"].Id == "local", "Compare a caller even with a missing import");
+    var encoded = new WorkflowBundle("elsascript.bundle/1", ["x"], []).Encode();
+    Check(WorkflowBundle.Decode(encoded, WorkflowBundle.Digest(encoded)).Roots.Single() == "x", "Exact bundle format and digest");
+    var future = new WorkflowBundle("elsascript.bundle/2", ["x"], []).Encode();
+    foreach (var (bytes, hash) in new[] { (encoded, "incorrect"), (future, WorkflowBundle.Digest(future)) })
+    {
+        try { WorkflowBundle.Decode(bytes, hash); throw new Exception("Untrusted or incompatible bundle accepted"); }
+        catch (InvalidDataException) { count++; }
+    }
+}
 Console.WriteLine($"Passed {count} assertions on the Native model, fixture host, language and releases.");
 
 internal sealed class TestVersions : IWorkflowVersionProvider

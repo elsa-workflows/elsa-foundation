@@ -1,6 +1,10 @@
-# ElsaScript 0.8 · Innovation
+# ElsaScript 0.9 · Innovation
 
 This is a local compiler, Studio and execution experiment for Elsa 4. The prototype is separate from the GA solutions, hosts, CI and public packages. The CLI uses Elsa's Native execution model and semantic version parser. The optional app composes the standard Studio shell with one opt-in feature, a local fixture host and independently packaged extensions.
+
+## Upgrade selected callers and deploy them together
+
+Use [the 0.9 walkthrough](Upgrades.md) to compare a working copy with its publication, test a draft against a new child, and reproduce a release in an empty host. The runnable kit includes **Try Deployment.command** and an example bundle.
 
 ## Publish a versioned child
 
@@ -8,7 +12,7 @@ Open **Try Connected.command**, publish **CheckPlatforms.elsa**, then run **Vers
 
 ## Try a release that survives a restart
 
-Open **Try Connected.command**, choose **Release.elsa** and select **Publish and run**. Inspect the concurrent platform checks and manager review. Follow the [release walkthrough](Composition.md) to restart the host, inspect the pinned helper and try cancellation. This simulates qualification locally and publishes no release. Use a fresh 0.8 store.
+Open **Try Connected.command**, choose **Release.elsa** and select **Publish and run**. Inspect the concurrent platform checks and manager review. Follow the [release walkthrough](Composition.md) to restart the host, inspect the pinned helper and try cancellation. This simulates qualification locally and publishes no release. Use a fresh 0.9 store.
 
 ## Start with the connected editor
 

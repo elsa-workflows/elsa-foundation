@@ -35,11 +35,16 @@ if (args.Length < 2 || args[0] is not ("--folder" or "--package" or "--runs" or 
 }
 
 if (args[0] == "--host")
-    await DemoHost.RunAsync(Path.Combine(Path.GetFullPath(args[1]), ".elsa-runtime"), ServeAsync, CancellationToken.None);
-else await ServeAsync(null);
+{
+    var root = Path.GetFullPath(args[1]);
+    await DemoHost.RunAsync(Path.Combine(root, ".elsa-runtime"), live =>
+        DemoHost.RunAsync(Path.Combine(root, ".elsa-drafts"), drafts => ServeAsync(live, drafts),
+            CancellationToken.None), CancellationToken.None);
+}
+else await ServeAsync(null, null);
 return 0;
 
-async Task ServeAsync(IServiceScopeFactory? factory)
+async Task ServeAsync(IServiceScopeFactory? factory, IServiceScopeFactory? drafts)
 {
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
     builder.WebHost.UseStaticWebAssets();
@@ -88,7 +93,7 @@ async Task ServeAsync(IServiceScopeFactory? factory)
         });
         api.MapGet("/file", (string name) => workspace.Read(name));
         api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
-        if (factory != null) api.MapConnected(factory, workspace);
+        if (factory != null) api.MapConnected(factory, drafts!, workspace);
         else
         {
             var language = new LanguageService(Contracts.Create());

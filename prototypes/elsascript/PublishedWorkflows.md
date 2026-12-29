@@ -1,16 +1,16 @@
-# ElsaScript 0.8 · Publish a child workflow
+# ElsaScript 0.9 · Publish a child workflow
 
 Publish the child on its own. A parent can import the child's typed contract and call it like a function. Elsa starts an attached run when execution reaches the call. The caller waits for its result. Each run has an ID, a history and its own pinned executable. A helper declared in the same file still runs inside the caller.
 
 ## Try it in Studio
 
-1. Open **Try Connected.command** in the kit. Use a fresh 0.8 workspace. On other platforms use [the isolated folder commands](Connected.md).
+1. Open **Try Connected.command** in the kit. Use a fresh 0.9 workspace. On other platforms use [the isolated folder commands](Connected.md).
 2. Open **CheckPlatforms.elsa** and choose **Publish**. This publishes version 1.2.0 without starting it. Before publication the import in **VersionedRelease.elsa** is unresolved.
 3. Choose **VersionedRelease.elsa**. The preview shows the resolved dependency. To try automatic imports, remove the workflow import, type `CheckP` in place of the call name and press Control+Space. Choose the workflow suggestion and save.
 4. Choose **Publish and run**. Leave the approval unanswered. The parent has pinned the child before a child run exists.
 5. Return to the editor. In **CheckPlatforms.elsa**, replace `Windows` with `macOS` and `1.2.0` with `1.3.0`. Save and **Publish**. Stop the host with Control+C. Reopen it with the same workspace.
 6. In **Runs**, approve the original parent. Open the linked child and inspect its version and source. Return to the parent. The result is Linux and Windows.
-7. Reopen the unchanged parent file. The preview now shows 1.3.0. Choose **Publish and run** and approve. This parent returns Linux and macOS.
+7. Reopen the unchanged parent file. The preview now shows 1.3.0. Choose **Publish and run**, review both pins, choose **Publish update and run** and approve. This parent returns Linux and macOS.
 
 The platform checks and manager are local simulations. No release leaves your machine. Run one host per store and use fictitious data.
 

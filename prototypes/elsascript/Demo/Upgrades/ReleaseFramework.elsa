@@ -1,0 +1,13 @@
+import { requestApproval } from "HumanTasks"
+import { CheckPlatforms } from "workflow:elsa.check-platforms@1.2.0"
+
+@id("elsa.release-framework")
+workflow ReleaseFramework(): String[] {
+    const decision = requestApproval({
+        title: "Qualify Elsa Framework",
+        assignee: "manager"
+    })
+    if (decision.action == "Reject") return ["Held"]
+
+    return CheckPlatforms("4.0.0-rc.1")
+}

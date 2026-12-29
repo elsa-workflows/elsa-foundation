@@ -12,11 +12,13 @@ internal sealed record ActivityPin(string Type, string Version, string Contract,
 public sealed class HostedCatalog
 {
     internal Dictionary<string, Route> Routes { get; } = new(StringComparer.Ordinal);
+    internal ActivityExposure Exposure { get; }
     public Catalog Language { get; } = new();
 
     public HostedCatalog(IActivityRegistry registry, IEnumerable<Route> routes,
         IEnumerable<IScriptExtension> extensions, ActivityExposure exposure)
     {
+        Exposure = exposure;
         foreach (var extension in extensions) extension.Register(Language);
         if (Language.Exports.Any(item => item.Activity != null))
             throw new InvalidOperationException("Register activities through the Elsa registry or a Route.");

@@ -34,7 +34,17 @@ internal static class Diagram
         try { return ProjectScript(request, catalog, colors, host); }
         catch (ScriptError e)
         {
-            return new { colors, problem = new { message = e.Message, range = LanguageService.Diagnostic(request.Source, e.At) } };
+            string? id = null;
+            if (host != null)
+            {
+                try
+                {
+                    var entries = Script.Declarations(request.Source).Values.Where(w => w.Id != null).ToArray();
+                    id = (entries.FirstOrDefault(w => w.Name == request.Entry) ?? entries.FirstOrDefault())?.Id;
+                }
+                catch (ScriptError) { /* An incomplete document may have no identity yet. */ }
+            }
+            return new { id, colors, problem = new { message = e.Message, range = LanguageService.Diagnostic(request.Source, e.At) } };
         }
     }
 
@@ -48,10 +58,11 @@ internal static class Diagram
         if (host == null) _ = new Compiler(script, Contracts.Bind).Build(entry, "preview");
         var compiled = host?.Compile(request.Source, entry);
         var dependencies = compiled?.Executable.Dependencies.Select(d => host!.Contracts.Single(c => c.ArtifactId == d.ArtifactId))
-            .Select(c => new { c.Name, c.Version, c.Id, c.ArtifactId }).ToArray();
+            .ToArray();
         return new
         {
-            entry, entries, id = definition.Id, version = compiled?.Executable.Identity.ArtifactVersion ?? definition.Version, artifact = compiled?.ArtifactId, dependencies,
+            entry, entries, id = definition.Id, name = definition.Name, parameters = definition.Parameters.Keys,
+            signature = script.Signatures[entry], version = compiled?.Executable.Identity.ArtifactVersion ?? definition.Version, artifact = compiled?.ArtifactId, dependencies,
             inputs = host == null ? Contracts.Defaults(entry) : definition.Id == "invoice.delivery"
                 ? new JsonObject { ["invoice"] = new JsonObject { ["id"] = "INV-1042" } }
                 : definition.Id is "elsa.release" or "elsa.versioned-release" or "elsa.check-platforms" ? new JsonObject { ["version"] = "4.0.0-rc.1" } : new JsonObject(), colors,

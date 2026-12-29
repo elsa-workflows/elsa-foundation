@@ -6,6 +6,7 @@ import type { ElsaStudioModuleApi } from "@elsa-workflows/studio-sdk";
 import { ScriptLink, scriptAdapter, type Span, type Active, type Navigation } from "./scriptEditor";
 import { ScriptCanvas } from "./ScriptCanvas";
 import { RunHistory } from "./RunHistory";
+import { Publications, changedPins, type Contract, type Proposal, type Publication } from "./Publications";
 import "./styles.css";
 
 export function register(api: ElsaStudioModuleApi) {
@@ -19,7 +20,7 @@ type Mount = { hosted?: boolean; inspection?: boolean; files: string[]; location
 type FileState = { name: string; revision: string | null; source: string; writable: boolean };
 type Edit = { start: number; literal: string };
 export type Step = { label: string; kind: string; children: Step[]; line?: number; column?: number; from?: number; to?: number; timeout?: Edit };
-type Preview = { artifact?: string; dependencies?: {name:string; version:string; id:string}[]; diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
+type Preview = Proposal & { diagram?: Step; diagrams?: {name:string; line:number; tree:Step}[]; colors?: Span[]; problem?: Issue; entry?: string; entries?: string[]; id?: string; version?: string; inputs?: unknown };
 type Run = { wait?: {id:string; key:string; stamp?:string; description?:string}; virtualMilliseconds?: number; file:string; active: Active[]; registered?:string[]; fault?: string; runId: string; status: string; entry: string; output?: unknown; task?: string; owner?: string; revision: string;
   report?: { candidate: string; checks: {platform: string; passed: boolean}[]; review: {blockers: unknown[]} } };
 type Issue = { message: string; line?: number; range?: Span };
@@ -108,6 +109,10 @@ function Tree({ node, mapping }: { node: Step; mapping: Mapping }) {
 }
 
 function Workspace() {
+  const [library, setLibrary] = useState<Publication[]>([]);
+  const [review, setReview] = useState<{id:string; start:boolean}>();
+  const [draftHistory, setDraftHistory] = useState(false);
+  const [identity, setIdentity] = useState<string>();
   const [published, setPublished] = useState("");
   const [history, showHistory] = useState<string>();
   const [mount, setMount] = useState<Mount>();
@@ -139,6 +144,8 @@ function Workspace() {
   const [colors, setColors] = useState<Span[]>();
   const [checked, setChecked] = useState<string>();
   const valid = !!preview && !stale && !problem && checked === text;
+  const active = library.find(p=>p.contract.id===identity);
+  const upgrade = active && valid && changedPins(active,preview);
   const fresh = valid && !dirty && file && run?.file === file.name && run.revision === file.revision;
   const running = fresh ? run?.active ?? idle : idle;
   const starts = React.useMemo(() => [0, ...Array.from(text.matchAll(/\n/g), m => m.index! + 1)], [text]);
@@ -156,7 +163,7 @@ function Workspace() {
   }, [selected, running]);
 
   function display(next: FileState, selected?: string) {
-    setStale(""); setPublished(""); setColors([]); setCursor(-1); setChecked(undefined);
+    setIdentity(undefined); setStale(""); setPublished(""); setColors([]); setCursor(-1); setChecked(undefined);
     setConflict(false); setFile(next); setText(next.source); setEntry(selected); setPreview(undefined);
     setProblem(undefined); setUndo([]); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs("");
   }
@@ -183,6 +190,7 @@ function Workspace() {
   async function open(name?: string) {
     const list = await request<Mount>("files");
     if (list.inspection) { setMount(list); return; }
+    if (list.hosted) setLibrary(await request<Publication[]>("publications"));
     const selected = name ?? list.files.find(f => f.endsWith(".elsa")) ?? list.files[0];
     if (!selected) { setMount(list); setFile(undefined); return; }
     const [next, pending] = await Promise.all([
@@ -206,7 +214,7 @@ function Workspace() {
       request<Preview>("preview", { name: file.name, source: text, entry })
         .then(result => {
           if (!active) return;
-          setStale(""); setColors(result.colors ?? []); setProblem(result.problem); setChecked(text);
+          setIdentity(result.id); setStale(""); setColors(result.colors ?? []); setProblem(result.problem); setChecked(text);
           if (!result.problem) setPreview(result);
         })
         .catch(e => { if (active) { setProblem(e); setChecked(undefined); } });
@@ -242,9 +250,10 @@ function Workspace() {
   async function publish() {
     if (!file || !preview) return;
     const result = await request<{id:string; artifactId:string; version:string}>("publish", {
-      name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact
+      name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact, published: active?.contract.artifactId
     });
     setPublished(result.artifactId);
+    setLibrary(await request<Publication[]>("publications"));
   }
   async function start() {
     if (!file || !preview) return;
@@ -252,9 +261,10 @@ function Workspace() {
     if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Inputs must be a JSON object.");
     if (mount?.hosted) {
       const result = await request<{run: string}>("publish-run", {
-        name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact, inputs: values
+        name: file.name, revision: file.revision, entry: preview.entry, artifact: preview.artifact, inputs: values, published: active?.contract.artifactId
       });
-      setPublished(""); showHistory(result.run);
+      setLibrary(await request<Publication[]>("publications"));
+      viewRun(result.run);
       return;
     }
     try { await execute({name:file.name, revision:file.revision, entry:preview.entry, inputs:values}, setRun); }
@@ -269,22 +279,55 @@ function Workspace() {
     display({ name, revision: null, writable: true, source: '@id("' + id + '")\n' + body });
     dialog.current?.close(); setCreating(false);
   }
+  function viewRun(run:string, draft = false) {
+    setPublished(""); setDraftHistory(draft); showHistory(run);
+  }
+  function publishSelection(andRun:boolean) {
+    if (upgrade) setReview({id:active.contract.id, start:andRun});
+    else void perform(andRun ? start : publish);
+  }
+  function inputText() { return inputs || JSON.stringify(preview?.inputs ?? {}, null, 2); }
+  async function draft() {
+    if (!valid) return;
+    const result = await request<{run:string}>("draft", { source:text, entry:preview.entry, artifact:preview.artifact,
+      inputs:JSON.parse(inputText()) });
+    viewRun(result.run,true);
+  }
+  function launch(contract:Contract, json:string) {
+    setReview(undefined);
+    void perform(async () => {
+      const result = await request<{run:string}>("launch", { id:contract.id, artifact:contract.artifactId, inputs:JSON.parse(json) });
+      viewRun(result.run);
+    });
+  }
+  const route = draftHistory ? "drafts/" : "";
   if (mount?.inspection) return <RunHistory load={() => request("history")} />;
   return <>
-    {mount?.hosted && history !== undefined && <RunHistory load={() => request("history")} initialRun={history}
-      back={() => showHistory(undefined)} cancel={run => request("cancel", {run})}
-      decide={(run, task, approve) => request("task", {run, task, approve})}/>}
+    {mount?.hosted && history !== undefined && <RunHistory draft={draftHistory} load={() => request(route+"history")} initialRun={history}
+      back={() => showHistory(undefined)} cancel={run => request(route+"cancel", {run})}
+      decide={(run, task, approve) => request(route+"task", {run, task, approve})}/>}
     <section hidden={history !== undefined} className="es-workspace" aria-label="ElsaScript workspace">
     {history === undefined && <StudioShellBreadcrumbs items={[]} current={file?.name ?? "ElsaScript"} />}
     <div className="es-bar">
       <div className="es-title"><h1>ElsaScript</h1><small>{mount?.hosted && "Elsa host · "}{mount?.location}</small></div>
       <div className="es-row">
-      {mount?.hosted && <Button disabled={busy} onClick={() => showHistory("")}>Runs</Button>}
+      {mount?.hosted && <>
+        <Button disabled={busy} onClick={() => void perform(async () => {
+          setLibrary(await request<Publication[]>("publications")); setReview({id:"",start:false});
+        })}>Publications</Button>
+        <Button disabled={busy} onClick={() => viewRun("", true)}>Draft runs</Button>
+        <Button disabled={busy} onClick={() => viewRun("")}>Runs</Button>
+      </>}
       {mount?.writable && <Button ref={newButton} disabled={busy} onClick={() => {
         if (mayLeave()) { setError(""); setCreating(true); }
       }}><FilePlus2 size={16}/>New script</Button>}
       </div>
     </div>
+    {review && <Publications items={library} initial={review.id} proposal={valid && review.id ? preview : undefined}
+      source={text} inputs={inputText()} close={()=>setReview(undefined)} launch={launch} startAfter={review.start}
+      issue={problem?.message} apply={dirty || conflict || !valid ? undefined : andRun=>{
+        setReview(undefined); void perform(andRun ? start : publish);
+      }}/>}
     {creating && <dialog ref={dialog} aria-label="New ElsaScript workflow"
       onCancel={e => { e.preventDefault(); cancelCreate(); }}>
       <form onSubmit={event => {
@@ -324,16 +367,29 @@ function Workspace() {
               onChange={e => { setEntry(e.target.value); setChecked(undefined); setRun(prev => prev?.task || prev?.wait ? prev : undefined); setInputs(""); }}>
               {preview.entries.map(item => <option key={item}>{item}</option>)}
             </select></label>}
-          {mount.hosted && isScript && <Button disabled={busy || dirty || conflict || !valid}
-            onClick={() => void perform(publish)}>Publish</Button>}
+          {mount.hosted && isScript && <>
+            <Button disabled={busy || !valid} title="Use a separate run store. Activities can still have external effects." onClick={() => void perform(draft)}>Run draft</Button>
+            <Button disabled={busy || dirty || conflict || !valid} onClick={() => publishSelection(false)}>Publish</Button>
+          </>}
           {isScript && <Button variant="primary" disabled={busy || conflict || dirty || !valid || !!run?.task || !!run?.wait || (!!released && !current)}
-            onClick={() => void perform(start)}><Play size={14}/>{mount.hosted ? "Publish and run" : "Run"}</Button>}
+            onClick={() => publishSelection(true)}><Play size={14}/>{mount.hosted ? "Publish and run" : "Run"}</Button>}
         </div>
       </div>
+      {mount.hosted && active && !stale && checked === text && <div className="es-bar es-publication">
+        <div className="es-row">
+          <strong>Published v{active.contract.version}</strong>
+          {upgrade && <StatusChip tone="warning">Dependencies changed</StatusChip>}
+          {valid && !upgrade && active.contract.artifactId !== preview.artifact && <small>Draft differs</small>}
+        </div>
+        <div className="es-row">
+          <Button size="sm" disabled={busy} onClick={()=>setReview({id:active.contract.id,start:false})}>Compare</Button>
+          <Button size="sm" disabled={busy} onClick={()=>launch(active.contract,inputText())}>Run published</Button>
+        </div>
+      </div>}
       {mount.hosted && valid && (published === preview.artifact || !!preview.dependencies?.length) &&
         <div className="es-result es-row" role="status">
           {published === preview.artifact && <strong>Published {preview.id}{preview.version && " v" + preview.version} · No run started</strong>}
-          {preview.dependencies?.map(d => <span key={d.id}>Calls {d.name} · v{d.version} · {d.id}</span>)}
+          {preview.dependencies?.map(d => <span key={d.id}>{upgrade ? "Draft calls" : "Calls"} {d.name} · v{d.version} · {d.id}</span>)}
         </div>}
       {run && <div className="es-result" role="status">
         <div className="es-bar"><strong>{run.entry} · {run.task ? "Approval requested from " + run.owner : run.wait ? "Waiting for " + run.wait.key : run.status}</strong>
@@ -389,7 +445,7 @@ function Workspace() {
           {isScript && <details><summary>{mount.hosted ? "Workflow inputs" : "Local run inputs"}</summary>
             <textarea aria-label="Input JSON" rows={5} value={inputs || JSON.stringify(preview?.inputs ?? {}, null, 2)}
               onChange={e => setInputs(e.target.value)}/>
-            <small>{mount.hosted ? "Publish the saved source to this local Elsa host. Runs keep their original source."
+            <small>{mount.hosted ? "Run draft uses a separate store and the current editor text. Activities can still have external effects. Run published uses the existing version."
               : "The release parser runs locally. Reviews and platform checks are simulated."}</small>
           </details>}
         </div>
@@ -416,7 +472,7 @@ function Workspace() {
           </div> : !problem && <small role="status">Checking source…</small>}
         </div>
       </div>
-    </> : !error && <span role="status">{mount ? "No scripts yet. Create a script or add an .elsa file to the folder." : "Opening workspace…"}</span>}
+    </> : !error && <span role="status">{mount?.hosted && library.length ? "Open Publications to inspect or run the installed workflows." : mount ? "No scripts yet. Create a script or add an .elsa file to the folder." : "Opening workspace…"}</span>}
   </section>
   </>;
 }

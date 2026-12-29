@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Activities.Runtime.Core.Models;
 using Elsa.Expressions.Core.Models;
@@ -25,7 +24,7 @@ internal static class ReleasePolicy
         var root = new ExecutableNode("policy", "policy", "elsa.intrinsic.setoutput", "1.0.0", WellKnownRuntimeActivityConsumers.Intrinsic,
             JsonSerializer.SerializeToElement(new { kind = "SetOutput", schemaVersion = "1.0.0" }),
             bindings.ToDictionary(i => i.InputKey), new Dictionary<string, string>(), intrinsicKind: WorkflowIntrinsicKind.SetOutput);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { id, version, root, api }, JsonSerializerOptions.Web)));
+        var hash = WorkflowBundle.ContentId(id, version, root, api);
         var identity = new WorkflowExecutableIdentity(hash, id, id + "-" + hash, version, "sha256:" + hash);
         var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
             DateTimeOffset.UnixEpoch, api.Metadata(),

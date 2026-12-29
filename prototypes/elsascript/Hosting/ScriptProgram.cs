@@ -117,7 +117,7 @@ public sealed class ScriptProgram(IActivityRegistry registry, ActivityExposure e
         context.PropagateChildFault(child);
     }
 
-    private static ActivityDescriptor Resolve(IActivityRegistry registry, ActivityExposure policy, ActivityPin pin)
+    internal static ActivityDescriptor Resolve(IActivityRegistry registry, ActivityExposure policy, ActivityPin pin)
     {
         var registration = registry.Find(pin.Type, pin.Version);
         if (registration == null || registration.Unavailable != null || registration.Descriptor.Version != pin.Version ||

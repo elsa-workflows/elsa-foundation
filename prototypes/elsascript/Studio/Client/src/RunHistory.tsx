@@ -82,8 +82,8 @@ function Source({ snapshot, line, column }: { snapshot: Snapshot; line?: number;
   })}</pre>;
 }
 
-export function RunHistory({load, initialRun = "", back, decide, cancel}: {
-  load: () => Promise<Snapshot[]>; initialRun?: string; back?: () => void;
+export function RunHistory({load, initialRun = "", back, decide, cancel, draft}: {
+  draft?: boolean; load: () => Promise<Snapshot[]>; initialRun?: string; back?: () => void;
   cancel?: (run: string) => Promise<void>;
   decide?: (run: string, task: string, approve: boolean) => Promise<void>;
 }) {
@@ -113,8 +113,9 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
   const current = rows.find(row => row.key === selection) ?? rows.at(-1);
   const result = report?.output?.result;
   const terminal = report && ["Cancelled", "Faulted"].includes(report.status);
+  const title = draft ? "Draft execution history" : "Execution history";
   const status = terminal ? report.status : task ? "Awaiting approval" :
-    report?.waiting ? "Waiting for timer" : typeof result === "string" ? result : report?.status;
+    report?.waiting ? "Waiting for timer" : report?.status;
   const requestId = useRef(0);
   async function refresh(background = false) {
     const id = ++requestId.current;
@@ -165,9 +166,9 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
   }
 
   return <section className="es-workspace es-history" aria-label="ElsaScript execution history">
-    <StudioShellBreadcrumbs items={[]} current="Execution history"/>
+    <StudioShellBreadcrumbs items={[]} current={title}/>
     <div className="es-bar es-actions">
-      <div className="es-title"><h1>Execution history</h1>
+      <div className="es-title"><h1>{title}</h1>
         {report && <select aria-label="Workflow run" value={report.run} disabled={busy}
           onChange={event => navigate(event.target.value)}>
           {items.map(({report: r}) => <option value={r.run} key={r.run}>
@@ -182,8 +183,8 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
       </div>
     </div>
     {error && <div role="alert" className="es-problem">{error} {report && "Showing the last readable snapshot."}</div>}
-    {!report && !error && <p role="status">{awaiting ? "Opening the published run…" : busy ? "Reading runs…" :
-        back ? "No runs yet. Publish a saved workflow from the editor." : "No runs yet. Start an invoice in the local host, then refresh."}</p>}
+    {!report && !error && <p role="status">{awaiting ? "Opening the run…" : busy ? "Reading runs…" :
+        draft ? "No draft runs yet. Run a draft from the editor." : back ? "No runs yet. Publish a saved workflow from the editor." : "No runs yet. Start an invoice in the local host, then refresh."}</p>}
     {report && <>
       {cancel && <dialog ref={confirm} aria-labelledby="cancel-heading">
         <h2 id="cancel-heading">Cancel this run?</h2>
@@ -206,7 +207,7 @@ export function RunHistory({load, initialRun = "", back, decide, cancel}: {
             <Button variant="primary" disabled={busy} onClick={() => void complete(true)}>Approve</Button>
           </>}
           {report.waiting && <span>The local host resumes execution when the timer is due.</span>}
-          {result !== undefined && typeof result !== "string" && <code aria-label="Workflow result">
+          {result !== undefined && <code aria-label="Workflow result">
             {JSON.stringify(result).split(/(?<=,)/).map((part, i) => <React.Fragment key={i}>{part}<wbr/></React.Fragment>)}
           </code>}
           <small>{back ? "Updated" : "Snapshot"} · {new Date(report.observedAt).toLocaleString()}</small>

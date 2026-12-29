@@ -2,10 +2,11 @@
 set -eu
 cd -- "${0:A:h}"
 export PATH="/usr/local/share/dotnet:$HOME/.dotnet:$PATH"
-workspace="$HOME/Library/Application Support/ElsaScript Innovation/0.8/Workflows"
+workspace="$HOME/Library/Application Support/ElsaScript Innovation/0.9/Workflows"
 if [[ ! -d "$workspace" ]]; then
     mkdir -p "${workspace:h}"
     cp -R ./Demo/Connected "$workspace"
+    cp ./Demo/Upgrades/*.elsa "$workspace/"
     cp ./Demo/Versioned/CheckPlatforms.elsa "$workspace/"
     cp ./Demo/Versioned/Release.elsa "$workspace/VersionedRelease.elsa"
 fi

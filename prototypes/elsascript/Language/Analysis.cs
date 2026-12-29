@@ -87,6 +87,9 @@ public sealed record Script(Dictionary<string, Definition> Workflows, Dictionary
     public IReadOnlyDictionary<string, Export> Bindings { get; init; } = new Dictionary<string, Export>();
     public Dictionary<Syntax, Syntax> Expansions { get; init; } = new(ReferenceEqualityComparer.Instance);
 
+    // Publication inspection still needs the declared identity when an import no longer binds.
+    public static IReadOnlyDictionary<string, Definition> Declarations(string source) => new Parser(source).Parse();
+
     public static Script Compile(string source, Catalog catalog)
     {
         var parser = new Parser(source);

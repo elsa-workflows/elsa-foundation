@@ -7,7 +7,7 @@ namespace Innovation.Studio;
 
 internal sealed record SourceFile(string Name, string Source, string Revision, bool Writable);
 internal sealed record SaveRequest(string Name, string Source, string? Revision);
-internal sealed record RunRequest(string Name, string Revision, string Entry, JsonObject? Inputs, string? Artifact = null);
+internal sealed record RunRequest(string Name, string Revision, string Entry, JsonObject? Inputs, string? Artifact = null, string? Published = null);
 internal sealed record EventReply(string Id, System.Text.Json.JsonElement Payload);
 internal sealed record Decision(string Task, string Value);
 internal sealed class RevisionConflict() : IOException("The file changed on disk. Your edits are still here. Copy them or reload the file before saving.");

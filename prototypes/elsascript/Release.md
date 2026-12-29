@@ -58,6 +58,10 @@ A failed deployment can retry with the original package. A matching publish retu
 
 This local implementation reads the numbered history on demand. It targets a single linear release stream per repository. Large histories, multiple independent applications, signing, migration, production storage and live GitHub Actions execution are outside this experiment.
 
+## Deploy the entire workflow graph
+
+The [0.9 bundle](Upgrades.md) transports the exact executables of a selected set of published roots and all their workflow dependencies. A Git `.elsapack` still transports sources and a release manifest. Install the selected source release against its locked children on a trusted build host first. Then export those published roots to a `.elsabundle`, record its digest and promote those bytes to a compatible empty host.
+
 ## Lock a published workflow dependency
 
 For a parent that [imports another workflow](PublishedWorkflows.md), commit a contract file beside the calling script. From the kit, with Studio stopped, export the active child from your trusted local state directory. Use a separate Git source folder for the parent.

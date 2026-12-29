@@ -208,3 +208,23 @@
 }
 .es-relations { margin-block: 8px; overflow-wrap: anywhere; }
 .es-relations button { white-space: normal; max-width: 100%; }
+
+.es-workspace dialog.es-publications {
+  width: min(660px, 94vw); max-height: 90dvh; padding: 0 20px; overflow-wrap: anywhere;
+}
+.es-publications > :is(header, footer) {
+  position: sticky; z-index: 1; background: var(--studio-surface); padding: 14px 0;
+}
+.es-publications > header { top: 0; border-bottom: 1px solid var(--studio-border); margin-bottom: 16px; }
+.es-publications > footer { bottom: 0; border-top: 1px solid var(--studio-border); margin-top: 12px; }
+.es-publications section { display: grid; gap: 8px; margin-block: 16px; }
+.es-publications .es-dependency { display: grid; gap: 9px; padding: 12px; border: 1px solid var(--studio-border); border-radius: var(--studio-radius); }
+.es-publications .es-pins { display: flex; flex-wrap: wrap; column-gap: 20px; font-weight: 550; color: var(--studio-accent); }
+.es-publications :is(pre, code, textarea) { font-family: var(--studio-font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.es-publications pre { max-height: 230px; overflow: auto; margin: 0; background: var(--studio-bg); padding: 10px; }
+.es-publications :is(del, ins) { text-decoration: none; }
+.es-publications del { color: var(--studio-danger-fg); }
+.es-publications ins { font-weight: 600; }
+.es-publications summary { cursor: pointer; margin-block: 10px; }
+.es-publications textarea { width: 100%; }
+.es-publication { margin-bottom: 12px; }

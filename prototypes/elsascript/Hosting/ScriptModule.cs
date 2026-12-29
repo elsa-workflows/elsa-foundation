@@ -1,6 +1,5 @@
 using ElsaScript.Activities;
 using Elsa.Primitives.Versioning;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Elsa.Activities;
@@ -75,8 +74,8 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
         var root = Frame("root", entry.Body, null);
         // The local host has no Git ledger. Reuse an identical publication, otherwise take the next major.
         referencesById.TryGetValue(entry.Id!, out var previous);
-        string Hash(string version) => Convert.ToHexStringLower(SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(new { compiler = "0.8", version, root }, Json)));
+        var api = new WorkflowApi(entry.Name, entry.Parameters.Keys.ToArray(), script.Signatures[entry.Name]);
+        string Hash(string version) => WorkflowBundle.ContentId(entry.Id!, version, root, api);
         var release = entry.Version ?? previous?.Executable.ArtifactVersion ?? "1.0.0";
         var hash = Hash(release);
         if (entry.Version == null && previous != null && previous.Executable.ArtifactId != hash)
@@ -87,7 +86,6 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
             hash = Hash(release);
         }
         var identity = new WorkflowExecutableIdentity(hash, entry.Id!, entry.Id + "-" + hash, release, "sha256:" + hash);
-        var api = new WorkflowApi(entry.Name, entry.Parameters.Keys.ToArray(), script.Signatures[entry.Name]);
         var dependencies = edges.GroupBy(e => e.Contract.ArtifactId).Select(g =>
             new WorkflowExecutableDependency(g.Key, g.First().Contract.ArtifactHash, g.Select(e => e.Node).ToArray())).ToArray();
         var executable = new WorkflowExecutable(identity, root, new Dictionary<string, WorkflowExecutableResumeTarget>(),
@@ -258,11 +256,17 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
                 throw new InvalidOperationException("The selected workflow changed. Refresh the parent before publishing.");
         }
         await store.SaveAsync(executable, token);
+        await ActivateAsync(executable, slot?.Revision ?? 0, token);
+    }
+
+    private async Task ActivateAsync(WorkflowExecutable executable, long revision, CancellationToken token)
+    {
+        var id = executable.Identity;
         var now = DateTimeOffset.UtcNow;
         var reference = new WorkflowExecutableSourceReference("elsascript", id.ArtifactId, "definition", id.DefinitionId,
             id.ArtifactVersion, id.DefinitionId, id.DefinitionVersionId, id.ArtifactVersion, now, now, WorkflowExecutableReferenceScope.Published);
         var result = await activation.ActivateAsync(new(executable, reference, "default", Guid.NewGuid().ToString("N"),
-            WorkflowActivationSource.Publishing, slot?.Revision ?? 0), token);
+            WorkflowActivationSource.Publishing, revision), token);
         if (!result.Succeeded) throw new InvalidOperationException(result.Diagnostic);
     }
 

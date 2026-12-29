@@ -116,6 +116,7 @@ verify(async ({serve, visit, capture, folder, options}) => {
     await file(p,parent);
     await expect(p.locator(".es-result")).toContainText("v1.3.0");
     await button(p,"Publish and run").click();
+    await button(p,"Publish update and run").click();
     await button(p,"Approve").click();
     await expect(link(p)).toContainText("1.3.0",{timeout:20000});
     await expect(p.getByLabel("Workflow result")).toContainText('["Linux","macOS"]',{timeout:45000});

@@ -1,6 +1,6 @@
-# ElsaScript 0.8 · Qualify an Elsa 4 release
+# ElsaScript 0.9 · Qualify an Elsa 4 release
 
-Use the [connected Studio host](Connected.md) with a fresh 0.8 workspace. Choose **Release.elsa**, open **Workflow inputs** to check the version, then choose **Publish and run**. All activity runs locally. Elsa handles scheduling, timers, persistence and the user task. The manager identity and platform farm are simulated. No binaries are built or published.
+Use the [connected Studio host](Connected.md) with a fresh 0.9 workspace. Choose **Release.elsa**, open **Workflow inputs** to check the version, then choose **Publish and run**. All activity runs locally. Elsa handles scheduling, timers, persistence and the user task. The manager identity and platform farm are simulated. No binaries are built or published.
 
 ## Try stopping the host
 
@@ -61,4 +61,4 @@ The proof also checks uncaught and caught failures, cancellation, a late decisio
 PW_CHANNEL=chrome node Studio/verify-release.cjs "$(mktemp -d)" Studio/bin/Release/net10.0/ElsaScript.Studio.dll
 ```
 
-Use one host per store. The launcher uses a new directory for 0.8. Leave previous stores with their matching prototype builds. Keep the same installed activity implementations available to resumed runs.
+Use one host per store. The launcher uses a new directory for 0.9. Leave previous stores with their matching prototype builds. Keep the same installed activity implementations available to resumed runs.

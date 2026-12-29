@@ -53,12 +53,9 @@ public sealed partial class ScriptDirectory
             var child = await store.FindAsync(origin.ArtifactId, token);
             if (child == null || child.Identity.ArtifactId != origin.ArtifactId || child.Identity.DefinitionId != group.Key ||
                 child.InputContract?.Version != WorkflowExecutableInputContract.CurrentVersion ||
-                !child.CompatibilityMetadata.TryGetValue(WorkflowApi.Key, out var saved)) continue;
-            var api = JsonSerializer.Deserialize<WorkflowApi>(saved)!;
-            var id = child.Identity;
-            var contract = new WorkflowContract(group.Key, api.Name, id.ArtifactVersion, api.Parameters, api.Signature, id.ArtifactId, id.ArtifactHash);
-            Language.Register(contract.Export());
-            referencesById.Add(group.Key, new(id, WorkflowExecutableSourceProvenance.From(origin)));
+                !child.CompatibilityMetadata.ContainsKey(WorkflowApi.Key)) continue;
+            Language.Register(Describe(child).Export());
+            referencesById.Add(group.Key, new(child.Identity, WorkflowExecutableSourceProvenance.From(origin)));
         }
     }
 }

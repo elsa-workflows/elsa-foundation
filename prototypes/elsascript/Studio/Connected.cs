@@ -6,6 +6,8 @@ using ElsaScript.Invoices;
 
 namespace Innovation.Studio;
 
+internal sealed record StartPublished(string Id, string Artifact, System.Text.Json.Nodes.JsonObject Inputs);
+internal sealed record DraftRun(string Source, string Entry, string Artifact, System.Text.Json.Nodes.JsonObject Inputs);
 internal sealed record CancelRun(string Run);
 internal sealed record TaskDecision(string Run, string Task, bool Approve);
 
@@ -13,7 +15,7 @@ internal sealed class PreviewChanged() : InvalidOperationException("The selected
 
 internal static class Connected
 {
-    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, Workspace workspace)
+    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, IServiceScopeFactory drafts, Workspace workspace)
     {
         Task<T> Author<T>(CancellationToken token, Func<ScriptDirectory, Task<T>> action) =>
             DemoHost.InScope(factory, async services =>
@@ -22,6 +24,28 @@ internal static class Connected
                 await scripts.LoadWorkflowsAsync(token);
                 return await action(scripts);
             });
+
+        api.MapGet("/publications", (CancellationToken token) => Author(token, scripts => scripts.PublicationsAsync(token)));
+        api.MapPost("/launch", (StartPublished req, CancellationToken token) => Author(token, async scripts =>
+        {
+            if (!scripts.Contracts.Any(x => x.Id == req.Id && x.ArtifactId == req.Artifact)) throw new PreviewChanged();
+            var run = await scripts.StartPublishedAsync(req.Id, req.Inputs, token);
+            return new { run };
+        }));
+
+        api.MapPost("/draft", (DraftRun req, CancellationToken token) => Author(token, async scripts =>
+        {
+            var script = scripts.Compile(req.Source, req.Entry);
+            if (script.ArtifactId != req.Artifact) throw new PreviewChanged();
+            var bundle = await scripts.ExportDraftAsync(script, token);
+            return await DemoHost.InScope(drafts, async services =>
+            {
+                var isolated = services.GetRequiredService<ScriptDirectory>();
+                await isolated.LoadWorkflowsAsync(token);
+                var run = await isolated.StartDraftAsync(bundle, req.Inputs, token);
+                return new { run };
+            });
+        }));
 
         api.MapPost("/language", (ToolRequest req, CancellationToken token) => Author(token, scripts =>
             Task.FromResult(new LanguageService(scripts.Language).Query(req.Source, req.Position))));
@@ -37,7 +61,7 @@ internal static class Connected
             PublishedScript script;
             try { script = scripts.Compile(file.Source, req.Entry); }
             catch (ScriptError) when (req.Artifact != null) { throw new PreviewChanged(); }
-            if (req.Artifact != script.ArtifactId) throw new PreviewChanged();
+            if (req.Artifact != script.ArtifactId || req.Published != scripts.Contracts.SingleOrDefault(x => x.Id == script.Id)?.ArtifactId) throw new PreviewChanged();
             return script;
         }
 
@@ -55,6 +79,12 @@ internal static class Connected
             return new { run };
         }));
 
+        MapRuns(api, factory);
+        MapRuns(api.MapGroup("/drafts"), drafts);
+    }
+
+    private static void MapRuns(RouteGroupBuilder api, IServiceScopeFactory factory)
+    {
         api.MapPost("/cancel", (CancelRun req, CancellationToken token) => DemoHost.InScope(factory, async services =>
         {
             await DemoHost.CancelAsync(services, req.Run, token);
