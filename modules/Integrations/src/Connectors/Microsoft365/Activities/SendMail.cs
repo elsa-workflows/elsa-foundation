@@ -24,11 +24,9 @@ public sealed class SendMail(
     public string? Bcc { get; set; }
 
     [ActivityInput(Key = nameof(Subject), DisplayName = "Subject", Tier = InputTier.Essential)]
-    [Required]
     public string Subject { get; set; } = "";
 
     [ActivityInput(Key = nameof(Body), DisplayName = "Body", Tier = InputTier.Essential)]
-    [Required]
     public string Body { get; set; } = "";
 
     [ActivityInput(Key = nameof(BodyType), DisplayName = "Body type", Tier = InputTier.Optional, Description = "Text or HTML. Default Text.")]

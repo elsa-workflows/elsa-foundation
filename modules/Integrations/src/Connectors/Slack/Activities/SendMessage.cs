@@ -19,7 +19,6 @@ public sealed class SendMessage(
     public string Channel { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential, Description = "Message text. Requires chat:write.")]
-    [Required]
     public string Text { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]

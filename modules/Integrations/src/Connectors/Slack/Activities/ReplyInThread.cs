@@ -23,7 +23,6 @@ public sealed class ReplyInThread(
     public string ThreadTs { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Essential)]
-    [Required]
     public string Text { get; set; } = "";
 
     [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]
