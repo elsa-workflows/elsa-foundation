@@ -24,6 +24,16 @@ internal static class FixtureCompiler
         return (paths, [.. paths.Select(path => MetadataReference.CreateFromFile(path))]);
     });
 
+    internal static IEnumerable<MetadataReference> ReferencesFor(IEnumerable<Assembly> references)
+    {
+        var (platformPaths, platformReferences) = Platform.Value;
+        var extra = references.Select(assembly => assembly.Location)
+            .Where(path => !platformPaths.Contains(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(path => MetadataReference.CreateFromFile(path));
+        return platformReferences.Concat(extra);
+    }
+
     /// <summary>
     /// The image of <paramref name="source"/> compiled as library <paramref name="assemblyName"/>, referencing the
     /// platform assemblies and <paramref name="references"/>. Throws, listing the errors, when it does not compile.
@@ -35,16 +45,10 @@ internal static class FixtureCompiler
         OptimizationLevel optimization = OptimizationLevel.Release,
         bool allowUnsafe = false)
     {
-        var (platformPaths, platformReferences) = Platform.Value;
-        var extra = (references ?? [])
-            .Select(assembly => assembly.Location)
-            .Where(path => !platformPaths.Contains(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create(
             assemblyName,
             [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))],
-            [.. platformReferences, .. extra],
+            ReferencesFor(references ?? []),
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 allowUnsafe: allowUnsafe,
@@ -88,11 +92,8 @@ internal static class FixtureCompiler
             return CSharpSyntaxTree.ParseText(SourceText.From(stream, Encoding.UTF8, SourceHashAlgorithm.Sha256, canBeEmbedded: embedSources),
                 new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: preprocessorSymbols), path);
         }).ToArray();
-        var (platformPaths, platformReferences) = Platform.Value;
-        var extra = references.Select(assembly => assembly.Location).Where(path => !platformPaths.Contains(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create(assemblyName, trees,
-            [.. platformReferences, .. extra, .. (imageReferences ?? []).Select(image => MetadataReference.CreateFromImage(image))],
+            [.. ReferencesFor(references), .. (imageReferences ?? []).Select(image => MetadataReference.CreateFromImage(image))],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug));
         using var image = new MemoryStream();
         using var symbols = new MemoryStream();

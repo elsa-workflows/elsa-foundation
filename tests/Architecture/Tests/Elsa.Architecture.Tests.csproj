@@ -126,7 +126,7 @@
     <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Elsa.Workflows.Publishing\Elsa.Workflows.Publishing.csproj" />
     <ProjectReference Include="..\..\..\modules\Workflows\src\Publishing\Api\Elsa.Workflows.Publishing.Api.csproj" />
     <ProjectReference Include="..\..\..\engine\src\Runtime\Core\Elsa.Workflows.Runtime.Core.csproj" />
-    <!-- Core_projects_contain_no_implementation_shaped_types loads every src .Core assembly; these are not otherwise reachable. -->
+    <!-- The provider reference check loads each production Core assembly, including those otherwise unreachable. -->
     <ProjectReference Include="..\..\..\foundation\Cluster\src\Core\Elsa.Cluster.Core.csproj" />
     <ProjectReference Include="..\..\..\modules\Diagnostics.StructuredLogs\src\Core\Elsa.Diagnostics.StructuredLogs.Core.csproj" />
     <!-- Structured Logs composes into the representative host in DomainManagementApiCompositionTests, so its endpoints appear in the committed endpoint-manifest baseline (#1455). -->
