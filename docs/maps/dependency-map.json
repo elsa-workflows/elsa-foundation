@@ -2519,6 +2519,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Engine.Serving",
+          "path": "engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Cluster.Readability",
           "path": "foundation/Cluster/src/Readability/Elsa.Cluster.Readability.csproj"
         },
@@ -2630,6 +2635,11 @@
           "type": "internal",
           "id": "Elsa.Workflows.Runtime.Publications",
           "path": "engine/src/Runtime/Publications/Elsa.Workflows.Runtime.Publications.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Workflows.Engine.Serving",
+          "path": "engine/src/Serving/Elsa.Workflows.Engine.Serving.csproj"
         },
         {
           "type": "internal",
