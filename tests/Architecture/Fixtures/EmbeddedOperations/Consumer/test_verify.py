@@ -19,6 +19,18 @@ class InstalledPackageTests(unittest.TestCase):
                     core_closure(changed, "Published")
                 self.assertIn(f"Consumer -> {CORE} -> Elsa.Serialization.Core -> {added}", str(failure.exception))
 
+    def test_a_permitted_package_cannot_bundle_a_forbidden_runtime_assembly(self):
+        for kind in ("runtime", "runtimeTargets"):
+            with self.subTest(kind=kind):
+                asset = "lib/net10.0/CShells.Abstractions.dll"
+                target = {
+                    f"{CORE}/1": {"dependencies": {"Elsa.Serialization.Core": "1"}},
+                    "Elsa.Serialization.Core/1": {kind: {asset: {"assetType": "runtime"}}},
+                }
+                with self.assertRaises(RuntimeError) as failure:
+                    core_closure(target, "Published")
+                self.assertIn(f"Consumer -> {CORE} -> Elsa.Serialization.Core -> {asset}", str(failure.exception))
+
     def test_a_missing_transitive_package_cannot_produce_a_clean_report(self):
         target = {f"{CORE}/1": {"dependencies": {"Elsa.Serialization.Core": "1"}}}
         with self.assertRaisesRegex(RuntimeError, "Missing dependency"):

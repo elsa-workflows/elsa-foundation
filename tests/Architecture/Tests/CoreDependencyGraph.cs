@@ -74,7 +74,12 @@ internal static class CoreDependencyGraph
                     "package" => AllowsPackage(name) || privatePackage && OnlyBuildAssets(node),
                     _ => throw new InvalidDataException($"Unknown dependency kind in {path}.")
                 };
-                if (!allowed)
+                if (allowed)
+                {
+                    CheckRuntimeAssets(path, node["runtime"], findings);
+                    CheckRuntimeAssets(path, node["runtimeTargets"], findings);
+                }
+                else
                     findings.Add(path);
 
                 if (node["frameworkReferences"] is { } required)
@@ -88,6 +93,20 @@ internal static class CoreDependencyGraph
         }
 
         return [.. findings.Order(StringComparer.Ordinal)];
+    }
+
+    private static void CheckRuntimeAssets(string parent, JsonNode? assets, List<string> findings)
+    {
+        if (assets is null)
+            return;
+        foreach (var (asset, _) in assets.AsObject())
+        {
+            if (!asset.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var assembly = Path.GetFileNameWithoutExtension(asset.Replace('\\', '/'));
+            if (!AllowsProject(assembly) && !AllowsPackage(assembly))
+                findings.Add($"{parent} -> {asset}");
+        }
     }
 
     private static void CheckFramework(string parent, string name, List<string> findings)

@@ -78,6 +78,18 @@ public sealed class CoreDependencyTests
         Assert.Equal([Root + " -> Microsoft.Extensions.Logging.Abstractions -> " + package], CoreDependencyGraph.ReadPaths(Project, assets));
     }
 
+    [Theory]
+    [InlineData("runtime", "lib/net10.0/CShells.Abstractions.dll")]
+    [InlineData("runtimeTargets", "runtimes/linux-x64/lib/net10.0/Npgsql.dll")]
+    public void Runtime_assemblies_cannot_hide_inside_an_allowed_package(string kind, string file)
+    {
+        var assets = RestoredCore();
+        var package = assets["targets"]!["net10.0"]!["Microsoft.Extensions.Logging.Abstractions/1.0"]!;
+        package[kind] = new JsonObject { [file] = new JsonObject { ["assetType"] = "runtime" } };
+        Assert.Equal([Root + " -> Microsoft.Extensions.Logging.Abstractions -> " + file],
+            CoreDependencyGraph.ReadPaths(Project, assets));
+    }
+
     [Fact]
     public void A_private_build_tool_is_excluded_only_while_it_supplies_no_runtime_assets()
     {
