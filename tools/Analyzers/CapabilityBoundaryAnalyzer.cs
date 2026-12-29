@@ -6,6 +6,7 @@ using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Elsa.Architecture.Analyzers;
 
@@ -68,16 +69,19 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         foreach (var node in tree.DescendantNodes(node => node is not UsingDirectiveSyntax))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (node is BaseObjectCreationExpressionSyntax creation &&
-                model.GetSymbolInfo(creation, cancellationToken).Symbol is IMethodSymbol constructor &&
-                constructor.DeclaredAccessibility == Accessibility.Internal)
-                Check(creation, constructor);
+            if (node is BaseObjectCreationExpressionSyntax or ConstructorInitializerSyntax or PrimaryConstructorBaseTypeSyntax &&
+                model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol { DeclaredAccessibility: Accessibility.Internal } constructor)
+                Check(node, constructor);
 
             if (node is not SimpleNameSyntax name)
                 continue;
             var symbol = model.GetSymbolInfo(name, cancellationToken).Symbol;
             if (symbol is INamedTypeSymbol or IMethodSymbol or IFieldSymbol or IPropertySymbol or IEventSymbol)
                 Check(name, symbol);
+            if (symbol is IPropertySymbol property && property.DeclaredAccessibility == Accessibility.Public &&
+                RestrictedAccessor(model, name, property, cancellationToken) is { } accessor)
+                Check(name, accessor);
+
             // The type arguments of an alias are not spelled at its use site.
             if (name is IdentifierNameSyntax identifier && symbol is INamedTypeSymbol { IsGenericType: true } or IArrayTypeSymbol &&
                 model.GetAliasInfo(identifier, cancellationToken)?.Target is ITypeSymbol alias)
@@ -87,7 +91,6 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
 
         void Check(SyntaxNode name, ISymbol symbol)
         {
-
             var target = (symbol as INamedTypeSymbol ?? symbol.ContainingType)?.OriginalDefinition;
             if (target is null || target.TypeKind == TypeKind.Error)
                 return;
@@ -120,12 +123,33 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             if (sameProject && !endpoint && IsCompositionMetadata(model, name, symbol, target, cancellationToken))
                 return;
 
-            var rule = sameProject && (from is null || to is null) ? UnknownOwner :
+            // An assembly grant permits a sibling to compile. It does not tell us whether this use
+            // belongs to the same capability (§2.23.3). Ask for review instead of guessing its owner.
+            var rule = endpoint && !sameProject ? EndpointReference :
+                from is null || to is null ? UnknownOwner :
                 endpoint ? EndpointReference : PrivateReference;
             var subject = endpoint || privateType ? target : symbol.OriginalDefinition;
             if (seen.Add((rule.Id, caller.ToDisplayString(), subject.ToDisplayString())))
                 context.ReportDiagnostic(Diagnostic.Create(rule, name.GetLocation(), caller, subject));
         }
+    }
+
+    private static IMethodSymbol? RestrictedAccessor(SemanticModel model, SimpleNameSyntax name,
+        IPropertySymbol property, CancellationToken cancellationToken)
+    {
+        if (property.GetMethod?.DeclaredAccessibility != Accessibility.Internal &&
+            property.SetMethod?.DeclaredAccessibility != Accessibility.Internal)
+            return null;
+
+        var access = name.Parent is MemberAccessExpressionSyntax member && member.Name == name ? (SyntaxNode)member : name;
+        var operation = model.GetOperation(access, cancellationToken);
+        var writes = operation?.Parent is IIncrementOrDecrementOperation ||
+            operation?.Parent is IAssignmentOperation assignment && assignment.Target == operation;
+        if (writes && property.SetMethod?.DeclaredAccessibility == Accessibility.Internal)
+            return property.SetMethod;
+        if (writes && operation?.Parent is ISimpleAssignmentOperation)
+            return null;
+        return property.GetMethod?.DeclaredAccessibility == Accessibility.Internal ? property.GetMethod : null;
     }
 
     private static IEnumerable<INamedTypeSymbol> TypeArguments(ITypeSymbol type)
@@ -139,6 +163,9 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         }
         else if (type is INamedTypeSymbol named)
         {
+            if (named.ContainingType is { } owner)
+                foreach (var nested in TypeArguments(owner))
+                    yield return nested;
             foreach (var argument in named.TypeArguments)
             {
                 if (argument is INamedTypeSymbol parameter)
@@ -165,20 +192,15 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
         if (symbol is not (INamedTypeSymbol or IMethodSymbol { MethodKind: MethodKind.Constructor }))
             return false;
 
-        foreach (var invocation in name.Ancestors().OfType<InvocationExpressionSyntax>())
-        {
-            if (model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol registration)
-                continue;
-            if (registration.ContainingAssembly.Name != "Microsoft.Extensions.DependencyInjection.Abstractions")
-                continue;
-            if (registration.ContainingType.ToDisplayString() is
-                "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" or
-                "Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions" or
-                "Microsoft.Extensions.DependencyInjection.ServiceDescriptor")
-                return true;
-        }
+        var invocation = name.FirstAncestorOrSelf<InvocationExpressionSyntax>();
+        if (invocation is null || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol registration ||
+            registration.ContainingAssembly.Name != "Microsoft.Extensions.DependencyInjection.Abstractions")
+            return false;
 
-        return false;
+        return registration.ContainingType.ToDisplayString() is
+            "Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions" or
+            "Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions" or
+            "Microsoft.Extensions.DependencyInjection.ServiceDescriptor";
     }
 
     private static bool IsInternal(ISymbol symbol)
@@ -210,7 +232,19 @@ public sealed class CapabilityBoundaryAnalyzer : DiagnosticAnalyzer
             return null;
         var start = root.Length + 1;
         var end = name.IndexOf('.', start);
-        return end < 0 ? name.Substring(start) : name.Substring(start, end - start);
+        var first = end < 0 ? name.Substring(start) : name.Substring(start, end - start);
+        if (IsExecutionConcern(type.ContainingAssembly.Name, first))
+            return first;
+
+        // A legacy technical folder is not itself a capability. Keep the next segment when
+        // available, so Endpoints.History and Endpoints.Instances remain distinct owners.
+        if (first is not ("Endpoints" or "Controllers" or "Handlers" or "Models" or "Contracts" or
+            "Helpers" or "Requests" or "Responses" or "Validators" or "Extensions" or "Services"))
+            return first;
+        if (end < 0)
+            return null;
+        var next = name.IndexOf('.', end + 1);
+        return next < 0 ? name.Substring(start) : name.Substring(start, next - start);
     }
 
     // ADR 0103 groups shared state transitions by execution concern. Independent capabilities in

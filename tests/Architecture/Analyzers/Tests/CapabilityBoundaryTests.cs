@@ -66,6 +66,7 @@ public sealed class CapabilityBoundaryTests
     [InlineData("using Example.Core.Management;", "new SecretAdministration().Rotate()")]
     [InlineData("", "_ = typeof(Management.SecretAdministration)")]
     [InlineData("using Alias = System.Collections.Generic.List<Example.Core.Management.SecretAdministration>;", "_ = new Alias()")]
+    [InlineData("using Alias = System.Collections.Generic.List<Example.Core.Management.SecretAdministration>.Enumerator;", "_ = typeof(Alias)")]
     [InlineData("", "_ = new System.Collections.Generic.List<Management.SecretAdministration>()")]
     public async Task A_private_implementation_has_one_finding_regardless_of_spelling(string imports, string statement)
     {
@@ -259,6 +260,89 @@ public sealed class CapabilityBoundaryTests
         Assert.Equal(2, findings.Length);
         Assert.Contains(findings, finding => finding.GetMessage().Contains("Reporting.First"));
         Assert.Contains(findings, finding => finding.GetMessage().Contains("Reporting.Second"));
+    }
+
+    [Fact]
+    public async Task Legacy_endpoint_folders_do_not_merge_unrelated_capabilities()
+    {
+        var findings = await AnalyzeAsync("""
+            namespace Example.Core.Endpoints.Instances.List;
+            internal class Report { public object Run() => typeof(History.Event.ShowEvent); }
+            """, "namespace Example.Core.Endpoints.History.Event; internal class ShowEvent : MinimalEndpoints.ApiEndpointBase { }");
+        AssertFinding(findings, "ELSAARCH002", "ShowEvent");
+    }
+
+    [Fact]
+    public async Task An_explicit_sibling_grant_needs_review_of_the_shared_capability()
+    {
+        var reference = Compile("Example.Foundation", ("Contract.cs", """
+            [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Example.Core")]
+            namespace Example.Foundation.Management;
+            internal class Scope { }
+            """)).ToMetadataReference();
+        var findings = await AnalyzeAsync("""
+            namespace Example.Core.Management;
+            internal class Report { public object Read() => new Example.Foundation.Management.Scope(); }
+            """, reference: reference);
+        AssertFinding(findings, "ELSAARCH004", "Example.Foundation.Management.Scope");
+    }
+
+    [Theory]
+    [InlineData("record.State = 1", "State")]
+    [InlineData("record.Revision++", "Revision")]
+    [InlineData("_ = record.Revision", "Revision")]
+    [InlineData("_ = record with { Acknowledged = true }", "Acknowledged")]
+    [InlineData("record.Revision = record.State", null)]
+    public async Task Only_the_accessor_used_by_the_caller_is_checked(string expression, string? restricted)
+    {
+        var findings = await AnalyzeAsync($$"""
+            namespace Example.Core.Reporting;
+            internal class Report { public void Run(Management.Item record) { {{expression}}; } }
+            """, """
+            namespace Example.Core.Management;
+            public record Item
+            {
+                public int State { get; internal set; }
+                public int Revision { internal get; set; }
+                public bool Acknowledged { get; internal init; }
+            }
+            """);
+        if (restricted is null)
+            Assert.Empty(findings);
+        else
+            AssertFinding(findings, "ELSAARCH001", restricted);
+    }
+
+    [Theory]
+    [InlineData("internal class Report : Management.Job { public Report() : base(1) { } }")]
+    [InlineData("internal class Report() : Management.Job(1);")]
+    public async Task A_base_initializer_cannot_reach_an_internal_constructor(string declaration)
+    {
+        var findings = await AnalyzeAsync($"namespace Example.Core.Reporting; {declaration}",
+            "namespace Example.Core.Management; public class Job { internal Job(int id) { } }");
+        AssertFinding(findings, "ELSAARCH001", "Management.Job");
+    }
+
+    [Fact]
+    public async Task A_registration_factory_cannot_resolve_a_private_service()
+    {
+        var reference = Compile("Microsoft.Extensions.DependencyInjection.Abstractions", ("DI.cs", """
+            namespace Microsoft.Extensions.DependencyInjection;
+            public static class ServiceCollectionServiceExtensions
+            {
+                public static void AddScoped(System.Func<object> factory) { }
+            }
+            """)).ToMetadataReference();
+        var findings = await AnalyzeAsync("""
+            using static Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions;
+            namespace Example.Core.Reporting;
+            internal class Report
+            {
+                public void Run() => AddScoped(() => Resolve<Management.SecretAdministration>());
+                private static T Resolve<T>() => throw new System.NotSupportedException();
+            }
+            """, Management, reference: reference);
+        AssertFinding(findings, "ELSAARCH001", "Management.SecretAdministration");
     }
 
     private static void AssertFinding(ImmutableArray<Diagnostic> findings, string id, string target)
