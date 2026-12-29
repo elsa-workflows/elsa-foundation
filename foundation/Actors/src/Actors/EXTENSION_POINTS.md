@@ -56,9 +56,13 @@ void Send(InstanceRef actor);
 void Listen(Action<InstanceRef> woken);
 ```
 
-Each `IWakeSignal.InProcess()` has its own listeners. A send calls them synchronously.
-Both [PostgreSQL notifications](../../../../engine/src/Persistence/EntityFrameworkCore/PostgresWakeSignal.cs)
-and [node signals](../../../../engine/src/Persistence/Server/NodeSignals.cs) use this for local delivery.
+[`PartitionRuntime`](../../../../engine/src/Elsa.Workflows.Engine/Partitions/PartitionRuntime.cs)
+defaults to `IWakeSignal.InProcess()` from `Elsa.Actors`. Each signal calls its own listeners
+synchronously and reaches only this process. Supply a transport when other processes need the hint.
+For protected root starts, [server hosting](../../../../engine/src/Persistence/Server/ServerHosting.cs)
+uses [node signals](../../../../engine/src/Persistence/Server/NodeSignals.cs) when the reply relay
+supports them and [PostgreSQL notifications](../../../../engine/src/Persistence/EntityFrameworkCore/PostgresWakeSignal.cs)
+otherwise. Both transports use the default signal for local delivery.
 
 ## Implementable contributor interfaces
 
