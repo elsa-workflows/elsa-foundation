@@ -2,7 +2,6 @@ using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Design.Tests.Infrastructure;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
 using Elsa.Workflows.Publishing.Api.Handlers;
-using Elsa.Workflows.Publishing.Api.Requests;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Services;
@@ -166,6 +165,7 @@ public sealed class PublicationActivationTests
     [InlineData(WorkflowActivationStep.Mapping, "definition_unsupported", "activity-unsupported: Node 'compensate': CompensationScope does not run on this host in release 1.")]
     [InlineData(WorkflowActivationStep.ServingCheck, "trigger_conflict", "Definitions 'orders' and 'billing' both start on POST /orders; a route starts one workflow.")]
     [InlineData(WorkflowActivationStep.ProjectionPreparation, "projection_preparation_failed", "Candidate trigger projection could not be prepared.")]
+    [InlineData(WorkflowActivationStep.SlotTransition, "publication_activation_failed", "The slot could not be written.")]
     public async Task A_failed_activation_fails_the_candidate_with_the_code_of_its_step_and_leaves_the_active_publication(WorkflowActivationStep step, string code, string diagnostic)
     {
         await SeedActivePublicationAsync("publication-current");
