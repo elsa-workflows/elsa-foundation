@@ -1,3 +1,4 @@
+using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Configuration;
 using Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities;
 using Elsa.Persistence.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,9 @@ public abstract class EngineDbContext(DbContextOptions options) : DbContext(opti
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasElsaDefaultSchema(this);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(EngineDbContext).Assembly);
+        modelBuilder.ApplyConfiguration(new StoreVersionConfiguration());
+        ActorMappings.Apply(modelBuilder);
+        WorkflowMappings.Apply(modelBuilder);
         modelBuilder.MapSchemaFinalization(EngineEfModule.HistoryModuleName);
         modelBuilder.HasDbFunction(() => ByteCount("")).HasName("octet_length").IsBuiltIn();
         ConfigureProvider(modelBuilder);
@@ -39,9 +42,8 @@ public abstract class EngineDbContext(DbContextOptions options) : DbContext(opti
     protected static void NumberRows(ModelBuilder modelBuilder, string strategyAnnotation, string columnType)
     {
         modelBuilder.Model.RemoveAnnotation(strategyAnnotation);
-        PropertyBuilder[] numbers = [modelBuilder.Entity<MessageEntity>().Property(x => x.Seq),
-            modelBuilder.Entity<EventPublicationEntity>().Property(x => x.Ordinal), modelBuilder.Entity<EventStartTargetEntity>().Property(x => x.Ordinal)];
-        foreach (var number in numbers) number.HasColumnType(columnType).Metadata.RemoveAnnotation(strategyAnnotation);
+        ActorMappings.NumberMessages(modelBuilder, strategyAnnotation, columnType);
+        WorkflowMappings.NumberEvents(modelBuilder, strategyAnnotation, columnType);
     }
 
     /// <summary>Adds the table through which nodes reach each other, on a database that can't notify its clients.</summary>
