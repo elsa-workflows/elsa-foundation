@@ -180,6 +180,17 @@ The worker still invokes the same versioned tooling protocol. When a published p
 persistence assembly in its dependency file, the worker addresses that host's own entry point using its original
 namespace. A closure carrying both identities is refused before module discovery.
 
+## Amended — 2026-12-29: the token store is an EF module of the tool
+
+The host-owned OpenIddict token store is declared as the EF module `Identity.OpenIddict`. It follows the host's migration
+policy and `dotnet elsa persistence` finds it like any other module. Its own `AutoMigrate` setting is gone.
+
+Reason: the store migrated itself whatever the policy said, so a Production host needed an account that may create tables,
+and a pipeline could not prepare the store with the tool.
+
+Its tables stay in the schema `Identity`. The migrations name that schema, so the declaration carries it as `FixedSchema`,
+which wins over the host's schema and `--schema`.
+
 ## Context
 
 Inventory snapshot: `main` at `43d88cef44844e9f0153f222656189bc929abeb1`.

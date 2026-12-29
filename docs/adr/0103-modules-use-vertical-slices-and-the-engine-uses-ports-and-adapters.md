@@ -53,11 +53,12 @@ tests. [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md) gives 
 
 ### Ports and adapters for the engine
 
-Group code by concern where operations advance the same state machine. In `Elsa.Workflows.Engine`
-keep ownership, inbox, turns, waits, timers, jobs, journal and commit rules together across start,
-resume, cancel and timeout. Keep the execution model free of I/O. Group the corresponding storage
-adapters by provider behind [one contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md).
-This boundary follows execution semantics into [Actors](0105-actor-foundation-is-independent-of-the-workflow-engine.md).
+Group code by concern where operations advance the same state machine. Follow the
+[ownership split between Actor Foundation and the Workflow Engine](0105-actor-foundation-is-independent-of-the-workflow-engine.md#the-engine-depends-on-actors).
+Actor Foundation owns fencing, inbox delivery, timers, jobs and journal order. The Workflow Engine
+owns workflow state transitions, waits and playback. Keep each shared rule with its owner across
+start, resume, cancel and timeout. Keep the execution model free of I/O. Group the corresponding
+storage adapters by provider behind [one contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md).
 Every area, including these internals, is in scope for naming, readability, dependency, duplication and test review.
 
 Apply that distinction within `engine/src/Runtime`.
@@ -82,10 +83,10 @@ it runs without ASP.NET Core. Cover startup, persistence, restart, resume and sh
 ## How it is applied
 
 1. Remove dead paths after checking real consumers and distinct regression coverage.
-2. Move the ASP.NET authorization requirements out of Identity Core. Integrate the architecture and
-   stored-contract checks before completing Secrets as the first production reference. Verify
-   embedded and HTTP use, replacement, denial, persistence failures,
-   isolation, package dependencies and affected clients on integrated main.
+2. Keep ASP.NET authorization requirements in the Identity web integration. Verify Identity Core
+   without ASP.NET Core and integrate the architecture and stored-data checks before completing Secrets
+   as the first production reference. On integrated main, verify embedded and HTTP use, replacement,
+   denial, persistence failures, isolation, package dependencies and affected clients.
 3. After the reference passes, independent modules may move concurrently. Identify paths, public
    contracts, generated artifacts and affected consumers first. Serialize overlapping edits and
    changes to a contract on which another migration relies. Coordinate shared verification.
@@ -94,10 +95,12 @@ it runs without ASP.NET Core. Cover startup, persistence, restart, resume and sh
 5. Use separate pull requests for mechanical moves, deliberate behavior changes and data transitions.
    A move or rename that changes stored content is a data transition. For example, a secret property
    can supply a stored JSON key and a namespace can supply a CLR type alias. Compare persisted JSON
-   keys and enum values, type aliases, activity identifiers and executable hashes before moving code.
-   A clean schema check alone proves none of these. Keep stable names explicit or review the transition
-   with the affected fixtures and migration, upcast or pre-stable regeneration evidence under the
-   [serialization rules](../serialization.md#json-rules). The [schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40)
+   keys and enum values, type aliases, activity identifiers, executable hashes and the class names
+   of compiled workflow nodes and bindings saved with a run. A clean schema check alone proves
+   none of these. Keep stable names explicit or review the transition with the affected fixtures
+   and migration, upcast or pre-stable regeneration evidence. Follow
+   [Changing what is stored](../serialization.md#changing-what-is-stored) for the comparison and
+   the change note required by CI. The [schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40)
    remains the default. Obtain release-owner approval before implementing an exception.
    Update callers together with any deliberate contract break. Avoid temporary forwarding layers.
 

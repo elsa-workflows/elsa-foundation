@@ -39,6 +39,18 @@ internal sealed class SettleWithoutTurn(Message? @operator) : TurnCommand
     public Message? Operator { get; } = @operator;
 }
 
+/// <summary>
+/// Parks an actor whose turn failed: the actor stops with its fault, and the messages of that turn stay with it until an
+/// operator decides. A message that reaches a parked actor, and a retry that fails again, park it once more with those messages.
+/// </summary>
+/// <param name="inputs">The kept messages as they were delivered.</param>
+/// <param name="inMemoryStart">Set when the actor was started in memory and no row of it is written yet: what this commit writes in its place.</param>
+internal sealed class ParkActor(IReadOnlyList<Message> inputs, InlineParkWitness? inMemoryStart) : TurnCommand
+{
+    public IReadOnlyList<Message> Inputs { get; } = inputs;
+    public InlineParkWitness? InMemoryStart { get; } = inMemoryStart;
+}
+
 /// <summary>Saves the result of a background job that ended while its actor is parked. The actor itself does not change.</summary>
 internal sealed class SaveParkedJobResult(ParkedRootJobCompletion result) : TurnCommand
 {

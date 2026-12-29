@@ -25,6 +25,8 @@ namespace Elsa.Architecture.Tests;
 /// <c>BindAsync&lt;T&gt;</c> executes and populates the binder cache, and then requires the context
 /// to collect. The endpoint shape is deliberately a bodyless GET with no Accepts: it passes the
 /// OpenAPI lifetime validator cleanly, so a failure here points squarely at framework internals.
+/// No test in this project may use <c>Assert.Equivalent</c>: its first call in a process keeps every assembly loaded at
+/// that moment for good, and so roots a module that a test running beside it has loaded.
 /// </remarks>
 public sealed class BinderCacheCollectibilityTests
 {

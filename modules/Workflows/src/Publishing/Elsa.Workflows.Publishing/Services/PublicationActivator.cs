@@ -325,7 +325,8 @@ public sealed class PublicationActivator(
 
     /// <summary>
     /// Closes the candidates of a publish that stopped halfway. The switch refuses a candidate that expects an older
-    /// revision than the slot has, so none of them can serve anymore. One that did serve has a reference that says so.
+    /// revision than the slot has, so none of them can serve anymore. One that did serve has a reference that says so. One whose
+    /// reference is live is in the middle of a switch: the in-memory one makes it live before it knows who wins the slot.
     /// </summary>
     private async ValueTask CloseInterruptedCandidatesAsync(WorkflowActivationSlot slot, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -334,7 +335,10 @@ public sealed class PublicationActivator(
                                          candidate.ExpectedSlotRevision < slot.Revision &&
                                          !StringComparer.Ordinal.Equals(candidate.PublicationId, slot.ActiveActivationId)))
         {
-            if (await FindReferenceAsync(candidate, cancellationToken) is null or { DeletedReason: WorkflowActivationSwitchRules.NotServingRetireReason })
+            var reference = await FindReferenceAsync(candidate, cancellationToken);
+            if (reference is { DeletedAt: null })
+                continue;
+            if (reference is null or { DeletedReason: WorkflowActivationSwitchRules.NotServingRetireReason })
                 await FailCandidateAsync(
                     candidate,
                     new(PublicationFailureCodes.PublicationInterrupted, "The publish stopped before it was activated, and the slot has moved on since."),
