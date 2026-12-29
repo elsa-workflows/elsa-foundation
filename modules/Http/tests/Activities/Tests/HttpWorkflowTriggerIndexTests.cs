@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Elsa.Activities.Http.Receiving;
 using Elsa.Activities.Http.Routing;
+using Elsa.Activities.Http.StandaloneTriggers;
+using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Xunit;
 
@@ -115,6 +117,20 @@ public sealed class HttpWorkflowTriggerIndexTests
         var result = _routes.Check([With(open, nameof(HttpEndpoint.Policy), "clerks")], [open]);
 
         Assert.Equal("http.route.conflict", Assert.Single(result.Refusals).Code);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_waiting_endpoint_keeps_a_host_without_request_waits_from_a_standalone_request(bool starts)
+    {
+        var endpoint = Candidate("orders", JsonSerializer.SerializeToElement("orders"), true, starts);
+        var check = _routes.Check([endpoint], []);
+        await _routes.ApplyAsync([starts ? endpoint with { Start = check.Starts["entry"], ServedStart = "served" } : endpoint], 1);
+        var request = new RuntimeIngressWaitCandidate("http", "route-match",
+            JsonSerializer.SerializeToElement(new { method = "GET", path = "orders" }), new Dictionary<string, string>());
+
+        Assert.Equal(starts, new HttpPreparedRequestTransport(_routes).QualifiesAcceptedRoute(request, requireIndependentTarget: true));
     }
 
     private static ServedTrigger Candidate(string id, string[] methods) =>

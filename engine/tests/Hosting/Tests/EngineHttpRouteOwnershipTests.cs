@@ -44,7 +44,7 @@ public sealed class EngineHttpRouteOwnershipTests
         Assert.Equal(WorkflowActivationStep.ServingCheck, published.FailedStep);
         Assert.StartsWith("A standalone trigger already serves POST /orders/{number}.", published.Diagnostic, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Accepted, await host.PostAsync("orders/7", role: null));
-        await host.PublishAsync(StartsOn("orders/{number}", method: "PUT"));
+        await host.PublishAsync(StartsOn("orders/{number}", version: "2", method: "PUT"));
     }
 
     private static async Task CheckWorkflowFirstAsync(bool server)
@@ -78,6 +78,25 @@ public sealed class EngineHttpRouteOwnershipTests
 
         await host.UnpublishAsync(moved);
         await host.EnableTriggerAsync("purchases", "purchases", Target);
+    }
+
+    [Theory]
+    [InlineData("orders/new", "orders/{id}", "orders/new", true)]
+    [InlineData("orders/new", "orders/{id}", "orders/7", false)]
+    [InlineData("orders/{id}", "orders/special", "orders/special", false)]
+    [InlineData("orders/{id}", "orders/special", "orders/7", true)]
+    [InlineData("orders/{id}", "orders/{id?}", "orders/7", true)]
+    [InlineData("orders/{id}", "{*rest}", "orders/7", true)]
+    [InlineData("{group}/{id}", "orders/{*rest}", "orders/7", false)]
+    public async Task The_more_specific_route_takes_a_request_that_two_owners_match(string trigger, string workflow, string path, bool triggerTakesIt)
+    {
+        await using var stores = await EngineTestStores.CreateAsync(server: false, CancellationToken.None);
+        await using var host = await EngineHttpHost.StartAsync(stores);
+        await host.PublishAsync(Target);
+        await host.EnableTriggerAsync("trigger", trigger, Target);
+        await host.PublishAsync(StartsOn(workflow));
+
+        Assert.Equal(triggerTakesIt, await host.PostToTriggerAsync(path));
     }
 
     [Theory]

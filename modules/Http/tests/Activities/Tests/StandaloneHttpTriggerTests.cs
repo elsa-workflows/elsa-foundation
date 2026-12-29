@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Elsa.Activities.Http.Receiving;
+using Elsa.Activities.Http.Routing;
 using Elsa.Activities.Http.Responding;
 using Elsa.Activities.Http.StandaloneTriggers;
 using Elsa.Http.Content;
@@ -337,9 +338,10 @@ public sealed class StandaloneHttpTriggerTests
             SourceContext = new HttpTriggerSourceContext(new HttpContextAccessor { HttpContext = Http }, accessor,
                 reservationPolicies: Enumerable.Repeat(Assert.Single(services.GetServices<IIngressReservationPolicy>()), policyCount));
             Port.ReadContext = () => SourceContext.GetAsync();
-            middleware = new(new OrdersRoute(), accessor,
+            var authorization = services.GetRequiredService<HttpEndpointAuthorization>();
+            middleware = new(new OrdersRoute(), new HttpWorkflowTriggerIndex(new RuntimeTriggerCapabilities(true), authorization), accessor,
                 Microsoft.Extensions.Options.Options.Create(new HttpEndpointOptions { MaxRequestBodyBytes = maxBytes, SyncRequestTimeout = timeout ?? TimeSpan.FromSeconds(3) }),
-                SourceContext, NullLogger<StandaloneHttpTriggerMiddleware>.Instance, services.GetRequiredService<HttpEndpointAuthorization>(), Reader, Port, Observer,
+                SourceContext, NullLogger<StandaloneHttpTriggerMiddleware>.Instance, authorization, Reader, Port, Observer,
                 bodyParser: new HttpRequestBodyParser(), scopes: services.GetRequiredService<IPersistenceOperationScopeFactory>(), deliveryStore: Port);
         }
         internal Task InvokeAsync() => middleware.InvokeAsync(Http, _ => throw new InvalidOperationException("The reserved source must own the request."));

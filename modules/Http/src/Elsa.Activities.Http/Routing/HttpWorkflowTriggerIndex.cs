@@ -75,14 +75,21 @@ internal sealed class HttpWorkflowTriggerIndex(RuntimeTriggerCapabilities capabi
         return ValueTask.CompletedTask;
     }
 
-    internal HttpWorkflowMatch? Match(string method, string path)
+    internal HttpWorkflowMatch? Match(string method, string path) => Match(method, path, _ => true);
+
+    /// <summary>The start that would take the request, if no more specific wait did.</summary>
+    internal HttpWorkflowMatch? MatchStart(string method, string path) => Match(method, path, route => route.StartsRun);
+
+    internal HttpWorkflowMatch? MatchWait(string method, string path) => Match(method, path, route => !route.StartsRun);
+
+    private HttpWorkflowMatch? Match(string method, string path, Func<HttpWorkflowRoute, bool> selects)
     {
         var segments = path.Trim().Trim('/') is { Length: > 0 } trimmed
             ? trimmed.Split('/').Select(Uri.UnescapeDataString).ToArray()
             : [];
         var verb = method.ToUpperInvariant();
         foreach (var route in Volatile.Read(ref _snapshot).Routes)
-            if (route.Methods.Contains(verb) && TryMatch(route.Template, segments, out var values))
+            if (selects(route) && route.Methods.Contains(verb) && TryMatch(route.Template, segments, out var values))
                 return new(route, verb, values);
         return null;
     }
