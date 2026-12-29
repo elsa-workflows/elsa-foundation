@@ -3814,8 +3814,9 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 }
 
 .wf-dictionary-editor.expanded {
+  display: flex;
   height: 100%;
-  grid-template-rows: auto minmax(0, 1fr);
+  flex-direction: column;
 }
 
 .wf-dictionary-table-panel,
@@ -3829,6 +3830,7 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 
 .wf-dictionary-editor.expanded .wf-dictionary-table-panel,
 .wf-dictionary-editor.expanded .wf-dictionary-json-panel {
+  flex: 1;
   overflow: auto;
 }
 
@@ -3837,6 +3839,19 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   overflow: hidden;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);
+  background: var(--wf-panel-muted);
+}
+
+/* The entries scroll, so the filter, the column names and "Add entry" stay in place. */
+.wf-dictionary-editor.expanded .wf-dictionary-table {
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+.wf-dictionary-editor.expanded .wf-dictionary-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
   background: var(--wf-panel-muted);
 }
 
@@ -3929,6 +3944,11 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
   padding: 9px;
 }
 
+.wf-dictionary-tab-guard > p {
+  margin: 0;
+  font-size: var(--studio-body-size);
+}
+
 .wf-dictionary-complex-summary {
   display: grid;
   gap: 2px;
@@ -3954,6 +3974,7 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 
 .wf-dictionary-complex-toggle {
   display: grid;
+  justify-content: start;
   gap: 2px;
   border: 1px solid var(--wf-border);
   border-radius: var(--wf-radius);

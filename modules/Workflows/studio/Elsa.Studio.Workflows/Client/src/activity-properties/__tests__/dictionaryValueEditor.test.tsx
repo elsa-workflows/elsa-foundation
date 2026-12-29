@@ -33,17 +33,19 @@ afterEach(() => {
 });
 
 describe("DictionaryValueEditor", () => {
-  it("shows no error on a new row until the author leaves it with a value but no key", () => {
+  it("shows no error on a new row until the author leaves it with a value but no key", async () => {
     const onChange = vi.fn();
-    renderEditor({ value: {}, onChange });
+    renderEditor({ value: {}, variant: "expanded", onChange });
 
     click(button("Add entry"));
-
-    keyInputs()[0].focus();
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+    expect(document.activeElement).toBe(keyInputs()[0]);
     fill(valueInputs()[0], "text/plain");
     expect(keyInputs()[0].hasAttribute("aria-invalid")).toBe(false);
 
-    flushSync(() => button("Add entry").focus());
+    keyInputs()[0].blur();
+    expect(keyInputs()[0].hasAttribute("aria-invalid")).toBe(false);
+    click(tab("JSON"));
     expect(keyInputs()[0].getAttribute("aria-invalid")).toBe("true");
     expect(container.querySelector("[role='status']")?.textContent).toContain("Headers are not saved");
     expect(onChange).not.toHaveBeenCalled();
@@ -58,6 +60,47 @@ describe("DictionaryValueEditor", () => {
 
     expect(onChange).toHaveBeenLastCalledWith({ Accept: "application/json" });
     expect(container.querySelector("[aria-invalid='true']")).toBeNull();
+  });
+
+  it.each([["System.Int32", 0], ["System.String", ""]])("keeps a saved %s entry when its key is cleared", (valueTypeName, value) => {
+    const onChange = vi.fn();
+    renderEditor({ value: { a: value, b: value }, valueTypeName, onChange });
+
+    fill(keyInputs()[0], "");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(keyInputs()[0].getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("holds back every change while one value has invalid JSON, until that row is removed", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { payload: { count: 1 }, other: { count: 2 } }, valueTypeName: "Company.Payload", variant: "expanded", onChange });
+    click(button("Edit value JSON"));
+    fill(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Value 1 JSON']")!, "not json");
+    fill(keyInputs()[1], "renamed");
+    expect(onChange).not.toHaveBeenCalled();
+
+    click(container.querySelector<HTMLButtonElement>("button[aria-label='Remove payload']")!);
+
+    expect(onChange).toHaveBeenLastCalledWith({ renamed: { count: 2 } });
+    expect(tab("Table").textContent).toBe("Table");
+  });
+
+  it("edits a text value of an unknown type as text", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { a: "Red" }, valueTypeName: "Contoso.Color", onChange });
+
+    fill(valueInputs()[0], "Blue");
+
+    expect(onChange).toHaveBeenLastCalledWith({ a: "Blue" });
+  });
+
+  it("describes a value input by its error", () => {
+    renderEditor({ value: { a: 5 } });
+
+    const description = document.getElementById(valueInputs()[0].getAttribute("aria-describedby")!);
+    expect(description?.textContent).toBe("Value must be a string.");
+    expect(valueInputs()[0].getAttribute("aria-invalid")).toBe("true");
   });
 
   it("edits an object as JSON instead of overwriting it through the text fallback", () => {

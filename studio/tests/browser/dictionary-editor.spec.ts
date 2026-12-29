@@ -63,11 +63,16 @@ test("a key and its value stand on one line, and an error appears only after the
 
   await value.fill("orphan");
   await expect(dialog.getByText("Key cannot be blank.")).toHaveCount(0);
-  await dialog.getByRole("searchbox").focus();
+  await dialog.getByRole("button", { name: /Add entry/ }).click();
+  await expect(dialog.getByRole("textbox", { name: "Header name 8" })).toBeFocused();
   await expect(dialog.getByText("Key cannot be blank.")).toBeVisible();
   await expect(dialog.getByRole("tab", { name: "Table (1 error)" })).toBeVisible();
   await expect(key).toHaveAccessibleDescription("Key cannot be blank.");
   expect((await key.boundingBox())!.y).toBe((await value.boundingBox())!.y);
+
+  await dialog.getByRole("tab", { name: "JSON" }).click();
+  await dialog.getByRole("button", { name: "Discard draft" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Headers dictionary JSON" })).toBeVisible();
 });
 
 test("dictionary rows stack in a narrow inspector", async ({ page }) => {

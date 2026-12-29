@@ -1490,7 +1490,9 @@ describe("activity property organization", () => {
     flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-actions button[data-dictionary-add]")!.click());
     await nextFrame();
     changeTextInput(container.querySelector<HTMLInputElement>(".wf-dictionary-cell.value input")!, "text/plain");
-    flushSync(() => container.querySelector<HTMLButtonElement>(".wf-dictionary-open-expanded")!.focus());
+    await nextFrame();
+    (document.activeElement as HTMLElement).blur();
+    flushSync(() => container.click());
     await nextFrame();
 
     const trigger = disclosure.querySelector<HTMLButtonElement>(".studio-disclosure-fold-trigger")!;
