@@ -31,6 +31,7 @@
 
 1. An unchanged legacy finding stays out of the change report. A new violation alongside it is reported exactly once.
 2. A rename that preserves a valid location passes. Moving into an invalid location or leaving the old namespace produces a current-path finding. Deletion produces no new finding.
+3. Moving an unchanged violation to another project carries the finding to the new owner in the full inventory. A newly forbidden dependency at the destination is reported in the change. Copying a file cannot transfer the original exemption to a second copy.
 
 ### User Story 3 - Check who may call an operation (Priority: P3)
 
@@ -45,7 +46,7 @@
 
 ### Edge Cases
 
-Test nested projects, explicit root namespaces, multiple types in one file, fresh files in legacy folders, moves between projects and references obscured by aliases. A path outside the module layout rule remains subject to dependency checks. Shared runtime transitions may stay together. An ambiguous ownership decision goes to review with the affected paths.
+Test nested projects, explicit root namespaces, multiple types in one file, fresh files in legacy folders, moves between projects and references obscured by aliases. A path outside the module layout rule remains subject to dependency checks. Shared execution concerns such as turns and ownership may stay together in the engine, Actors and Runtime Graph. Project-wide Models and Contracts folders remain findings there. Existing examples appear in the full review. Introducing one fails the change. An ambiguous ownership decision goes to review with the affected paths.
 
 ## Requirements
 
@@ -53,7 +54,7 @@ Test nested projects, explicit root namespaces, multiple types in one file, fres
 
 - **FR-001** Use the nearest owning project and the capability path, including tests and an optional HTTP entry point. Never require a directory for every method or rely on an endpoint to identify a capability.
 - **FR-002** Distinguish a technical group spanning a project from a group inside one capability. Allow the latter. Leave the judgment about a capability’s size to review.
-- **FR-003** Compare each rule, subject and owner separately. Report new or worsened findings, suppress only identical pre-existing findings in change mode and expose every current finding to inventory mode.
+- **FR-003** Match findings by rule, mapped symbol and offending value across project moves and splits. An owner change alone preserves an existing finding. Re-evaluate the destination and report new or worsened violations in change mode. Expose all current findings in inventory mode.
 - **FR-004** Reject cross-layer dependencies and references to other capabilities’ private code or endpoints. Allow supported services and ordinary defaults. Keep existing provider and top-level dependency restrictions.
 - **FR-005** Report standalone generic operation names and unwarranted service abstractions. Accept documented extension boundaries and proven protected services. Preserve external mirrors and stable contract identities.
 - **FR-006** Identify the rule, subject, path, evidence and corrective action. Surface unresolved ownership and incomplete analysis explicitly. Do not assign success to files that could not be examined.

@@ -6,11 +6,13 @@
 
 A contributor can place an operation and its tests without copying a project-wide technical hierarchy. A reviewer can identify the exact new boundary violation even in a module that has older violations.
 
-Resolve each tracked file against its nearest project and declared root namespace in each revision. Compute current findings before comparing the two sets. Map moves explicitly. A preserved finding requires the same rule and equivalent ownership, symbol and offending value. A different namespace mismatch at the same path is new. Check current violations inside old groups individually.
+Resolve each tracked file against its nearest project and declared root namespace in each revision. Compute current findings before comparing the two sets. Map moves explicitly. After mapping each moved declaration, match on rule, corresponding symbol and offending value. Record the current owning project for reporting. Recompute the destination rules, including dependency direction, privacy and namespace. A project split cannot suppress a newly forbidden reference. A different namespace mismatch at the same path is new. Check current violations inside old groups individually.
 
 Keep path and namespace checks in `tools/ci/module_layout.py`. Extend the existing architecture analyzer for cross-capability references where spelling alone loses information. Use declared symbol, accessibility, owning assembly and capability. Public endpoints remain transport entry points. Same-assembly internal access does not make an implementation a supported contract. Use an explicit supported boundary when visibility alone is ambiguous. Surface ambiguous cases for review.
 
 Replace obsolete Core shape restrictions only alongside passing positive and negative fixtures. Keep existing project and provider prohibitions. The embedding suite owns framework and transitive package checks. Consume its verified protected-interface evidence or a bounded fixture until the integration exists. Never treat a partial keyword, generated filename or marker alone as proof.
+
+Use positive fixtures for `engine/src/Elsa.Workflows.Engine/Turns`, `foundation/Actors/src/Actors/Ownership` and graph continuation logic organized by concern. Include the project-root `Models` and `Contracts` in `engine/src/Runtime/Graph` as pre-existing findings. Changing shared execution semantics is outside the layout check.
 
 ## Technical Context
 

@@ -13,13 +13,13 @@
 ## Phase 3: User Story 1 - Find related behavior
 
 - [ ] T003 [US1] Add table-driven flat, nested operation, local group, root technical bucket and nearest-project cases in `tools/ci/test_module_layout.py` (FR-001–002).
-- [ ] T004 [US1] Implement project-relative folder and namespace classification in `tools/ci/module_layout.py`. Keep the shared execution boundary intact.
+- [ ] T004 [US1] Implement project-relative folder and namespace classification in `tools/ci/module_layout.py`. Test Turns and actor Ownership as valid concerns. Report Graph root Models and Contracts in the full inventory and newly introduced equivalents in change mode.
 
 **Independent check** Compare the same operation in a flat folder, a local group and a project-wide technical folder. All accepted placements pass and each deliberately forbidden placement identifies the correct project and path.
 
 ## Phase 4: User Story 2 - Isolate each regression
 
-- [ ] T005 [US2] Exercise unchanged debt, fresh files, modified violations, namespace-only changes, moves and deletions in `tools/ci/test_module_layout.py` (FR-003, FR-006).
+- [ ] T005 [US2] Exercise unchanged debt, fresh files, modified violations, namespace-only changes, cross-project moves, splits, copies and deletions in `tools/ci/test_module_layout.py` (FR-003, FR-006).
 - [ ] T006 [US2] Replace whole-module skipping in `tools/ci/module_layout.py` with individual findings in change and full modes. Test unreadable input and reproducible ordering.
 
 **Independent check** Seed a pre-existing root group and add a separate namespace mismatch. Repeat on a move and a deletion. All seeded new violations remain visible with or without a historical violation in the same module. Only the full review lists the unchanged one.
