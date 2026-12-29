@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { untilNextUndoStep } from "../workflowEditor";
 import type { ActivityNode } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
 
 for (const placement of ["root", "nested"] as const) {
@@ -20,6 +21,7 @@ for (const placement of ["root", "nested"] as const) {
     await expect(designer.getByLabel("Sequence canvas", { exact: true })).toBeVisible();
     await expect(designer.getByRole("button", { name: "While / Body", exact: true })).toBeVisible();
     await expect(designer.locator("[data-graph-node-id]")).toHaveCount(0);
+    await untilNextUndoStep(page);
     await designer.getByRole("button", { name: "Add the first step", exact: true }).click();
     await page.getByRole("option", { name: /Write Line/ }).click();
     await expect(designer.locator(".wf-sequence-step")).toHaveCount(1);

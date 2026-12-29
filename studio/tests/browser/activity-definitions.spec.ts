@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { activityEditorViews, chooseActivityCommand, expectSaved, openContractMember, reviewPublication } from "../workflowEditor";
+import { activityEditorViews, chooseActivityCommand, expectSaved, openContractMember, reviewPublication, untilNextUndoStep } from "../workflowEditor";
 
 for (const theme of ["light", "dark"]) {
   for (const width of [1440, 390]) {
@@ -1759,6 +1759,7 @@ test("steps are deleted from the canvas and the inspector, and come back with un
   await selectSequenceStep(page, "Delay");
   await page.getByRole("button", { name: "Delete Delay", exact: true }).press("Enter");
   await expect(steps).toHaveCount(1);
+  await untilNextUndoStep(page);
   await selectSequenceStep(page, "Write line");
   await chooseActivityCommand(page, "Delete");
   await expect(steps).toHaveCount(0);
