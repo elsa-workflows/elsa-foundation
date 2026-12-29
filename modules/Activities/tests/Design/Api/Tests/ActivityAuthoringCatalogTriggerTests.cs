@@ -17,7 +17,7 @@ public sealed class ActivityAuthoringCatalogTriggerTests
         var registration = new ActivityDescriptor(key, version.Version, ActivityKind.Waiting, [], [], ["Done"], [], null,
             isTrigger, SideEffectProfile.ReplaySafe, false, false, null, new("Registered start"));
         var registry = new ActivityRegistry([new ActivityRegistration(registration,
-            _ => throw new InvalidOperationException("Catalog reads never create activities."))]);
+            (_, _) => throw new InvalidOperationException("Catalog reads never create activities."))]);
 
         var view = await CatalogReaderFixture.ListAsync([definition], [version], activityRegistry: registry);
 

@@ -108,7 +108,8 @@ properties were inputs and outputs.* An activity class needs no attributes. They
 assembly's name and its class name: `Acme.SendInvoice` for `SendInvoice` in `Acme.Billing.dll`. Every built-in activity declares
 its key. Two classes with the same key are versions of one activity only when both declare it; otherwise they are refused.
 
-- A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. The
+- A key is `{Owner}.{Name}` in Pascal case, compared ordinally: `Elsa.HttpEndpoint`, `Acme.SendInvoice`. A group can stand
+  between them, for activities that belong together: `Acme.Orders.CreateInvoice` (*amended 2026-12-29, owner decision*). The
   owner prefix `Elsa.` is reserved for packages of this organization.
 - A key never contains a CLR namespace. A declared key does not change when the class moves or is renamed, so a class that is
   renamed after workflows use it declares its old key. The same holds for the key of an input or an output.
@@ -230,9 +231,23 @@ Primitives registers Event, PublishEvent, WriteLine, WriteLines, Fault, Inline a
 DispatchWorkflow, RunJavaScript, EvaluateDecision and CreateUserTask register from their modules. No package of the
 kernel references an activity package, and an architecture test holds that.
 
-**Activity sources.** A module whose activities are data registers an `IActivitySource`, which returns
-registrations on demand. Provider-published agents use it. A source's registrations are equal to a class's in
-every reader.
+**Activity sources.** A module whose activities are data, such as the operations of an imported API, registers an
+`IActivitySource`, which returns their registrations. No activity needs a class of its own: the factory receives the
+input values, and one implementation can serve all of them.
+
+```csharp
+public IEnumerable<ActivityRegistration> Activities() => operations.Select(operation =>
+    new ActivityRegistration(operation.Describe(), (services, inputs) =>
+        new CallOperation(services.GetRequiredService<HttpClient>(), operation, inputs)));
+```
+
+- The descriptor is all that readers know about such an activity. The toolbox, publication, the result shape in Studio
+  and the engine read it as they read the descriptor of a class, and the feature of the source is the activity's feature.
+- `ActivityInputs` follows the input rules of a class: the same conversion, treatment of null, warnings, secrets,
+  connections and fault codes. A test runs each rule against both. A resumed activity gets the inputs of its first call.
+- Inputs have the built-in types or `Any`. Another .NET type, a converter on a property and children need a class.
+- A source reads what the host already has, never the network, and its activities stay the same while the host runs. Every
+  service scope that resolves the registry reads it, so it keeps what it parsed. An activity whose descriptor changed needs a new version.
 
 **Availability (absorbs #6757).** A registration can say that its activity does not run on this host, with a
 reason an author can act on:
@@ -471,8 +486,9 @@ structural protocol (`IRuntimeStructuralActivity` and its companions in `Elsa.Wo
 | `ActivityInputAttribute.WorkflowReference` (new member) | Marks an input that names a workflow the activity may start, so publication and test runs pin it for any activity. |
 | `WaitsOnTimerOnlyAttribute` | The first-burst trait of section 2, in words that say what it promises. |
 | `ActivityDescriptor`: `Type`, `Version`, `Kind` (leaf, composite, waiting), `Inputs`, `Outputs`, `Outcomes`, `Slots`, `Structure` (kind and schema version), `IsTrigger`, `SideEffects`, `EffectFree`, `WaitsOnTimerOnly`, `Background`, `Presentation` (name, category, description, icon) | The one description of an activity that the toolbox, publication and the kernel read. Its members are what those three read today from attributes, the catalog and marker types. |
-| `ActivityRegistration`: `Descriptor`, `Create(IServiceProvider)`, `Unavailable` (reason or null), `KeyPrefix` (or null), optional `BeforeExecution` and `UsesInvocationIdentity` | One registered activity: what it is, how to make one, whether this host runs it, and which keys it may use. |
+| `ActivityRegistration`: `Descriptor`, `Create(IServiceProvider, ActivityInputs?)`, `ProvidedBy` (the class or the source), `Unavailable` (reason or null), `KeyPrefix` (or null), optional `BeforeExecution` and `UsesInvocationIdentity` | One registered activity: what it is, how to make one, whether this host runs it, and which keys it may use. |
 | `IActivityRegistry`: `All`, `Find(type, version)` | The single resolver. Two members because readers either list or resolve a pin. |
+| `ActivityInputs`: `Values`, `Get<T>(key)` | The input values that the factory of an activity without a class receives. |
 | `IActivitySource`: `Activities()` | Lets a module register activities that are data. One member. Named apart from the design catalog's existing `IActivityProvider`. |
 | `AddActivity<T>(configure)` with `UnavailableWhen(reason)` and `UsesKeys(prefix)`; `AddActivitySource<T>()`; `AddActivityKeys(prefix, allowsTestDelivery, tracksResumption)`; `AddJob<TArguments, TResult, THandler>(type, retry)`; `AddTriggerIndex<T>()` | The registration calls. One per thing a module can contribute. |
 | `ActivityExecutionContext`: `RunId`, `ActivityId`, `IterationPath`, `Attempt`, `EffectKey`, `CancellationToken` | What a callback may know about where it runs. Services come through the constructor, so the context names none. `Http`, `Scripts` and `Decisions` are removed from it. |

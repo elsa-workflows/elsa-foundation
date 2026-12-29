@@ -238,6 +238,7 @@ static Elsa.Primitives.Models.DeclaredJsonShapeExtensions.CanFill(this Elsa.Prim
 static Elsa.Primitives.Models.Result.Failure<T>(System.Exception! exception) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.Result.Success<T>(T value) -> Elsa.Primitives.Models.Result<T>!
 static Elsa.Primitives.Models.TypeAliasConvention.CanonicalAlias(System.Type! type) -> string!
+static Elsa.Primitives.Models.TypeAliasConvention.FindBuiltInType(string! alias) -> System.Type?
 static Elsa.Primitives.Models.TypeAliasConvention.IsAny(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.IsDynamicKind(string? alias) -> bool
 static Elsa.Primitives.Models.TypeAliasConvention.IsJson(string? alias) -> bool

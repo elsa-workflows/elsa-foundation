@@ -36,6 +36,16 @@ public sealed class AddElsaTests : IDisposable
     }
 
     [Fact]
+    public async Task Activities_from_a_source_need_no_class_each()
+    {
+        await using var app = await StartAsync(elsa => elsa.AddActivitySource<Calculations>().AddWorkflow<CalculationWorkflow>());
+
+        var result = await app.Runner.RunAsync<CalculationWorkflow, OrderRequest, int>(new("A-1", 3), cancellationToken: Token);
+
+        Assert.Equal((WorkflowRunStatus.Completed, 70), (result.Status, result.Output));
+    }
+
+    [Fact]
     public async Task A_request_can_have_properties_of_types_that_no_activity_takes()
     {
         var request = new ShipmentRequest(new("Utrecht"), Shipping.Express, Fallback: null, [new("Breda")], [Shipping.Standard]);
