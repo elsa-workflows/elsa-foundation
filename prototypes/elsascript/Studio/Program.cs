@@ -46,35 +46,7 @@ return 0;
 
 async Task ServeAsync(IServiceScopeFactory? factory, IServiceScopeFactory? drafts)
 {
-    var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
-    builder.WebHost.UseStaticWebAssets();
-    builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
-    builder.Configuration["Studio:Auth:Enabled"] = "false";
-    builder.Configuration["Studio:HostId"] = "elsascript-innovation";
-    builder.Logging.SetMinimumLevel(LogLevel.Warning);
-    var studio = builder.AddElsaStudio();
-    studio.ConfigureShells(shells => shells.WithAssemblies(typeof(ElsaScriptFeature).Assembly));
-    studio.AddElsaStudioThemes();
-    var app = builder.Build();
-    app.Use(async (http, next) =>
-    {
-        var req = http.Request;
-        if (req.Host.Host != "127.0.0.1" || req.Host.Port != http.Connection.LocalPort ||
-            (req.Headers.Origin.Count != 0 && req.Headers.Origin != $"http://{req.Host}") ||
-            (req.Path.StartsWithSegments("/innovation") && req.Headers["X-ElsaScript"] != "1"))
-        {
-            http.Response.StatusCode = 403;
-            return;
-        }
-        try { await next(); }
-        catch (Exception e) when (req.Path.StartsWithSegments("/innovation") && !http.Response.HasStarted &&
-            e is ArgumentException or IOException or InvalidOperationException or JsonException or UnauthorizedAccessException or InvalidDataException or ScriptError)
-        {
-            http.Response.StatusCode = e switch { RevisionConflict => 409, PreviewChanged => 412, _ => 400 };
-            await http.Response.WriteAsJsonAsync(new { error = e.Message, line = (e as ScriptError)?.At.Line });
-        }
-    });
-    app.UseElsaStudio();
+    await using var app = Loopback.Create();
     var api = app.MapGroup("/innovation");
     if (args[0] == "--runs")
     {
@@ -93,7 +65,7 @@ async Task ServeAsync(IServiceScopeFactory? factory, IServiceScopeFactory? draft
         });
         api.MapGet("/file", (string name) => workspace.Read(name));
         api.MapPost("/save", (SaveRequest req) => workspace.Save(req));
-        if (factory != null) api.MapConnected(factory, drafts!, workspace);
+        if (factory != null) api.MapConnected(factory, drafts!, workspace, Diagram.DemoInputs);
         else
         {
             var language = new LanguageService(Contracts.Create());
@@ -124,17 +96,5 @@ async Task ServeAsync(IServiceScopeFactory? factory, IServiceScopeFactory? draft
             api.MapPost("/decide", (Decision req) => workspace.Decide(req));
         }
     }
-    app.MapElsaStudio();
-    await app.StartAsync();
-    var url = $"{app.Urls.Single()}/elsascript";
-    Console.WriteLine($"ElsaScript Studio {url}");
-    if (openBrowser) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-    await app.WaitForShutdownAsync();
-}
-
-[StudioModule("elsascript", "ElsaScript", "navigation", "routes", "http")]
-[ShellFeature(name: "ElsaScriptStudio", DisplayName = "ElsaScript")]
-public sealed class ElsaScriptFeature : IShellFeature
-{
-    public void ConfigureServices(IServiceCollection services) { }
+    await Loopback.ServeAsync(app, openBrowser);
 }

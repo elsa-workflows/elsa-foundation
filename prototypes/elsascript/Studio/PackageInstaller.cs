@@ -1,3 +1,4 @@
+using ElsaScript.Hosting.Sqlite;
 using System.Text.Json;
 using ElsaScript.Hosting;
 using ElsaScript.Invoices;
@@ -15,7 +16,7 @@ internal static class PackageInstaller
         var locks = WorkflowSources.ReadContracts(package.Sources);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var token = limit.Token;
-        await DemoHost.RunAsync(state, factory => DemoHost.InScope(factory, async services =>
+        await DemoHost.RunAsync(state, factory => LocalElsa.InScope(factory, async services =>
         {
             var scripts = services.GetRequiredService<ScriptDirectory>();
             await scripts.LoadWorkflowsAsync(token);

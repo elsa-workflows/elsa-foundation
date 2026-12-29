@@ -33,9 +33,9 @@ async function serve(options, test) {
 }
 fs.mkdirSync(evidence, { recursive: true });
 const folder = path.join(temp, "Connected");
-fs.cpSync(path.resolve(__dirname, "../Demo/Connected"), folder, { recursive: true });
 const options = ["--host", folder, "--write"];
-module.exports = async function verify(suite) {
+module.exports = async function verify(suite, { fixtures = true } = {}) {
+  if (fixtures) fs.cpSync(path.resolve(__dirname, "../Demo/Connected"), folder, { recursive: true });
   const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
   console.log("Chromium", browser.version());
   const errors = [];

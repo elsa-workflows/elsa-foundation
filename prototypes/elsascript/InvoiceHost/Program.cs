@@ -1,3 +1,4 @@
+using ElsaScript.Hosting.Sqlite;
 using ElsaScript.Hosting;
 using ElsaScript.Invoices;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +39,7 @@ static async Task ExecuteAsync(string[] args)
         return;
     }
     var directory = Directory.CreateDirectory(args[1]).FullName;
-    await DemoHost.RunAsync(directory, factory => DemoHost.InScope(factory, async services =>
+    await DemoHost.RunAsync(directory, factory => LocalElsa.InScope(factory, async services =>
     {
         var scripts = services.GetRequiredService<ScriptDirectory>();
         if (args[0] == "children")
@@ -90,11 +91,11 @@ static async Task ExecuteAsync(string[] args)
             Console.Error.WriteLine("Run " + run);
         }
         else run = args[2];
-        if (args[0] == "cancel") await DemoHost.CancelAsync(services, run, token);
+        if (args[0] == "cancel") await LocalElsa.CancelAsync(services, run, token);
         if (args[0] is "approve" or "reject")
-            await DemoHost.DecideAsync(services, run, args[3], args[0] == "approve", token);
+            await LocalElsa.DecideAsync(services, run, args[3], args[0] == "approve", token);
 
-        var report = await DemoHost.ObserveAsync(services, run, args[0] is "run" or "launch" ? "start" : args[0], token,
+        var report = await LocalElsa.ObserveAsync(services, run, args[0] is "run" or "launch" ? "start" : args[0], token,
             afterStep: args.ElementAtOrDefault(5), answered: args[0] is "approve" or "reject" ? args[3] : null);
         var target = Path.Join(Directory.CreateDirectory(Path.Join(directory, "inspect")).FullName, run + ".json");
         var json = report.GetRawText();

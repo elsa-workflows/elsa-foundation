@@ -1,0 +1,75 @@
+const { expect } = require("@playwright/test");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const verify = require("./connected-host.cjs");
+
+// Both arguments are published application binaries built outside the Elsa checkout.
+verify(async ({ serve, visit, capture, temp }) => {
+  const state = path.join(temp, "plant");
+  const invoke = (app, command, ...args) =>
+    JSON.parse(execFileSync("dotnet", [app, command, state, ...args], {cwd:temp, encoding:"utf8"}));
+  const first = path.resolve(process.argv[4]);
+  const second = path.resolve(process.argv[3]);
+  const button = (page, name) => page.getByRole("button", {name, exact:true});
+  invoke(first, "deploy");
+  const held = invoke(first, "order", "po-1041", "5");
+  invoke(second, "deploy");
+  await serve(["studio", state], async url => {
+    const p = await visit(url, 1440, "light");
+    p.setDefaultTimeout(18000);
+    await expect(p.getByLabel("Workflow file")).toHaveValue("FulfilOrder.elsa");
+    await expect(button(p,"Compare")).toBeEnabled();
+    await expect(p.locator(".cm-content").first()).toContainText("stockOnHand");
+    await capture(p,"order");
+    await button(p,"Compare").click();
+    const dialog = p.getByRole("dialog",{name:"Published workflows"});
+    await expect(dialog).toContainText("Pinned v1.1.0");
+    await capture(p,"sourcing");
+    await p.keyboard.press("Escape");
+    const file = p.getByLabel("Workflow file");
+    await file.selectOption("Dispatch.json");
+    await expect(p.locator(".es-map")).toContainText("Schedule delivery");
+    await expect(button(p,"Publish and run")).toHaveCount(0);
+    await expect(button(p,"Run published")).toHaveCount(0);
+    await expect(button(p,"Save")).toHaveCount(0);
+    await capture(p,"dispatch");
+    const headers = {"X-ElsaScript":"1"};
+    const denied = await p.request.get(new URL("/innovation/file?name=private.json",url).href,{headers});
+    expect(denied.status()).toBe(400);
+    expect(await denied.text()).toContain("Choose a workflow filename");
+    await p.setViewportSize({width:390,height:844});
+    await file.focus();
+    await file.press("f"); // Native select type-ahead also works on macOS.
+    await file.press("Tab");
+    await expect(file).toHaveValue("FulfilOrder.elsa");
+    await expect(button(p,"Compare")).toBeEnabled();
+    await capture(p,"narrow");
+    await p.setViewportSize({width:1440,height:940});
+    await button(p,"Runs").click();
+    await expect(p.getByLabel("Workflow run",{exact:true})).toHaveValue(held.run);
+    await expect(p.locator(".es-history")).toContainText("po-1041");
+    await capture(p,"held");
+    await button(p,"Approve").click();
+    const result = p.getByLabel("Workflow result");
+    await expect(result).toContainText("PO-1041 confirmed by Foundry North",{timeout:65000});
+    const child = p.getByRole("button",{name:/^Open child/});
+    await expect(child).toContainText("v1.0.0");
+    await capture(p,"original");
+    await button(p,"Back to editor").click();
+    await button(p,"Run published").click();
+    await expect(p.locator(".es-history")).toContainText("po-1042");
+    await button(p,"Approve").click();
+    await expect(result).toContainText("PO-1042 confirmed by Foundry West",{timeout:65000});
+    await expect(child).toContainText("v1.1.0");
+    await capture(p,"upgraded");
+    await child.click();
+    await expect(result).toContainText("Foundry West");
+    await capture(p,"policy");
+    await p.close();
+    const dark = await visit(url,1280,"dark");
+    await expect(button(dark,"Compare")).toBeEnabled();
+    await capture(dark,"dark");
+    await dark.close();
+  });
+  console.log("PASS  independent packaged Studio, mounted order, held and new approvals, pinned C# policies and supplier results");
+}, {fixtures:false}).catch(e => { console.error(e); process.exitCode = 1; });

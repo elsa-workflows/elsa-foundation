@@ -55,6 +55,8 @@ public sealed partial class ScriptDirectory(IActivityRegistry registry, HostedCa
         var scripts = new Dictionary<string, PublishedScript>(StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(directory, "*.elsa").Order(StringComparer.Ordinal))
         {
+            if (Path.GetFileName(file).StartsWith('.')) continue;
+            if (new FileInfo(file).LinkTarget != null) throw new InvalidDataException($"Symbolic link in script directory: {file}");
             var source = File.ReadAllText(file);
             var script = Script.Compile(source, Language);
             foreach (var definition in script.Workflows.Values.Where(w => w.Id != null))

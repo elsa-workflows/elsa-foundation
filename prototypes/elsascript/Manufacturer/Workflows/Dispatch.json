@@ -1,0 +1,28 @@
+[
+  {
+    "definitionId": "orders.dispatch",
+    "name": "Dispatch an order",
+    "version": "1.0.0",
+    "state": {
+      "variables": [],
+      "inputs": [],
+      "outputs": [],
+      "rootActivity": {
+        "nodeId": "dispatch",
+        "activityVersionId": "elsa.sequence@1",
+        "inputs": [],
+        "outputs": [],
+        "structure": {
+          "kind": "elsa.sequence.structure",
+          "schemaVersion": "1.0.0",
+          "payload": {
+            "activities": [
+              { "nodeId": "Read order", "activityVersionId": "orders.read@1", "inputs": [], "outputs": [] },
+              { "nodeId": "Schedule delivery", "activityVersionId": "orders.schedule@1", "inputs": [], "outputs": [] }
+            ]
+          }
+        }
+      }
+    }
+  }
+]

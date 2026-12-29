@@ -133,16 +133,7 @@ public static class WorkflowSources
         }
     }
 
-    public static JsonObject[] Envelopes(string text)
-    {
-        var root = JsonNode.Parse(text, documentOptions: new() { AllowDuplicateProperties = false });
-        return root switch
-        {
-            JsonObject one => [one],
-            JsonArray many when many.Count > 0 && many.All(x => x is JsonObject) => [.. many.Cast<JsonObject>()],
-            _ => throw new InvalidDataException("Expected a workflow document or a nonempty array of workflow envelopes.")
-        };
-    }
+    public static JsonObject[] Envelopes(string text) => JsonDocuments.Envelopes(text);
 
     private static IEnumerable<Candidate> FromJson(string file, string source)
     {

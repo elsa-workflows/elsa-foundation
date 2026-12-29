@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>true</IsPackable><Version>0.10.0-innovation</Version></PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ElsaScript.Hosting" />
     <ProjectReference Include="../Language/ElsaScript.csproj" />

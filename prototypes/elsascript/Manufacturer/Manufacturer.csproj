@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <Version Condition="'$(PlantVersion)' == ''">2.0.0</Version>
+    <Version Condition="'$(PlantVersion)' != ''">$(PlantVersion)</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ElsaScript.Hosting.Sqlite" Version="0.10.0-innovation" />
+    <PackageReference Include="ElsaScript.Studio.Local" Version="0.10.0-innovation" />
+    <PackageReference Include="Example.Resilience" Version="1.0.1-innovation" />
+    <Content Update="Workflows/Dispatch.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Workflows/*.elsa" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

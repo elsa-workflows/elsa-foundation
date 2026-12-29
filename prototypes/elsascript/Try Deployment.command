@@ -2,7 +2,7 @@
 set -eu
 cd -- "${0:A:h}"
 export PATH="/usr/local/share/dotnet:$HOME/.dotnet:$PATH"
-workspace="$HOME/Library/Application Support/ElsaScript Innovation/0.9/Deployment"
+workspace="$HOME/Library/Application Support/ElsaScript Innovation/0.10/Deployment"
 proof="./evidence/deployment"
 if [[ ! -f "$proof/release.elsabundle" || ! -f ./ElsaScript.Studio.dll ]]; then
     echo "Use the runnable 0.9 kit, or follow the source instructions in Upgrades.md."

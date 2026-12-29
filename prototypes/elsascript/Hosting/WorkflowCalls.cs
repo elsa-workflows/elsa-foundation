@@ -32,10 +32,12 @@ public sealed partial class ScriptDirectory
         return await StartAsync(new PublishedScript(executable, parameters), arguments, token);
     }
 
+    private bool loaded;
+
     // One scoped catalog per authoring request. Running frames never rebuild this catalog.
     public async Task LoadWorkflowsAsync(CancellationToken token = default)
     {
-        if (exposure == null) return;
+        if (exposure == null || loaded) return;
         var now = DateTimeOffset.UtcNow;
         var live = new List<WorkflowExecutableSourceReference>();
         string? cursor = null;
@@ -46,6 +48,7 @@ public sealed partial class ScriptDirectory
             live.AddRange(page.Items.Where(x => (x.TenantId == null || x.TenantId == exposure.Tenant) && exposure.Allows(x.DefinitionId)));
             cursor = page.NextContinuationToken;
         } while (cursor != null);
+        var selected = new List<(WorkflowExecutable Child, WorkflowExecutableSourceReference Origin)>();
         foreach (var group in live.GroupBy(x => x.DefinitionId))
         {
             if (group.Select(x => x.ArtifactId).Distinct().Take(2).Count() != 1) continue;
@@ -54,9 +57,14 @@ public sealed partial class ScriptDirectory
             if (child == null || child.Identity.ArtifactId != origin.ArtifactId || child.Identity.DefinitionId != group.Key ||
                 child.InputContract?.Version != WorkflowExecutableInputContract.CurrentVersion ||
                 !child.CompatibilityMetadata.ContainsKey(WorkflowApi.Key)) continue;
-            Language.Register(Describe(child).Export());
-            referencesById.Add(group.Key, new(child.Identity, WorkflowExecutableSourceProvenance.From(origin)));
+            selected.Add((child, origin));
         }
+        foreach (var (child, origin) in selected)
+        {
+            Language.Register(Describe(child).Export());
+            referencesById.Add(child.Identity.DefinitionId, new(child.Identity, WorkflowExecutableSourceProvenance.From(origin)));
+        }
+        loaded = true;
     }
 }
 

@@ -12,6 +12,7 @@
     <!-- Studio resolves DI from ASP.NET. The sibling CLI uses the base runtime and needs its own copies. -->
     <Content Include="../Runner/bin/$(Configuration)/$(TargetFramework)/Microsoft.Extensions.DependencyInjection.dll;../Runner/bin/$(Configuration)/$(TargetFramework)/Microsoft.Extensions.DependencyInjection.Abstractions.dll"
              Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="../Runner/Versioning/JsonDocuments.cs" />
     <EmbeddedResource Include="OrderDispatch.cs" />
     <EmbeddedResource Include="../examples/release.elsa" LogicalName="ReleaseTemplate" />
   </ItemGroup>

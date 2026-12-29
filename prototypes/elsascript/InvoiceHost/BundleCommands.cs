@@ -1,3 +1,4 @@
+using ElsaScript.Hosting.Sqlite;
 using ElsaScript.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
@@ -26,7 +27,7 @@ internal static class BundleCommands
         var staging = destination + ".install-" + Guid.NewGuid().ToString("N");
         try
         {
-            await DemoHost.RunAsync(staging, factory => DemoHost.InScope(factory, async services =>
+            await DemoHost.RunAsync(staging, factory => LocalElsa.InScope(factory, async services =>
             {
                 await services.GetRequiredService<ScriptDirectory>().InstallAsync(bundle, token);
                 return true;

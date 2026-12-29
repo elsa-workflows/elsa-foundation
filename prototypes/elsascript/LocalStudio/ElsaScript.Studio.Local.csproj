@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Version>0.10.0-innovation</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Logging" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../Local/ElsaScript.Hosting.Sqlite.csproj" />
+    <ProjectReference Include="../../../studio/src/essentials/Elsa.Studio.Hosting.Themes/Elsa.Studio.Hosting.Themes.csproj" />
+    <Compile Include="../Runner/Versioning/JsonDocuments.cs;../Studio/JsonDiagram.cs" />
+    <Compile Include="../Studio/Connected.cs;../Studio/ScriptDiagram.cs;../Studio/ScriptFiles.cs;../Studio/Loopback.cs" />
+    <Content Include="../Studio/wwwroot/_content/ElsaScript.Studio/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../Studio/shells.json" Link="shells.json" Pack="true" PackagePath="contentFiles/any/any/ElsaScript.Studio.Local" PackageCopyToOutput="true" />
+  </ItemGroup>
+  <Target Name="CheckStudioClient" BeforeTargets="Pack" Condition="!Exists('../Studio/wwwroot/_content/ElsaScript.Studio/studio/modules/elsascript/module.js')">
+    <Error Text="Build the ElsaScript Studio client first." />
+  </Target>
+</Project>

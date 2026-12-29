@@ -102,8 +102,8 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "ElsaScript.Activities": "[0.6.0-innovation, )",
-          "ElsaScript.Native": "[1.0.0, )",
+          "ElsaScript.Activities": "[0.10.0-innovation, )",
+          "ElsaScript.Native": "[0.10.0-innovation, )",
           "Example.Resilience": "[1.0.1-innovation, )",
           "Example.Shipping": "[1.2.0-innovation, )",
           "Microsoft.Extensions.DependencyInjection": "[10.0.10, )"
@@ -113,7 +113,7 @@
         "type": "Project",
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
-          "ElsaScript": "[0.6.0-innovation, )"
+          "ElsaScript": "[0.10.0-innovation, )"
         }
       },
       "elsascript.hosting": {
@@ -121,21 +121,21 @@
         "dependencies": {
           "Elsa.Activities.Contracts": "[4.0.0-dev, )",
           "Elsa.Workflows.Runtime.Core": "[4.0.0-dev, )",
-          "ElsaScript.Activities": "[0.6.0-innovation, )",
-          "ElsaScript.Native": "[1.0.0, )"
+          "ElsaScript.Activities": "[0.10.0-innovation, )",
+          "ElsaScript.Native": "[0.10.0-innovation, )"
         }
       },
       "elsascript.native": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime.Native.Model": "[4.0.0-dev, )",
-          "ElsaScript": "[0.6.0-innovation, )"
+          "ElsaScript": "[0.10.0-innovation, )"
         }
       },
       "example.resilience": {
         "type": "Project",
         "dependencies": {
-          "ElsaScript": "[0.6.0-innovation, )"
+          "ElsaScript": "[0.10.0-innovation, )"
         }
       },
       "example.shipping": {

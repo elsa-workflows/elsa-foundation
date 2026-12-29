@@ -391,6 +391,33 @@ string HashWith(Catalog c, string text)
     var script = Script.Compile(text,c);
     return WorkflowSources.Fingerprint(script, script.Workflows["X"]);
 }
+// An embedding host opts in to each surface. Existing registrations remain private by default.
+using (var app = new ServiceCollection().AddShipping().UseElsaScript(_ => { }).BuildServiceProvider(validateScopes: true))
+using (var scope = app.CreateScope())
+{
+    var provider = scope.ServiceProvider;
+    Check(provider.GetRequiredService<HostedCatalog>().Language.Exports.Count == 0, "Default deny activity exposure");
+    Check(provider.GetService<WorkflowExposure>() == null && provider.GetService<ScriptMount>() == null, "No implicit dependencies or source mount");
+}
+var embedded = new ServiceCollection().AddShipping().UseElsaScript(s => s
+    .AddDirectory("Workflows").ExposeActivities(d => d.Type == "Shipping.CalculateShippingCost")
+    .ExposeWorkflows("default", id => id == "demo.price").AddExtension<Example.Resilience.Resilience>());
+using (var app = embedded.BuildServiceProvider(validateScopes: true))
+using (var scope = app.CreateScope())
+{
+    var provider = scope.ServiceProvider;
+    var catalog = provider.GetRequiredService<HostedCatalog>().Language;
+    Check(provider.GetRequiredService<ScriptMount>().Directory == Path.GetFullPath("Workflows"), "Mount fixed at registration");
+    Check(catalog.Exports.Count(e => e.Activity != null) == 1 && catalog.Exports.Any(e => e.Name == "calculateShippingCost"), "Application registry exposure");
+    Check(catalog.Exports.Any(e => e.Block != null) && catalog.Exports.Any(e => e.Function != null), "Public extension in application catalog");
+    var policy = provider.GetRequiredService<WorkflowExposure>();
+    Check(policy.Allows("demo.price") && !policy.Allows("demo.secret"), "Workflow visibility");
+}
+try { embedded.UseElsaScript(_ => { }); throw new Exception("Duplicate script hosting accepted"); }
+catch (InvalidOperationException e) when (e.Message.Contains("already registered")) { count++; }
+try { new ServiceCollection().UseElsaScript(s => s.AddDirectory("one").AddDirectory("two")); throw new Exception("Ambiguous mount accepted"); }
+catch (InvalidOperationException e) when (e.Message.Contains("one ElsaScript directory")) { count++; }
+
 var baseCatalog = Contracts.Create();
 var upgraded = Contracts.Create();
 var exported = upgraded.Exports.Single(e => e.Name == "calculateShippingCost");

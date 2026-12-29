@@ -1,8 +1,9 @@
+using ElsaScript.Hosting.Sqlite;
 using System.Text.Json;
 using Elsa.Workflows.Runtime.KernelHost;
 using ElsaScript;
 using ElsaScript.Hosting;
-using ElsaScript.Invoices;
+using System.Text.Json.Nodes;
 
 namespace Innovation.Studio;
 
@@ -15,10 +16,10 @@ internal sealed class PreviewChanged() : InvalidOperationException("The selected
 
 internal static class Connected
 {
-    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, IServiceScopeFactory drafts, Workspace workspace)
+    public static void MapConnected(this RouteGroupBuilder api, IServiceScopeFactory factory, IServiceScopeFactory drafts, ScriptFiles workspace, Func<string, JsonObject> defaults)
     {
         Task<T> Author<T>(CancellationToken token, Func<ScriptDirectory, Task<T>> action) =>
-            DemoHost.InScope(factory, async services =>
+            LocalElsa.InScope(factory, async services =>
             {
                 var scripts = services.GetRequiredService<ScriptDirectory>();
                 await scripts.LoadWorkflowsAsync(token);
@@ -37,7 +38,7 @@ internal static class Connected
         {
             var script = CheckPreview(scripts, req.Source, req.Entry, req.Artifact);
             var bundle = await scripts.ExportDraftAsync(script, token);
-            return await DemoHost.InScope(drafts, async services =>
+            return await LocalElsa.InScope(drafts, async services =>
             {
                 var isolated = services.GetRequiredService<ScriptDirectory>();
                 await isolated.LoadWorkflowsAsync(token);
@@ -51,7 +52,8 @@ internal static class Connected
         api.MapPost("/format", (ToolRequest req, CancellationToken token) => Author(token, scripts =>
             Task.FromResult(new { source = new LanguageService(scripts.Language).Format(req.Source) })));
         api.MapPost("/preview", (PreviewRequest req, CancellationToken token) => Author(token, scripts =>
-            Task.FromResult(Diagram.Project(req, scripts))));
+            Task.FromResult(workspace.IsJson(req.Name) ? JsonDiagram.Project(req.Source) :
+                ScriptDiagram.Project(req, scripts.Language, scripts, defaults))));
 
         static PublishedScript CheckPreview(ScriptDirectory scripts, string source, string entry, string? artifact)
         {
@@ -64,6 +66,7 @@ internal static class Connected
 
         PublishedScript Checked(ScriptDirectory scripts, RunRequest req)
         {
+            if (!req.Name.EndsWith(".elsa", StringComparison.Ordinal)) throw new InvalidDataException("Choose an ElsaScript file.");
             var file = workspace.Read(req.Name);
             if (file.Revision != req.Revision) throw new RevisionConflict();
             var script = CheckPreview(scripts, file.Source, req.Entry, req.Artifact);
@@ -92,24 +95,24 @@ internal static class Connected
 
     private static void MapRuns(RouteGroupBuilder api, IServiceScopeFactory factory)
     {
-        api.MapPost("/cancel", (CancelRun req, CancellationToken token) => DemoHost.InScope(factory, async services =>
+        api.MapPost("/cancel", (CancelRun req, CancellationToken token) => LocalElsa.InScope(factory, async services =>
         {
-            await DemoHost.CancelAsync(services, req.Run, token);
+            await LocalElsa.CancelAsync(services, req.Run, token);
             return new { accepted = true };
         }));
 
-        api.MapPost("/task", (TaskDecision req, CancellationToken token) => DemoHost.InScope(factory, async services =>
+        api.MapPost("/task", (TaskDecision req, CancellationToken token) => LocalElsa.InScope(factory, async services =>
         {
-            await DemoHost.DecideAsync(services, req.Run, req.Task, req.Approve, token);
+            await LocalElsa.DecideAsync(services, req.Run, req.Task, req.Approve, token);
             return new { accepted = true };
         }));
 
-        api.MapGet("/history", (CancellationToken token) => DemoHost.InScope(factory, async services =>
+        api.MapGet("/history", (CancellationToken token) => LocalElsa.InScope(factory, async services =>
         {
             var language = new LanguageService(new Catalog());
             var reports = new List<JsonElement>();
             await foreach (var (view, _) in services.GetRequiredService<KernelRuns>().ListAsync(null, token))
-                reports.Add(await DemoHost.ObserveAsync(services, view.Header.Ref.Id, "show", token));
+                reports.Add(await LocalElsa.ObserveAsync(services, view.Header.Ref.Id, "show", token));
             return reports.OrderByDescending(r => r.GetProperty("startedAt").GetDateTimeOffset())
                 .Select(report => new { report, colors = language.Highlight(report.GetProperty("source").GetString()!) }).ToArray();
         }));
