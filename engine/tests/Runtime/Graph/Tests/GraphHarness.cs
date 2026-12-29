@@ -42,10 +42,12 @@ internal static class GraphHarness
         var queue = new Queue<FlowchartScheduledNode>();
         FlowchartExecutionState? committed = null;
         FlowchartExecutionState? state = null;
+        string? outcome = null;
 
         GraphRunStatus Apply(FlowchartStep step)
         {
             state = step.State;
+            outcome = step.Outcome;
             if (step.Kind != FlowchartStepKind.Complete) committed = step.State;
             foreach (var scheduled in step.Scheduled) queue.Enqueue(scheduled);
             return step.Kind switch
@@ -99,7 +101,7 @@ internal static class GraphHarness
         }
 
         var raw = committed is null ? null : JsonSerializer.Serialize(committed, JsonSerializerOptions.Web);
-        return new GraphRun(order, status, committed, raw, faultMessage);
+        return new GraphRun(order, status, committed, raw, faultMessage, outcome);
     }
 
     public static FlowchartConnection Connection(string sourceNodeId, string targetNodeId, string? sourcePort = null) =>
@@ -111,13 +113,14 @@ internal sealed record Probe(string NodeId, string[]? Outcomes = null, bool Faul
 
 internal enum GraphRunStatus { Running, Completed, Faulted }
 
-/// <summary>What a run observed: the children in the order they ran, the container's status, the last committed state.</summary>
+/// <summary>What a run observed: the children in the order they ran, the container's status and outcome, the last committed state.</summary>
 internal sealed record GraphRun(
     IReadOnlyList<string> Order,
     GraphRunStatus Status,
     FlowchartExecutionState? FlowchartState,
     string? RawState,
-    string? FaultMessage = null)
+    string? FaultMessage = null,
+    string? Outcome = null)
 {
     public int RunCount(string nodeId) => Order.Count(id => StringComparer.Ordinal.Equals(id, nodeId));
 

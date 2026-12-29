@@ -166,7 +166,7 @@ public sealed class FlowchartConformanceCorpusTests
         Assert.Equal(1, run.RunCount("node-join"));
     }
 
-    /// <summary>C6: Break inside a parallel fork ends the Flowchart and cancels the waiting join (#304).</summary>
+    /// <summary>C6: a Break nothing is connected to, inside a parallel fork, ends the Flowchart and cancels the waiting join (#304).</summary>
     [Theory]
     [MemberData(nameof(JoinPolicies))]
     public void C6_BreakInsideAParallelFork_EndsTheFlowchartAndCancelsTheWaitingJoin(string joinPolicyKind)
@@ -177,7 +177,7 @@ public sealed class FlowchartConformanceCorpusTests
                 Connection("node-fork", "node-slow"),
                 Connection("node-fork", "node-break"),
                 Connection("node-slow", "node-join"),
-                Connection("node-break", "node-join", FlowchartOutcomes.Break),
+                Connection("node-break", "node-join"),
                 Connection("node-join", "node-end")
             ],
             startNodeId: "node-fork");
