@@ -2067,19 +2067,26 @@ internal static class ServerRootParkedOperatorChecks
             var options = new DbContextOptionsBuilder<EngineDb>()
                 .UseServer(ServerDatabase.Separate(connection, CommandsSchema)).Options;
             EngineDb OpenCommands() => OpenStore(options);
-            var refused = new HashSet<Type>();
+            var refused = new List<Type>();
             await using var set = new Set("parked-commands", OpenCommands, tenant, stop);
             set.Write = async (store, batch, token) =>
             {
                 foreach (var turn in batch.Turns.Where(turn => turn.Command is not null))
                 {
-                    var without = batch with { Turns = [.. batch.Turns.Select(other => ReferenceEquals(other, turn) ? turn with { Command = null } : other)] };
-                    try
+                    // Every turn goes without its command first. A park also goes as the park of a start in memory, which is
+                    // written with that start and not here.
+                    TurnCommand?[] wrong = turn.Command is ParkActor park ? [null, new ParkActor(park.Inputs, new(null, []))] : [null];
+                    foreach (var command in wrong)
                     {
-                        await store.CommitAsync(without, token);
-                        throw new InvalidOperationException($"A {turn.Command!.GetType().Name} turn committed without its command.");
+                        var changed = batch with { Turns = [.. batch.Turns.Select(other => ReferenceEquals(other, turn) ? turn with { Command = command } : other)] };
+                        try
+                        {
+                            await store.CommitAsync(changed, token);
+                            throw new InvalidOperationException(
+                                $"A {turn.Command!.GetType().Name} turn committed {(command is null ? "without its command" : "as the park of a start in memory")}.");
+                        }
+                        catch (NotSupportedException) { refused.Add(turn.Command!.GetType()); }
                     }
-                    catch (NotSupportedException) { refused.Add(turn.Command!.GetType()); }
                 }
                 return await store.CommitAsync(batch, token);
             };
@@ -2095,8 +2102,19 @@ internal static class ServerRootParkedOperatorChecks
             Check(await set.OperateAsync(root, "cmd-delete", ActorCore.Kinds.Delete, await set.SelectionAsync(root)),
                 "a Delete of the ended root is admitted");
             await set.RetiredAsync(root);
-            Check(refused.SetEquals([typeof(SettleWithoutTurn), typeof(DeleteActor)]),
+            Check(refused.SequenceEqual([typeof(SettleWithoutTurn), typeof(DeleteActor)]),
                 "the store refused the late input's settlement and the deletion without their commands, and then took both with them");
+
+            refused.Clear();
+            var parking = await set.StartAsync("cmd-parking");
+            Check(await set.SendAsync(parking, "cmd-fail", "fail"), "an input that fails its turn is admitted");
+            await set.DriveAsync(parking, image => image is { Revision: 2, Status: InstanceStatus.Faulted });
+            Check(await set.SendAsync(parking, "cmd-arrives", "ordinary"), "an input for the parked root is admitted");
+            await set.DriveAsync(parking, image => image is { Revision: 3, Status: InstanceStatus.Faulted });
+            Check(refused.SequenceEqual(Enumerable.Repeat(typeof(ParkActor), 4)) &&
+                (await set.InputsAsync(parking)).Select(input => input.KeptBy).SequenceEqual(
+                    [(short?)ParkKeepReason.Consumed, (short?)ParkKeepReason.Arrived]),
+                "the store refused the park and the arrival at the parked root, each without its command and as the park of a start in memory, and then kept both inputs with them");
         }
 
         async Task RereadAfterKeepSet()
