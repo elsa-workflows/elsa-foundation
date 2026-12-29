@@ -15,8 +15,8 @@ namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
 /// Serves a shell's publications on the engine (definitions on the engine, owner decision 1). After every
-/// other feature has registered, it puts the engine's implementations of two replacement contracts in the place of the old
-/// core's defaults, for the activation coordinator and for the trigger extractor. It replaces only those defaults; a shell that
+/// other feature has registered, it registers the engine's activation coordinator, which the publication package
+/// leaves to its host, and puts the engine's trigger extractor in the place of that package's default. A shell that
 /// registers another implementation of either is refused when it is built, with the implementation named, since one
 /// implementation serves per shell (constitution 2.6.2). Trigger index observers remain registered for the
 /// activation coordinator, including Studio's workflow library observer.
@@ -38,10 +38,7 @@ public class WorkflowsEngineFeature : IShellFeature, IPostConfigureShellServices
 {
     public const string FeatureName = "WorkflowsEngine";
 
-    /// <summary>The old core's activation coordinator, the default this feature replaces; named so that this project needs no reference to its module.</summary>
-    internal const string DefaultCoordinatorTypeName = "Elsa.Workflows.Runtime.Services.Executables.WorkflowActivationCoordinator";
-
-    /// <summary>The old core's trigger extractor, the default this feature replaces.</summary>
+    /// <summary>The publication package's trigger extractor, the default this feature replaces; named so that this project needs no reference to its module.</summary>
     internal const string DefaultExtractorTypeName = "Elsa.Workflows.Runtime.Services.Triggers.WorkflowTriggerBindingExtractor";
 
     /// <summary>The persistence mode of every workflow that does not choose its own.</summary>
@@ -68,11 +65,12 @@ public class WorkflowsEngineFeature : IShellFeature, IPostConfigureShellServices
     {
         RequireEngineHost(services);
 
-        ReplaceDefault<IWorkflowTriggerBindingExtractor>(services, DefaultExtractorTypeName);
+        ReplaceDefaultExtractor(services);
         // A singleton, as the default it replaces is: it is stateless, so a consumer of any lifetime resolves it.
         services.AddSingleton<IWorkflowTriggerBindingExtractor, EngineTriggerBindingExtractor>();
 
-        ReplaceDefault<IWorkflowActivationCoordinator>(services, DefaultCoordinatorTypeName);
+        if (services.FirstOrDefault(descriptor => descriptor.ServiceType == typeof(IWorkflowActivationCoordinator) && !descriptor.IsKeyedService) is { } other)
+            throw Refusal<IWorkflowActivationCoordinator>(other, "registers the engine's");
         services.AddScoped<IWorkflowActivationCoordinator>(provider => new EngineActivationCoordinator(
             provider.GetRequiredService<IWorkflowActivationAuthority>(),
             provider.GetRequiredService<IWorkflowActivationSwitch>(),
@@ -97,24 +95,22 @@ public class WorkflowsEngineFeature : IShellFeature, IPostConfigureShellServices
     }
 
     /// <summary>
-    /// Removes the old core's default of <typeparamref name="TContract"/>; refuses the shell when it registers anything else
-    /// for it, which this feature would otherwise replace without a word.
+    /// Removes the publication package's default extractor; refuses the shell when it registers anything else for it,
+    /// which this feature would otherwise replace without a word.
     /// </summary>
-    private static void ReplaceDefault<TContract>(IServiceCollection services, string defaultTypeName)
+    private static void ReplaceDefaultExtractor(IServiceCollection services)
     {
-        foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(TContract) && !descriptor.IsKeyedService).ToArray())
+        foreach (var descriptor in services.Where(descriptor => descriptor.ServiceType == typeof(IWorkflowTriggerBindingExtractor) && !descriptor.IsKeyedService).ToArray())
         {
-            if (descriptor.ImplementationType?.FullName == defaultTypeName)
-            {
-                services.Remove(descriptor);
-                continue;
-            }
-            throw new InvalidOperationException(
-                $"The {FeatureName} feature replaces the shell's {typeof(TContract).Name} with the engine's, and this shell registers " +
-                $"{Describe(descriptor)} for it, which is not the default it replaces ({defaultTypeName}). One implementation serves per shell: " +
-                $"remove that registration, or leave the {FeatureName} feature out of the shell.");
+            if (descriptor.ImplementationType?.FullName != DefaultExtractorTypeName)
+                throw Refusal<IWorkflowTriggerBindingExtractor>(descriptor, $"replaces the default ({DefaultExtractorTypeName}) with the engine's");
+            services.Remove(descriptor);
         }
     }
+
+    private static InvalidOperationException Refusal<TContract>(ServiceDescriptor other, string whatTheFeatureDoes) => new(
+        $"The {FeatureName} feature {whatTheFeatureDoes} {typeof(TContract).Name}, and this shell registers {Describe(other)} for it. " +
+        $"One implementation serves per shell: remove that registration, or leave the {FeatureName} feature out of the shell.");
 
     private static string Describe(ServiceDescriptor descriptor) =>
         descriptor.ImplementationType?.FullName ?? descriptor.ImplementationInstance?.GetType().FullName ??

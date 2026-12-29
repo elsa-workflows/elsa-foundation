@@ -3,33 +3,29 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
-/// A narrow trigger-serving-projection notification seam. The trigger indexer invokes every
-/// registered observer after it has replaced an artifact's bindings. Publication reconciliation also invokes
-/// observers after prepared bindings change authority. Observers exist so a projection derived from the trigger
-/// index (e.g. the per-shell HTTP route table) can be refreshed without either producer taking a dependency on
-/// any consumer.
+/// Told when what a slot serves has changed. The host's activation coordinator tells every registered observer after
+/// each committed activation and deactivation, so a projection derived from what serves (Studio's workflow library, for
+/// one) can refresh without the coordinator depending on its consumer.
 /// </summary>
 /// <remarks>
 /// <para>
 /// This is a contribution (fan-in) seam: register implementations with
 /// <c>services.TryAddEnumerable(ServiceDescriptor.Scoped&lt;IWorkflowTriggerIndexObserver, MyObserver&gt;())</c>;
-/// the indexer resolves them as <c>IEnumerable&lt;IWorkflowTriggerIndexObserver&gt;</c>. There is no default
-/// implementation — an unobserved index is valid.
+/// the coordinator resolves them as <c>IEnumerable&lt;IWorkflowTriggerIndexObserver&gt;</c>. There is no default
+/// implementation: a shell without observers is valid.
 /// </para>
 /// <para>
-/// <b>Failure policy:</b> observer exceptions are NOT swallowed. An observer that throws fails the whole
-/// publish, matching the indexer's existing "indexing failure fails the publish" rule — a stale projection is
-/// treated as an unindexed trigger, not tolerated silently. Keep observer work idempotent so a retried publish
-/// converges. After a commit that cannot be undone, the coordinator logs the failure instead of failing: a
-/// same-activation winner whose answer was lost.
+/// <b>Failure policy:</b> observer exceptions are NOT swallowed. An observer that throws fails the activation or
+/// deactivation: the coordinator takes the slot transition back and answers <c>Failed</c>, because a stale projection
+/// is not tolerated silently. Keep observer work idempotent so a retried publish converges. After a commit that cannot
+/// be undone, the coordinator logs the failure instead of failing: a same-activation winner whose answer was lost.
 /// </para>
 /// </remarks>
 public interface IWorkflowTriggerIndexObserver
 {
     /// <summary>
-    /// Called after the durable trigger serving set changed. <paramref name="snapshot"/> carries the affected
-    /// artifact id and binding set; authority transitions request an unconditional derived-projection refresh.
-    /// Throwing propagates and fails the publication transition.
+    /// Called after what a slot serves changed. <paramref name="snapshot"/> names the artifact and the definition.
+    /// Throwing fails the activation or deactivation that caused the call.
     /// </summary>
     ValueTask OnTriggersIndexedAsync(WorkflowTriggerIndexSnapshot snapshot, CancellationToken cancellationToken = default);
 }

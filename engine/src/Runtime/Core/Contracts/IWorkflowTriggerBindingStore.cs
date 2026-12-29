@@ -3,16 +3,13 @@ using Elsa.Workflows.Runtime.Core.Models;
 namespace Elsa.Workflows.Runtime.Core.Contracts;
 
 /// <summary>
-/// Durable store for <see cref="WorkflowTriggerBinding"/> entries — the trigger index Elsa 4 was
-/// missing. Bindings are written at publish time (one per start-trigger activity in a
-/// published executable) and read by the stimulus router to start a new workflow instance when a
-/// matching stimulus arrives, with no explicit execution id.
+/// Durable store for <see cref="WorkflowTriggerBinding"/> entries: the claims an activation holds on stimuli, such as a
+/// route or an event. An activation's bindings are prepared with <see cref="PrepareActivationAsync"/> and become
+/// visible when the slot switches to it (<see cref="ActivateAsync"/>), in the slot's commit.
 /// </summary>
 /// <remarks>
-/// The index is keyed over PUBLISHED artifacts, not mutable authored definitions: Elsa 4 pins the
-/// executable a workflow runs, so a trigger must resolve to the exact published artifact that owns it.
-/// Republishing an artifact replaces its bindings via <see cref="DeleteByArtifactAsync"/> followed by
-/// <see cref="SaveAsync"/> for each current trigger, so stale triggers from a prior version never fire.
+/// A binding names the published artifact that owns it, not a mutable authored definition: Elsa 4 pins the executable
+/// a workflow runs.
 /// </remarks>
 public interface IWorkflowTriggerBindingStore
 {
@@ -65,10 +62,7 @@ public interface IWorkflowTriggerBindingStore
     ValueTask DeleteByActivationAsync(string activationId, CancellationToken cancellationToken = default) =>
         ValueTask.FromException(new NotSupportedException("This trigger-binding store does not support activation-scoped deletion."));
 
-    /// <summary>
-    /// Removes every binding owned by the given artifact. Returns the number of bindings removed. Used on
-    /// republish to clear a prior version's triggers before the current version's triggers are written.
-    /// </summary>
+    /// <summary>Removes every binding owned by the given artifact. Returns the number of bindings removed.</summary>
     ValueTask<int> DeleteByArtifactAsync(string artifactId, CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -19,8 +19,8 @@ using WorkflowActivationSwitchRules = PublicationValues::Elsa.Workflows.Runtime.
 namespace Elsa.Workflows.Engine.Serving;
 
 /// <summary>
-/// The activation coordinator of an engine host (definitions on the engine, owner decision 1). It keeps the old core's
-/// duties: it mints or resumes the activation's source reference, runs each sequence under a root-write lease, enforces the
+/// The activation coordinator of an engine host (definitions on the engine, owner decision 1). It mints or resumes
+/// the activation's source reference, runs each sequence under a root-write lease, enforces the
 /// channel policy, answers an unchanged republish as <see cref="WorkflowActivationOutcome.AlreadyActive"/>, checks that
 /// the slot serves, and discards an activation that fails before the switch and reverts one that fails after it. It
 /// moves the slot through <see cref="IWorkflowActivationSwitch"/> with reservation claims for recurring start triggers. What
@@ -34,9 +34,8 @@ namespace Elsa.Workflows.Engine.Serving;
 /// <item>Serve: the workflow joins the registry and the routes are rebuilt. A failure reverts the switch. The host's
 /// schedule owner sets and stops schedules from the controls the switch committed.</item>
 /// </list>
-/// After each committed activation and deactivation it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, as
-/// the old core does, so that Studio's workflow library refreshes; a failure after an activation or a deactivation reverts
-/// it. An engine host composes the observers it needs and leaves out the old core's HTTP route table.
+/// After each committed activation and deactivation it tells the <see cref="IWorkflowTriggerIndexObserver"/>s, so that
+/// Studio's workflow library refreshes; a failure after an activation or a deactivation reverts it.
 /// Activations run one at a time on a host, also across coordinators that share its <see cref="EngineServing"/>.
 /// </summary>
 internal sealed class EngineActivationCoordinator(
@@ -107,8 +106,8 @@ internal sealed class EngineActivationCoordinator(
             return new(false, WorkflowActivationOutcome.Failed, await CurrentSlotAsync(command.WorkflowDefinitionId, command.SlotName),
                 Diagnostic: "The engine serves native workflows only.", FailedStep: WorkflowActivationStep.Mapping);
 
-        // Only a store stamps a publication scope. A restored publication can carry the one its earlier source got from the
-        // default coordinator; the engine mints an ordinary source, whose tenant the store checks.
+        // Only a store stamps a publication scope. The engine mints an ordinary source, whose tenant the store checks, also
+        // when the caller's reference carries a scope.
         return await ActivateAsync(new ActivationCandidate(PublishedIdentity(executable.Identity, reference), executable,
             reference with { PublicationScope = null }, command.SlotName, command.ActivationId,
             command.Source, command.ExpectedRevision, command.OwnershipIntent), cancellationToken);
@@ -214,7 +213,7 @@ internal sealed class EngineActivationCoordinator(
             ? occupied.ActiveActivationId
             : null;
 
-        // The lease is this call's alone, as on the old core (#2274).
+        // The lease is this call's alone (#2274).
         WorkflowActivationResult? result = null;
         try
         {
@@ -620,7 +619,7 @@ internal sealed class EngineActivationCoordinator(
     }
 
     /// <summary>
-    /// A trigger observer failed after the deactivation committed, which fails it, as on the old core: the activation is
+    /// A trigger observer failed after the deactivation committed, which fails it: the activation is
     /// prepared again and switched back on at the revision the deactivation produced, so a writer that moved the slot since
     /// keeps it, and it serves again.
     /// </summary>
@@ -1009,9 +1008,9 @@ internal sealed class EngineActivationCoordinator(
     }
 
     /// <summary>
-    /// Tells the trigger observers that the definition's serving changed, as the old core does after each committed
-    /// activation and deactivation: with no bindings, since an engine host serves no old-core triggers, and a refresh
-    /// required, which Studio's workflow library acts on.
+    /// Tells the trigger observers that the definition's serving changed, after each committed activation and
+    /// deactivation: with no bindings, since an engine host serves from its own registry, and a refresh required, which
+    /// Studio's workflow library acts on.
     /// </summary>
     /// <remarks>
     /// Observers are told inside <see cref="EngineServing.RunAsync{T}"/>, whose lock is not reentrant: an observer must not
@@ -1086,7 +1085,7 @@ internal sealed class EngineActivationCoordinator(
         logger?.LogWarning(error, "Event publication for definition {DefinitionId} slot {SlotName} committed; the publication observer did not refresh",
             slot.WorkflowDefinitionId, slot.SlotName);
 
-    // ---- the old core's activation duties --------------------------------------------------------------------------
+    // ---- shared steps: claims, triggers, projections, source references -------------------------------------------
 
     private WorkflowTriggerBinding[] ScheduleClaims(EngineServingPlan plan, WorkflowExecutableIdentity identity,
         string activationId, DateTimeOffset createdAt) =>

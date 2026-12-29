@@ -29,10 +29,9 @@ Everything else below is internal. The feature builds the coordinator and the tr
   owner of `Elsa.Workflows.Engine.Hosting` (`EngineScheduleReconciliationWorker`) applies the committed controls.
 - `EngineTriggerBindingExtractor` reports no old-core triggers, so the publication preflight checks only the slot.
 - `WorkflowsEngineFeature` (`WorkflowsEngine`) composes the engine into a shell. After every other feature
-  has registered, it replaces the old core's default activation coordinator and trigger extractor with the engine's.
+  has registered, it registers the engine's activation coordinator and replaces the default trigger extractor with the engine's.
   A shell that registers any other implementation of either is refused with that implementation named, since one
-  implementation serves per shell. It drops the old core's HTTP route-table observer, and refuses a shell that composes
-  the old core's HTTP feature without an observer of that name. It requires an `EngineServing`, which
+  implementation serves per shell. It requires an `EngineServing`, which
   `WorkflowsEngineHosting` or `WorkflowsRuntimeHosting` registers.
 - The engine's hosting says what its foundation runs with `EngineHostCapabilities` (`Schedules`, `Timers`, `Children`,
   `SelfSends`), which it gives its `EngineServing`. A workflow that needs what the host lacks is refused where it is mapped, before
@@ -120,7 +119,7 @@ ingress or the operator resume) carries no correlation id, so it reaches every E
   second slot that would schedule the same trigger is refused at the serving check, and the refusal says to publish
   the scheduled definition to one channel.
 - After each committed activation and deactivation, the coordinator tells the trigger observers, so that Studio's
-  workflow library refreshes. An engine host's composition (slice 7) leaves out the old core's HTTP route-table observer.
+  workflow library refreshes.
 - A deactivation, and a republish that drops or renames a Timer or Cron, release the schedule's claim and leave its
   control without an owner in the switch's transaction. The schedule owner stops the schedule from that, also when
   this host did not serve the slot (after a restart).

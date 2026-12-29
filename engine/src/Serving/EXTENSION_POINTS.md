@@ -13,8 +13,9 @@ the runner (the secret mask and the connection admission) and how it selects the
 
 - requires the `EngineServing` that `WorkflowsEngineHosting` or `WorkflowsRuntimeHosting` registers, and refuses the
   shell without it;
-- puts the engine's implementations of the two replacement contracts below in the place of the old core's defaults, and
-  refuses a shell that registers any other implementation of either, naming it (constitution 2.6.2);
+- registers the engine's activation coordinator, which the publication package leaves to its host, puts the engine's
+  trigger extractor in the place of that package's default, and refuses a shell that registers any other
+  implementation of either, naming it (constitution 2.6.2);
 - preserves independent publication observers, including Studio's workflow library observer.
 
 The feature also composes the activity registry. The catalog and the activation coordinator use its registrations and the
@@ -28,7 +29,8 @@ module's availability reason for the pinned activity version.
   routes and schedules over the serving set (`EngineServing`), moves the slot through `IWorkflowActivationSwitch` with
   schedule claims on a host that runs schedules, then serves. A mapping refusal fails at `Mapping`, a serving refusal at `ServingCheck`.
   `ServeActiveSlotsAsync` serves every active slot when a host starts.
-- **Replaces:** `WorkflowActivationCoordinator`, the [publication package's](../Runtime/Publications/Executables/WorkflowActivationCoordinator.cs) default, through the feature only.
+- **Replaces:** nothing. The publication package registers no coordinator; a shell that includes
+  `WorkflowsPublishing` and no feature that registers one is refused when it starts (Publishing's `ActivationCoordinatorCompositionValidator`).
 
 ### `IWorkflowTriggerBindingExtractor` *(Core contract — `Elsa.Workflows.Runtime.Core`; engine implementation here)*
 - **Kind:** Replacement (one extractor derives trigger bindings from a published executable).

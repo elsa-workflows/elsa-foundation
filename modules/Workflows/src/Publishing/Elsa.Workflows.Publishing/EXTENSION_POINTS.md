@@ -114,8 +114,8 @@ reference in one commit; `IWorkflowActivationSwitch` in the
 ([#2230](https://github.com/elsa-workflows/elsa-foundation/issues/2230)). Unpublish turns off the activation that
 serves the slot, and retires the
 slot's publication record and every other `Active` record of the slot from the status it is in, a `Candidate` included. Derived
-projection notifications occur only after the durable serving set reaches its final state; Runtime HTTP consumes the
-neutral `IWorkflowTriggerIndexObserver` seam and performs a full refresh when authority changes.
+projection notifications occur only after the durable serving set reaches its final state: the coordinator then tells
+every `IWorkflowTriggerIndexObserver`, such as the workflow library's.
 
 The publication journal follows the slot the same way
 ([elsa-workflows/elsa-foundation#2223](https://github.com/elsa-workflows/elsa-foundation/issues/2223)). The
@@ -241,7 +241,7 @@ contributors remain supported. The agent registrations are documented in their
 
 ## Cross-domain seams consumed by the engine
 
-- Runtime executable artifacts, source references, trigger extraction/indexing, projection observers, and
+- Runtime executable artifacts, source references, trigger extraction, projection observers, and
   recurring schedules: [Runtime publication registration](../../../../../engine/src/Runtime/Publications/Extensions/WorkflowPublicationDefaults.cs).
 - Design version and layout reads used by compilation: [Workflows Design extension points](../../Design/Api/EXTENSION_POINTS.md).
 - Design reconciliation completion (`WorkflowVersionsReconciled`), subscribed by the engine's

@@ -12,7 +12,8 @@ K10's definitions-to-engine path in the [program plan](../program-goals/clean-sl
 1. **An engine coordinator.** On an engine host, an engine implementation of `IWorkflowActivationCoordinator` replaces the
    old core's. It owns the slot switch, maps the compiled executable to a Native workflow, updates the engine's
    registry, routes and schedules, and serves it. The alternative was an observer on the old coordinator. It was
-   smaller, but it would have built on the old core's runtime, which the K13 switch removes.
+   smaller, but it would have built on the old core's runtime, which the K13 switch removes. The old core's coordinator
+   has since been deleted; the engine's is the only one, and a shell that publishes without it does not start.
 2. **Host-evaluated expressions, JavaScript and Liquid.** One Native binding kind holds an expression that the host
    evaluates: the existing portable expression evaluator, with the expression's compiled parameters resolved from the
    Native scope. The alternative was JavaScript only, with Liquid in 1.x.
@@ -37,8 +38,7 @@ K10's definitions-to-engine path in the [program plan](../program-goals/clean-sl
   invariant: the activation a slot names serves, and nothing else does.
   - The switch requires an activation to be prepared in each projection store it is composed with: the trigger
     bindings and the recurring schedules. So the engine coordinator composes those stores and prepares an empty
-    projection in each, as the old coordinator already does for model material. The engine's own serving state is
-    its registry, routes and schedules (below).
+    projection in each. The engine's own serving state is its registry, routes and schedules (below).
 
 The in-memory and EF implementations of the slot authority, the switch, the projection stores and the executable store
 ship today in the old core's runtime and persistence packages. The engine uses them through their contracts. Moving
@@ -47,7 +47,7 @@ them into packages of their own is K14 cleanup.
 ## The engine coordinator's duties
 
 The switch does the compare-and-swap, and makes a source reference live exactly while the slot names its activation. The
-coordinator does the rest, as the old one does:
+coordinator does the rest:
 - mints or resumes the activation's source reference, which is not live before the switch;
 - runs each sequence under a root-write lease, which fences the artifact's closure from reference garbage collection;
 - enforces the activation channel policy (`ChannelNotAllowed`);
@@ -92,7 +92,7 @@ sequenceDiagram
    - it checks that each schedule of the workflow has its active claim. The switch committed the claim and the
      schedule's control with the slot; the host's schedule owner sets the schedule from that control.
 
-   A failure here reverts the switch, as the old coordinator reverts on a failed observer.
+   A failure here reverts the switch.
 5. **Deactivate.** The coordinator moves the slot off and removes the workflow from the serving set. The switch
    releases each schedule's claim, and the schedule owner stops the schedule.
 6. **Ensure serving.** The slot authority lists slots by definition only. So a process that starts reads the

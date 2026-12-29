@@ -4,9 +4,7 @@ using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.DependencyInjection;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Tests;
@@ -21,11 +19,7 @@ public sealed class WorkflowActivationSwitchCompositionTests : IDisposable
     private readonly ServiceCollection _services = new();
     private ServiceProvider? _provider;
 
-    public WorkflowActivationSwitchCompositionTests()
-    {
-        WorkflowPublicationDefaults.Add(_services);
-        _services.AddTriggerSpineStandIn();
-    }
+    public WorkflowActivationSwitchCompositionTests() => WorkflowPublicationDefaults.Add(_services);
 
     public static TheoryData<string, string> EfParticipants => new()
     {
@@ -52,16 +46,6 @@ public sealed class WorkflowActivationSwitchCompositionTests : IDisposable
     public async Task The_in_memory_defaults_start()
     {
         Assert.Equal("PublicationActivationSwitch", ResolveSwitch().GetType().Name);
-        await CheckAtShellStartAsync();
-    }
-
-    /// <summary>The coordinator refuses to activate without the trigger serving spine, so such a composition has nothing to commit together.</summary>
-    [Fact]
-    public async Task A_composition_that_cannot_activate_is_not_checked()
-    {
-        SelectOnEntityFramework("trigger bindings");
-        _services.RemoveAll<IWorkflowTriggerIndexer>();
-
         await CheckAtShellStartAsync();
     }
 
@@ -104,19 +88,4 @@ public sealed class WorkflowActivationSwitchCompositionTests : IDisposable
     }
 
     private Task CheckAtShellStartAsync() => Provider.GetRequiredService<WorkflowActivationSwitchCompositionValidator>().InitializeAsync();
-}
-
-/// <summary>
-/// The trigger serving spine the WorkflowsRuntimeTriggers feature composes, standing in for it: an in-memory binding store
-/// unless a backend selected one, and an indexer nothing calls. Without the spine nothing activates, and shell start checks
-/// no switch.
-/// </summary>
-internal static class TriggerSpineStandIn
-{
-    public static IServiceCollection AddTriggerSpineStandIn(this IServiceCollection services)
-    {
-        services.TryAddSingleton<IWorkflowTriggerBindingStore, InMemoryWorkflowTriggerBindingStore>();
-        services.AddScoped<IWorkflowTriggerIndexer>(_ => throw new NotSupportedException("Nothing is activated here."));
-        return services;
-    }
 }

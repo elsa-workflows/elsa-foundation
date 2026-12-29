@@ -5,6 +5,7 @@ using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Publishing.Api.Services;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Capabilities;
+using Elsa.Workflows.Publishing.Api.Handlers;
 using Elsa.Workflows.Publishing.Core.Contracts;
 using Elsa.Workflows.Publishing.Core.Models;
 using Elsa.Workflows.Publishing.Handlers;
@@ -52,6 +53,25 @@ public sealed class WorkflowsPublishingApiFeatureTests
         Assert.Equal(readsResults, links.Contains("activity-draft-test-run-idempotency-status"));
         Assert.Equal(readsResults, links.Contains("activity-version-test-run-dispatch"));
         Assert.Contains("workflow-draft-test-runs", links);
+    }
+
+    [Fact]
+    public async Task Offers_no_test_run_when_the_host_composes_no_test_scope()
+    {
+        var services = new ServiceCollection();
+        var feature = new WorkflowsPublishingApiFeature();
+        feature.ConfigureServices(services);
+        feature.PostConfigureServices(services);
+
+        await using var provider = services.BuildServiceProvider();
+        var links = new List<string>();
+        foreach (var source in provider.GetServices<IApiCapabilitySource>())
+            links.AddRange((await source.GetCapabilitiesAsync()).SelectMany(item => item.Links).Select(link => link.Rel));
+        Assert.DoesNotContain(links, rel => rel.Contains("test-run", StringComparison.Ordinal));
+        Assert.Equal(new PublishingTestRunRoutes(Workflow: false, Waits: false, Activity: false), provider.GetRequiredService<PublishingTestRunRoutes>());
+        Assert.DoesNotContain(services, item => item.ServiceType == typeof(IWorkflowTestRunStarter));
+        Assert.DoesNotContain(services, item => item.ServiceType == typeof(TestRunWaitOperations));
+        Assert.DoesNotContain(services, item => item.ServiceType == typeof(IActivityDraftTestRunService));
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Persistence.Core.Extensions;
-using Elsa.Workflows.Runtime.Core.Extensions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Triggers;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +24,8 @@ public static class WorkflowPublicationDefaults
     {
         services.AddPersistenceCore();
         services.TryAddSingleton(TimeProvider.System);
-        services.AddWorkflowPublicationTriggers();
+        services.TryAddSingleton<IWorkflowTriggerBindingStore, InMemoryWorkflowTriggerBindingStore>();
+        services.TryAddSingleton<IWorkflowTriggerBindingExtractor, WorkflowTriggerBindingExtractor>();
         WorkflowPublicationArtifactDefaults.AddWorkflowArtifactDefaults(services);
         services.AddBuiltInIncidentStrategies();
     }
@@ -36,7 +36,6 @@ public static class WorkflowPublicationDefaults
         services.AddActivationChannelOptions();
         services.TryAddSingleton<IWorkflowActivationAuthority, InMemoryWorkflowActivationAuthority>();
         services.TryAddScoped<IWorkflowActivationSwitch, TSwitch>();
-        services.TryAddScoped<IWorkflowActivationCoordinator, WorkflowActivationCoordinator>();
         WorkflowActivationSwitchCompositionValidator.Register(services);
     }
 }

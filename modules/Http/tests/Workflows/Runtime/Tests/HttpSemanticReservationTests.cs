@@ -11,6 +11,7 @@ using Elsa.Persistence.Core.Models;
 using Elsa.Workflows.Runtime.Core.StandaloneTriggers;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore;
+using Elsa.Workflows.Runtime.Services.Executables;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -145,11 +146,11 @@ public sealed class HttpSemanticReservationTests
     {
         await using var fixture = await Fixture.CreateAsync(); using var operation = fixture.Open(); var services = operation.ServiceProvider;
         var first = await Publish(services, "definition", "first", "orders/{id}"); Assert.True(first.Succeeded);
-        var second = await Publish(services, "definition", "second", "orders/{name}", expectedRevision: first.Slot.Revision);
+        var second = await Publish(services, "definition", "second", "orders/{name}", expectedRevision: first.Slot!.Revision);
         Assert.True(second.Succeeded, second.Diagnostic);
         var claim = Assert.Single((await services.GetRequiredService<IRuntimeIngressReservationReader>().ListInScopeAsync(Scope.Persistence,
             new(HttpEndpointRouting.StimulusType))).Items);
-        Assert.Equal(first.Slot.SlotId, claim.OwnerId); Assert.Equal(second.Slot.Revision, claim.OwnerRevision);
+        Assert.Equal(first.Slot.SlotId, claim.OwnerId); Assert.Equal(second.Slot!.Revision, claim.OwnerRevision);
         Assert.Equal("orders/{name}", claim.Metadata[HttpEndpointRouting.TemplateMetadataKey]);
         Assert.Single(await services.GetRequiredService<IWorkflowTriggerBindingStore>().ListAllByStimulusTypeAsync(HttpEndpointRouting.StimulusType));
     }
@@ -222,20 +223,51 @@ public sealed class HttpSemanticReservationTests
             [new(HttpEndpointRouting.StimulusType, Identity(route, method), Metadata(route, method))]);
     }
 
-    private static async Task<WorkflowActivationResult> Publish(IServiceProvider services, string definition, string activation, string route, string? alternativeRoute = null, long expectedRevision = 0, bool legacyFanOut = false)
+    /// <summary>
+    /// Brings a candidate with route claims to the switch: stores its reference retired, prepares the claims and moves
+    /// the slot; a candidate the switch refuses is discarded. No shipped coordinator prepares route claims for a
+    /// publication (the engine's prepares schedule claims only), so this proves what the switch and the stores do with
+    /// them, not a path from a publish. The reference carries no tenant: a tenant other than the partition needs a
+    /// protected source, which no shipped coordinator stamps, and the conflicts here are between owner kinds, which
+    /// ignore the tenant.
+    /// </summary>
+    private static async Task<Publication> Publish(IServiceProvider services, string definition, string activation, string route, string? alternativeRoute = null, long expectedRevision = 0, bool legacyFanOut = false)
     {
-        var identity = new WorkflowExecutableIdentity(activation + "-artifact", definition, activation, "1", "hash");
-        var metadata = Metadata(route, "POST"); if (legacyFanOut) metadata["test:legacyFanOut"] = "true"; if (alternativeRoute is not null) metadata["test:alternateRoute"] = alternativeRoute;
+        var artifactId = activation + "-artifact";
         var root = new ExecutableNode("root", "root", "test", "1", "test", JsonSerializer.SerializeToElement(new { }),
-            new Dictionary<string, RuntimeInputBinding>(), metadata);
-        var executable = new WorkflowExecutable(identity, root, Now,
-            new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference, new WorkflowExecutableInputContract(1, []), []);
-        var materials = services.GetRequiredService<IWorkflowExecutableStore>(); await materials.SaveAsync(executable);
-        var material = (await materials.FindMaterialAsync(identity.ArtifactId))!;
-        return await services.GetRequiredService<IWorkflowActivationCoordinator>().ActivateMaterialAsync(new(definition, material,
-            new("candidate", identity.ArtifactId, "definition", activation, "1", definition, activation, "1", Now, Now,
-                WorkflowExecutableReferenceScope.Published) { TenantId = Scope.TenantId }, "Published", activation, WorkflowActivationSource.Publishing, expectedRevision));
+            new Dictionary<string, RuntimeInputBinding>(), new Dictionary<string, string>());
+        await services.GetRequiredService<IWorkflowExecutableStore>().SaveAsync(new(new(artifactId, definition, activation, "1", "hash"), root, Now,
+            new Dictionary<string, string>(), IncidentStrategyBuiltIns.FaultReference, new WorkflowExecutableInputContract(1, []), []));
+        var slotId = WorkflowActivationSlotIdentity.Create(definition, "Published");
+        var reference = new WorkflowExecutableSourceReference(WorkflowActivationReferenceIdentity.Create(activation), artifactId, "definition", activation, "1",
+            definition, activation, "1", Now, Now, WorkflowExecutableReferenceScope.Published) { ActivationId = activation, SlotId = slotId };
+        await services.GetRequiredService<IWorkflowExecutableSourceReferenceStore>().SaveAsync(reference.Retire(Now, WorkflowActivationSwitchRules.NotServingRetireReason));
+        string[] routes = alternativeRoute is null ? [route] : [route, alternativeRoute];
+        var claims = routes.Select(claimed =>
+        {
+            var hash = Identity(claimed, "POST");
+            return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activation, artifactId, "root", hash), artifactId, definition, "1", "hash",
+                "root", HttpEndpointRouting.StimulusType, hash, null, Metadata(claimed, "POST"), Now, activation, slotId,
+                legacyFanOut ? TriggerCardinality.FanOut : TriggerCardinality.Exclusive);
+        }).ToArray();
+        await services.GetRequiredService<IWorkflowTriggerBindingStore>().PrepareActivationAsync(activation, claims);
+        await services.GetRequiredService<IRecurringTriggerScheduleStore>().PrepareActivationAsync(activation, []);
+
+        var activationSwitch = services.GetRequiredService<IWorkflowActivationSwitch>();
+        try
+        {
+            var transition = await activationSwitch.TryActivateAsync(new(definition, "Published", activation, WorkflowActivationSource.Publishing, expectedRevision, Now));
+            if (!transition.Succeeded) await activationSwitch.TryDiscardAsync(activation);
+            return new(transition.Succeeded, transition.Diagnostic, transition.Slot);
+        }
+        catch (TriggerOperationException refusal)
+        {
+            await activationSwitch.TryDiscardAsync(activation);
+            return new(false, refusal.Message, null);
+        }
     }
+
+    private sealed record Publication(bool Succeeded, string? Diagnostic, WorkflowActivationSlot? Slot);
 
     private static string Identity(string route, string method) => "original:" + route + ":" + method;
     private static Dictionary<string, string> Metadata(string route, string? method)
@@ -265,7 +297,6 @@ public sealed class HttpSemanticReservationTests
             // Select the owning feature's actual policy contribution; this component fixture installs no HTTP listener.
             IServiceCollection source = new ServiceCollection(); new WorkflowsRuntimeStandaloneHttpFeature().ConfigureServices(source);
             services.Add(Assert.Single(source, descriptor => descriptor.ServiceType == typeof(IIngressReservationPolicy)));
-            services.RemoveAll<IWorkflowTriggerIndexer>(); services.AddScoped<IWorkflowTriggerIndexer, Indexer>();
             var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
             var fixture = new Fixture(database, provider);
             try
@@ -326,28 +357,5 @@ public sealed class HttpSemanticReservationTests
 
         public ValueTask<RuntimePostCommitOutboxItem> DeliverAsync(RuntimeDeliverySourceContext source, string recipientId,
             CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class Indexer(IWorkflowTriggerBindingStore bindings, IRecurringTriggerScheduleStore? schedules = null) : IWorkflowTriggerIndexer
-    {
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> IndexAsync(WorkflowExecutable executable, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public async ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> PrepareActivationAsync(WorkflowExecutable executable,
-            string activationId, string slotId, CancellationToken cancellationToken = default)
-        {
-            var pin = executable.Identity; var metadata = executable.RootActivity.Metadata;
-            var routes = new List<string> { metadata[HttpEndpointRouting.TemplateMetadataKey] };
-            if (metadata.TryGetValue("test:alternateRoute", out var alternate)) routes.Add(alternate);
-            var prepared = routes.Select(route =>
-            {
-                var hash = Identity(route, metadata[HttpEndpointRouting.MethodMetadataKey]);
-                return new WorkflowTriggerBinding(WorkflowTriggerBinding.BuildId(activationId, pin.ArtifactId, "root", hash), pin.ArtifactId,
-                    pin.DefinitionId, pin.ArtifactVersion, pin.ArtifactHash, "root", HttpEndpointRouting.StimulusType, hash, null,
-                    Metadata(route, metadata[HttpEndpointRouting.MethodMetadataKey]), Now, activationId, slotId,
-                    metadata.ContainsKey("test:legacyFanOut") ? TriggerCardinality.FanOut : TriggerCardinality.Exclusive);
-            }).ToArray();
-            await bindings.PrepareActivationAsync(activationId, prepared, cancellationToken);
-            if (schedules is not null) await schedules.PrepareActivationAsync(activationId, [], cancellationToken);
-            return prepared;
-        }
     }
 }

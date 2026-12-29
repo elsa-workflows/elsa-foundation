@@ -33,6 +33,8 @@ Activation is not included: the slot ledger is `IWorkflowActivationAuthority`, o
 family and consumed by Publishing through `IWorkflowActivationCoordinator`.
 The host must also compose the Runtime persistence used for executable artifacts, source references, trigger
 bindings, and recurring schedules.
+Publishing registers no coordinator. The `WorkflowsEngine` feature registers the engine's, and a shell that includes
+Publishing without a feature that registers one refuses to start.
 
 The EF module also replaces the process-local activity publication receipt store. Activity publication
 requires this durable store and the cross-domain commit command to share one transaction:
