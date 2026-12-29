@@ -6,19 +6,19 @@ namespace Elsa.Versioning.Publisher;
 /// <summary>What became of one package of the affected set.</summary>
 public enum PackageOutcomeKind
 {
-    /// <summary>The feed took the push, and the package is recorded.</summary>
+    /// <summary>The feed took the push.</summary>
     Pushed,
 
     /// <summary>
     /// The feed already held the version with the same input fingerprint: a push an earlier run made and did not
-    /// record. It is recorded now (spec 150 FR-018).
+    /// record (spec 150 FR-018).
     /// </summary>
     AlreadyPublished,
 
     /// <summary>The feed holds the version from other inputs, or its fingerprint could not be read; its copy is kept (FR-018).</summary>
     Collision,
 
-    /// <summary>The push failed; the package is not recorded, so the next run from main pushes it again.</summary>
+    /// <summary>The push failed; the package is not recorded, so the next run pushes it again.</summary>
     Failed,
 
     /// <summary>Not pushed, because an earlier package failed and the publish stopped there.</summary>
@@ -27,8 +27,8 @@ public enum PackageOutcomeKind
 
 public sealed record PackageOutcome(string PackageId, string Version, PackageOutcomeKind Kind, string Detail)
 {
-    /// <summary>True when the package is on the feed as computed, and so belongs in the record.</summary>
-    public bool Recorded => Kind is PackageOutcomeKind.Pushed or PackageOutcomeKind.AlreadyPublished;
+    /// <summary>True when the package is on the feed as computed, which a publish from main records.</summary>
+    public bool OnFeed => Kind is PackageOutcomeKind.Pushed or PackageOutcomeKind.AlreadyPublished;
 }
 
 /// <param name="Plan">The plan published.</param>
@@ -116,7 +116,7 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
                 try
                 {
                     outcome = await PushAsync(plan, computed, packed, feedBudget.Token);
-                    if (outcome.Recorded && verifyDestination is not null)
+                    if (outcome.OnFeed && verifyDestination is not null)
                         await verifyDestination(packed, outcome.Kind, feedBudget.Token);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -134,7 +134,7 @@ public sealed class PackagePublisher(IPackageFeed feed, IPublishState state, Tex
                 failure = $"{outcome.PackageId} {outcome.Version}: {outcome.Detail}";
         }
 
-        var recorded = outcomes.Where(outcome => outcome.Recorded).ToArray();
+        var recorded = outcomes.Where(outcome => outcome.OnFeed).ToArray();
         if (recorded.Length == 0 || plan.Mode == PublishMode.PreviewFix)
             return new PublishReport(plan, outcomes, null, failure);
 

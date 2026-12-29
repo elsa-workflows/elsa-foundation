@@ -1,7 +1,7 @@
 name: Packages
 
-# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish from main pushes
-# only the packages whose inputs changed, recording each on the publish-state branch. The logic lives in
+# Packs the Elsa 4 (Elsa.*) libraries at the versions spec 150 computes. An explicit manual publish pushes only
+# the packages whose inputs changed, and one from main records each on the publish-state branch. The logic lives in
 # tools/versioning/Elsa.Versioning.Publisher (tools/versioning/README.md, Publishing); this workflow only runs it.
 # Every run starts with the publisher's plan, which takes one of six modes:
 #
@@ -40,7 +40,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'From main only: attest and publish affected packages to Feedz and update publish-state.'
+        description: 'From main or preview-fix/* only: attest and publish the affected packages to Feedz. From main, update publish-state.'
         type: boolean
         default: false
       bootstrap:
@@ -111,6 +111,21 @@ jobs:
         with:
           # The calculator compares trees at the commits the record names and proves ancestry (FR-021).
           fetch-depth: 0
+
+      # The branch's name says which preview it fixes, and that preview's image names the commit it was built from. A
+      # branch that starts later, or merged main, would publish work that the preview didn't have.
+      - name: Require a preview fix to start at its preview
+        if: ${{ startsWith(github.ref, 'refs/heads/preview-fix/') }}
+        run: |
+          fix="${GITHUB_REF_NAME#preview-fix/}"
+          preview="elsaworkflows/elsa-foundation-host:4.0.0-preview.${fix%.*}"
+          built=$(docker buildx imagetools inspect "$preview" --format '{{json .Image}}' |
+            jq -er '.["linux/amd64"].config.Labels["org.opencontainers.image.revision"]')
+          start=$(git merge-base origin/main HEAD)
+          if [[ "$start" != "$built" ]]; then
+            echo "::error::$preview was built from $built, but this branch leaves main at $start. Create it at the preview's commit and cherry-pick the fix."
+            exit 1
+          fi
 
       - uses: actions/setup-dotnet@v4
         with:

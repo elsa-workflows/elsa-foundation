@@ -24,7 +24,7 @@ public sealed class PreviewFixTests : PublishingHistory, IAsyncLifetime
     [Fact]
     public async Task A_fix_publishes_only_what_it_changed_and_leaves_the_record_alone()
     {
-        CommitFix(startAt: preview);
+        CommitFix();
         var (pushes, tip) = (Feed.Pushes.Count, OriginStateTip);
 
         var run = await RunAsync(reference: Reference);
@@ -38,7 +38,7 @@ public sealed class PreviewFixTests : PublishingHistory, IAsyncLifetime
     [Fact]
     public async Task Main_still_publishes_the_package_after_the_fix()
     {
-        CommitFix(startAt: preview);
+        CommitFix();
         await RunAsync(reference: Reference);
         Repo.Git("checkout", "--quiet", "main");
         Edit("src/Tasks/Scheduler.cs");
@@ -53,7 +53,7 @@ public sealed class PreviewFixTests : PublishingHistory, IAsyncLifetime
     [Fact]
     public async Task A_fix_run_again_finds_its_packages_on_the_feed_and_a_changed_one_is_refused()
     {
-        CommitFix(startAt: preview);
+        CommitFix();
         await RunAsync(reference: Reference);
 
         var again = await RunAsync(reference: Reference);
@@ -65,19 +65,9 @@ public sealed class PreviewFixTests : PublishingHistory, IAsyncLifetime
         Assert.Contains("Every fix needs a branch of its own", changed.Report!.Failure, StringComparison.Ordinal);
     }
 
-    /// <summary>Main's unpublished work must not reach the users of an earlier preview.</summary>
-    [Fact]
-    public void A_fix_that_starts_after_the_published_commit_is_refused()
+    private void CommitFix()
     {
-        Edit("src/Http/Http.cs");
-        CommitFix(startAt: CommitAndPush());
-
-        Assert.Throws<PublishRefusedException>(() => PlanAndPack(reference: Reference));
-    }
-
-    private void CommitFix(string startAt)
-    {
-        Repo.Git("checkout", "--quiet", "-b", Branch, startAt);
+        Repo.Git("checkout", "--quiet", "-b", Branch, preview);
         Edit("src/Tasks/Scheduler.cs");
         Repo.Commit("Fix");
     }

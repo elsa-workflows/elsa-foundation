@@ -255,16 +255,16 @@ it is never taken for "no") and decides the run's mode:
 | `main` | absent | `dry-run` | an empty record: the bootstrap's versions | nothing; the job summary says the bootstrap is pending |
 | `main`, `bootstrap: true` | absent | `bootstrap` | an empty record | every package, then creates the record |
 | `main` | exists | `publish` | its tip | the affected set |
-| `preview-fix/*` | exists | `preview-fix` | the publish its branch starts from | the affected set, without recording it |
+| `preview-fix/*` | exists | `preview-fix` | as `branch` | the affected set, without recording it |
 
 The bootstrap is refused off `main` and once `publish-state` exists. The plan writes `plan.json`, the calculator's
 `computation.json`, its `package-versions.props` for the branch, and `packages.slnf`, a solution filter holding
 exactly the affected set, which the workflow restores, builds and packs through the props file into `nuget/`.
 
 **`publish`**, the publish job, pushes only for a plan of `main` in the `publish` or `bootstrap` mode, or for a
-[preview fix](#preview-fix). Before pushing
-anything it asks the remote for `publish-state` again, and refuses when a publish finds it moved since the plan (the
-versions may no longer be the ones to publish) or the bootstrap finds it existing; it recomputes and requires the
+[preview fix](#preview-fix). Before pushing anything it asks the remote for `publish-state` again, and refuses when a
+publish finds it moved since the plan (the versions may no longer be the ones to publish) or the bootstrap finds it
+existing; it recomputes and requires the
 calculator's output to be the plan's bytes, which runs the forward-only gate (FR-021) again; and it requires the
 packages to be exactly the affected set, each at its computed version with its computed fingerprint. Then:
 
@@ -309,8 +309,8 @@ A Packages run with `publish: true` from a branch such as `preview-fix/4001.1` p
 without what `main` got since. The steps are in
 [Fix an earlier preview](../../docs/contributing/releasing.md#fix-an-earlier-preview).
 
-- **The branch starts at the preview's commit**, the last publish it contains. The plan refuses one that left `main`
-  anywhere else, because it would publish work that no preview had.
+- **The branch starts at the preview's commit.** The workflow reads that commit from the preview's image and refuses a
+  branch that left `main` anywhere else, or that merged `main`, because it would publish work that the preview didn't have.
 - **The version sorts between the preview and the next one.** `4.0.40-preview` is fixed by `4.0.41-fix.4001.1`, then by
   `4.0.41-fix.4001.2`, and `main` publishes `4.0.41-preview` once it changes that package. So the fix must be on `main`
   before the next preview, or that preview keeps `4.0.40-preview`, below the fix.

@@ -31,7 +31,8 @@ A preview can be fixed without what `main` got after it. The result is a preview
 packages, from a branch at that preview's commit. The fix must leave the database schema alone, so that the preview keeps
 its data. The workflows run from the branch itself, so this works for previews from 4001 on.
 
-1. Create the branch `preview-fix/4001.1` at the commit of preview 4001. The name gives the version of the images and
+1. Create the branch `preview-fix/4001.1` at the commit of preview 4001, which its announcement names, and never merge
+   `main` into it. The name gives the version of the images and
    Studio packages, `4.0.0-preview.4001.1`. The Elsa packages that changed keep their own numbers, such as
    `4.0.41-fix.4001.1` ([how they sort](../../tools/versioning/README.md#preview-fix)). A second fix gets a new branch,
    `preview-fix/4001.2`, from the first one.
@@ -42,7 +43,8 @@ its data. The workflows run from the branch itself, so this works for previews f
    package changed, start it again with `force_advance: dotnet-elsa` and a reason.
 4. Continue as for a preview, from step 3: run **Release images** on the branch with the two run ids, and the owner
    approves the push.
-5. Announce the number with a link to [Take a fix](../try-a-preview.md#take-a-fix-of-your-preview).
+5. Announce the number and the Elsa packages that changed, with their versions from the Packages summary, and link to
+   [Take a fix](../try-a-preview.md#take-a-fix-of-your-preview).
 
 The environments `studio-publish` and `release` must accept the branch: if one limits its branches, allow `preview-fix/*`.
 
