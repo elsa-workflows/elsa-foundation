@@ -406,7 +406,8 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
                     KeepUntil = table.Column<long>(type: "bigint", nullable: true),
                     Done = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     ReplyTo = table.Column<string>(type: "longtext", nullable: true, collation: "utf8mb4_0900_bin"),
-                    KeptBy = table.Column<short>(type: "smallint", nullable: true)
+                    KeptBy = table.Column<short>(type: "smallint", nullable: true),
+                    IsCommand = table.Column<bool>(type: "tinyint(1)", nullable: false, computedColumnSql: "`InboxScope` = -4 AND `Id` >= 'operator/' AND `Id` < 'operator0'")
                 },
                 constraints: table =>
                 {
@@ -1100,7 +1101,7 @@ namespace Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Migration
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Pending",
                 table: "elsa_engine_message",
-                columns: new[] { "InboxScope", "Done", "Partition", "Target", "Seq", "Due" });
+                columns: new[] { "IsCommand", "Done", "Partition", "Target", "Seq", "Due" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_elsa_engine_message_Self",
