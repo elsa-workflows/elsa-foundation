@@ -4,11 +4,12 @@
  * Light is the default; `html[data-theme-mode="dark"]` and
  * `html[data-theme-appearance="high-contrast"]` (which is also dark) replace the colors.
  * A host brands Studio by setting `--studio-brand` and `data-studio-brand` on <html>: the accent
- * then takes its hue, at a lightness that stays legible in each mode.
+ * then takes its hue, at a lightness that stays legible in each mode. Primary buttons keep a bright
+ * brand color and put dark text on it; a darker one is adjusted until white text is legible.
  */
 :root,
 [data-studio-theme-preview="light"] {
-  accent-color: var(--studio-action-primary-bg);
+  accent-color: var(--studio-action-primary-mark);
   color-scheme: light;
 
   /* Surfaces and text (4-step elevation: canvas → surface → surface-raised, plus surface-sunken) */
@@ -38,6 +39,7 @@
   --studio-action-primary-bg: var(--studio-accent);
   --studio-action-primary-bg-hover: color-mix(in srgb, var(--studio-action-primary-bg) 86%, #000000);
   --studio-action-primary-fg: #ffffff;
+  --studio-action-primary-mark: var(--studio-action-primary-bg);
   --studio-selection-mark: var(--studio-accent);
   --studio-row-hover: #f8fafc;
   --studio-row-selected: var(--studio-accent-soft);
@@ -168,22 +170,32 @@ html[data-theme-mode="dark"],
   --studio-scrim: rgb(0 0 0 / 0.6);
 }
 
+/*
+ * 1 for a bright brand color and 0 for any other, for use inside `oklch(from var(--studio-brand) …)`.
+ * It rounds to 1 from a lightness of 0.67, where dark text has a contrast of at least 4.5 on every hue.
+ * A bright button gets lighter on hover, away from its text, and a pale one stays visible on white.
+ */
+html[data-studio-brand] {
+  --studio-brand-bright: round(l - 0.17, 1);
+}
+
 html[data-studio-brand],
 html[data-studio-brand] [data-studio-theme-preview="light"] {
   --studio-accent: oklch(from var(--studio-brand) 0.47 c h);
-  --studio-accent-soft: oklch(from var(--studio-brand) 0.95 min(c, 0.03) h);
-  --studio-action-primary-bg: oklch(from var(--studio-brand) 0.47 min(c, 0.18) h);
-  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) 0.41 min(c, 0.18) h);
-  --studio-action-primary-fg: #ffffff;
+  --studio-accent-soft: oklch(from var(--studio-brand) 0.95 min(c, 0.03 + 0.04 * var(--studio-brand-bright)) h);
+  --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.47 + var(--studio-brand-bright) * (min(l, 0.88) - 0.47)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) calc(0.41 + var(--studio-brand-bright) * (min(l + 0.05, 0.93) - 0.41)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-fg: oklch(from var(--studio-brand) calc(1 - 0.76 * var(--studio-brand-bright)) 0 h);
+  --studio-action-primary-mark: var(--studio-accent);
 }
 
 html[data-studio-brand][data-theme-mode="dark"],
 html[data-studio-brand] [data-studio-theme-preview="dark"] {
   --studio-accent: oklch(from var(--studio-brand) 0.76 min(c, 0.13) h);
   --studio-accent-soft: oklch(from var(--studio-brand) 0.3 min(c, 0.06) h);
-  --studio-action-primary-bg: oklch(from var(--studio-brand) 0.52 min(c, 0.18) h);
-  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) 0.46 min(c, 0.18) h);
-  --studio-action-primary-fg: #ffffff;
+  --studio-action-primary-bg: oklch(from var(--studio-brand) calc(0.52 + var(--studio-brand-bright) * (min(l, 0.88) - 0.52)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-bg-hover: oklch(from var(--studio-brand) calc(0.46 + var(--studio-brand-bright) * (min(l + 0.05, 0.93) - 0.46)) min(c, 0.18 + var(--studio-brand-bright)) h);
+  --studio-action-primary-fg: oklch(from var(--studio-brand) calc(1 - 0.76 * var(--studio-brand-bright)) 0 h);
 }
 
 /* High contrast: borders carry the depth, never a shadow. Zero-size shadows keep composed lists valid. */
