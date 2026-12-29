@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / SERVER))
 from profile_inputs import expand_pack_references, read_roots, read_settings, read_versions  # noqa: E402
 
 LOCK = "app/nuplane.lock.json"
-REGISTRY_IMAGE = "registry:3"
+REGISTRY_IMAGE = "registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
 
 
 def docker(*args):
