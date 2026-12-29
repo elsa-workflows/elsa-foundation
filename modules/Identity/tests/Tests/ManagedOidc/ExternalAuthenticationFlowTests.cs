@@ -441,7 +441,8 @@ public sealed class ExternalAuthenticationFlowTests
         public MutableClock Clock { get; } = new();
         public static async Task<Harness> Create()
         {
-            var harness = new Harness { Server = await ControlledOidcServer.Start() };
+            var harness = new Harness();
+            harness.Server = await ControlledOidcServer.Start(harness.Clock);
             Directory.CreateDirectory(harness.directory);
             return harness;
         }

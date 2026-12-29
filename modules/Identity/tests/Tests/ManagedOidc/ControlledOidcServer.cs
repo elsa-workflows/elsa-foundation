@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Elsa.Foundation.Identity.Tests.ManagedOidc;
 
 /// <summary>Owned HTTP protocol fixture with real signed tokens, client authentication and single-use PKCE codes.</summary>
-internal sealed class ControlledOidcServer : IAsyncDisposable
+internal sealed class ControlledOidcServer(TimeProvider clock) : IAsyncDisposable
 {
     private WebApplication application = null!;
     private RSA key = RSA.Create(2048);
@@ -38,9 +38,9 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
     private int denyNextAuthorization;
     public void DenyNextAuthorization() => Interlocked.Exchange(ref denyNextAuthorization, 1);
 
-    public static async Task<ControlledOidcServer> Start()
+    public static async Task<ControlledOidcServer> Start(TimeProvider? clock = null)
     {
-        var server = new ControlledOidcServer();
+        var server = new ControlledOidcServer(clock ?? TimeProvider.System);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
@@ -119,11 +119,14 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
             grant.Challenge != challenge || !codes.TryRemove(new KeyValuePair<string, Grant>(code, grant)))
             return Results.Json(new { error = "invalid_grant", error_description = "sensitive upstream diagnostic" }, statusCode: 400);
         if (RotateOnToken) { RotateKey(); RotateOnToken = false; }
+        // Elsa checks issued-at against the host clock. The JWT library checks the validity window against wall time.
+        var issuedAt = clock.GetUtcNow();
+        var now = TimeProvider.System.GetUtcNow();
         var payload = new Dictionary<string, object>
         {
             ["iss"] = Issuer, ["sub"] = grant.Subject, ["aud"] = ClientId,
-            ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["nbf"] = DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds(),
-            ["exp"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), ["nonce"] = grant.Nonce,
+            ["iat"] = issuedAt.ToUnixTimeSeconds(), ["nbf"] = now.AddSeconds(-1).ToUnixTimeSeconds(),
+            ["exp"] = now.AddMinutes(5).ToUnixTimeSeconds(), ["nonce"] = grant.Nonce,
             ["email"] = "ada@example.test", ["email_verified"] = true, ["name"] = "Ada", ["roles"] = new[] { "external-admin" }
         };
         switch (TokenScenario)
@@ -131,11 +134,11 @@ internal sealed class ControlledOidcServer : IAsyncDisposable
             case "nonce": payload["nonce"] = "wrong-nonce"; break;
             case "audience": payload["aud"] = "another-client"; break;
             case "issuer": payload["iss"] = Issuer + "/"; break;
-            case "expired": payload["exp"] = DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeSeconds(); break;
+            case "expired": payload["exp"] = now.AddMinutes(-2).ToUnixTimeSeconds(); break;
             case "missing-subject": payload.Remove("sub"); break;
             case "missing-nonce": payload.Remove("nonce"); break;
             case "missing-iat": payload.Remove("iat"); break;
-            case "future-iat": payload["iat"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(); break;
+            case "future-iat": payload["iat"] = issuedAt.AddHours(1).ToUnixTimeSeconds(); break;
             case "string-iat": payload["iat"] = "not-a-number"; break;
             case "string-exp": payload["exp"] = "not-a-number"; break;
             case "azp": payload["azp"] = "another-client"; break;
