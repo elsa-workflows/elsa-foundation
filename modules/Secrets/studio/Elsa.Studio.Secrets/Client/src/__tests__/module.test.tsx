@@ -81,8 +81,6 @@ function stubApi(): ElsaStudioModuleApi {
     settingEditors: createContributionRegistry({ slot: studioSlots.settingEditors }),
     assistant,
     workflowDesigner: {
-      nodeRenderers: createContributionRegistry({ slot: studioSlots.workflowDesignerNodeRenderers }),
-      toolboxItems: createContributionRegistry({ slot: studioSlots.workflowDesignerToolboxItems }),
       panels: createContributionRegistry({ slot: studioSlots.workflowDesignerPanels })
     },
     ai: assistant,
