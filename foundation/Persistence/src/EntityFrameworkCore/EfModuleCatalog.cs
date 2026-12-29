@@ -91,6 +91,6 @@ public static class EfModuleCatalog
             assembly,
             attribute.DisplayName,
             attribute.DefaultConnectionName,
-            attribute.DefaultSqliteConnectionString) { ConnectsItself = attribute.ConnectsItself };
+            attribute.DefaultSqliteConnectionString) { FixedSchema = attribute.FixedSchema, ConnectsItself = attribute.ConnectsItself };
     }
 }

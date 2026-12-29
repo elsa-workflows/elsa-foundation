@@ -4,8 +4,6 @@ Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityDefaults
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions (forwarded, contained in Elsa.Foundation.Identity.Core)
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.get -> System.TimeSpan (forwarded, contained in Elsa.Foundation.Identity.Core)
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AccessTokenLifetime.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
-Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.get -> bool (forwarded, contained in Elsa.Foundation.Identity.Core)
-Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.AutoMigrate.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.get -> string? (forwarded, contained in Elsa.Foundation.Identity.Core)
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.ConnectionString.set -> void (forwarded, contained in Elsa.Foundation.Identity.Core)
 Elsa.Foundation.Identity.OpenIddict.OpenIddictIdentityOptions.DisplayName.get -> string! (forwarded, contained in Elsa.Foundation.Identity.Core)

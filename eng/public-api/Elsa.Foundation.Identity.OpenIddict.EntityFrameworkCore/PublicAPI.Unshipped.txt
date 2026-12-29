@@ -14,12 +14,6 @@ Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines.PostgreSql.Migra
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines.SqlServer.Migrations.Initial
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.Engines.SqlServer.Migrations.Initial.Initial() -> void
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreDefaults
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions.AutoMigrate.get -> bool
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions.AutoMigrate.set -> void
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions.ConnectionString.get -> string?
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions.ConnectionString.set -> void
-Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictEntityFrameworkCoreOptions.OpenIddictEntityFrameworkCoreOptions() -> void
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityDbContext
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityDbContext.OpenIddictIdentityDbContext(Microsoft.EntityFrameworkCore.DbContextOptions! options) -> void
 Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityDbContext.OpenIddictIdentityDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Elsa.Foundation.Identity.OpenIddict.EntityFrameworkCore.OpenIddictIdentityDbContext!>! options) -> void

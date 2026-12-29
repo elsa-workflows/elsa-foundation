@@ -34,8 +34,8 @@ internal sealed partial class DeliveryTransaction
         var starts = exclusive ? store.Dialect.Hold<EventStartTargetEntity>(store.Engine, "\"Tenant\" = {0} AND \"Id\" = {1}", tenant, id)
             : store.Engine.Set<EventStartTargetEntity>().Where(row => row.Tenant == tenant && row.Id == id);
         if (await starts.AsNoTracking().SingleOrDefaultAsync(token) is not { } row) return null;
-        // Unlike the receipt of an ordinary start, a birth never expires.
-        return ToEventStart(row, isBorn: row.Reference is not null && await store.Engine.Set<RootBirthEntity>().AnyAsync(birth => birth.Tenant == tenant &&
+        // A birth outlives the ordinary start receipt and remains until the final sweep.
+        return ToEventStart(row, isBorn: row.Reference is not null && await ActorBirths.Query(store.Engine).AnyAsync(birth => birth.Tenant == tenant &&
             birth.Reference == row.Reference && birth.Fingerprint == row.BirthFingerprint && birth.Creation == 1, token));
     }
 

@@ -62,7 +62,8 @@ public sealed class DomainApiCapabilityRegistrationTests
                 .Select(descriptor => descriptor.ImplementationInstance)
                 .OfType<ApiCapabilityDeclaration>());
 
-        Assert.Equivalent(expected, declaration, strict: true);
+        Assert.Equal(expected.Links, declaration.Links);
+        Assert.Equal(expected with { Links = declaration.Links }, declaration);
         Assert.All(declaration.Links, link =>
         {
             Assert.False(link.Href.StartsWith('/'));

@@ -92,7 +92,7 @@ public static class EfDatabaseMigrator
     {
         if (context is not IEfMigrationPrecondition precondition || await precondition.GetRefusalAsync(cancellationToken) is not { } reason)
             return;
-        throw new EfIncompatibleStoreException(DeclaringModule(context.GetType()) ?? context.GetType().Name, reason);
+        throw new EfIncompatibleStoreException(DeclaringModule(context.GetType())?.Name ?? context.GetType().Name, reason);
     }
 
     /// <summary>
@@ -123,22 +123,22 @@ public static class EfDatabaseMigrator
                 $"{contextType.Name} has pending migrations: {string.Join(", ", pending)}. " +
                 $"Apply them out of process (dotnet elsa persistence apply), with this app's own MigrateElsaAsync step if it has one, or set {policy}.");
 
-        var command = EfPersistenceCommand.Apply(host: null, module, ProviderOf(expectedProviderName), EfSchemaOptionsExtension.Find(context));
+        var command = EfPersistenceCommand.Apply(host: null, module.Name, ProviderOf(expectedProviderName), module.FixedSchema is null ? EfSchemaOptionsExtension.Find(context) : null);
         return new EfPendingMigrationsException(
-            module,
+            module.Name,
             pending,
-            $"EF module '{module}' has pending migrations: {string.Join(", ", pending)}. " +
+            $"EF module '{module.Name}' has pending migrations: {string.Join(", ", pending)}. " +
             $"Apply them out of process with `{command}`, with this app's own MigrateElsaAsync step if it has one, or set {policy}.",
             command);
     }
 
     /// <summary>The EF module whose <c>[EfModule]</c> declares <paramref name="contextType"/> or a type it derives from, if one does.</summary>
-    private static string? DeclaringModule(Type contextType)
+    private static EfModuleDescriptor? DeclaringModule(Type contextType)
     {
         var declared = EfModuleCatalog.Discover([contextType.Assembly]);
         for (var type = contextType; type is not null; type = type.BaseType)
             if (declared.FirstOrDefault(module => module.ContextType == type || module.Sqlite == type || module.SqlServer == type || module.PostgreSql == type || module.MySql == type) is { } match)
-                return match.Name;
+                return match;
 
         return null;
     }

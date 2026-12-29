@@ -22,4 +22,11 @@ internal static class WorkflowProjectionCleanup
         await engine.Set<RecordedValueEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
         await engine.Set<RecordedValueReadEntity>().Where(row => row.Tenant == tenant && references.Contains(row.Reference)).ExecuteDeleteAsync(token);
     }
+
+    // A caller can still replay a retained response after retirement, up to the final sweep.
+    internal static async Task DeleteExpiredAsync(DbContext engine, string[] references, CancellationToken token)
+    {
+        await engine.Set<RootResponseEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+        await engine.Set<ScheduleLineageEntity>().Where(row => references.Contains(row.Reference)).ExecuteDeleteAsync(token);
+    }
 }

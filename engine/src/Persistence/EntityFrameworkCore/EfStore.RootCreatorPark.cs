@@ -2,7 +2,8 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
-    private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
+    /// <summary>The park of an actor whose first turn failed: the actor is written parked, and it keeps the message that started it.</summary>
+    private async Task<PreparedRoot?> PrepareRootCreatorParkAsync(WorkerRoot root, TurnCommit turn, ParkActor park, PartitionFence fence,
         CancellationToken token)
     {
         var key = new InboxKey("root:" + root.Actor);
@@ -12,8 +13,8 @@ public sealed partial class EfStore
             turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || turn.Held is { Count: > 0 } ||
             turn != new TurnCommit(root.Actor, row, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed, turn.Unsubscribed,
                 turn.Journal, Unsubscribe: true, Held: turn.Held)
-                { OpensPark = true, Header = header, FoundationKept = kept, FoundationRootChildSends = turn.FoundationRootChildSends,
-                    FoundationRootParkInputs = turn.FoundationRootParkInputs })
+                { Command = park, OpensPark = true, Header = header, FoundationKept = kept,
+                    FoundationRootChildSends = turn.FoundationRootChildSends })
             throw RootShape();
 
         if (await ReadPendingCreatorAsync(root, open: null, token) is not { } creator) return null;

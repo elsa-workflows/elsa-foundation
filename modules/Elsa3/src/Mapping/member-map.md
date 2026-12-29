@@ -7,7 +7,7 @@ coverage test must implement exactly this table. Agreed with the maintainer on 2
 from `release/3.6.3`). Elsa 4: elsa-foundation `6768753c7`, `Essentials/src/Activities/**` (inputs are `[ActivityInput]`
 properties, the `Key` argument wins; outputs are `[Output]` properties on the activity's result type; slots are
 `[ActivityChildSlot]`). Usage counts are from the 36 Elsa 3 workflow definitions of the JTest suite
-(`JTEST-nexxbiz/workflow-definitions`). The parity evidence `elsa3-surface.json` lists spurious `Result` outputs on
+(`modules/Elsa3/tests/JTest/workflow-definitions`). The parity evidence `elsa3-surface.json` lists spurious `Result` outputs on
 non-generic activities and misses plain properties and `SetOutput`; this table corrects it.
 
 ## Rules

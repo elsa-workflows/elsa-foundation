@@ -7,9 +7,9 @@ PR diff; no tooling parses it.
 
 | Field | Rule |
 |---|---|
-| Source | JTest-Nexxbiz repository, commit `b1cde13` |
+| Source | original JTest corpus repository, commit `b1cde13` |
 | Copied | `workflow-definitions/`, `tests/`, `templates/`, `environments/`, `test-files/`, `global-configuration.json`, `import-and-publish-workflows.json` |
-| Not copied | `pipelines/` and the repository README (Nexxbiz delivery files, not test content) |
+| Not copied | `pipelines/` and the repository README (delivery files, not test content) |
 | Renamed after the copy | `templates/` → `templates-elsa3/`, `environments/dev.json` → `environments/elsa3.json`, `global-configuration.json` → `global-configuration.elsa3.json`, so both engines' files carry their engine in the name |
 | Change rule | Every change after the copy commit is a separate, reviewed diff with its reason in the ledger |
 
