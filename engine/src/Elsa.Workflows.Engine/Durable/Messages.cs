@@ -99,7 +99,6 @@ internal sealed record FoundationRootParkFacts(FoundationParkMark? Mark, long Re
     internal long ProtectionRefusals { get; init; }
 
     internal bool StopsForUnreadableProtection => ProtectionRefusals >= MaxProtectionRefusals - 1;
-    internal static string ProtectionRefusal(string operation) => Json.Write(new { Outcome = "refused", Operation = operation, Reason = "unavailable" });
     internal static string ProtectionStopped(string operation, long cleared) =>
         Json.Write(new { Outcome = "clearing-stopped", Operation = operation, Reason = "unavailable", Cleared = cleared });
 }

@@ -189,7 +189,7 @@ for (const theme of ["light", "dark"]) {
     const views = editorViews(page);
     for (const view of ["Properties", "Variables", "Inputs", "Outputs"]) {
       await views.getByRole("tab", { name: view, exact: true }).click();
-      const sections = page.locator(".wf-snapshot-properties");
+      const sections = page.getByRole("tabpanel", { name: new RegExp(`^${view}`) }).locator("fieldset");
       await expect(sections).not.toHaveCount(0);
       await expect(sections.and(page.locator(":enabled"))).toHaveCount(0);
       await expect(page.getByRole("status").filter({ hasText: "You can't change it here" })).toBeVisible();

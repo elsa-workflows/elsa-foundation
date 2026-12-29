@@ -78,7 +78,7 @@
 /* A menu button is small for table rows. In a row of actions it is as tall as the others. */
 :is(.studio-page-actions, .studio-collection-toolbar) .studio-overflow-menu-trigger { width: var(--studio-control-height); height: var(--studio-control-height); }
 :is(.studio-page-actions, .studio-collection-toolbar) .studio-split-button > button { min-height: var(--studio-control-height); }
-.studio-page-actions > .studio-form-field { max-inline-size: 16rem; }
+.studio-page-actions > .studio-toolbar-select { max-inline-size: 16rem; }
 
 .studio-page-notice {
   display: grid;

@@ -7,6 +7,7 @@ import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataMemberD
 
 const labels = { describeActivity: () => ({ label: "Load customer", outputLabels: {}, sharesLabel: false }),
   describeScope: (scope: string) => scope === "loop" ? "Each order" : null };
+const sameActivityName = { ...labels, describeActivity: () => ({ label: "Load customer", outputLabels: {}, sharesLabel: true }) };
 function shape(overrides: Partial<ActivityDataShape> = {}): ActivityDataShape {
   return { state: "known", kind: "object", type: { alias: "Customer", collectionKind: "Single" },
     sourceContractRevision: "c", metadataRevision: "m", profileRevision: "p", isNullable: null, presence: "unknown",
@@ -28,18 +29,19 @@ function output(nodeId = "producer") {
 const variable = (key: string, scope: string) => source(`variable:${scope}:${key}`,
   { expressionType: "Variable", value: { referenceKey: key, declaringScopeId: scope } });
 
-describe("data source families", () => {
-  it("presents results first, preserving server order, identities and explicit outer-variable choices", () => {
+describe("data source groups", () => {
+  it("presents results first and by activity, preserving server order, identities and explicit outer-variable choices", () => {
     const input = source("input:stable-key", { expressionType: "WorkflowRequest", value: { memberKey: "StoredName", path: null } });
     const request = source("request:payload", { expressionType: "WorkflowRequest", value: { memberKey: "payload" } });
     const near = variable("near-key", "loop"), outer = variable("outer-key", "workflow");
     const sources = [input, near, outer, request, output("second"), output("first")];
     const before = structuredClone(sources);
-    const families = groupActivityDataSources(result(sources), labels);
-    expect(families.map(group => group.family)).toEqual(["results", "inputs", "request", "variables"]);
-    expect(families[0]!.options.map(option => option.source.id)).toEqual(["activity:second:$result", "activity:first:$result"]);
-    expect(families[0]!.options.every(option => option.disambiguation)).toBe(true);
-    const variables = families[3]!.options;
+    const groups = groupActivityDataSources(result(sources), sameActivityName);
+    expect(groups.map(group => [group.label, group.options.map(option => option.name)])).toEqual([
+      ["Load customer · second", ["Whole output"]], ["Load customer · first", ["Whole output"]],
+      ["Workflow inputs", ["Customer"]], ["Request members", ["Customer"]], ["Variables", ["Customer", "Customer"]]
+    ]);
+    const variables = groups[4]!.options;
     expect(variables.map(option => [option.source.id, option.shadowed, option.disambiguation])).toEqual([
       [near.id, false, "Each order"], [outer.id, true, "Workflow"]
     ]);
@@ -47,6 +49,28 @@ describe("data source families", () => {
     expect(variables[1]!.unavailableReason).toBeNull();
     expect(sources).toEqual(before);
     expect(groupActivityOutputSources(sources, labels.describeActivity)).toHaveLength(2);
+  });
+
+  it("offers the available values with the type of the input first, once, with where they come from", () => {
+    const text = { alias: "String", collectionKind: "Single" };
+    const sources = [output(), { ...output("other"), type: text, binding: null, reasonCode: "EarlierProducerRun" },
+      { ...source("activity:producer:Name", { ...whole, value: { ...whole.value, projectionKey: "Name" } },
+        { activityResultSource: { producerNodeId: "producer", projectionKey: "Name" } }), type: text },
+      { ...variable("tags", "loop"), type: { alias: "String", collectionKind: "List" } }, { ...variable("title", "loop"), type: text }];
+    const target = { displayName: "Text", constraint: null, type: text };
+    const [first, ...others] = groupActivityDataSources(result(sources, { target }), labels);
+    expect(first).toMatchObject({ key: "same-type", options: [{ name: "Name", origin: "Load customer" }, { origin: "Variable" }] });
+    expect(others.flatMap(group => group.options.map(option => option.source.id)))
+      .toEqual(["activity:producer:$result", "activity:other:$result", "variable:loop:tags"]);
+    // An expression can use any value, so the type of the input says nothing there.
+    expect(groupActivityDataSources(result(sources, { target, expressionParametersEnabled: true, expressionType: "JavaScript" }),
+      { ...labels, expressionType: "JavaScript" }).map(group => group.key)).not.toContain("same-type");
+  });
+
+  it("tells activities with the same name apart by their id, also when their outputs are unavailable", () => {
+    const groups = groupActivityDataSources(result([{ ...output("first"), binding: null, reasonCode: "EarlierProducerRun" }, output("second")]), sameActivityName);
+    expect(groups.map(group => group.label)).toEqual(["Load customer · first", "Load customer · second"]);
+    expect(groups.flatMap(group => group.options.map(option => option.disambiguation))).toEqual([null, null]);
   });
 
   it("disambiguates duplicate names within a scope without treating them as outer shadows", () => {

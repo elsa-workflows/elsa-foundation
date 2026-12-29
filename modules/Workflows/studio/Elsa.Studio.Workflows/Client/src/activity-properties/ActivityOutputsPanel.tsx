@@ -147,7 +147,7 @@ function OutputCaptureRow({
           {conversionOpen ? (
             <ConversionControl
               inputLabel={label}
-              targetTypeName={output.typeName}
+              targetType={formatTypeName(output.typeName)}
               wrapped={wrappedForConversion}
               profiles={conversionProfiles}
               disabled={false}

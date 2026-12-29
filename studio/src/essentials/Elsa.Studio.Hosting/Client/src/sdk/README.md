@@ -33,8 +33,6 @@ Known host-owned Slot IDs:
 - `workflow.activity.property-editors`
 - `workflow.expression-editors`
 - `workflow.run-input.editors`
-- `workflow.designer.node-renderers`
-- `workflow.designer.toolbox-items`
 - `workflow.designer.panels`
 - `studio.setting-editors`
 - `studio.diagnostics`

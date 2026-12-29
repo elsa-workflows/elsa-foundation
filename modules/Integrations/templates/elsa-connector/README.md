@@ -1,6 +1,6 @@
 # Company.Connector
 
-An Elsa 4 connector package. `AddConnector` registers each activity class with `AddActivity<T>()`, which reads its key, inputs, version and outcomes from the attributes on the class.
+An Elsa 4 connector package. `AddConnector` registers each activity class with `AddActivity<T>()`, which reads its inputs from the public properties and its key, version and outcomes from the attributes on the class.
 
 Scaffolded with `dotnet new elsa-connector`.
 

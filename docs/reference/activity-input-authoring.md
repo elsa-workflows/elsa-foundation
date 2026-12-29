@@ -1,5 +1,7 @@
 # Activity Input Authoring Contract
 
+Every public property of an activity class with a public setter is an input. Attributes are optional: they add what this page describes, and [ADR 0101](../adr/0101-unobtrusive-activities-on-the-kernel.md#1-one-class-per-activity) has the rules without them.
+
 ## Attribute surface
 
 `ActivityInputAttribute` adds optional `UIHint`, `Options`, `OptionsProvider`, and `OptionsProviderDependencies` properties. `ActivityInputOptionAttribute` is repeatable on an activity input property and accepts `label` plus an attribute-compatible scalar `value`.
