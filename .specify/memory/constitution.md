@@ -4,7 +4,7 @@ MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
 Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
 No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
 Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
-Proposed amendment under ADR 0106. Ratification of these revisions is pending.
+Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
 Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 # Elsa Workflow Engine Constitution

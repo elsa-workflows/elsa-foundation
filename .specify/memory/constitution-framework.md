@@ -6,7 +6,7 @@ MAJOR. ADR 0106 changes which code belongs in Core and how modules expose behavi
 with ownership and provider rules. §§2.21 and 2.23 add evidence for embedded use and distinct risks.
 No section removed. No change to the status of §2.24, governance or package versioning.
 Synchronized with this amendment: derived constitution, glossary, review checklist, plan, spec and task templates.
-Proposed amendment under ADR 0106. Ratification of these revisions is pending.
+Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
 Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 
