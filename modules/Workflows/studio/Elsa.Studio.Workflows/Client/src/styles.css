@@ -3845,7 +3845,11 @@ html[data-theme-appearance="high-contrast"] .wf-syntax-picker-trigger.inline {
 /* The entries scroll, so the filter, the column names and "Add entry" stay in place. */
 .wf-dictionary-editor.expanded .wf-dictionary-table {
   min-height: 120px;
+  align-content: start;
   overflow-y: auto;
+  background: var(--wf-panel);
+  /* A focused control scrolls to below the column names, not under them. */
+  scroll-padding-top: calc(var(--studio-control-height) + 6px);
 }
 
 .wf-dictionary-editor.expanded .wf-dictionary-head {
