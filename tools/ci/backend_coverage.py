@@ -216,14 +216,18 @@ def snapshot(commit: str) -> Snapshot:
 def module_wire_models(tree: affected_tests.Tree) -> set[str]:
     # API contracts can live beside their operation or in Core. A context in the API assembly
     # can register a model such as SecretMetadata whose name alone says nothing about its callers.
-    sources = [path for path in tree.files if path.startswith("modules/") and "/src/" in path and path.endswith(".cs")]
-    contexts = [path for path in sources if path.endswith(("Context.cs", "Api.cs"))]
+    paths = [path for path in tree.files if path.startswith("modules/") and "/src/" in path and path.endswith(".cs")]
+    declarations = {}
     contracts = set()
-    for path, source in tree.read_many(contexts).items():
+    for path, source in tree.read_many(paths).items():
         module = path.split("/")[1]
+        source = new_mess.COMMENT_OR_LITERAL.sub(new_mess.blank, source)
+        # Shared contract files can contain several records. A file name is only one possible match.
+        names = {PurePosixPath(path).stem, *(match[1] for match in new_mess.TYPE.finditer(source))}
+        declarations[path] = {(module, name) for name in names}
         for declared in re.findall(r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)", source):
             contracts.update((module, name) for name in re.findall(r"\b[A-Z]\w*\b", declared))
-    return {path for path in sources if (path.split("/")[1], PurePosixPath(path).stem) in contracts}
+    return {path for path, names in declarations.items() if not names.isdisjoint(contracts)}
 
 
 def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
@@ -356,7 +360,7 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
                 or any(part.endswith((".Host", ".Hosting")) for part in parts)):
             required["hosts"].add(path)
         if (path in wire_models or parts & {"Api", "Clients", "Endpoints"}
-                or path.endswith(("Endpoint.cs", "Api.cs", "Request.cs", "Response.cs", "JsonContext.cs"))
+                or path.endswith(("Endpoint.cs", "Api.cs", "ApiRequest.cs", "ApiResponse.cs", "JsonContext.cs"))
                 or any(part.endswith((".Api", ".Client")) for part in parts)):
             required["generated-clients"].add(path)
             if path.startswith("modules/") and path.split("/")[1] in report.get("studioModules", []):

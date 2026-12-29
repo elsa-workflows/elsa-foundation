@@ -198,12 +198,12 @@ class InventoryTests(unittest.TestCase):
     def test_a_wire_model_used_by_studio_requires_both_client_and_journey_evidence(self):
         context = "modules/Orders/src/Orders/OrdersJsonContext.cs"
         response = "modules/Orders/src/Orders/List/ListOrdersResponse.cs"
-        metadata = "modules/Orders/src/Core/OrderSummary.cs"
+        metadata = "modules/Orders/src/Core/OrderContracts.cs"
         base = self.commit({response: "record ListOrdersResponse(int TotalCount);",
-                            metadata: "record OrderSummary(string Name);",
+                            metadata: "interface IOrders {}\npublic sealed record OrderSummary(string Name);",
                             context: "[JsonSerializable(typeof(ListOrdersResponse))]\n"
                                      "[JsonSerializable(typeof(OrderSummary))] class OrdersJsonContext {}"})
-        head = self.commit({response: "record ListOrdersResponse(int Count);", metadata: "record OrderSummary(string Label);"})
+        head = self.commit({response: "record ListOrdersResponse(int Count);", metadata: "interface IOrders {}\npublic sealed record OrderSummary(string Label);"})
         report = coverage.inventory(head, base)
         self.assertEqual([], report["studio"]["affectedTests"])
         required = coverage.evidence_subjects(report)
@@ -623,7 +623,6 @@ class ProducerTests(unittest.TestCase):
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretEndpoint.cs"),
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretApiRequest.cs"),
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/SecretsJsonContext.cs"),
-            ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/List/ListSecretsResponse.cs"),
         ]:
             with self.subTest(name=name, path=path):
                 self.report["changed"] = [path]
@@ -631,6 +630,12 @@ class ProducerTests(unittest.TestCase):
                          "reviewer": "reviewer", "proof": "review/9"}
                 evidence = self.evidence | {"checks": self.evidence["checks"] | {name: check}}
                 self.assertIn(name, " ".join(coverage.producer_results(self.report, self.layout, evidence)))
+
+    def test_internal_requests_and_test_doubles_are_not_generated_client_inputs_by_name_alone(self):
+        self.report["changed"] = ["engine/tests/Model/TestActivities/SendHttpRequest.cs",
+                                  "modules/Integrations/src/Sdk/Elsa.Integrations.Sdk.Testing/CannedHttpResponse.cs",
+                                  "foundation/Actors/src/Core/RetainedRootResponse.cs"]
+        self.assertEqual([], coverage.evidence_subjects(self.report)["generated-clients"])
 
     def test_documentation_in_runtime_or_studio_folders_allows_a_reviewed_reason(self):
         self.report["changed"] = ["engine/src/Persistence/Sqlite/README.md", "studio/README.md", "hosts/README.md"]
