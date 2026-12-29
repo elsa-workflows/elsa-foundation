@@ -4,6 +4,8 @@ Date: 2026-12-29. Issue #6804, PR #6805. Reviewed after commit `d26de3e0df`, whi
 
 **Status: proposal. The rewrite has not started. It waits for the three decisions at the end.**
 
+The first version of this review judged the patterns mostly from general knowledge. An independent researcher then tested the practices against published evidence. The researcher did not see the guide or this review. The full report is [best-practices-evidence.md](best-practices-evidence.md). [What the evidence says](#what-the-evidence-says) gives the result.
+
 ## Conclusion
 
 The guide does not serve its new purpose yet. The subjects are mostly right. The pages are not.
@@ -13,7 +15,9 @@ The guide does not serve its new purpose yet. The subjects are mostly right. The
 - **Some patterns are wrong or incomplete.** The most important cases are undo, reservations and deadlines. See [Errors to correct](#errors-to-correct).
 - **Important patterns are missing.** Examples are the point of no return and "the first answer wins". Others are withdrawal of a case, and the choice of who coordinates.
 
-I propose 23 pages: keep 8, rewrite 12, add 3. Three pages merge into others, and nine move out.
+- **Most advice sounds more certain than it is.** No page gives a source. Some rules and numbers have no evidence, and a few go against it.
+
+I propose 23 pages: keep 7, rewrite 13, add 3. Three pages merge into others, and nine move out.
 
 ## How I judged
 
@@ -33,12 +37,74 @@ These errors matter in any structure. The first five change the advice.
 | 4 | `undo-partial-work.md` | A reusable activity that writes needs its own scope | That is not enough. If the activity completes and a later step fails, the outer scope cannot reach the work inside. The activity also needs an undo as a step of the outer scope | Spec 258, FR-305: work is handed over only up to the boundary of the reusable activity |
 | 5 | `fail-and-reject.md`, `operate-and-recover.md`, `long-running-process.md` | A failure becomes a path only at the boundary of the process. If the run ended, the operator starts the case again | With the strategy Fault, one short outage in week five ends a six-week case. The operator cannot retry it. A long process must isolate risky work, or give "not available" a business path such as "try again tomorrow". The pages do not say this | Fault behaviour as given in the task; `RetryFailedItems` exists only on Bulk Dispatch Workflows |
 | 6 | `wait-for-an-event.md` | Never draw a loop with a delay and a check | Correct when the other side can report. Some systems can only be asked. Then a slow loop with a limit is the right model | Established practice, asynchronous request and reply |
-| 7 | `protect-an-entity.md`, `long-running-process.md` | Never hold a reservation during a wait | Too absolute. A hold with an expiry during a payment wait is a normal pattern. The expiry must be longer than the deadline of the wait | Established practice; "semantic lock" in saga literature |
+| 7 | `protect-an-entity.md`, `long-running-process.md` | Never hold a reservation during a wait | Too absolute. A business reservation with an end date is normal, such as a seat held during payment. A technical lock during a long wait is not. Expiry alone is also not safe: the system that owns the item must refuse a write from a late holder | *Sagas* (1987); Kleppmann (2016) |
 | 8 | `audit-trail.md` | Put the recording and the write in one compensation scope | Then a failed recording undoes a correct business action. Usually the recording must be repeated until it succeeds | Follows from the scope contract |
 | 9 | `process-many-items.md` | Lists the choices for many items | It omits **Retry failed items** and **Parallel For Each** (1 to 64 items at the same time) | `BulkDispatchWorkflows.cs`, `ParallelForEach.cs` |
 | 10 | `decide.md` | Explains in "What Elsa 4 does for you" how the default host limits Evaluate Decision | The limit is real: the step needs an authenticated start. But the template forbids that text on the page. The reader must learn it once, in one short note | `DecisionRunner.cs` |
 
 The engine also has a threshold on **Parallel**: it completes after N branches and cancels the rest. I found no control for it in the Studio source. The guide can name the "N of M" pattern, but must not promise that setting.
+
+## What the evidence says
+
+**No practice must go. But 20 of the 25 practices that the researcher tested need conditions.** Few have strong measured evidence. The guide must say so.
+
+I checked the most important sources myself. I changed two results of the researcher. The evidence for reminders is weaker than the report said. One finding about error handlers is smaller than it sounded. The report marks both.
+
+### Rules that are wrong or too absolute
+
+| Subject | The rule today, or in the first draft of this review | What the evidence supports |
+|---|---|---|
+| Size of a diagram | Above about 50 steps, nobody can read a diagram | Larger models contain more errors. More than half of the models with 48 or more nodes had a formal error, in one notation. That is not a limit for reading. The other limits on the page have no source |
+| Sub-processes | Split a large diagram into sub-processes | In the largest experiment (200 people), readers understood the flat diagram best. Split for reuse, ownership or a separate life, not only for size |
+| Four eyes | A second approval is a second task | That is not enough. The second person makes less effort after seeing the first answer. In one experiment, a shared decision increased corruption. Let the second person judge first, without the first answer |
+| Reservation | Give it an expiry | Expiry alone is not safe. The owning system must also check a version or a rising number at the write |
+| Undo | Undo newest first | Only necessary where a later step depends on an earlier one. First try to finish forward |
+| Timeout | Undo in both cases | First ask for the status, or repeat with the same key. An undo is safe only if a late write cannot arrive after it |
+| Repeat until it succeeds | No limit | Retries can keep an overload alive. Give them a limit and growing pauses, then a person |
+| Values after a wait | Read again the values that can have changed | Correct for current facts. But keep a dated copy of what was agreed, and of what a decision used |
+| Deadline | Every wait has one | Decide for every wait what happens if nothing comes. The search found no trial that shows that escalation to a manager works |
+| Technical history and audit trail | Keep them apart | Their readers and retention differ. No study shows that two stores are better |
+
+### A label on each page
+
+Each page gets one of these labels, its sources, and one line about the limits:
+
+| Label | Meaning |
+|---|---|
+| **Measured** | Studies measured the effect |
+| **Defined or argued** | A standard or an original paper supports it. It shows what can go wrong, not how often |
+| **Established practice** | Experts and suppliers agree. Nobody has shown it |
+| **Our convention** | A choice that we make, so that diagrams look the same |
+
+A rule that goes against the evidence does not enter the guide. If a page has rules with different labels, each rule names its own.
+
+| Page in the new structure | Label |
+|---|---|
+| Scope a process | Our convention |
+| Draw a diagram people can read | Measured, for the direction only. Names of steps: opinions of 29 students. Names of outcomes: our convention |
+| Build a process from sub-processes | Measured, with mixed results |
+| Make a business decision | Established practice. The link to the rules: measured |
+| Model variants of one process | Established practice |
+| Hand a case to a person | Measured, for the second check and for blind trust in a computer. The rest: our convention |
+| Tell failure from rejection | Established practice |
+| Undo partial work | Defined or argued |
+| Survive a repeated request | Defined or argued |
+| Protect an item from concurrent change | Defined or argued |
+| Wait for something outside | Established practice |
+| Act when something takes too long | Established practice. Reminders: measured, for patients and taxpayers. Escalation: our convention |
+| Let the first answer win | Defined or argued |
+| Keep a process alive for months | Defined or argued |
+| Let a case be withdrawn or corrected | Established practice |
+| Do work in parallel | Established practice |
+| Run a job over many items | Established practice. A limit on concurrency: measured |
+| Choose who coordinates | Our convention |
+| Hand work to another process | Established practice. That a version number alone is not enough: measured |
+| Report the result | Defined or argued |
+| Leave a business audit trail | Our convention |
+| Measure the process | Established practice |
+| Change a process with open cases | Defined or argued |
+
+**A warning about bias.** Suppliers of workflow engines favour central coordination, and this guide comes from one. So the page "Choose who coordinates" must say that no good comparison exists.
 
 ## Verdict per page
 
@@ -47,13 +113,13 @@ The engine also has a threshold on **Parallel**: it completes after N branches a
 | Page | Verdict | Reason |
 |---|---|---|
 | `scope-a-process.md` | Keep | A real first step of modelling. Remove the tags, folders and reports |
-| `readable-diagram.md` | Keep | Useful and well founded. Move the list of script checks out |
-| `compose.md` | Rewrite | The right question: sub-process or separate process. The upgrade steps are product documentation |
+| `readable-diagram.md` | Rewrite | The subject is right. The number limits have no source, except the one for 50 steps, and the page overstates that one |
+| `compose.md` | Rewrite | The right question: sub-process or separate process. But a sub-process does not always make a diagram easier to understand |
 | `carry-context.md` | Merge into `compose.md` | What a sub-process needs and returns is part of its boundary |
-| `decide.md` | Keep | Routing apart from criteria is a core practice |
+| `decide.md` | Keep | Routing apart from criteria is a core practice. Add: a direct link from the step to the rules, and a simple condition stays in the diagram |
 | `validate-input.md` | Merge into `decide.md` | The modelling idea is small: a request that is not valid gets an answer, not a failure |
 | `vary-per-product.md` | Rewrite | Real, but tied to insurance products. Make it about variants: country, customer group, channel |
-| `people-in-the-process.md` | Keep | Strong page. Add delegation, escalation and an answer that comes after withdrawal |
+| `people-in-the-process.md` | Keep | Strong page. Correct the four-eyes advice. Add delegation, and an answer that comes after withdrawal |
 | `fail-and-reject.md` | Keep | The best idea of the guide. Correct error 5 |
 | `undo-partial-work.md` | Rewrite | The centre of the new guide. See the sample below |
 | `repeat-safely.md` | Rewrite | The pattern is sound. The page reads as an API contract |
@@ -104,7 +170,10 @@ Other gaps go into existing pages:
 - the point of no return, and steps that you repeat until they succeed: `undo-partial-work.md`;
 - a visible intermediate state, such as "reserved": `protect-an-entity.md`;
 - rework loops with a limit: `people-in-the-process.md`;
-- a limit on the load of another system: `process-many-items.md`.
+- a limit on the load of another system: `process-many-items.md`;
+- a limit on retries, with growing pauses and then a person: `fail-and-reject.md`;
+- a test of the failure paths, not only of the main path: `fail-and-reject.md`. In a study of 198 failures, a unit test could reproduce 77%;
+- a limit on the number of reminders for one person: `deadlines.md`.
 
 **Too narrow.** Almost every example is a policy or a claim. Use at least three domains, such as an order, a permit and a repair.
 
@@ -136,6 +205,7 @@ The current template puts the product before the pattern. The reader meets "What
 | **Model it in Elsa 4** | Which capability plays which part of the pattern. No clicks, no defaults. A link to the reference |
 | **Pitfalls** | The mistakes that people make, and why they hurt |
 | **Ask yourself** | Three to five questions, for the modeller and the reviewer |
+| **Evidence** | The label, the sources, and what they do not show |
 
 Aim for 700 to 1,000 words. The language rules of `TEMPLATE.md` stay as they are.
 
@@ -182,15 +252,15 @@ The simple answer is "report an error, and somebody repairs it". That person mus
 
 ## Pattern
 
-**Give each step its undo. Decide where the point of no return is. Before that point, go back. After it, go forward.**
+**First try to finish. If you cannot, undo the completed work. Decide where the point of no return is: after it, only go forward.**
 
 This pattern has the name *saga*. It has three kinds of step:
 
 | Kind of step | When it fails | Example |
 |---|---|---|
-| **Can be undone** | Undo the completed steps, newest first | Reserve stock. The undo releases it |
+| **Can be undone** | Try again, or use another way. If that fails, undo the completed steps | Reserve stock. The undo releases it |
 | **Point of no return** | Undo the steps before it | Collect the payment |
-| **Must succeed** | Repeat it until it succeeds. Do not go back | Send the confirmation |
+| **Must succeed** | Repeat it with growing pauses, up to a limit. Then a person completes it. Do not go back | Send the confirmation |
 
 ```mermaid
 flowchart TB
@@ -206,12 +276,15 @@ flowchart TB
     G --> H([Order not accepted])
 ```
 
-Four design rules make the pattern safe:
+Undo a step before the steps that it depends on. So "newest first" is the safe order. Steps that do not depend on each other can go in any order.
+
+Five design rules make the pattern safe:
 
 1. **An undo is a business action.** It does not erase the past. A cancelled booking stays visible, and it can cost money. Agree the undo with the owner of the system.
-2. **Put the risk first.** Do the steps that often fail before the steps that are expensive to undo. Put a step that nobody can undo last.
+2. **Put the risk first.** Do the steps that often fail before the steps that are expensive to undo. Put a step that nobody can undo last. Use one point of no return. With two, the first can succeed and the second can fail.
 3. **Every write and every undo is safe to repeat.** The same request with the same key has one effect. See [Survive a repeated request](../../website/docs/best-practices/repeat-safely.md).
-4. **An undo also works when there is nothing to undo.** A call can time out after the other system did the work. The process cannot know. It sends the undo in both cases.
+4. **A timeout is an unknown result.** The other system did the work, did not do it, or will still do it. First ask for the status, or send the same request again with the same key.
+5. **An undo is safe when the result is unknown.** It works when there is nothing to undo. After the undo, the other system refuses the original request if it arrives late.
 
 Other processes can see the work before it is complete. So use a state that says so, such as "reserved" and not "sold".
 
@@ -220,6 +293,8 @@ Other processes can see the work before it is complete. So use a state that says
 | Situation | Model |
 |---|---|
 | One system does all the writes | One step. Let that system use its own transaction |
+| Failures are short, and each step can be repeated | Only repeat. You do not need an undo |
+| Nobody may see a state in between | Not this pattern. Keep the writes in one system |
 | Several systems, and each write has an undo | This pattern |
 | A write has no undo | Make it the point of no return. If there are two, look for a "reserve" and "confirm" form of one of them |
 | The writes do not depend on each other | No undo. Let each write succeed or fail alone |
@@ -288,6 +363,15 @@ This form is weaker than a scope. If an undo fails, the outer run also stops, an
 4. Who hears that the work was undone?
 5. Who acts when an undo fails?
 
+## Evidence
+
+**Defined or argued.** The pattern has a clear definition and a long history. I found no study that measures how well it works in practice.
+
+- H. Garcia-Molina and K. Salem, [*Sagas*](https://www.cs.princeton.edu/techreports/1987/070.pdf) (1987): the original paper. It defines the undo, its order, forward recovery, and repair by a person when an undo fails.
+- A. Zhang and others, [*Global Scheduling for Flexible Transactions*](https://www.cerias.purdue.edu/assets/pdf/bibtex_archive/2001-104.pdf) (2001): the order of steps that can be undone, the point of no return, and steps that can be repeated.
+- OMG, [*BPMN 2.0*](https://www.omg.org/spec/BPMN/2.0/PDF): the standard. Undo runs in reverse order, except where steps do not depend on each other.
+- Microsoft, [*Saga*](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga) and [*Compensating Transaction*](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction): guidance from a supplier. It says when the pattern does not fit.
+
 ---
 
 End of the sample.
@@ -296,7 +380,8 @@ End of the sample.
 
 - The scope behaviour is the design in specs 250, 251 and 258. The activities themselves only throw today (`CompensationScope.Unavailable`). Issue #6855 to run them is open, without a milestone.
 - The form with two workflows follows from the outcomes of Dispatch Workflow. I did not run it. Try it on a host before you publish the page.
-- The page is longer than the target, because of the temporary form. That part goes when #6855 lands.
+- The first draft had errors that the evidence shows. It undid work at once after a timeout, and it repeated steps without a limit.
+- The page is longer than the target, because of the temporary form and the sources. That part goes when #6855 lands.
 
 ## What I did not verify
 
@@ -307,19 +392,20 @@ End of the sample.
 - I did not check the statements in `findings.md` section 6. The guide already marks them as not tried.
 - I did not check every page of the generated reference.
 
+- One researcher did the evidence search in one session. "No evidence found" does not prove that there is none.
+- Some sources were open to us only as an abstract, such as the largest experiment on sub-processes. The report marks each one. Read those sources in full before a page cites them.
+- Studies about diagrams use mostly students and small models. They measure reading, not fewer failures in production.
+
 ## Sources
 
-I used these to judge the patterns. No text is copied.
+The evidence report lists all sources, how each was read, and what each does not show. No text is copied.
 
-- Hector Garcia-Molina and Kenneth Salem, *Sagas* (1987): long work as steps with compensations. From memory.
-- Microsoft, [Saga design pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga) and [Compensating Transaction pattern](https://learn.microsoft.com/azure/architecture/patterns/compensating-transaction): the three kinds of step, and intermediate states. Read as search summaries.
-- The Workflow Patterns initiative: deferred choice, discriminator and cancellation. I did not reach its site. I used [the summary by TIBCO](https://docs.tibco.com/pub/amx-bpm/4.3.1/doc/html/bpmhelp/GUID-781A0624-4DF4-4E64-A8C1-668BAEC2F808.html).
-- Gregor Hohpe and Bobby Woolf, *Enterprise Integration Patterns*: correlation and receivers that accept a repeat. From memory.
+I checked these against the source itself: *Sagas*; BPMN 2.0; Mendling and others (2007); Yuan and others (2014); Kleppmann (2016); Rinderle and others (2003); Koyama and others (2020); Cymek (2024); Schikora (2011); Serbout and Pautasso (2024); Zhang and others (2001); and the two Microsoft pages. I checked these only in their abstract: Turetken and others (2020), the Cochrane review of reminders (2013), Ancker and others (2017).
 
 The background analysis outside the repository showed which problems are real. It did not decide the structure, and nothing from it is quoted here.
 
 ## Decisions for Joey
 
-1. **Do you approve the new structure and template?** 23 pages in seven chapters, with nine technical pages moved out. I recommend yes. All other work depends on it.
+1. **Do you approve the new structure and template?** 23 pages in seven chapters, with nine technical pages moved out. Each page shows its label and its sources, also when the label is "Our convention". I recommend yes. All other work depends on it.
 2. **How does the guide present a capability that the default host refuses today?** This decides the centre of the guide, because compensation is one. I recommend: teach the pattern, mark the capability once, and give a form that works today. The alternatives are to mark it without a form for today, or to hold the page until #6855 lands.
 3. **Do `solution/` and `reference/` get their own PR, before the guide?** I recommend yes.
