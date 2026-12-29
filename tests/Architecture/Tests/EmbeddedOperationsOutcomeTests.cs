@@ -83,7 +83,7 @@ public sealed class EmbeddedOperationsOutcomeTests
         if (failure == typeof(ArgumentException))
             input = input with { Value = "tiny" };
         if (failure == typeof(RotationStorageException))
-            probe.StoreFailure = new IOException("Synthetic store unavailable.");
+            probe.MakeStoreUnavailable();
 
         await using var provider = CreateProvider(probe, replacement: true);
         await using var scope = provider.CreateAsyncScope();

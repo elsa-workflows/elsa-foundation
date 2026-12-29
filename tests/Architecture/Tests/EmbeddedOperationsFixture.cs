@@ -32,7 +32,10 @@ public sealed class RotationProbe
     public string? Implementation { get; private set; }
     public List<string> Writes { get; } = [];
     public List<string> Log { get; } = [];
-    public IOException? StoreFailure { get; set; }
+    internal IOException? StoreFailure { get; private set; }
+
+    // Only the synthetic store creates the cause. Its message never receives caller input.
+    internal void MakeStoreUnavailable() => StoreFailure = new IOException("Synthetic store unavailable.");
 
     public bool Owns(string id) => id == "secret-1" && Tenant == "tenant-a";
 
