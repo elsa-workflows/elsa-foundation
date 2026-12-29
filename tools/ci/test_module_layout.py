@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from module_layout import Layout, changes, findings
+from module_layout import Layout, ProtectedContract, changes, findings
 
 SAMPLE = "modules/Sample/src/Elsa.Sample/"
 OTHER = "modules/Other/src/"
@@ -209,6 +209,107 @@ public sealed class Container<T, U>
         self.assertEqual(1, len(problems({SAMPLE + "Item.cs": "record Item;"})))
 
 
+class LinkedTests(unittest.TestCase):
+    shared = "engine/tests/Model/Migration/InMemoryActorFixture.cs"
+    checks = "engine/tests/Model/Migration/Checks/Checks.csproj"
+    sqlite = "engine/tests/Model/Migration/SqliteFixture/Sqlite.csproj"
+    fixture = {shared: "namespace Elsa.Model.Migration; internal class InMemoryActorFixture;"}
+    include = '<Compile Include="../InMemoryActorFixture.cs" Link="InMemoryActorFixture.cs" />'
+
+    @staticmethod
+    def project(content):
+        return f'<Project><ItemGroup>{content}</ItemGroup></Project>'
+
+    def test_explicit_links_identify_each_test_project_without_inventing_a_shared_root_namespace(self):
+        for projects in ({self.checks: self.project(self.include)},
+                         {self.checks: self.project(self.include),
+                          self.sqlite: self.project(self.include.replace("../", "..\\"))}):
+            with self.subTest(projects=projects):
+                layout = Layout(self.fixture | projects)
+                self.assertEqual(sorted(projects), layout.linked_owners[self.shared])
+                self.assertEqual([], findings(layout))
+                problem, = changes(layout, Layout(self.fixture), {})
+                self.assertEqual(("ownership", self.shared), (problem.rule, problem.path))
+
+    def test_an_unrelated_removal_leaves_an_explicit_link_in_place(self):
+        item = '<Compile Include="../InMemoryActorFixture.cs" /><Compile Remove="Unused.cs" />'
+        layout = Layout(self.fixture | {self.checks: self.project(item)})
+        self.assertEqual([self.checks], layout.linked_owners[self.shared])
+
+    def test_a_conditional_or_unproven_link_does_not_establish_ownership(self):
+        for item in (self.include.replace("Compile ", "None "),
+                     self.include.replace("Include=", 'Condition="false" Include='),
+                     self.include.replace('Link="', 'Link="../'),
+                     self.include + '<Compile Remove="**/*.cs" />',
+                     self.include.replace("Include=", 'Exclude="../InMemoryActorFixture.cs" Include='),
+                     self.include.replace("InMemoryActorFixture.cs", "*.cs"),
+                     self.include.replace("../", "$(Unknown)/"),
+                     self.include + '<Compile Remove="../InMemoryActorFixture.cs" />'):
+            with self.subTest(item=item):
+                problem, = findings(Layout(self.fixture | {self.checks: self.project(item)}))
+                self.assertEqual("ownership", problem.rule)
+
+    def test_conditional_or_conflicting_link_metadata_cannot_establish_ownership(self):
+        for metadata in ('<Link Condition="false">Other.cs</Link>',
+                         '<Link>First.cs</Link><Link>Second.cs</Link>'):
+            item = f'<Compile Include="../InMemoryActorFixture.cs">{metadata}</Compile>'
+            with self.subTest(metadata=metadata):
+                problem, = findings(Layout(self.fixture | {self.checks: self.project(item)}))
+                self.assertEqual("ownership", problem.rule)
+
+    def test_a_nested_removal_needs_evaluation_even_when_the_include_is_literal(self):
+        project = (f"<Project><ItemGroup>{self.include}</ItemGroup>"
+                   '<Choose><When Condition="true"><ItemGroup><Compile Remove="../InMemoryActorFixture.cs" />'
+                   '</ItemGroup></When></Choose></Project>')
+        problem, = findings(Layout(self.fixture | {self.checks: project}))
+        self.assertEqual("ownership", problem.rule)
+
+    def test_a_link_does_not_replace_physical_ownership_or_resolve_competing_enclosing_projects(self):
+        linked = self.fixture | {self.checks: self.project(self.include)}
+        parent = "engine/tests/Model/Migration/"
+        enclosing = linked | {parent + "First.csproj": "<Project />"}
+        problem, = findings(Layout(enclosing))
+        self.assertEqual(("namespace", parent + "First.csproj"), (problem.rule, problem.owner))
+        problem, = findings(Layout(enclosing | {parent + "Second.csproj": "<Project />"}))
+        self.assertEqual("ownership", problem.rule)
+
+    def test_a_virtual_project_wide_folder_is_reported_against_the_project_that_adds_it(self):
+        misplaced = self.include.replace('Link="', 'Link="Models/')
+        layout = Layout(self.fixture | {self.checks: self.project(self.include), self.sqlite: self.project(misplaced)})
+        problem, = findings(layout)
+        self.assertEqual(("root-group", self.sqlite, "Models", "InMemoryActorFixture"),
+                         (problem.rule, problem.owner, problem.observed, problem.subject))
+
+    def test_link_base_places_the_file_unless_an_explicit_link_takes_precedence(self):
+        for metadata, rules in (
+            ('LinkBase="Models"', ["root-group"]),
+            (r'LinkBase="Models\Common"', ["root-group"]),
+            ('LinkBase="$(Folder)"', ["ownership"]),
+            ('LinkBase="Models" Link="Support/Fixture.cs"', []),
+        ):
+            with self.subTest(metadata=metadata):
+                item = f'<Compile Include="../InMemoryActorFixture.cs" {metadata} />'
+                layout = Layout(self.fixture | {self.checks: self.project(item)})
+                self.assertEqual(rules, [item.rule for item in findings(layout)])
+
+    def test_a_new_logical_group_cannot_spend_another_consumers_previous_finding(self):
+        flat = self.project(self.include)
+        grouped = self.project(self.include.replace('Link="', 'Link="Models/'))
+        before = Layout(self.fixture | {self.checks: flat, self.sqlite: grouped})
+        for other in (flat, grouped):
+            with self.subTest(other=other):
+                after = Layout(self.fixture | {self.checks: grouped, self.sqlite: other})
+                problem, = changes(before, after, {})
+                self.assertEqual(("root-group", self.checks), (problem.rule, problem.owner))
+
+    def test_a_test_project_cannot_adopt_unowned_production_code(self):
+        project = "engine/tests/Checks.csproj"
+        files = {project: self.project('<Compile Include="../src/Orphan.cs" />'),
+                 "engine/src/Orphan.cs": "namespace Test; public class Orphan;"}
+        problem, = findings(Layout(files))
+        self.assertEqual("ownership", problem.rule)
+
+
 class CommandTests(unittest.TestCase):
     def setUp(self):
         repo = TemporaryDirectory()
@@ -234,6 +335,16 @@ class CommandTests(unittest.TestCase):
         result = subprocess.run([sys.executable, script, *args], cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(expected, result.returncode, result.stderr or result.stdout)
         return result
+
+    def test_a_project_with_only_linked_sources_owns_the_file_in_that_revision(self):
+        base = self.commit(LinkedTests.fixture | {LinkedTests.checks: LinkedTests.project(LinkedTests.include)})
+        self.commit({LinkedTests.checks: "<Project />"})
+        full = json.loads(self.check_layout(0, "--full", "--head", base, "--json").stdout)
+        self.assertEqual({LinkedTests.shared: [LinkedTests.checks]}, full["linkedOwners"])
+        delta = json.loads(self.check_layout(1, "--base", base, "--json").stdout)
+        self.assertEqual({}, delta["linkedOwners"])
+        item, = delta["findings"]
+        self.assertEqual(("ownership", LinkedTests.shared), (item["rule"], item["path"]))
 
     def test_inventory_and_change_reports_use_the_same_sorted_facts(self):
         base = self.commit(ChangeTests.legacy)
@@ -315,9 +426,66 @@ class InterfaceTests(unittest.TestCase):
     def test_one_implementation_fails(self):
         head = {**self.contract, **source("Orders/Shipper.cs", "class Shipper : IShipper;"),
                 **source("Orders/Desk.cs", "class Desk<T>(IShipper shipper) : IOther where T : IShipper;")}
-        self.assertEqual(["IShipper has at most one implementation, in its own project, and is in no EXTENSION_POINTS.md. "
-                          "Use the class itself."], problems(head))
+        self.assertEqual(["IShipper has no proven consumer boundary. Use the class directly, document the "
+                          "extension point or show the protected registration and denial tests."], problems(head))
         self.assertEqual([], problems(head, base=self.contract))
+
+    def test_only_the_proven_protected_interface_in_the_tested_project_passes(self):
+        # The embedding suite compiles and exercises this exact contract under both registrations.
+        contract = (Path(__file__).resolve().parents[2] /
+                    "tests/Architecture/Fixtures/EmbeddedOperations/Rotation/Contract.cs").read_text()
+        project, path = SAMPLE + "Rotation.csproj", SAMPLE + "Contract.cs"
+        files = {project: "<Project />", path: contract}
+        proof = ProtectedContract(project, "Rotation", "ISecretAdministration", frozenset(files.items()))
+        self.assertEqual(["interface"], [item.rule for item in findings(Layout(files))])
+        self.assertEqual([], findings(Layout(files, protected=(proof,))))
+
+        for change in (
+            {path: contract.replace("secrets.rotate", "other.permission")},
+            {path: contract.replace('[RequirePermission("secrets.rotate")]', '')},
+            {path: contract + "\npublic partial interface IAnotherOperation;"},
+            {SAMPLE + "Second.cs": "namespace Rotation; public partial interface ISecretAdministration;"},
+            {SAMPLE + "Escaped.cs": "namespace Rotation; public partial interface @ISecretAdministration { void Delete(); }"},
+            {SAMPLE + "Second.g.cs": "namespace Rotation; public partial interface ISecretAdministration { void Delete(); }"},
+            {project: '<Project><ItemGroup><Compile Include="../Extra.cs" /></ItemGroup></Project>'},
+        ):
+            with self.subTest(path=next(iter(change))):
+                self.assertIn("interface", [item.rule for item in findings(Layout(files | change, protected=(proof,)))])
+
+        other = {OTHER + "Rotation.csproj": "<Project />", OTHER + "Contract.cs": contract}
+        self.assertEqual(["interface"], [item.rule for item in findings(Layout(other, protected=(proof,)))])
+
+    def test_changing_one_part_of_a_protected_contract_reopens_the_finding(self):
+        first = source("Orders/IOrders.cs", "public partial interface IOrders { void Save(); }")
+        second = source("Orders/Read.cs", "public partial interface IOrders { void Read(); }")
+        parts = first | second
+        proof = ProtectedContract(next(iter(PROJECT)), "Elsa.Sample.Orders", "IOrders", frozenset((PROJECT | parts).items()))
+        verified = Layout(PROJECT | parts, protected=(proof,))
+        self.assertEqual([], findings(verified))
+
+        for files in (first, second, first | source("Orders/Read.cs", "public partial interface IOrders { void Delete(); }")):
+            with self.subTest(files=files):
+                current = Layout(PROJECT | files, protected=(proof,))
+                self.assertEqual(sorted(files), sorted(item.path for item in changes(verified, current, {})))
+
+    def test_evidence_does_not_follow_the_same_contract_into_a_different_project(self):
+        contract = source("Orders/IOrders.cs", "public partial interface IOrders;")
+        proof = ProtectedContract(next(iter(PROJECT)), "Elsa.Sample.Orders", "IOrders", frozenset((PROJECT | contract).items()))
+        before = Layout(PROJECT | contract, protected=(proof,))
+        project = SAMPLE + "Orders/Elsa.Sample.Orders.csproj"
+        after = Layout(PROJECT | contract | {project: "<Project />"}, protected=(proof,))
+        item, = changes(before, after, {})
+        self.assertEqual(("interface", project, "IOrders"), (item.rule, item.owner, item.subject))
+
+    def test_escaped_name_has_the_same_contract_identity(self):
+        item, = findings(Layout(PROJECT | source("Orders/IOrders.cs", "public partial interface @IOrders;")))
+        self.assertEqual(("interface", "IOrders"), (item.rule, item.subject))
+
+    def test_a_partial_contract_or_generated_filename_is_not_proof_of_authorization(self):
+        for name in ("Operation.cs", "Operation.Generated.cs"):
+            with self.subTest(name=name):
+                contract = source("Orders/" + name, "[Protected] public partial interface IOperation;")
+                self.assertEqual(1, len(problems(contract)))
 
     def test_two_implementations_pass(self):
         head = {**self.contract, **source("Orders/Sea.cs", "class Sea(int size) : Base<int>, IShipper;"),
