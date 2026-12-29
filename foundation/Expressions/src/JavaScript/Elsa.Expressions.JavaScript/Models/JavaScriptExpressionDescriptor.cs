@@ -11,7 +11,8 @@ internal sealed class JavaScriptExpressionDescriptor : ExpressionDescriptor
     {
         Properties = new Dictionary<string, object>
         {
-            [MonacoLanguagePropertyKey] = JavaScriptExpressionTypeName.ToLower()
+            [MonacoLanguagePropertyKey] = JavaScriptExpressionTypeName.ToLower(),
+            ["ShortName"] = "JS"
         };
     }
 }

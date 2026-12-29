@@ -45,7 +45,7 @@ public sealed class ExpressionDescriptorEndpointTests
         var item = typeof(ExpressionDescriptorsResponse).GetProperty(nameof(ExpressionDescriptorsResponse.Items))!.PropertyType
             .GetGenericArguments()[0];
 
-        AssertProperties(item, "Type", "DisplayName", "Description", "EditingMode");
+        AssertProperties(item, "Type", "DisplayName", "Description", "EditingMode", "ShortName");
         Assert.Equal(new[] { "Literal", "Text", "Structured", "Reference" }, Enum.GetNames(item.GetProperty("EditingMode")!.PropertyType));
     }
 

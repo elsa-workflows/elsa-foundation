@@ -92,8 +92,30 @@
 
 .studio-code-editor-compact .studio-code-editor-rich .cm-scroller,
 .studio-code-editor-input-compact {
-  max-block-size: 2.25rem;
-  overflow: hidden;
+  max-block-size: calc(12lh + 1rem);
+  overflow: auto;
+}
+
+/* The preview and the editor that replaces it wrap at the same places, so the text doesn't move when the author clicks it. */
+.studio-code-editor-compact .studio-code-editor-rich .cm-scroller,
+.studio-code-editor-input-compact,
+.studio-code-editor-preview {
+  font-size: var(--studio-label-size);
+  line-height: 1.4;
+}
+
+.studio-code-editor-compact .studio-code-editor-rich .cm-content,
+.studio-code-editor-input-compact,
+.studio-code-editor-preview {
+  padding: 0.5rem;
+}
+
+.studio-code-editor-compact .studio-code-editor-rich .cm-line {
+  padding: 0;
+}
+
+.studio-code-editor-input-compact {
+  field-sizing: content;
 }
 
 .studio-code-editor-preview {
@@ -107,15 +129,16 @@
   font-family: var(--studio-font-mono);
   gap: 0.5rem;
   justify-content: space-between;
-  padding: 0.5rem;
   text-align: start;
   inline-size: 100%;
 }
 
 .studio-code-editor-preview code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-block-size: 12lh;
+  min-inline-size: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .studio-code-editor-placeholder {

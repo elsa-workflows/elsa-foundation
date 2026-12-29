@@ -29,7 +29,7 @@ public sealed class UploadFile(
     [ActivityInput(Tier = InputTier.Optional)]
     public string? Title { get; set; }
 
-    [ActivityInput(Key = nameof(InitialComment), DisplayName = "Initial comment", Tier = InputTier.Optional)]
+    [ActivityInput(Key = nameof(InitialComment), DisplayName = "Initial comment", Tier = InputTier.Optional, UIHint = ActivityInputUIHints.MultiLine)]
     public string? InitialComment { get; set; }
 
     [ActivityInput(Key = nameof(ThreadTs), DisplayName = "Thread ts", Tier = InputTier.Optional)]

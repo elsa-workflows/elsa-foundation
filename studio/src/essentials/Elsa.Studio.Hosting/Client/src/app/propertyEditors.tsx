@@ -192,15 +192,22 @@ function SinglelineEditor({ descriptor, value, disabled, onChange }: StudioActiv
   const enumHint = isEnumDescriptor(descriptor) && !hasOptionSource(descriptor)
     ? `Enter a valid ${formatSimpleTypeName(descriptor.typeName)} value (enum member name).`
     : undefined;
+  const text = value == null ? "" : String(value);
+  // Long text wraps, but takes no line breaks: a path or an identifier with one would fail only when the workflow runs.
   return (
-    <StudioField label={accessibleName(descriptor)}><input
-      type="text"
+    <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text"
+      rows={1}
       aria-label={accessibleName(descriptor)}
       title={enumHint}
-      value={value == null ? "" : String(value)}
+      value={text}
       disabled={disabled}
       placeholder={stringValue(descriptor.defaultValue) || (enumHint ? formatSimpleTypeName(descriptor.typeName) : "")}
-      onChange={event => onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      // Text that already has line breaks, from code or a file, keeps them.
+      onChange={event => onChange(text.includes("\n") ? event.target.value : event.target.value.replace(/\n/g, " "))}
     /></StudioField>
   );
 }
@@ -299,6 +306,7 @@ function PasswordField({ descriptor, value, disabled, onChange }: StudioActivity
 function MultilineEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
   return (
     <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text"
       aria-label={accessibleName(descriptor)}
       value={value == null ? "" : String(value)}
       disabled={disabled}

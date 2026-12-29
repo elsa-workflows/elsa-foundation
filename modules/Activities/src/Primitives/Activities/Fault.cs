@@ -33,7 +33,7 @@ public sealed class Fault : Activity<ActivityUnit>
     public string? Code { get; set; }
 
     /// <summary>The fault message recorded on the incident. Defaults to <see cref="DefaultMessage"/> when unset.</summary>
-    [ActivityInput(Key = "message", Order = 10)]
+    [ActivityInput(Key = "message", Order = 10, UIHint = ActivityInputUIHints.MultiLine)]
     public string? Message { get; set; }
 
     /// <summary>An optional classification for the fault, recorded as fault metadata.</summary>

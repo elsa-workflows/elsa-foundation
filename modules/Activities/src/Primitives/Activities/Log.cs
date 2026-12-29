@@ -40,7 +40,7 @@ public sealed class Log(ILoggerFactory? loggerFactory = null) : Activity<Activit
     public const string WorkflowInstanceIdAttribute = "WorkflowInstanceId";
 
     /// <summary>The message. With <see cref="Arguments"/> it is a template whose placeholders (<c>{OrderId}</c>) take their values.</summary>
-    [ActivityInput(Key = "message", Description = "The message to write. With arguments, placeholders such as {OrderId} take their values.", Order = 0)]
+    [ActivityInput(Key = "message", Description = "The message to write. With arguments, placeholders such as {OrderId} take their values.", Order = 0, UIHint = ActivityInputUIHints.MultiLine)]
     public string? Message { get; set; }
 
     /// <summary>The entry's level. Defaults to Information.</summary>

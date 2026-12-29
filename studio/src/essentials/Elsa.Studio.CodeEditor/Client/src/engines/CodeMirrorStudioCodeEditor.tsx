@@ -216,8 +216,8 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
     // Replay the shortcut after invalidating old suggestions and requests.
     if (wasExplicit && wasCompleting) startExplicitCompletion(view, runtime);
     else replayTypedMemberCompletion(view, runtime);
-    // A reclaimed compact view starts at the left edge; a field the author scrolled sideways keeps its position.
-    if (view.hasFocus && view.scrollDOM.scrollLeft === 0) keepCaretInEditorView(view);
+    // A reclaimed compact view starts at the top; a field the author scrolled keeps its position.
+    if (view.hasFocus && view.scrollDOM.scrollLeft === 0 && view.scrollDOM.scrollTop === 0) keepCaretInEditorView(view);
   }, [props.completionProvider, props.completions, props.hoverProvider, props.signatureProvider]);
 
   return (
@@ -233,9 +233,9 @@ export function CodeMirrorStudioCodeEditor(props: StudioCodeEditorEngineProps) {
 }
 
 /**
- * A refreshed state or a reclaimed compact view starts at scroll position 0, which can leave the caret of a long line
- * out of view, and CodeMirror then hides the caret's popups. Scroll only the editor's own scroller sideways until the
- * caret shows; unlike scrollIntoView this never moves the inspector or the page the author may have scrolled.
+ * A refreshed state or a reclaimed compact view starts at scroll position 0, which can leave the caret of a long text
+ * out of view, and CodeMirror then hides the caret's popups. Scroll only the editor's own scroller until the caret
+ * shows; unlike scrollIntoView this never moves the inspector or the page the author may have scrolled.
  */
 function keepCaretInEditorView(view: EditorView) {
   view.requestMeasure({
@@ -245,19 +245,27 @@ function keepCaretInEditorView(view: EditorView) {
       try {
         const caret = current.coordsAtPos(current.state.selection.main.head);
         if (!caret) return null;
-        const box = current.scrollDOM.getBoundingClientRect(), margin = 8, scrollLeft = current.scrollDOM.scrollLeft;
-        // An absolute target, so a repeated correction cannot add up.
-        if (caret.right > box.right) return scrollLeft + caret.right - box.right + margin;
-        if (caret.left < box.left) return Math.max(0, scrollLeft - (box.left - caret.left) - margin);
-        return null;
+        const box = current.scrollDOM.getBoundingClientRect(), { scrollLeft, scrollTop } = current.scrollDOM;
+        // Absolute targets, so a repeated correction cannot add up.
+        return {
+          left: scrollLeft + distanceOutside(caret.left, caret.right, box.left, box.right),
+          top: scrollTop + distanceOutside(caret.top, caret.bottom, box.top, box.bottom)
+        };
       } catch {
         return null; // Environments without layout (jsdom) cannot measure; nothing to correct.
       }
     },
     write: (target, current) => {
-      if (target !== null) current.scrollDOM.scrollLeft = target;
+      if (target) current.scrollDOM.scrollTo(target);
     }
   });
+}
+
+/** How far to scroll so that start to end falls between min and max, with a small margin; 0 when it already does. */
+function distanceOutside(start: number, end: number, min: number, max: number) {
+  const margin = 8;
+  if (end > max) return end - max + margin;
+  return start < min ? start - min - margin : 0;
 }
 
 const caretInViewMeasure = {};
@@ -473,7 +481,7 @@ function editingBookmark(state: EditorState, entry: CodeMirrorSessionEntry): Stu
 }
 
 function presentationExtensions(profile: StudioCodeEditorEngineProps["profile"]) {
-  return profile === "expanded" ? [lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine()] : [];
+  return profile === "expanded" ? [lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine()] : [EditorView.lineWrapping];
 }
 
 function editabilityExtensions(readOnly: boolean, ariaLabel: string) {

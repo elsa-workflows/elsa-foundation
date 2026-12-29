@@ -176,8 +176,7 @@ export function StudioCodeEditor({
             if (!isMultilinePreview) activateCompactSession(compactSession);
           }}
         >
-          {document.value ? <code>{document.value.replace(/\n/g, " ↵ ")}</code> : <span className="studio-code-editor-placeholder">Write an expression</span>}
-          {document.value.includes("\n") ? <span aria-hidden="true">↗</span> : null}
+          {document.value ? <code>{document.value}</code> : <span className="studio-code-editor-placeholder">Write an expression</span>}
         </button>
       ) : RichCodeEditor ? (
         <Suspense fallback={<FallbackCodeEditor {...engineProps} />}>

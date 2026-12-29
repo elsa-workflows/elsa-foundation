@@ -72,7 +72,7 @@ public sealed class SendHttpRequest(
     /// Optional request body text, encoded with the declared charset or UTF-8. A value that is not text is sent as its
     /// JSON text. Empty text sends an empty body; null sends none.
     /// </summary>
-    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential)]
+    [ActivityInput(Key = nameof(Content), Tier = InputTier.Essential, UIHint = ActivityInputUIHints.MultiLine)]
     [JsonConverter(typeof(HttpBodyTextJsonConverter))]
     public string? Content { get; set; }
 

@@ -17,10 +17,10 @@ public sealed class SendMessage(
     [ActivityInput(Tier = InputTier.Essential, Description = "Channel ID or name.")]
     public string Channel { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Essential, Description = "Message text. Requires chat:write.")]
+    [ActivityInput(Tier = InputTier.Essential, Description = "Message text. Requires chat:write.", UIHint = ActivityInputUIHints.MultiLine)]
     public string Text { get; set; } = "";
 
-    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.")]
+    [ActivityInput(Tier = InputTier.Optional, Description = "Slack Block Kit JSON array.", UIHint = ActivityInputUIHints.MultiLine)]
     public string? Blocks { get; set; }
 
     [ActivityInput(Tier = InputTier.Optional)]

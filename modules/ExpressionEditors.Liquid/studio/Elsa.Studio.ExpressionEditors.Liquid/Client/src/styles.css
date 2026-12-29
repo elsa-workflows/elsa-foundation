@@ -4,19 +4,6 @@
   min-inline-size: 0;
 }
 
-.liquid-expression-editor.compact .studio-code-editor-rich .cm-editor,
-.liquid-expression-editor.compact .studio-code-editor-preview,
-.liquid-expression-editor.compact .studio-code-editor-input {
-  border: 0;
-  border-radius: var(--studio-radius-sm);
-}
-
-.liquid-expression-editor.compact .studio-code-editor-rich .cm-content,
-.liquid-expression-editor.compact .studio-code-editor-preview,
-.liquid-expression-editor.compact .studio-code-editor-input {
-  padding: 0.5rem 8.25rem 0.5rem 0.625rem;
-}
-
 .liquid-expression-expanded {
   display: grid;
   min-block-size: 0;

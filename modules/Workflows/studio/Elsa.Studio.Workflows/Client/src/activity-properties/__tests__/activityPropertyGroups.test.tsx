@@ -1907,7 +1907,7 @@ describe("activity property organization", () => {
       })
     });
 
-    const inlineEditors = [...container.querySelectorAll<HTMLInputElement>("input[aria-label$=' expression']")];
+    const inlineEditors = [...container.querySelectorAll<HTMLTextAreaElement>("textarea[aria-label$=' expression']")];
     expect(inlineEditors.map(editor => editor.value)).toEqual(["value and", "message"]);
     expect(inlineEditors).not.toContain(document.activeElement);
     expect(container.querySelector("input[type='checkbox']")).toBeNull();
@@ -1991,9 +1991,9 @@ describe("activity property organization", () => {
       })
     });
 
-    const inline = container.querySelector<HTMLInputElement>("input[aria-label='Template expression']")!;
+    const inline = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']")!;
     expect(inline.value).toBe(definition.source);
-    changeTextInput(inline, "args.response.message");
+    changeTextArea(inline, "args.response.message");
     expect((changes.at(-1)?.template as { expression: { value: unknown } }).expression.value)
       .toEqual({ ...definition, source: "args.response.message" });
 
@@ -2044,7 +2044,7 @@ describe("activity property organization", () => {
       .find(option => option.textContent === "Liquid");
     flushSync(() => liquidOption?.click());
 
-    const replacement = container.querySelector<HTMLInputElement>("input[aria-label='Template expression']");
+    const replacement = container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']");
     expect(replacement?.value).toBe("Hello");
     expect(document.activeElement).toBe(replacement);
   });
@@ -2091,7 +2091,7 @@ describe("activity property organization", () => {
     openAndSelect(container, "Liquid");
 
     expect(container.querySelector("[role='alertdialog']")).toBeNull();
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Text expression']")?.value).toBe(source);
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Text expression']")?.value).toBe(source);
     expect((changes.at(-1)!.text as { expression: { type: string; value: unknown } }).expression).toEqual({
       type: "Liquid",
       value: { ...definition, language: "Liquid" }
@@ -2276,7 +2276,7 @@ describe("activity property organization", () => {
 
     openAndSelect(container, "Literal");
     expect(changes).toHaveLength(0);
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Condition expression']")?.value).toBe("input.enabled");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Condition expression']")?.value).toBe("input.enabled");
     const confirmation = container.querySelector<HTMLElement>("[role='alertdialog']")!;
     const cancel = [...confirmation.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Cancel")!;
     await nextFrame();
@@ -2413,7 +2413,7 @@ describe("activity property organization", () => {
       })
     });
 
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Template expression']")?.value).toBe("{{ order.{");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Template expression']")?.value).toBe("{{ order.{");
     expect(container.querySelector(".wf-expression-editor-diagnostic.warning")?.textContent)
       .toContain("Expression is incomplete.");
     expect(fieldAction(container, "Show conversion")).not.toBeNull();
@@ -2436,7 +2436,7 @@ describe("activity property organization", () => {
       })
     });
 
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='Items expression']")?.value).toBe("input.items");
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Items expression']")?.value).toBe("input.items");
     expect(container.querySelector(".wf-collection-editor")).toBeNull();
     expect(container.querySelector("button[aria-label='Open expanded Items editor']")).not.toBeNull();
   });
@@ -2811,7 +2811,7 @@ describe("masked inputs", () => {
   const expandAffordance = (container: HTMLElement) =>
     container.querySelector(".wf-expression-expand-button, .wf-dictionary-open-expanded");
   const rowPicker = (container: HTMLElement) => container.querySelector(".wf-syntax-picker-trigger");
-  const inlineSource = (container: HTMLElement) => container.querySelector<HTMLInputElement>("input[aria-label='ApiToken expression']")!.value;
+  const inlineSource = (container: HTMLElement) => container.querySelector<HTMLTextAreaElement>("textarea[aria-label='ApiToken expression']")!.value;
   const replaceButton = () => [...document.querySelectorAll<HTMLButtonElement>("[role='alertdialog'] button")]
     .find(button => button.textContent === "Replace value") ?? null;
   const clearTextFields = () => document.querySelectorAll("textarea, input[type='text']");
@@ -2966,7 +2966,7 @@ describe("masked inputs", () => {
 
     openAndSelect(container, "JavaScript");
     flushSync(() => replaceButton()!.click());
-    expect(container.querySelector<HTMLInputElement>("input[aria-label='ApiToken expression']")).not.toBeNull();
+    expect(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='ApiToken expression']")).not.toBeNull();
     expect(expandedEditor()).toBeNull();
   });
 

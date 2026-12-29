@@ -1,6 +1,6 @@
 import { ExpressionEditorWithDataInsertion } from "../expressions/ExpressionEditorWithDataInsertion";
 import type { StudioExpressionEditorEdit } from "@elsa-workflows/studio-sdk";
-import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, X } from "lucide-react";
 import { StudioButton, AdvancedSection, AnchoredPopover, StudioField, StudioFieldAdornmentProvider, type OverflowMenuItem } from "@elsa-workflows/studio-ui";
@@ -1477,27 +1477,20 @@ function PropertyRow({
   );
   // A single value holds the picker at its end. A list, a dictionary and an editor with a layout of its own get a line above
   // them for it, so that it stands at the same place for every kind of value.
-  const holdsActions = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
+  const holdsPicker = !rawJson && !isCollectionEditor && !moduleOwnedStructured &&
     (editorPresentsField || editingMode === "text" || editingMode === "structured" ||
       !(editingMode === "reference" && contributedExpressionEditor) && isSingleLineInput(input, editor?.id));
-  const valueActions = wrapped ? <span className="wf-expression-actions">
-    {canExpandEditor && !dictionaryType ? <StudioButton
-      type="button"
-      className="wf-expression-expand-button"
-      aria-label={`Open expanded ${input.displayName || input.name} editor`}
-      title="Open expanded editor"
-      onClick={() => setExpandRequested(true)}
-    ><Maximize2 size={13} /></StudioButton> : null}
-    <SyntaxPicker
-      label={`${input.displayName || input.name} expression syntax`}
-      value={syntax}
-      descriptors={syntaxDescriptors}
-      getUnavailableReason={getUnavailableReason}
-      disabled={readOnly}
-      variant="inline"
-      onChange={setSyntax}
-    />
-  </span> : null;
+  const syntaxPicker = wrapped ? <SyntaxPicker
+    label={`${input.displayName || input.name} expression syntax`}
+    value={syntax}
+    descriptors={syntaxDescriptors}
+    getUnavailableReason={getUnavailableReason}
+    disabled={readOnly}
+    variant="inline"
+    onChange={setSyntax}
+  /> : null;
+  // The code editor keeps its text clear of the picker, which lies on top of it.
+  const syntaxMarkWidth = { "--wf-syntax-mark-length": Math.min(10, syntaxMark(syntax, expressionDescriptor).length) } as CSSProperties;
   const canRevealConversion = !!wrapped && !secretOnly;
   const inputBindingKind = isActivityDefinitionGraph ? "activity input" : "workflow input";
   const menuItems: OverflowMenuItem[] = [];
@@ -1523,7 +1516,7 @@ function PropertyRow({
   if (wrapped && hasAuthoredInput(activity, input) && !isMaskedInput(input))
     menuItems.push(sensitivityMenuItem(wrapped, readOnly, next => onChange(writeInputValue(activity, input, next), input)));
   const fieldEditor = editorPresentsField
-    ? <StudioFieldAdornmentProvider labelHidden trailing={holdsActions ? valueActions : null}>{renderedValueEditor}</StudioFieldAdornmentProvider>
+    ? <StudioFieldAdornmentProvider labelHidden trailing={holdsPicker ? syntaxPicker : null}>{renderedValueEditor}</StudioFieldAdornmentProvider>
     : renderedValueEditor;
 
   return (
@@ -1534,6 +1527,13 @@ function PropertyRow({
           onClick={() => rowRef.current?.querySelector<HTMLLabelElement>("label[data-hidden='true'], [data-hidden='true'] > label")?.control?.focus()}>{input.displayName || input.name}</span>
         <SensitiveBadge argument={wrapped} />
         {!canRevealConversion ? <span className="wf-property-row-type">{formatTypeName(input.typeName)}</span> : null}
+        {canExpandEditor && !dictionaryType ? <StudioButton
+          type="button"
+          className="wf-expression-expand-button"
+          aria-label={`Open expanded ${input.displayName || input.name} editor`}
+          title="Open expanded editor"
+          onClick={() => setExpandRequested(true)}
+        ><Maximize2 size={13} /></StudioButton> : null}
         <FieldMenu label={input.displayName || input.name} items={menuItems} anchorRef={chooserAnchorRef} />
         {offersChooseData && chooserOpen ? <DataChooser
           target={{ nodeId: activity.nodeId, inputKey: getInputPropertyName(input) }}
@@ -1544,19 +1544,19 @@ function PropertyRow({
         /> : null}
       </div>
       {input.description ? <p>{input.description}</p> : null}
-      {valueActions && holdsActions ? (
-        <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`}>
+      {syntaxPicker && holdsPicker ? (
+        <div className={`wf-expression-field${editorPresentsField ? "" : " wf-expression-field--boxed"}`} style={syntaxMarkWidth}>
           <div className="wf-expression-editor">
             {fieldEditor}
             {renderExpressionDiagnostics(inlineDiagnostics)}
           </div>
-          {editorPresentsField ? null : valueActions}
+          {editorPresentsField ? null : syntaxPicker}
         </div>
       ) : (
         <>
-          {valueActions ? <div className="wf-expression-field wf-expression-field--boxed">
+          {syntaxPicker ? <div className="wf-expression-field wf-expression-field--boxed" style={syntaxMarkWidth}>
             <span className="wf-expression-editor wf-expression-kind">{isCollectionEditor ? dictionaryType ? "Dictionary" : "List" : null}</span>
-            {valueActions}
+            {syntaxPicker}
           </div> : null}
           {fieldEditor}
           {renderExpressionDiagnostics(inlineDiagnostics)}
@@ -2049,15 +2049,16 @@ function renderEditor(
 }
 
 function GenericTextExpressionEditor({ descriptor, syntax, value, disabled, initialFocus, onChange }: StudioExpressionEditorProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (initialFocus) inputRef.current?.focus();
   }, [initialFocus, syntax]);
 
   return (
-    <StudioField label={`${descriptor.displayName || descriptor.name} expression`}><input
-      type="text"
+    <StudioField label={`${descriptor.displayName || descriptor.name} expression`}><textarea
+      className="studio-growing-text"
+      rows={1}
       aria-label={`${descriptor.displayName || descriptor.name} expression`}
       value={value == null ? "" : String(value)}
       disabled={disabled}
@@ -2213,6 +2214,11 @@ export function ConversionControl({
   );
 }
 
+/** What the button inside a field says: "fx" offers an expression, anything else names what the field holds now. */
+function syntaxMark(syntax: string, descriptor: StudioExpressionDescriptor | undefined) {
+  return syntax === "Literal" ? "fx" : descriptor?.shortName || descriptor?.displayName || syntax;
+}
+
 export function SyntaxPicker({
   label,
   value,
@@ -2245,6 +2251,7 @@ export function SyntaxPicker({
   const className = [
     "wf-syntax-picker-trigger",
     inline ? variant : "",
+    inline && value === "Literal" ? "literal" : "",
     open ? "open" : ""
   ].filter(Boolean).join(" ");
 
@@ -2345,7 +2352,7 @@ export function SyntaxPicker({
         onClick={() => open ? closePicker(false) : openPicker()}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span>{selectedName}</span>
+        <span>{inline ? syntaxMark(value, selected) : selectedName}</span>
       </StudioButton>
       <AnchoredPopover
         anchorRef={triggerRef}
