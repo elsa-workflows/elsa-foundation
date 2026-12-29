@@ -33,16 +33,86 @@ afterEach(() => {
 });
 
 describe("DictionaryValueEditor", () => {
-  it("keeps a newly added blank row as a private draft", () => {
+  it("shows no error on a new row until the author leaves it with a value but no key", async () => {
     const onChange = vi.fn();
-    renderEditor({ value: {}, onChange });
+    renderEditor({ value: {}, variant: "expanded", onChange });
 
     click(button("Add entry"));
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+    expect(document.activeElement).toBe(keyInputs()[0]);
+    fill(valueInputs()[0], "text/plain");
+    expect(keyInputs()[0].hasAttribute("aria-invalid")).toBe(false);
 
-    expect(container.querySelector(".wf-dictionary-empty")).toBeNull();
-    expect(keyInputs()).toHaveLength(1);
+    keyInputs()[0].blur();
+    expect(keyInputs()[0].hasAttribute("aria-invalid")).toBe(false);
+    click(tab("JSON"));
     expect(keyInputs()[0].getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("[role='status']")?.textContent).toContain("Headers are not saved");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("saves the other entries while a row is still empty", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { Accept: "text/plain" }, onChange });
+    click(button("Add entry"));
+
+    fill(valueInputs()[0], "application/json");
+
+    expect(onChange).toHaveBeenLastCalledWith({ Accept: "application/json" });
+    expect(container.querySelector("[aria-invalid='true']")).toBeNull();
+  });
+
+  it.each([["System.Int32", 0], ["System.String", ""]])("keeps a saved %s entry when its key is cleared", (valueTypeName, value) => {
+    const onChange = vi.fn();
+    renderEditor({ value: { a: value, b: value }, valueTypeName, onChange });
+
+    fill(keyInputs()[0], "");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(keyInputs()[0].getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("holds back every change while one value has invalid JSON, until that row is removed", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { payload: { count: 1 }, other: { count: 2 } }, valueTypeName: "Company.Payload", variant: "expanded", onChange });
+    click(button("Edit value JSON"));
+    fill(container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Value 1 JSON']")!, "not json");
+    fill(keyInputs()[1], "renamed");
+    expect(onChange).not.toHaveBeenCalled();
+
+    click(container.querySelector<HTMLButtonElement>("button[aria-label='Remove payload']")!);
+
+    expect(onChange).toHaveBeenLastCalledWith({ renamed: { count: 2 } });
+    expect(tab("Table").textContent).toBe("Table");
+  });
+
+  it("edits a text value of an unknown type as text", () => {
+    const onChange = vi.fn();
+    renderEditor({ value: { a: "Red" }, valueTypeName: "Contoso.Color", onChange });
+
+    fill(valueInputs()[0], "Blue");
+
+    expect(onChange).toHaveBeenLastCalledWith({ a: "Blue" });
+  });
+
+  it("describes a value input by its error", () => {
+    renderEditor({ value: { a: 5 } });
+
+    const description = document.getElementById(valueInputs()[0].getAttribute("aria-describedby")!);
+    expect(description?.textContent).toBe("Value must be a string.");
+    expect(valueInputs()[0].getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("edits an object as JSON instead of overwriting it through the text fallback", () => {
+    const textFallback: StudioActivityPropertyEditorContribution = {
+      id: "studio.property.text-fallback",
+      supports: () => true,
+      component: ({ value }) => <input readOnly value={String(value)} />
+    };
+    renderEditor({ value: { text: "a", payload: { count: 1 } }, valueTypeName: "System.Object", editors: [textFallback], variant: "expanded" });
+
+    expect(valueInputs().map(input => input.value)).toEqual(["a"]);
+    expect(button("Edit value JSON").textContent).toContain("1 property");
   });
 
   it("emits a plain object when a string row is completed", () => {
@@ -67,7 +137,7 @@ describe("DictionaryValueEditor", () => {
     fill(keyInputs()[1], "content-type");
 
     expect(onChange).not.toHaveBeenCalled();
-    expect(container.querySelectorAll(".wf-dictionary-row.invalid")).toHaveLength(2);
+    expect(container.querySelectorAll("[aria-invalid='true']")).toHaveLength(2);
   });
 
   it("limits committed inline rows to five and reports the remainder", () => {
