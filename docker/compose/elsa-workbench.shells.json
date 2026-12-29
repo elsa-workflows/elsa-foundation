@@ -27,7 +27,6 @@
           "ActivitiesRuntimeHosting": {},
           "ActivitiesSequence": {},
           "ClrActivityReconciliation": {},
-          "DiagnosticsConsoleLogStreaming": {},
           "DiagnosticsOpenTelemetry": {},
           "DiagnosticsOpenTelemetryEntityFrameworkCore": {},
           "DiagnosticsStructuredLogsEntityFrameworkCore": {},
