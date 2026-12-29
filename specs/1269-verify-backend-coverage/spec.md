@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft — provisional pending agreement and integration of the applicable decisions.
+**Status**: Approved
 
 **Input**: A reviewer can distinguish a safe change from an incomplete backend review. A release coordinator can locate unresolved findings, their owners and evidence on the integrated revision without relying on counts of changed files.
 

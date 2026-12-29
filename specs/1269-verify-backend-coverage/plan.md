@@ -1,6 +1,6 @@
 # Implementation Plan: Verify the whole backend and document remaining findings
 
-**Specification** [1269](spec.md) · Provisional · 29 December 2026
+**Specification** [1269](spec.md) · 29 December 2026
 
 ## Summary
 
