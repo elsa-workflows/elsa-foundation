@@ -112,7 +112,7 @@ internal static partial class SqliteHostLifetimeChecks
                 { Outcome: ActorCore.AdmissionOutcome.Refused, Reason: ActorCore.RefusalReason.StaleSelection },
                 "the original operator receipt stays replayable after its root ends");
             Require(await db.Messages.CountAsync(row => row.Target == ended.Actor.Id && !row.Done, token) == 1 &&
-                await db.Messages.AllAsync(row => row.InboxScope != InboxKey.FoundationOccurrenceScope || !row.Done ||
+                await db.Messages.AllAsync(row => row.InboxScope != InboxKey.OccurrenceScope || !row.Done ||
                     row.Start == null && row.Payload == null && row.ReplyTo == null, token), "each settled occurrence is scrubbed and later inputs remain pending");
             await replacement.StopAsync(token);
             Require(replacement.LastError is null, "the replacement owner stops cleanly");
@@ -148,7 +148,7 @@ internal static partial class SqliteHostLifetimeChecks
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "elsa_engine_message" ("Id", "InboxScope", "Target", "Partition", "Seq", "Kind", "Due", "Start",
                 "Done", "Seen", "Attempts", "Trial", "JobGeneration", "KeepUntil", "ReplyTo")
-            VALUES ({id}, {InboxKey.FoundationOccurrenceScope}, {actor}, {home},
+            VALUES ({id}, {InboxKey.OccurrenceScope}, {actor}, {home},
                 (SELECT coalesce(max("Seq"), 0) + 1 FROM "elsa_engine_message"), {Kinds.Terminate}, 0, {header},
                 0, 0, 0, 0, 0, {deadline}, {replyTo})
             """, token);

@@ -106,7 +106,7 @@ internal static partial class SqliteHostLifetimeChecks
             await resumed.StartAsync(token);
             await actor.EndEntered.Task.WaitAsync(token);
             var direct = await db.Messages.AsNoTracking().SingleAsync(row => row.ReplyTo != null, token);
-            Require(direct.InboxScope == InboxKey.FoundationOccurrenceScope && direct.ReplyTo is not null &&
+            Require(direct.InboxScope == InboxKey.OccurrenceScope && direct.ReplyTo is not null &&
                 direct.Start?.StartsWith(RootAdmissionWire.HeldDirectPrefix, StringComparison.Ordinal) == true &&
                 !pendingEnd.IsCompleted && await db.Messages.AnyAsync(row => row.Kind == "earlier" && row.Done, token) &&
                 await reader.ReadFirstRootAsync(scope.Tenant, root.Id, token) is { Revision: 2, Status: InstanceStatus.Running },

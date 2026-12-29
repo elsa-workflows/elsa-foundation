@@ -2,9 +2,9 @@ using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Elsa.Workflows.Engine.Durable;
+namespace Elsa.Actors.Storage;
 
-/// <summary>Opaque engine keys use ordinary JSON strings whenever representable. For an isolated UTF-16
+/// <summary>Opaque storage keys use ordinary JSON strings whenever representable. For an isolated UTF-16
 /// surrogate, a one-element binary array preserves each original code unit without reserving any string value.</summary>
 public sealed class DurableKeyJson : JsonConverter<string>
 {

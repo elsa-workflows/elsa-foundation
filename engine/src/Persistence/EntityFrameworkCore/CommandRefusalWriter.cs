@@ -58,7 +58,7 @@ internal static class CommandRefusalWriter
         var (id, header) = OperatorEnvelope.ClearControl(root.Reference, command.Id, command.Kind, mark, window, command.Operator.RootThenDelete);
         return new()
         {
-            Id = id, InboxScope = InboxKey.FoundationOccurrenceScope, Kind = command.Kind, Start = header,
+            Id = id, InboxScope = InboxKey.OccurrenceScope, Kind = command.Kind, Start = header,
             Due = db.FencedAt + delay, KeepUntil = db.FencedAt + window
         };
     }

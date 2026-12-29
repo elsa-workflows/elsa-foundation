@@ -45,7 +45,7 @@ internal static class OperatorEnvelope
         (header.StartsWith(Prefix, StringComparison.Ordinal) || header.StartsWith(TerminateThenDeletePrefix, StringComparison.Ordinal) ||
          header.StartsWith(HeldPrefix, StringComparison.Ordinal));
 
-    internal static bool IsOccurrence(InboxKey key) => key.Scope == InboxKey.FoundationOccurrenceScope && key.Match is null &&
+    internal static bool IsOccurrence(InboxKey key) => key.Scope == InboxKey.OccurrenceScope && key.Match is null &&
         key.Id.StartsWith(OccurrencePrefix, StringComparison.Ordinal);
 
     internal static bool IsReply(string address, long? expectedDeadline = null) =>

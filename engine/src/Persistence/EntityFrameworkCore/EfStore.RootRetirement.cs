@@ -30,7 +30,7 @@ public sealed partial class EfStore
         if (held is not null && held.Operator?.RootThenDelete != true) return null;
         await using var snapshot = await StoreSnapshot.OpenAsync(create, token);
         var row = await snapshot.Engine.Set<StoredMessage>().AsNoTracking().SingleOrDefaultAsync(message => message.Partition == root.Partition &&
-            message.Target == root.Actor && message.InboxScope == InboxKey.FoundationOccurrenceScope && message.Id == key.Id && !message.Done &&
+            message.Target == root.Actor && message.InboxScope == InboxKey.OccurrenceScope && message.Id == key.Id && !message.Done &&
             message.Kind == Kinds.Terminate, token);
         if (row is null || DecodeRootInput(WorkflowInbox.ToEngine(row), root.Reference, issue: null) is not
             { Operator: { RootThenDelete: true, RootParkMark: null } } command ||

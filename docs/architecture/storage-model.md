@@ -106,7 +106,7 @@ Child addresses are bounded issuer identities containing destination partition, 
 and checked ordinal. They do not recursively concatenate their parent's address. Event starts use a provider
 sequence/counter. The associated creator message handle still has the provider's own key-width limit.
 See [Messages](../../engine/src/Elsa.Workflows.Engine/Durable/Messages.cs),
-[DurableKeyJson](../../engine/src/Elsa.Workflows.Engine/Durable/DurableKeyJson.cs) and
+[DurableKeyJson](../../foundation/Actors/src/Actors/Storage/DurableKeyJson.cs) and
 [ChildIssuer](../../engine/src/Elsa.Workflows.Engine/Durable/ChildIssuer.cs).
 
 ### References name their partition

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using ActorCore = Elsa.Actors.Core;
 

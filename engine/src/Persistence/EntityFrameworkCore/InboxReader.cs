@@ -19,7 +19,7 @@ internal sealed class InboxReader(StoreSnapshot snapshot, SnapshotWorkflow workf
     /// <summary>The messages from outside that nobody has settled, and those that a parked workflow keeps.</summary>
     internal async Task<RootInboxEntry[]> ReadPageAsync(long after, int limit, CancellationToken token)
     {
-        var received = Messages.Where(row => row.InboxScope == InboxKey.FoundationOccurrenceScope &&
+        var received = Messages.Where(row => row.InboxScope == InboxKey.OccurrenceScope &&
             (row.Start == null || !row.Start.StartsWith(ChildWirePrefix)));
         var rows = await ReadAsync(received.Where(row => !row.Done), after, limit, token);
         if (workflow.ParkAt is not null) rows = [.. rows, .. await ReadKeptAsync(received, after, limit, token)];

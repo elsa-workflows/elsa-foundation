@@ -19,7 +19,7 @@ internal sealed partial class DeliveryTransaction(StoreTransaction store) : IDel
 
     internal static StoredMessage ToMessage(InboxRow row) => new()
     {
-        Id = row.Id, InboxScope = InboxKey.FoundationOccurrenceScope, Target = row.Target, Partition = row.Partition, Kind = row.Kind,
+        Id = row.Id, InboxScope = InboxKey.OccurrenceScope, Target = row.Target, Partition = row.Partition, Kind = row.Kind,
         Start = row.Header, Payload = row.Payload, Due = row.Due, KeepUntil = row.KeepUntil, ReplyTo = row.ReplyTo
     };
 }

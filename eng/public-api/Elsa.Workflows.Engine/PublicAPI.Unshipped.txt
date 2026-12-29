@@ -368,8 +368,6 @@ Elsa.Workflows.Engine.Durable.CreationStart.Intent.get -> string!
 Elsa.Workflows.Engine.Durable.CreationStart.Intent.init -> void
 Elsa.Workflows.Engine.Durable.CreationStart.Previous.get -> long
 Elsa.Workflows.Engine.Durable.CreationStart.Previous.init -> void
-Elsa.Workflows.Engine.Durable.DurableKeyJson
-Elsa.Workflows.Engine.Durable.DurableKeyJson.DurableKeyJson() -> void
 Elsa.Workflows.Engine.Durable.EventAcceptance
 Elsa.Workflows.Engine.Durable.EventAcceptance.<Clone>$() -> Elsa.Workflows.Engine.Durable.EventAcceptance!
 Elsa.Workflows.Engine.Durable.EventAcceptance.Added.get -> bool
@@ -863,10 +861,6 @@ override Elsa.Workflows.Engine.Durable.Committed.ToString() -> string!
 override Elsa.Workflows.Engine.Durable.CreationStart.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.CreationStart.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.CreationStart.ToString() -> string!
-override Elsa.Workflows.Engine.Durable.DurableKeyJson.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
-override Elsa.Workflows.Engine.Durable.DurableKeyJson.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
-override Elsa.Workflows.Engine.Durable.DurableKeyJson.Write(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
-override Elsa.Workflows.Engine.Durable.DurableKeyJson.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Elsa.Workflows.Engine.Durable.EventAcceptance.Equals(object? obj) -> bool
 override Elsa.Workflows.Engine.Durable.EventAcceptance.GetHashCode() -> int
 override Elsa.Workflows.Engine.Durable.EventAcceptance.ToString() -> string!
@@ -981,13 +975,6 @@ static Elsa.Workflows.Engine.Durable.CreationProtocol.Retire(Elsa.Workflows.Engi
 static Elsa.Workflows.Engine.Durable.CreationProtocol.TerminalNoticeId(string! actor, long creation, long revision) -> string!
 static Elsa.Workflows.Engine.Durable.CreationStart.operator !=(Elsa.Workflows.Engine.Durable.CreationStart? left, Elsa.Workflows.Engine.Durable.CreationStart? right) -> bool
 static Elsa.Workflows.Engine.Durable.CreationStart.operator ==(Elsa.Workflows.Engine.Durable.CreationStart? left, Elsa.Workflows.Engine.Durable.CreationStart? right) -> bool
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.CodeUnits(string! value) -> byte[]!
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.Read<T>(string! json) -> T
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.ReadKeys(string! json) -> System.Collections.Generic.List<string!>!
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.Write<T>(T value) -> string!
-static Elsa.Workflows.Engine.Durable.DurableKeyJson.WriteKeys(System.Collections.Generic.IEnumerable<string!>! keys) -> string!
 static Elsa.Workflows.Engine.Durable.EventAcceptance.implicit operator bool(Elsa.Workflows.Engine.Durable.EventAcceptance! result) -> bool
 static Elsa.Workflows.Engine.Durable.EventAcceptance.operator !=(Elsa.Workflows.Engine.Durable.EventAcceptance? left, Elsa.Workflows.Engine.Durable.EventAcceptance? right) -> bool
 static Elsa.Workflows.Engine.Durable.EventAcceptance.operator ==(Elsa.Workflows.Engine.Durable.EventAcceptance? left, Elsa.Workflows.Engine.Durable.EventAcceptance? right) -> bool

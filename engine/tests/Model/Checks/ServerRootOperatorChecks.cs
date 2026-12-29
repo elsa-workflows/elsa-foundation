@@ -170,7 +170,7 @@ internal static class ServerRootOperatorChecks
         var third = await admission.ReadDueRootOperatorAsync(ServerMultiRootClient.Secondary, refs[2].Id, ct);
         var image = (await store.ReadFirstRootAsync("blue", refs[0].Id, ct))!;
         Check(first is { Id: SuspendId, Kind: ActorCore.Kinds.Suspend, Due: 0, Sender: null, Operator.Selection: null, TargetCreation: 1 } &&
-            first.Operator is not null && first.Target.Id == image.Actor.Id && first.InboxKey.Scope == InboxKey.FoundationOccurrenceScope &&
+            first.Operator is not null && first.Target.Id == image.Actor.Id && first.InboxKey.Scope == InboxKey.OccurrenceScope &&
             second is { Id: "resume", Kind: ActorCore.Kinds.Resume, Due: null } && second.Operator is not null &&
             third is { Id: SuspendId, Kind: ActorCore.Kinds.Resume } && third.Operator is not null, "cold candidate read restores the exact envelopes");
         var ordered = await admission.ReadPendingDirectAsync("blue", refs[0].Id, ct);
@@ -179,7 +179,7 @@ internal static class ServerRootOperatorChecks
             ordered is [{ Id: "before-command", Payload: "first", Operator: null }, { Id: "after-command", Kind: NativeKinds.Resume, Operator: null }], "operator occurrences stay in their tenant and outside ordinary reads");
         await using (var db = Open())
         {
-            Check(await db.Messages.CountAsync(m => m.InboxScope == InboxKey.FoundationOccurrenceScope && m.Id.StartsWith("operator/") && !m.Done, ct) == 8 &&
+            Check(await db.Messages.CountAsync(m => m.InboxScope == InboxKey.OccurrenceScope && m.Id.StartsWith("operator/") && !m.Done, ct) == 8 &&
                 await db.Messages.AnyAsync(m => m.Target == image.Actor.Id && m.Due == long.MaxValue && !m.Done, ct), "sweeping a receipt preserves its pending occurrence");
             var operation = FoundationRootCreator.OperationDigest(SuspendId);
             Check(await db.Database.SqlQuery<bool>($"""
@@ -189,7 +189,7 @@ internal static class ServerRootOperatorChecks
         }
         await using (var db = Open())
         {
-            var exact = db.Messages.Where(m => m.Target == image.Actor.Id && m.InboxScope == InboxKey.FoundationOccurrenceScope &&
+            var exact = db.Messages.Where(m => m.Target == image.Actor.Id && m.InboxScope == InboxKey.OccurrenceScope &&
                 m.Id == first!.InboxKey.Id);
             Check(await exact.ExecuteUpdateAsync(change => change.SetProperty(m => m.JobGeneration, 1L), ct) == 1,
                 "the fixture sets one mismatched generation");

@@ -17,5 +17,8 @@ Store providers report failures through `StoreException` in `Elsa.Actors.Storage
 `Failure` distinguishes an unknown outcome, a transient failure, a definite refusal and an expired transaction window.
 `StoreFormatException` reports an unreadable store format as a definite failure.
 
+Store providers use `DurableKeyJson` in `Elsa.Actors.Storage` to preserve opaque keys in JSON.
+It keeps unpaired UTF-16 surrogates intact and distinguishes property names beginning with `~` from encoded keys.
+
 For an actor type, reference [Elsa.Actors.Core](https://github.com/elsa-workflows/elsa-foundation/blob/main/foundation/Actors/src/Core/README.md).
 It contains the turn, ingress and read contracts and has no dependency on this runtime.

@@ -94,6 +94,8 @@ Elsa.Actors.Ownership.PartitionFence.Position.init -> void
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.RetakeAsync(System.Collections.Generic.IReadOnlyCollection<Elsa.Actors.Ownership.PartitionFence!>! held, string! node, System.TimeSpan lease, bool countDeaths, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(System.Collections.Generic.IReadOnlyCollection<int>! partitions, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.OwnedLease!>
 [ELSAEXP001]Elsa.Actors.Ownership.IActorOwnershipStore.TakeAsync(int partition, string! node, System.TimeSpan lease, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Elsa.Actors.Ownership.Lease?>
+Elsa.Actors.Storage.DurableKeyJson
+Elsa.Actors.Storage.DurableKeyJson.DurableKeyJson() -> void
 Elsa.Actors.Storage.Failure
 Elsa.Actors.Storage.Failure.Definite = 2 -> Elsa.Actors.Storage.Failure
 Elsa.Actors.Storage.Failure.Transient = 1 -> Elsa.Actors.Storage.Failure
@@ -119,7 +121,7 @@ Elsa.Actors.Storage.StoreFormatException.StoreFormatException(string! message, S
 const Elsa.Actors.Storage.InboxKey.ChildCreatorScope = 9223372036854775807 -> long
 const Elsa.Actors.Storage.InboxKey.EventCreatorScope = -3 -> long
 const Elsa.Actors.Storage.InboxKey.EventDeliveryScope = -2 -> long
-const Elsa.Actors.Storage.InboxKey.FoundationOccurrenceScope = -4 -> long
+const Elsa.Actors.Storage.InboxKey.OccurrenceScope = -4 -> long
 override Elsa.Actors.Addressing.CreationAddress.Equals(object? obj) -> bool
 override Elsa.Actors.Addressing.CreationAddress.GetHashCode() -> int
 override Elsa.Actors.Addressing.CreationAddress.ToString() -> string!
@@ -143,6 +145,10 @@ override Elsa.Actors.Ownership.OwnedLease.ToString() -> string!
 override Elsa.Actors.Ownership.PartitionFence.Equals(object? obj) -> bool
 override Elsa.Actors.Ownership.PartitionFence.GetHashCode() -> int
 override Elsa.Actors.Ownership.PartitionFence.ToString() -> string!
+override Elsa.Actors.Storage.DurableKeyJson.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
+override Elsa.Actors.Storage.DurableKeyJson.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! type, System.Text.Json.JsonSerializerOptions! options) -> string!
+override Elsa.Actors.Storage.DurableKeyJson.Write(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Elsa.Actors.Storage.DurableKeyJson.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, string! value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Elsa.Actors.Storage.InboxKey.GetHashCode() -> int
 override Elsa.Actors.Storage.InboxKey.ToString() -> string!
 static Elsa.Actors.Addressing.CreationAddress.Origin(string! actor, long creation) -> string!
@@ -166,11 +172,17 @@ static Elsa.Actors.Ownership.OwnedLease.operator !=(Elsa.Actors.Ownership.OwnedL
 static Elsa.Actors.Ownership.OwnedLease.operator ==(Elsa.Actors.Ownership.OwnedLease? left, Elsa.Actors.Ownership.OwnedLease? right) -> bool
 static Elsa.Actors.Ownership.PartitionFence.operator !=(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
 static Elsa.Actors.Ownership.PartitionFence.operator ==(Elsa.Actors.Ownership.PartitionFence? left, Elsa.Actors.Ownership.PartitionFence? right) -> bool
+static Elsa.Actors.Storage.DurableKeyJson.CodeUnits(string! value) -> byte[]!
+static Elsa.Actors.Storage.DurableKeyJson.FromCodeUnits(byte[]! bytes) -> string!
+static Elsa.Actors.Storage.DurableKeyJson.HasUnpairedSurrogate(string! value) -> bool
+static Elsa.Actors.Storage.DurableKeyJson.Read<T>(string! json) -> T
+static Elsa.Actors.Storage.DurableKeyJson.ReadKeys(string! json) -> System.Collections.Generic.List<string!>!
+static Elsa.Actors.Storage.DurableKeyJson.Write<T>(T value) -> string!
+static Elsa.Actors.Storage.DurableKeyJson.WriteKeys(System.Collections.Generic.IEnumerable<string!>! keys) -> string!
 static Elsa.Actors.Storage.InboxKey.Custom(string! actor, string! id) -> Elsa.Actors.Storage.InboxKey
 static Elsa.Actors.Storage.InboxKey.Issued(string! id) -> Elsa.Actors.Storage.InboxKey
 static Elsa.Actors.Storage.InboxKey.JobResult(string! actor, string! key, long creation, long generation = 0) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation = 0) -> Elsa.Actors.Storage.InboxKey
-static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation, long generation) -> Elsa.Actors.Storage.InboxKey
+static Elsa.Actors.Storage.InboxKey.Ticket(string! actor, string! key, long creation = 0, long generation = 0) -> Elsa.Actors.Storage.InboxKey
 static Elsa.Actors.Storage.InboxKey.implicit operator Elsa.Actors.Storage.InboxKey(string! ordinaryId) -> Elsa.Actors.Storage.InboxKey
 static Elsa.Actors.Storage.InboxKey.operator !=(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool
 static Elsa.Actors.Storage.InboxKey.operator ==(Elsa.Actors.Storage.InboxKey left, Elsa.Actors.Storage.InboxKey right) -> bool

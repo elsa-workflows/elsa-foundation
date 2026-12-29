@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Elsa.Actors.Addressing;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
 

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
 

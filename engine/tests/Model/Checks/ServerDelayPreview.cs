@@ -85,7 +85,7 @@ internal static class ServerDelayPreview
                     "the scoped recall removes its private timer and retains the exact ordinary message");
                 Check(await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS (SELECT 1 FROM "elsa_engine_actor" i JOIN "elsa_engine_journal" j ON i."Id" = j."Actor" AND j."Revision" = i."Revision"
-                        JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.FoundationOccurrenceScope}
+                        JOIN "elsa_engine_message" m ON m."Target" = i."Id" AND m."Done" AND m."InboxScope" = {InboxKey.OccurrenceScope}
                         WHERE i."Id" = {image.Actor.Id} AND i."Revision" = {won.Revision} AND m.xmin = i.xmin AND j.xmin = i.xmin) AS "Value"
                     """).SingleAsync(stop), "the ordinary approval, winning checkpoint and journal must share a transaction");
             }

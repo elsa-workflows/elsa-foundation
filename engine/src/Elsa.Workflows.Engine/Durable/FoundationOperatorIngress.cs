@@ -11,7 +11,7 @@ internal static class FoundationIngressAddress
     internal static Message Occurrence(string operation, string receipt, string occurrence, InstanceRef actor, long creation,
         string kind, string? payload, long? due, long until, string? replyTo, FoundationOperatorCommand? command) =>
         new Message(operation, actor, kind, payload, Due: due, KeepUntil: until, ReplyTo: replyTo, TargetCreation: creation)
-            { StorageId = receipt + "/" + occurrence, Operator = command }.WithInboxScope(InboxKey.FoundationOccurrenceScope);
+            { StorageId = receipt + "/" + occurrence, Operator = command }.WithInboxScope(InboxKey.OccurrenceScope);
 }
 
 internal sealed partial class InMemoryStore

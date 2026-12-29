@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text;
+using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
 
