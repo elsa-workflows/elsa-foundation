@@ -1489,12 +1489,6 @@ function PropertyRow({
     variant="inline"
     onChange={setSyntax}
   /> : null;
-  const mark = syntaxMark(syntax, expressionDescriptor);
-  // The code editor keeps its text clear of the picker, which lies on top of it.
-  useLayoutEffect(() => {
-    const picker = rowRef.current?.querySelector<HTMLElement>(".wf-syntax-picker.inline");
-    if (picker) rowRef.current!.style.setProperty("--wf-expression-picker-width", `${picker.offsetWidth}px`);
-  }, [mark, holdsPicker]);
   const canRevealConversion = !!wrapped && !secretOnly;
   const inputBindingKind = isActivityDefinitionGraph ? "activity input" : "workflow input";
   const menuItems: OverflowMenuItem[] = [];
@@ -2258,6 +2252,16 @@ export function SyntaxPicker({
     inline && value === "Literal" ? "literal" : "",
     open ? "open" : ""
   ].filter(Boolean).join(" ");
+
+  // The code editor keeps its text clear of an inline picker, which lies on top of it.
+  useEffect(() => {
+    const picker = triggerRef.current?.parentElement;
+    const field = picker?.closest<HTMLElement>(".wf-expression-field");
+    if (!inline || !field || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => field.style.setProperty("--wf-expression-picker-width", `${picker!.offsetWidth}px`));
+    observer.observe(picker!);
+    return () => observer.disconnect();
+  }, [inline]);
 
   useEffect(() => {
     if (!open) return;

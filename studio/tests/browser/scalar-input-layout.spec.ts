@@ -56,7 +56,7 @@ test("pasted line breaks become spaces, and the paste keeps the caret and can be
   await field.click();
   await page.keyboard.type("startend");
   for (let index = 0; index < 3; index++) await page.keyboard.press("ArrowLeft");
-  await page.evaluate(() => navigator.clipboard.writeText("A\nB\r\nC"));
+  await page.evaluate(() => navigator.clipboard.writeText("A\nB\r\nC\n"));
   await page.keyboard.press("ControlOrMeta+v");
   await page.keyboard.type("!");
   await expect(field).toHaveValue("startA B C!end");
