@@ -13,6 +13,7 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Publishing.Services;
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Extensions;
 using Elsa.Workflows.Runtime.Services.Executables;
@@ -26,7 +27,7 @@ namespace Elsa.Workflows.Publishing.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The stores, publish handler, activation coordinator, and closure factory are the production implementations.
+/// The stores, publish handler and closure factory are the production implementations.
 /// Artifact identities come from the production <see cref="WorkflowExecutableHasher"/> — so a child's id and hash
 /// are genuinely derived from its content and a parent's dependency edge genuinely pins that derived identity.
 /// The publish-boundary helper uses a narrow compiler adapter only to present that already content-verified output
@@ -120,8 +121,8 @@ internal sealed class WorkflowArtifactExportFixture
     }
 
     /// <summary>
-    /// Runs an already compiled, content-verified executable through the production publish handler and activation
-    /// coordinator so the export reads a Published reference written by the actual publication path.
+    /// Runs an already compiled, content-verified executable through the production publish handler, so the export reads
+    /// the Published reference that a publish writes.
     /// </summary>
     public async Task<WorkflowExecutableSourceReference> PublishThroughProductionAsync(WorkflowExecutable executable)
     {
@@ -135,8 +136,8 @@ internal sealed class WorkflowArtifactExportFixture
         var services = new ServiceCollection()
             .AddSingleton<IWorkflowActivationAuthority>(ActivationAuthority)
             .AddSingleton<IWorkflowExecutableSourceReferenceStore>(SourceReferences)
-            .AddSingleton<IWorkflowTriggerBindingStore>(TriggerBindings)
-            .AddSingleton<IWorkflowExecutableRootWriteLeaseManager, InProcessRootWriteLeaseManager>();
+            .AddSingleton<IWorkflowTriggerBindingStore>(TriggerBindings);
+        SlotActivationCoordinator.Register(services);
         WorkflowPublicationDefaults.Add(services);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -218,7 +219,7 @@ internal sealed class WorkflowArtifactExportFixture
         return reference;
     }
 
-    /// <summary>Indexes a start-trigger binding against the artifact, as the trigger indexer would at activation.</summary>
+    /// <summary>Adds a start-trigger binding of the artifact.</summary>
     public async Task<WorkflowTriggerBinding> AddTriggerBindingAsync(
         WorkflowExecutable executable,
         string executableNodeId,
@@ -322,14 +323,5 @@ internal sealed class WorkflowArtifactExportFixture
             string documentScope,
             CancellationToken cancellationToken) =>
             ValueTask.FromResult(new ExpressionDraftValidationResult(ExpressionDraftValidationState.Valid, []));
-    }
-
-    private sealed class InProcessRootWriteLeaseManager : IWorkflowExecutableRootWriteLeaseManager
-    {
-        public ValueTask ExecuteAsync(
-            string artifactId,
-            string leaseId,
-            Func<CancellationToken, ValueTask> write,
-            CancellationToken cancellationToken = default) => write(cancellationToken);
     }
 }

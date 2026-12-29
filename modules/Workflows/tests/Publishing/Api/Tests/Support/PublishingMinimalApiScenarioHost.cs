@@ -4,6 +4,7 @@ using Elsa.Locking.Core;
 using Elsa.Mediator.Core.Contracts;
 using Elsa.Workflows.Design.Persistence.Core.Stores;
 using Elsa.Workflows.Design.Tests.Infrastructure;
+using Elsa.Workflows.Publishing.Testing;
 using Elsa.Workflows.Publishing;
 using Elsa.Workflows.Publishing.Api;
 using Elsa.Workflows.Publishing.Api.Tests.Support;
@@ -49,6 +50,7 @@ internal sealed class PublishingMinimalApiScenarioHost(WebApplication app) : IAs
         builder.Services.AddLogging();
         builder.Services.AddRouting();
         builder.Services.AddHttpContextAccessor();
+        SlotActivationCoordinator.Register(builder.Services);
         WorkflowPublicationDefaults.Add(builder.Services);
         builder.Services.AddSingleton<IWorkflowTriggerBindingStore, InMemoryWorkflowTriggerBindingStore>();
         builder.Services.AddAuthentication(CaptureAuthenticationHandler.SchemeName)

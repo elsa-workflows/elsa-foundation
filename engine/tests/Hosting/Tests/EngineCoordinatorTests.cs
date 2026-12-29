@@ -9,6 +9,7 @@ using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Diagnostics;
+using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Persistence.Core.Models;
 using Elsa.Primitives.Models;
 using Elsa.Workflows.Runtime.Core.Options;
@@ -547,6 +548,24 @@ public sealed class EngineCoordinatorTests
         Assert.Equal(WorkflowActivationOutcome.Activated, ticks.Outcome);
         Assert.Equal(["schedule:ticks:tick interval:PT5M ticks@2"], ServedSchedules(host));
         Assert.Equal("activation-replaced", (await host.ReferenceAsync("orders-1"))!.DeletedReason);
+    }
+
+    [Fact]
+    public async Task An_activation_is_refused_while_a_deletion_owns_its_executable_and_mints_nothing()
+    {
+        using var host = new Host();
+        var orders = Orders("orders@1");
+        await host.Executables.SaveAsync(orders);
+        var now = host.Clock.GetUtcNow();
+        Assert.NotNull(await host.Executables.TryBeginDeletionAsync("orders@1", "cleanup", now.AddMinutes(1), now));
+
+        var refusal = await Assert.ThrowsAsync<WorkflowExecutableRootWriteLeaseUnavailableException>(() => host.ActivateAsync(orders, "orders-1"));
+
+        Assert.Equal("orders@1", refusal.ArtifactId);
+        Assert.Null(await host.ReferenceAsync("orders-1"));
+        Assert.Equal(WorkflowActivationProjectionState.Missing, await host.Bindings.FindActivationStateAsync("orders-1"));
+        Assert.Null(await host.Authority.FindAsync("orders", EngineServing.DefaultSlotName));
+        Assert.False(host.Serving.Registry.Contains("orders@1"));
     }
 
     [Fact]

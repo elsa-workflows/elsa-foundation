@@ -37,5 +37,6 @@
 
   <ItemGroup>
     <Compile Include="../Api/Tests/Support/RuntimeDefaults.cs" Link="RuntimeDefaults.cs" />
+    <Compile Include="../Api/Tests/Support/SlotActivationCoordinator.cs" Link="SlotActivationCoordinator.cs" />
   </ItemGroup>
 </Project>

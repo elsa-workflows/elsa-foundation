@@ -1,4 +1,3 @@
-using Elsa.Workflows.Runtime.Core.Extensions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -59,7 +58,6 @@ public sealed class PublishMisplacedStartTriggerEndpointTests : IAsyncLifetime
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(_triggers);
         services.RemoveAll<IWorkflowExecutableStore>();
@@ -162,7 +160,7 @@ public sealed class PublishMisplacedStartTriggerEndpointTests : IAsyncLifetime
 /// <summary>
 /// The same endpoint contract through the <em>real</em> trigger extractor: the compiled workflow has a start trigger
 /// below a structure-less composite, which the start-path rule refuses. These go red if the placement walk is turned
-/// off, unlike the stubbed cases above.
+/// off, unlike the stubbed cases above. The publish handler also refuses that trigger when no provider claims it.
 /// </summary>
 public sealed class PublishMisplacedStartTriggerRealExtractorEndpointTests : IAsyncLifetime
 {
@@ -193,7 +191,6 @@ public sealed class PublishMisplacedStartTriggerRealExtractorEndpointTests : IAs
                 State = WorkflowDefinitionState.Empty
             }));
         services.AddSingleton<IExpressionDraftSemanticValidator, ValidExpressions>();
-        services.AddWorkflowPublicationTriggers();
         services.RemoveAll<IWorkflowTriggerBindingExtractor>();
         services.AddSingleton<IWorkflowTriggerBindingExtractor>(new WorkflowTriggerBindingExtractor([_provider], []));
         services.RemoveAll<IWorkflowExecutableStore>();
@@ -234,6 +231,21 @@ public sealed class PublishMisplacedStartTriggerRealExtractorEndpointTests : IAs
         Assert.Single(await _executables.ListAllAsync());
     }
 
+    [Fact]
+    public async Task A_trigger_no_provider_claims_fails_the_publish_and_nothing_is_saved()
+    {
+        _provider.ClaimsTrigger = false;
+        await using var scope = _host.Services.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<IRequestHandler<PublishWorkflow, PublishedWorkflowView>>();
+
+        var refusal = await Assert.ThrowsAsync<WorkflowTriggerPreflightException>(() => handler.Handle(new PublishWorkflow(VersionId), CancellationToken.None));
+
+        Assert.Equal("ProviderRecognition", refusal.Facet);
+        Assert.Empty(refusal.ProviderIds);
+        Assert.Empty(await _executables.ListAllAsync());
+        Assert.Empty(await _host.Services.GetRequiredService<IWorkflowActivationAuthority>().ListByDefinitionAsync(DefinitionId));
+    }
+
     /// <summary>Compiles every version into a structure-less composite whose only child is a start trigger.</summary>
     private sealed class MisplacedTriggerCompiler : IWorkflowExecutableCompiler
     {
@@ -269,12 +281,13 @@ public sealed class PublishMisplacedStartTriggerRealExtractorEndpointTests : IAs
 
     private sealed class StartTriggerProvider : IActivityTriggerStimulusProvider
     {
+        public bool ClaimsTrigger { get; set; } = true;
         public bool RegistersStart { get; set; } = true;
         public string ProviderId => "test.start";
         public TriggerCardinality Cardinality => TriggerCardinality.FanOut;
 
         public ActivityTriggerStimulusResult Describe(ExecutableNode node) =>
-            StringComparer.Ordinal.Equals(node.ActivityType, TriggerType)
+            ClaimsTrigger && StringComparer.Ordinal.Equals(node.ActivityType, TriggerType)
                 ? ActivityTriggerStimulusResult.Recognized(RegistersStart ? [new TriggerStimulusDescriptor("Event", "sha256:misplaced")] : [])
                 : ActivityTriggerStimulusResult.NotRecognized;
     }

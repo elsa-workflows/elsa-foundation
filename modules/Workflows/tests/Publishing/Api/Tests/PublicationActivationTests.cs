@@ -10,7 +10,6 @@ using Elsa.Workflows.Publishing.Handlers;
 using Elsa.Workflows.Runtime.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Models;
 using Elsa.Workflows.Runtime.Services.Executables;
-using Elsa.Workflows.Runtime.Services.Triggers;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;
 
@@ -163,60 +162,24 @@ public sealed class PublicationActivationTests
         Assert.Empty(await ActivePublicationsAsync());
     }
 
-    [Fact]
-    public async Task ProjectionPreparationFailureLeavesPriorAuthorityUntouched()
-    {
-        await SeedActivePublicationAsync("publication-current");
-        var activator = NewActivator(new ThrowingTriggerIndexer());
-        var candidate = Candidate("publication-failing", expectedSlotRevision: 1);
-
-        var result = await activator.ActivateAsync(await RequestAsync(candidate));
-
-        var slot = await _authority.FindAsync("definition-1", "default");
-        var current = await _publications.FindAsync("publication-current");
-        var failed = await _publications.FindAsync(candidate.PublicationId);
-        Assert.False(result.Succeeded);
-        Assert.Equal("projection_preparation_failed", result.Failure?.Code);
-        Assert.Equal("publication-current", slot!.ActiveActivationId);
-        Assert.Equal(1, slot.Revision);
-        Assert.Equal(PublicationStatus.Active, current!.Status);
-        Assert.Equal(PublicationStatus.Failed, failed!.Status);
-    }
-
     [Theory]
     [InlineData(WorkflowActivationStep.Mapping, "definition_unsupported", "activity-unsupported: Node 'compensate': CompensationScope does not run on this host in release 1.")]
     [InlineData(WorkflowActivationStep.ServingCheck, "trigger_conflict", "Definitions 'orders' and 'billing' both start on POST /orders; a route starts one workflow.")]
-    public async Task A_engine_hosts_refusal_fails_the_candidate_with_its_own_code(WorkflowActivationStep step, string code, string diagnostic)
+    [InlineData(WorkflowActivationStep.ProjectionPreparation, "projection_preparation_failed", "Candidate trigger projection could not be prepared.")]
+    public async Task A_failed_activation_fails_the_candidate_with_the_code_of_its_step_and_leaves_the_active_publication(WorkflowActivationStep step, string code, string diagnostic)
     {
-        var candidate = Candidate("publication-refused", expectedSlotRevision: 0);
-        var activator = new PublicationActivator(new RefusingCoordinator(NewCoordinator(), step, diagnostic), _publications, _authority, _references, new FakeTimeProvider(_now));
+        await SeedActivePublicationAsync("publication-current");
+        var candidate = Candidate("publication-refused", expectedSlotRevision: 1);
+        var activator = NewActivator(coordinator: NewCoordinator().FailAt(step, diagnostic));
 
         var result = await activator.ActivateAsync(await RequestAsync(candidate));
 
         Assert.False(result.Succeeded);
         Assert.Equal((code, diagnostic), (result.Failure?.Code, result.Failure?.Message));
         Assert.Equal(PublicationStatus.Failed, (await _publications.FindAsync(candidate.PublicationId))!.Status);
-    }
-
-    /// <summary>A coordinator that refuses each activation at <paramref name="step"/>, as an engine host's does before anything is minted.</summary>
-    private sealed class RefusingCoordinator(IWorkflowActivationCoordinator inner, WorkflowActivationStep step, string diagnostic) : IWorkflowActivationCoordinator
-    {
-        public async ValueTask<WorkflowActivationResult> ActivateAsync(WorkflowActivationCommand command, CancellationToken cancellationToken = default) =>
-            new(false, WorkflowActivationOutcome.Failed,
-                await inner.EnsureServingAsync(command.Executable.Identity.DefinitionId, command.SlotName, cancellationToken) is { } current ? current.Slot : null!,
-                Diagnostic: diagnostic, FailedStep: step);
-
-        public ValueTask<WorkflowActivationResult> DeactivateAsync(WorkflowDeactivationCommand command, CancellationToken cancellationToken = default) =>
-            inner.DeactivateAsync(command, cancellationToken);
-
-        public ValueTask<WorkflowActivationResult> ActivateMaterialAsync(WorkflowMaterialActivationCommand command, CancellationToken cancellationToken = default) =>
-            inner.ActivateMaterialAsync(command, cancellationToken);
-
-        public ValueTask<WorkflowActivationResult> DeactivateMaterialAsync(WorkflowMaterialDeactivationCommand command, CancellationToken cancellationToken = default) =>
-            inner.DeactivateMaterialAsync(command, cancellationToken);
-
-        public ValueTask<WorkflowActivationResult> EnsureServingAsync(string workflowDefinitionId, string slotName, CancellationToken cancellationToken = default) =>
-            inner.EnsureServingAsync(workflowDefinitionId, slotName, cancellationToken);
+        var slot = await _authority.FindAsync("definition-1", "default");
+        Assert.Equal(("publication-current", 1L), (slot!.ActiveActivationId, slot.Revision));
+        Assert.Equal(PublicationStatus.Active, (await _publications.FindAsync("publication-current"))!.Status);
     }
 
     [Fact]
@@ -446,19 +409,13 @@ public sealed class PublicationActivationTests
     private PublicationSlotUnpublisher NewUnpublisher() =>
         new(_authority, NewCoordinator(), _publications, _executables, _references, _locks, new FakeTimeProvider(_now));
 
-    private PublicationActivator NewActivator(IWorkflowTriggerIndexer? indexer = null, IWorkflowActivationAuthority? authority = null, IPublicationRecordStore? publications = null) =>
-        new(NewCoordinator(indexer), publications ?? _publications, authority ?? _authority, _references, new FakeTimeProvider(_now));
+    private PublicationActivator NewActivator(IWorkflowActivationAuthority? authority = null, IPublicationRecordStore? publications = null,
+        IWorkflowActivationCoordinator? coordinator = null) =>
+        new(coordinator ?? NewCoordinator(), publications ?? _publications, authority ?? _authority, _references, new FakeTimeProvider(_now));
 
-    // These tests follow the journal. The switch moves the slot and references against a no-op trigger projection.
-    private WorkflowActivationCoordinator NewCoordinator(IWorkflowTriggerIndexer? indexer = null) =>
-        new(
-            _authority,
-            ActivationSwitchDecoration.Create(_authority, _references, new FakeTimeProvider(_now)),
-            _references,
-            RuntimeDefaults.RootWriteLeases(_executables),
-            new FakeTimeProvider(_now),
-            indexer ?? new NoopTriggerIndexer(),
-            new NoopTriggerBindingStore());
+    // These tests follow the journal: the coordinator moves the slot and the references, and serves nothing.
+    private SlotActivationCoordinator NewCoordinator() =>
+        new(_authority, ActivationSwitchDecoration.Create(_authority, _references, new FakeTimeProvider(_now)), _references, new FakeTimeProvider(_now));
 
     private async Task<PublicationActivationRequest> RequestAsync(PublicationRecord candidate)
     {
@@ -610,85 +567,4 @@ public sealed class PublicationActivationTests
             WorkflowExecutableReferenceScope.Published,
             ActivationId: record.PublicationId,
             SlotId: record.SlotId);
-
-    private sealed class NoopTriggerIndexer : IWorkflowTriggerIndexer
-    {
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> IndexAsync(
-            WorkflowExecutable executable,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<WorkflowTriggerBinding>>([]);
-
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> PrepareActivationAsync(
-            WorkflowExecutable executable,
-            string activationId,
-            string slotId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult<IReadOnlyCollection<WorkflowTriggerBinding>>([]);
-    }
-
-    private sealed class ThrowingTriggerIndexer : IWorkflowTriggerIndexer
-    {
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> IndexAsync(
-            WorkflowExecutable executable,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromException<IReadOnlyCollection<WorkflowTriggerBinding>>(
-                new InvalidOperationException("Candidate trigger projection could not be prepared."));
-
-        public ValueTask<IReadOnlyCollection<WorkflowTriggerBinding>> PrepareActivationAsync(
-            WorkflowExecutable executable,
-            string activationId,
-            string slotId,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromException<IReadOnlyCollection<WorkflowTriggerBinding>>(
-                new InvalidOperationException("Candidate trigger projection could not be prepared."));
-    }
-
-    private sealed class NoopTriggerBindingStore : IWorkflowTriggerBindingStore
-    {
-        public ValueTask<WorkflowTriggerBinding> SaveAsync(
-            WorkflowTriggerBinding binding,
-            CancellationToken cancellationToken = default) => ValueTask.FromResult(binding);
-
-        public ValueTask PrepareActivationAsync(
-            string activationId,
-            IReadOnlyCollection<WorkflowTriggerBinding> bindings,
-            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-
-        public ValueTask ActivateAsync(
-            string activationId,
-            string? replacedActivationId,
-            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-
-        public ValueTask<WorkflowActivationProjectionState> FindActivationStateAsync(
-            string activationId,
-            CancellationToken cancellationToken = default) => ValueTask.FromResult(WorkflowActivationProjectionState.Active);
-
-        public ValueTask DeleteByActivationAsync(
-            string activationId,
-            CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
-
-        public ValueTask<int> DeleteByArtifactAsync(
-            string artifactId,
-            CancellationToken cancellationToken = default) => ValueTask.FromResult(0);
-
-        public ValueTask<WorkflowTriggerBindingPage> ListByActivationAsync(
-            WorkflowTriggerBindingActivationPageQuery query,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new WorkflowTriggerBindingPage(query, [], 0, null));
-
-        public ValueTask<WorkflowTriggerBindingPage> ListByStimulusAsync(
-            WorkflowTriggerBindingPageQuery query,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new WorkflowTriggerBindingPage(query, [], 0, null));
-
-        public ValueTask<WorkflowTriggerBindingPage> ListByArtifactAsync(
-            WorkflowTriggerBindingArtifactPageQuery query,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new WorkflowTriggerBindingPage(query, [], 0, null));
-
-        public ValueTask<WorkflowTriggerBindingPage> ListByStimulusTypeAsync(
-            WorkflowTriggerBindingTypePageQuery query,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(new WorkflowTriggerBindingPage(query, [], 0, null));
-    }
 }

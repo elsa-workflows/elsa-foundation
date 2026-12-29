@@ -46,7 +46,6 @@ using Elsa.Workflows.Publishing.Core.Requests;
 using Elsa.Workflows.Publishing.Core.Services;
 using Elsa.Workflows.Runtime.Api.Services;
 using Elsa.Workflows.Runtime.Core.Contracts;
-using Elsa.Workflows.Runtime.Core.Exceptions;
 using Elsa.Workflows.Runtime.Services.Executables;
 using Elsa.Workflows.Runtime.Services.Executions;
 using Elsa.Workflows.Runtime.Services.Triggers;
@@ -1071,28 +1070,6 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     }
 
     [Fact]
-    public async Task PublishDoesNotWriteSourceReferenceWhileDeletionGuardOwnsArtifact()
-    {
-        var version = WorkflowVersion(Node("write-one", Text("one")));
-        var handler = Handler(version);
-        var first = await handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None);
-        await _referenceStore.RetireAsync(first.SourceReferenceId!, DateTimeOffset.UtcNow, "test-setup");
-        var now = DateTimeOffset.UtcNow;
-        var deletionGuard = await _store.TryBeginDeletionAsync(first.ArtifactId, "gc-test", now.AddMinutes(1), now);
-
-        var exception = await Assert.ThrowsAsync<WorkflowExecutableRootWriteLeaseUnavailableException>(() =>
-            handler.Handle(new PublishWorkflow("version-1"), CancellationToken.None));
-
-        Assert.NotNull(deletionGuard);
-        Assert.Equal(first.ArtifactId, exception.ArtifactId);
-        Assert.Single(await _referenceStore.ListAllByArtifactAsync(first.ArtifactId));
-        Assert.Empty(await _referenceStore.ListAllAsync(
-            WorkflowExecutableReferenceScope.Published,
-            liveOnly: true,
-            now: ReferenceEvaluationTime));
-    }
-
-    [Fact]
     public async Task UnpublishingSlotRetiresAuthorityWithoutDeletingItsArtifact()
     {
         var version = WorkflowVersion(Node("write-one", Text("one")));
@@ -1702,10 +1679,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
         services.AddSingleton<IPublicationPolicyStore>(_policyStore);
         services.AddSingleton(versions ?? new FakeVersionStore(new WorkflowDefinitionVersion("definition-1", "1.0.0") { Id = "version-1" }));
         services.AddSingleton<IDistributedLockProvider>(_locks);
-        services.AddSingleton<IWorkflowExecutableRootWriteLeaseManager>(RuntimeDefaults.RootWriteLeases(_store));
-        var extractor = new WorkflowTriggerBindingExtractor([]);
-        services.AddSingleton<IWorkflowTriggerBindingExtractor>(extractor);
-        services.AddSingleton<IWorkflowTriggerIndexer>(RuntimeDefaults.TriggerIndexer(extractor, _bindingStore));
+        SlotActivationCoordinator.Register(services);
         // The publish engine (compiler, stores, the PublishWorkflow handler) moved to the
         // WorkflowsPublishing engine feature; compose it explicitly alongside the transport feature.
         new WorkflowsPublishingFeature().ConfigureServices(services);
@@ -1769,7 +1743,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
             new PublicationPolicyResolver(),
             _publicationStore,
             _preflightService,
-            WrapActivator(new PublicationActivator(Coordinator(extractor), _publicationStore, _activationAuthority, _referenceStore, TimeProvider.System)),
+            WrapActivator(new PublicationActivator(Coordinator(), _publicationStore, _activationAuthority, _referenceStore, TimeProvider.System)),
             _locks,
             TimeProvider.System,
             workflowVersionStore: versionStore,
@@ -1781,15 +1755,9 @@ public sealed partial class PublishWorkflowRequestHandlerTests
                 : null);
     }
 
-    private WorkflowActivationCoordinator Coordinator(IWorkflowTriggerBindingExtractor extractor) =>
-        new(
-            _activationAuthority,
-            ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
-            _referenceStore,
-            RuntimeDefaults.RootWriteLeases(_store),
-            TimeProvider.System,
-            RuntimeDefaults.TriggerIndexer(extractor, _bindingStore),
-            _bindingStore);
+    private SlotActivationCoordinator Coordinator() =>
+        new(_activationAuthority, ActivationSwitchDecoration.Create(_activationAuthority, _referenceStore, TimeProvider.System, _bindingStore),
+            _referenceStore, TimeProvider.System, _bindingStore);
 
     /// <summary>Puts an activation from <paramref name="owner"/> into the empty default slot, as an artifact mount does.</summary>
     private async Task<WorkflowActivationSlot> OccupyDefaultSlotAsync(WorkflowActivationSource owner)
@@ -1804,7 +1772,7 @@ public sealed partial class PublishWorkflowRequestHandlerTests
     private async Task<WorkflowActivationSlot> HandOverDefaultSlotAsync(PublishedWorkflowView published, WorkflowActivationSource owner)
     {
         var slot = await _activationAuthority.FindAsync("definition-1", "default");
-        var result = await Coordinator(new WorkflowTriggerBindingExtractor([])).ActivateAsync(new WorkflowActivationCommand(
+        var result = await Coordinator().ActivateAsync(new WorkflowActivationCommand(
             (await _store.FindAsync(published.ArtifactId))!,
             (await _referenceStore.FindAsync(published.SourceReferenceId))!,
             "default",
