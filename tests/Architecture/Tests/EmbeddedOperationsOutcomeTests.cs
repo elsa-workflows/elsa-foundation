@@ -71,8 +71,8 @@ public sealed class EmbeddedOperationsOutcomeTests
     [InlineData(typeof(StaleRotationException), true)]
     [InlineData(typeof(ArgumentException), false)]
     [InlineData(typeof(ArgumentException), true)]
-    [InlineData(typeof(IOException), false)]
-    [InlineData(typeof(IOException), true)]
+    [InlineData(typeof(RotationStorageException), false)]
+    [InlineData(typeof(RotationStorageException), true)]
     public async Task Ordinary_calls_and_attempts_preserve_non_authorization_failures(Type failure, bool attempt)
     {
         var probe = new RotationProbe();
@@ -82,7 +82,7 @@ public sealed class EmbeddedOperationsOutcomeTests
             input = input with { Revision = "v0" };
         if (failure == typeof(ArgumentException))
             input = input with { Value = "tiny" };
-        if (failure == typeof(IOException))
+        if (failure == typeof(RotationStorageException))
             probe.StoreFailure = new IOException("Synthetic store unavailable.");
 
         await using var provider = CreateProvider(probe, replacement: true);
@@ -96,7 +96,10 @@ public sealed class EmbeddedOperationsOutcomeTests
         if (exception is OperationCanceledException canceled)
             Assert.Equal(cancellationToken, canceled.CancellationToken);
         if (probe.StoreFailure is not null)
-            Assert.Same(probe.StoreFailure, exception);
+        {
+            Assert.Same(probe.StoreFailure, exception.InnerException);
+            Assert.Contains(input.Id, exception.Message);
+        }
         Assert.Equal(1, probe.Checks);
         Assert.Equal(1, probe.Invocations);
         Assert.Empty(probe.Writes);

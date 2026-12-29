@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
 using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -15,6 +14,8 @@ public sealed class RotationNotFoundException : Exception;
 public sealed class RotationUnauthenticatedException : Exception;
 public sealed class RotationDeniedException : Exception;
 public sealed class StaleRotationException : Exception;
+public sealed class RotationStorageException(string id, IOException cause)
+    : Exception($"Could not rotate {id}.", cause);
 
 public sealed record RotationInput(string Id, string Value, string Revision = "v1")
 {
@@ -31,10 +32,11 @@ public sealed class RotationProbe
     public string? Implementation { get; private set; }
     public List<string> Writes { get; } = [];
     public List<string> Log { get; } = [];
-    public Exception? StoreFailure { get; set; }
+    public IOException? StoreFailure { get; set; }
 
     public bool Owns(string id) => id == "secret-1" && Tenant == "tenant-a";
 
+    /// <exception cref="RotationStorageException">A write to the synthetic store failed.</exception>
     public Task<string> WriteAsync(string implementation, RotationInput input, CancellationToken cancellationToken)
     {
         Invocations++;
@@ -48,7 +50,7 @@ public sealed class RotationProbe
         if (input.Value.Length < 8)
             throw new ArgumentException("The value is too short.");
         if (StoreFailure is not null)
-            throw StoreFailure;
+            throw new RotationStorageException(input.Id, StoreFailure);
         Writes.Add(input.Id);
         return Task.FromResult("v2");
     }
@@ -58,7 +60,7 @@ public interface IRotationExample
 {
     Type Contract { get; }
     Type[] PrivateTypes { get; }
-    void Register(IServiceCollection services, RotationSelection selection, bool feature);
+    void Register(IServiceCollection services, RotationProbe probe, RotationSelection selection, bool feature);
     Task<string> RotateAsync(IServiceProvider provider, RotationInput input, CancellationToken cancellationToken = default);
     Task<bool> PreviewAsync(IServiceProvider provider, RotationInput input, CancellationToken cancellationToken = default);
     Task<RotationAttempt> AttemptAsync(IServiceProvider provider, RotationInput input, CancellationToken cancellationToken = default);
@@ -68,7 +70,7 @@ internal static class EmbeddedOperationsFixture
 {
     private static readonly string DirectoryPath = Path.Combine(RepoPaths.RepoRoot, "tests", "Architecture",
         "Fixtures", "EmbeddedOperations", "Rotation");
-    private static readonly Lazy<IRotationExample> Compiled = new(Load);
+    private static readonly Lazy<IRotationExample> Compiled = new(() => Load(Contract, "RotationExample"));
 
     public static IRotationExample Example => Compiled.Value;
     public static string Contract => File.ReadAllText(Path.Combine(DirectoryPath, "Contract.cs"));
@@ -77,10 +79,9 @@ internal static class EmbeddedOperationsFixture
     public static ServiceProvider CreateProvider(RotationProbe probe, bool replacement = false)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(probe);
-        Example.Register(services, RotationSelection.Default, feature: false);
+        Example.Register(services, probe, RotationSelection.Default, feature: false);
         if (replacement)
-            Example.Register(services, RotationSelection.Replacement, feature: false);
+            Example.Register(services, probe, RotationSelection.Replacement, feature: false);
         return services.BuildServiceProvider(validateScopes: true);
     }
 
@@ -102,11 +103,11 @@ internal static class EmbeddedOperationsFixture
             CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(DirectoryPath, file)), path: file);
     }
 
-    private static IRotationExample Load()
+    internal static IRotationExample Load(string contract, string assemblyName)
     {
-        var (output, diagnostics) = Generate(Contract, client: true);
+        var (output, diagnostics) = Generate(contract, client: true);
         using var buffer = new MemoryStream();
-        var result = output.Emit(buffer);
+        var result = output.WithAssemblyName(assemblyName).Emit(buffer);
         if (!result.Success || diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
             throw new InvalidOperationException(string.Join(Environment.NewLine, diagnostics.Concat(result.Diagnostics)));
 

@@ -25,6 +25,7 @@ public sealed class EmbeddedOperationsAuthorizationTests
         await using var provider = CreateProvider(probe, replacement);
         await using var scope = provider.CreateAsyncScope();
         var services = scope.ServiceProvider;
+        Assert.Null(services.GetService<RotationProbe>());
         Assert.Single(services.GetServices(Example.Contract));
         Assert.All(Example.PrivateTypes, type => Assert.Null(services.GetService(type)));
 
@@ -52,12 +53,12 @@ public sealed class EmbeddedOperationsAuthorizationTests
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Services.AddSingleton(probe);
         if (replacement)
-            Example.Register(builder.Services, RotationSelection.Replacement, feature: false);
-        Example.Register(builder.Services, RotationSelection.Default, feature: true);
+            Example.Register(builder.Services, probe, RotationSelection.Replacement, feature: false);
+        Example.Register(builder.Services, probe, RotationSelection.Default, feature: true);
 
         await using var application = builder.Build();
+        Assert.Null(application.Services.GetService<RotationProbe>());
         application.MapPost("/rotate", RotateAsync);
         await application.StartAsync();
         using var client = application.GetTestClient();
@@ -91,12 +92,11 @@ public sealed class EmbeddedOperationsAuthorizationTests
     {
         var services = new ServiceCollection();
         var probe = new RotationProbe();
-        services.AddSingleton(probe);
         if (!selectFirst)
-            Example.Register(services, RotationSelection.Default, !selectInFeature);
-        Example.Register(services, RotationSelection.Replacement, selectInFeature);
+            Example.Register(services, probe, RotationSelection.Default, !selectInFeature);
+        Example.Register(services, probe, RotationSelection.Replacement, selectInFeature);
         if (selectFirst)
-            Example.Register(services, RotationSelection.Default, !selectInFeature);
+            Example.Register(services, probe, RotationSelection.Default, !selectInFeature);
 
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();
@@ -114,8 +114,9 @@ public sealed class EmbeddedOperationsAuthorizationTests
         RotationSelection first, RotationSelection second, bool featureFirst)
     {
         var services = new ServiceCollection();
-        Example.Register(services, first, featureFirst);
-        Assert.Throws<InvalidOperationException>(() => Example.Register(services, second, !featureFirst));
+        var probe = new RotationProbe();
+        Example.Register(services, probe, first, featureFirst);
+        Assert.Throws<InvalidOperationException>(() => Example.Register(services, probe, second, !featureFirst));
         Assert.Single(services, descriptor => descriptor.ServiceType == Example.Contract);
     }
 
@@ -123,7 +124,7 @@ public sealed class EmbeddedOperationsAuthorizationTests
     public void An_unsupported_choice_does_not_change_registration()
     {
         var services = new ServiceCollection();
-        Assert.Throws<ArgumentOutOfRangeException>(() => Example.Register(services, (RotationSelection)99, feature: false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Example.Register(services, new RotationProbe(), (RotationSelection)99, feature: false));
         Assert.Empty(services);
     }
 

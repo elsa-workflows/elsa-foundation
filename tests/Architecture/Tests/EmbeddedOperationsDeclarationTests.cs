@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Elsa.Architecture.Tests.EmbeddedOperationsFixture;
 
@@ -45,6 +46,24 @@ public sealed class EmbeddedOperationsDeclarationTests
         Assert.Single(contract.GetMembers("Can"));
         Assert.Empty(contract.GetMembers("Try"));
         Assert.Null(output.GetTypeByMetadataName("Rotation.IRotationAttempt"));
+    }
+
+    [Fact]
+    public async Task An_anonymous_overload_cannot_replace_the_policy_on_rotation()
+    {
+        var source = Contract.Insert(Contract.LastIndexOf('}'), """
+            [AllowAnonymous]
+            Task<string> RotateAsync(string id, CancellationToken cancellationToken) => Task.FromResult(id);
+            """);
+        var example = Load(source, "RotationWithOverload");
+        var probe = new RotationProbe { Permission = null };
+        var services = new ServiceCollection();
+        example.Register(services, probe, RotationSelection.Default, feature: false);
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+        await Assert.ThrowsAsync<RotationDeniedException>(() => example.RotateAsync(scope.ServiceProvider, Input));
+        Assert.Equal(1, probe.Checks);
+        Assert.Empty(probe.Writes);
     }
 
     private static void AssertPolicyError(string source, string operation)

@@ -34,7 +34,10 @@ internal sealed class EmbeddedOperationsGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (method.Name == "RotateAsync" && method.Parameters.Length == 2)
+            if (method.Name == "RotateAsync" && method.Arity == 0 &&
+                method.Parameters is [{ RefKind: RefKind.None } input, { RefKind: RefKind.None } token] &&
+                SymbolEqualityComparer.Default.Equals(input.Type, compilation.GetTypeByMetadataName("Elsa.Architecture.Tests.RotationInput")) &&
+                SymbolEqualityComparer.Default.Equals(token.Type, compilation.GetTypeByMetadataName("System.Threading.CancellationToken")))
                 check = allowAnonymous ? "RotationGrant.Granted" : $"policy.Check({SymbolDisplay.FormatLiteral(name!, true)}, input)";
         }
 
