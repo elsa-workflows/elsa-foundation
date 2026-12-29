@@ -20,9 +20,37 @@ internal static class LandedChecks
     {
         var failures = 0;
         void Check(bool ok, string name) { Console.WriteLine($"{(ok ? "ok" : "FAIL")} {name}"); if (!ok) failures++; }
+        CheckWithoutWorkload(Check);
         foreach (var lie in new[] { true, false }) Late(Check, lie);
         StaleRefusal(Check);
         return failures;
+    }
+
+    // The store sees a landed sending even when the run has no workflow model.
+    private static void CheckWithoutWorkload(Action<bool, string> check)
+    {
+        var config = new Config(1, 1, Flaw.None);
+        var world = new World(config) { Auto = true };
+        var actor = world.Of(0, 0);
+        var first = InstanceRef.In(0, "first");
+        world.Apply(new("take", actor.Id));
+        world.Apply(new("add", M: new("start", first, "add", Json.Write(new Add("one")), Start: Counter.Spec)));
+        actor.PendingSendings.Add((first.Id, "key"));
+        check(world.Settle() is null && world.Store.Instances.ContainsKey(first.Id) && actor.PendingSendings.Count == 0 &&
+            world.LandedKeys.Contains($"{first.Id}|key"), "a counter commit records its pending sending without a workflow model");
+
+        world.Landed([("second", "key")]);
+        check(world.Faults.Count == 0, "different actors may each send the same key");
+        world.Landed([(first.Id, "key")]);
+        check(world.Check() is { } fault && fault.StartsWith("N7 ", StringComparison.Ordinal),
+            "without a workflow model, two landed turns of one actor cannot send the same key");
+
+        var replay = new World(config);
+        replay.Landed([(first.Id, "key")]);
+        check(replay.Faults.Count == 0, "a replay starts with no landed keys");
+        replay.Landed([("second", "key"), ("second", "key")]);
+        check(replay.Check() is { } duplicate && duplicate.StartsWith("N7 ", StringComparison.Ordinal),
+            "without a workflow model, one landed turn cannot send the same key twice");
     }
 
     /// <summary>
@@ -34,7 +62,7 @@ internal static class LandedChecks
     /// </summary>
     private static void StaleRefusal(Action<bool, string> check)
     {
-        var world = new World(new Config(1, 1, Flaw.None, Native: true)) { Auto = true };
+        var world = new World(new Config(1, 1, Flaw.None, CreateWorkload: NativeWorkload.Create(NativeFlaw.None))) { Auto = true };
         var actor = world.Of(0, 0);
         var target = InstanceRef.In(0, "late2");
         var workflow = Workflow("landed-late2", Sequence("root", Post("h1", "https://partner.example/first", "a"), Event("e", "late2-go"), Post("h2", "https://partner.example/second", "b")));
@@ -88,7 +116,7 @@ internal static class LandedChecks
             Apply(new("add", M: new("go", target, NativeKinds.Resume, Json.Write(new ResumeStimulus("late2-go")), KeepUntil: world.Time + 3_600_000)));
             Drain();
             check(world.Store.Instances[target.Id].Status == InstanceStatus.Finished, $"{name}: the instance finished after the event");
-            check(world.Native.LandedKeys.Count == 2, $"{name}: both h1 and h2 landings are recorded ({string.Join(", ", world.Native.LandedKeys)})");
+            check(world.LandedKeys.Count == 2, $"{name}: both h1 and h2 landings are recorded ({string.Join(", ", world.LandedKeys)})");
             check(Fault() is null, $"{name}: no fault ({Fault() ?? "none"})");
         }
         finally { NativeWorkflows.Registry.Remove(workflow.Id); }
@@ -97,7 +125,7 @@ internal static class LandedChecks
     /// <param name="lie">The old answer arrives as "connection lost" (an unknown outcome); otherwise it arrives intact, as a stale success.</param>
     private static void Late(Action<bool, string> check, bool lie)
     {
-        var world = new World(new Config(1, 1, Flaw.None, Native: true)) { Auto = true };
+        var world = new World(new Config(1, 1, Flaw.None, CreateWorkload: NativeWorkload.Create(NativeFlaw.None))) { Auto = true };
         var actor = world.Of(0, 0);
         var target = InstanceRef.In(0, "late");
         var workflow = Workflow("landed-late", Sequence("root", Post("h1", "https://partner.example/first", "a"), Event("e", "late-go"), Post("h2", "https://partner.example/second", "b")));
@@ -129,7 +157,7 @@ internal static class LandedChecks
             Apply(new("flush", actor.Id));
             check(actor.Calls.Count == call + 1 && actor.Calls[call].Kind == "commit", $"{name}: the start turn's commit is on the wire");
             Apply(new("exec", actor.Id, call));
-            check(world.Store.Instances.TryGetValue(target.Id, out var row) && row.Status == InstanceStatus.Running && world.Native.LandedKeys.Count == 1,
+            check(world.Store.Instances.TryGetValue(target.Id, out var row) && row.Status == InstanceStatus.Running && world.LandedKeys.Count == 1,
                 $"{name}: the commit landed in the store and the store recorded its one sending");
             world.Auto = true;
             // The answer stays out past the lease: the owner stands down and takes the partition again.
@@ -145,8 +173,8 @@ internal static class LandedChecks
             Apply(new("add", M: new("go", target, NativeKinds.Resume, Json.Write(new ResumeStimulus("late-go")), KeepUntil: world.Time + 3_600_000)));
             Drain();
             check(world.Store.Instances[target.Id].Status == InstanceStatus.Finished, $"{name}: the instance finished after the event");
-            check(world.Native.LandedKeys.Count == 2 && world.Native.LandedKeys.Any(k => k.Contains("/h1/")) && world.Native.LandedKeys.Any(k => k.Contains("/h2/")),
-                $"{name}: both sendings landed once each ({string.Join(", ", world.Native.LandedKeys)})");
+            check(world.LandedKeys.Count == 2 && world.LandedKeys.Any(k => k.Contains("/h1/")) && world.LandedKeys.Any(k => k.Contains("/h2/")),
+                $"{name}: both sendings landed once each ({string.Join(", ", world.LandedKeys)})");
             check(Fault() is null, $"{name}: no N7 fault from the late answer ({Fault() ?? "none"})");
         }
         finally { NativeWorkflows.Registry.Remove(workflow.Id); }
