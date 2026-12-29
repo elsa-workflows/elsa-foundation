@@ -245,10 +245,12 @@ The sections below are not about the serializer rule itself. They document persi
 ### Trigger claims of a publication
 
 A publication stores a `workflowTriggerBinding` for each schedule, event and HTTP route that starts its workflow.
-It names the trigger activity in the published executable, what the activity listens to (`stimulusType` and
-`stimulusHash`), the publication and its slot, and whether that publication is active. A schedule
-occurrence checks it before it starts a workflow. The bindings are read by publication; the table's indexes
-over the stimulus and over `artifactId` have no reader and stay only because the 4.0 schema is frozen.
+It names the trigger activity in the published executable, the key it claims, the publication and its slot, and
+whether that publication is active. The key (`stimulusType` and `stimulusHash`) is the address of an HTTP route. A
+schedule or an event start has a key of its own, so workflows that listen to the same event have different keys. A
+schedule occurrence checks its binding before it starts a workflow. The bindings are read by publication; the
+table's indexes over the stimulus and over `artifactId` have no reader and stay only because the 4.0 schema is
+frozen.
 
 ### An accepted trigger request starts each workflow once
 

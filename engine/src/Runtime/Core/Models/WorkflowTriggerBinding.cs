@@ -5,8 +5,8 @@ using System.Text;
 namespace Elsa.Workflows.Runtime.Core.Models;
 
 /// <summary>
-/// What one trigger activity of a workflow executable listens to. A publication stores one for each schedule,
-/// event and HTTP route that starts its workflow: they are its claims, and its activation switches them on and off.
+/// One trigger activity of a workflow executable and the key it claims. A publication stores one for each schedule,
+/// event and HTTP route that starts its workflow, and its activation switches them on and off.
 /// </summary>
 public sealed record WorkflowTriggerBinding(
     string TriggerBindingId,
