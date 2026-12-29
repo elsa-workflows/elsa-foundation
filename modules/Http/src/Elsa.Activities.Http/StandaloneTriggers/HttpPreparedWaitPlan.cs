@@ -18,6 +18,12 @@ namespace Elsa.Activities.Http.StandaloneTriggers;
 internal sealed record HttpPreparedWaitPlan(string Method, string Path, string Template, IReadOnlyList<RuntimePreparedRequestWait> Deliveries)
 {
     internal const int MaxKeys = 17;
+    internal const int MaxPathLength = 512;
+
+    /// <summary>Whether requests on the route can be admitted. A standalone trigger on another route would refuse them all.</summary>
+    internal static bool Supports(HttpRouteTemplate route) => route.Segments.Count > 0 && route.FullyBound &&
+        route.Segments.Count(segment => segment.Kind == HttpRouteSegmentKind.Parameter) <= HttpFields.MaxFields &&
+        route.Segments.All(segment => segment.Kind == HttpRouteSegmentKind.Parameter || IsSafeSegment(segment.Text));
 
     internal static HttpPreparedWaitPlan? Read(RuntimeStandaloneIngressSource source)
     {
@@ -127,11 +133,11 @@ internal sealed record HttpPreparedWaitPlan(string Method, string Path, string T
         });
     }
 
-    private const int MaxPathLength = 512;
-
     private static bool SafeRelativePath(string path) => path.Length is > 0 and <= MaxPathLength &&
-        path.Split('/').All(segment => segment.Length > 0 && segment is not ("." or "..") &&
-            segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~'));
+        path.Split('/').All(IsSafeSegment);
+
+    private static bool IsSafeSegment(string segment) => segment.Length > 0 && segment is not ("." or "..") &&
+        segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~');
 
     private static IEnumerable<KeyValuePair<string, string>> Flatten(IReadOnlyDictionary<string, string[]> fields) =>
         fields.SelectMany(field => field.Value.Select(value => KeyValuePair.Create(field.Key, value)));

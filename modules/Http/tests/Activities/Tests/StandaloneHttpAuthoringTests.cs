@@ -31,6 +31,9 @@ public sealed class StandaloneHttpAuthoringTests
     [Theory]
     [InlineData("valid", null)] [InlineData("version", "UnsupportedSchema")]
     [InlineData("slash", "InvalidRoute")] [InlineData("slashes", "InvalidRoute")]
+    [InlineData("catch-all", "InvalidRoute")] [InlineData("constraint", "InvalidRoute")] [InlineData("part of a segment", "InvalidRoute")]
+    [InlineData("space", "InvalidRoute")] [InlineData("parameter", null)]
+    [InlineData("long text", "InvalidRoute")] [InlineData("many parameters", "InvalidRoute")]
     [InlineData("method", "InvalidMethod")] [InlineData("source", "InvalidSourceAccess")]
     [InlineData("mode", "ResponseModeRequired")] [InlineData("policy", "InvalidAdmissionPolicy")]
     [InlineData("response-policy", "UnexpectedAdmissionPolicy")]
@@ -40,6 +43,13 @@ public sealed class StandaloneHttpAuthoringTests
         var node = JsonNode.Parse(Configuration().GetRawText())!;
         if (defect == "slash") node["path"] = "/";
         if (defect == "slashes") node["path"] = " /// ";
+        if (defect == "catch-all") node["path"] = "files/{*rest}";
+        if (defect == "constraint") node["path"] = "orders/{id:int}";
+        if (defect == "part of a segment") node["path"] = "files/{name}.txt";
+        if (defect == "space") node["path"] = "new orders";
+        if (defect == "long text") node["path"] = new string('a', 511) + "/{id}";
+        if (defect == "many parameters") node["path"] = string.Join('/', Enumerable.Range(0, 101).Select(index => "{" + index.ToString("x") + "}"));
+        if (defect == "parameter") node["path"] = "/orders/{id}/lines";
         if (defect == "method") node["method"] = "TRACE";
         if (defect == "source") node["sourceAccess"] = "Guess";
         if (defect == "mode") node["http"]!["mode"] = "Guess";
