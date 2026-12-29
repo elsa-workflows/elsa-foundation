@@ -6,7 +6,7 @@ MAJOR. ADR 0106 changes which code belongs in Core and how modules expose behavi
 with ownership and provider rules. §§2.21 and 2.23 add evidence for embedded use and distinct risks.
 No section removed. No change to the status of §2.24, governance or package versioning.
 Synchronized with this amendment: derived constitution, glossary, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
+Proposed amendment under ADR 0106. Ratification of these revisions is pending.
 Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 
@@ -57,7 +57,7 @@ Apply the boundaries within each domain. Create projects for real dependency, co
 | Optional helper or provider | `<App>.<Domain>.<Qualifier>` | Isolate a dependency or implement a provider-specific contract | Depend on Core and the relevant dependency. Keep provider objects private to the adapter. |
 | Composition and transport | `<App>.<Domain>` and optional `<App>.<Domain>.Api` | Feature activation, integration and HTTP entry points | Use the same Core registrations available to an embedded caller. A backend must run without its HTTP features or a shell. |
 
-**Inside a module**, group code by capability. Mirror that name in Core, Api and tests. Put transport types with their endpoints. Keep small capabilities flat. Factor out an operation when it helps the reader. Share policies through their owner. Across capabilities call a supported service, never an endpoint or a private implementation. Group the execution engine by concern because its operations share a state machine. Migrate each module in a verifiable change ([ADR 0103](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)).
+**Inside a module**, group code by capability. Mirror that name in Core, Api and tests. Put transport types with their endpoints. Keep small capabilities flat. Factor out an operation when it helps the reader. Share policies through their owner. Across capabilities call a supported service, never an endpoint or a private implementation. Group shared state transitions and their execution machinery by concern. Organize independent runtime behavior by capability. Review both for cohesion, duplication and clarity. Migrate each module in a verifiable change ([ADR 0103](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md)).
 
 **Cross-`.Core` references** are the primary composition mechanism. **Implementation-to-implementation references** are forbidden between unrelated sub-domains; within one provider family one MAY specialize another (a SQL Server package extending an EF Core base, §2.7.1), directionally and visibly in package names and the dependency graph.
 

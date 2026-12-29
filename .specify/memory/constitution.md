@@ -4,7 +4,7 @@ MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
 Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
 No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
 Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
-Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
+Proposed amendment under ADR 0106. Ratification of these revisions is pending.
 Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 # Elsa Workflow Engine Constitution
@@ -106,7 +106,7 @@ For protected application services, declare a partial consumer interface beside 
 
 ## §E6 Type-naming rules
 
-**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned type names (D8) and are checked at review whenever a type is introduced or renamed. Names mirroring an external contract are exempt. Persisted and wire identifiers (type discriminators, document-kind strings, `nameof()`-derived names, checkpoint constants, serialized keys) are never renamed to satisfy them: keep the value and comment the divergence. Full text and origins: [docs/reference/elsa-naming.md](../../docs/reference/elsa-naming.md).
+**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned types (D8). Review new and renamed types. External mirrors are exempt. Preserve persisted and wire identities during naming changes, including type discriminators, document kinds, checkpoint constants, `nameof()`-derived names, stored JSON member names, enum values, type aliases, activity identifiers and executable hashes. Make the stable value explicit and explain any divergence. A deliberate change follows the [data transition rules](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md#how-it-is-applied). See [naming examples](../../docs/reference/elsa-naming.md).
 
 - **R1** Use the shortest unambiguous name that describes the operation and role. A reader must be able to identify it outside the namespace. Avoid standalone `Endpoint`, `Request`, `Response`, `Handler` and `Validator`.
 - **R2** Include domain words when they clarify the action. Prefer `RotateSecretEndpoint` to `Endpoint`. Avoid repeating namespace words that add no meaning.

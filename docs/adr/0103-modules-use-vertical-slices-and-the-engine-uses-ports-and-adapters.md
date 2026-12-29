@@ -53,25 +53,53 @@ tests. [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md) gives 
 
 ### Ports and adapters for the engine
 
-The engine gets no slices. Start, resume, cancel and time out change the same state under the same rules, and a slice
-per operation would copy those rules. It has folders by concern (inbox, turns, waits, timers, jobs, journal), an
-execution model that does no I/O, and stores behind one contract ([ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)).
+Group code by concern where operations advance the same state machine. In `Elsa.Workflows.Engine`
+keep ownership, inbox, turns, waits, timers, jobs, journal and commit rules together across start,
+resume, cancel and timeout. Keep the execution model free of I/O. Group the corresponding storage
+adapters by provider behind [one contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md).
+This boundary follows execution semantics into [Actors](0105-actor-foundation-is-independent-of-the-workflow-engine.md).
+Every area, including these internals, is in scope for naming, readability, dependency, duplication and test review.
+
+Apply that distinction within `engine/src/Runtime`.
+
+| Area | Organize and verify |
+|---|---|
+| Core | Bring each capability's contracts, models and behavior together. Give genuinely shared execution contracts one owner. |
+| Publications | Group by publication capability. Preserve executable identity, hashes and replay. |
+| Persistence | Group by the capability being stored within its provider boundary. Coordinate the worker, store and commit handoffs first. Preserve transactions, fences and recovery. |
+| Graph | Keep graph state and continuation machinery together by execution concern. Preserve ordering, waits and replay. |
+| StandaloneTriggers | Group by trigger capability. Preserve delivery identity, retries, deduplication and recovery. |
+| Inspection | Apply ordinary capability conventions and keep reads independent of HTTP. |
+
+Apply ordinary capability conventions to other independent behavior, including host and serving adapters.
+Do not duplicate a shared transition to make folders symmetrical. Require focused regression, simulation
+and performance evidence for changes to ordering, ownership, scheduling, replay, recovery or atomicity.
+Follow the [kernel async rules](../contributing/backend-conventions.md#keep-asynchronous-behavior-predictable).
+
 Keep the HTTP API separate. Verify a published worker in a plain .NET environment before claiming
 it runs without ASP.NET Core. Cover startup, persistence, restart, resume and shutdown.
 
 ## How it is applied
 
 1. Remove dead paths after checking real consumers and distinct regression coverage.
-2. Complete Secrets first. Verify embedded and HTTP use, replacement, denial, persistence failures,
+2. Move the ASP.NET authorization requirements out of Identity Core. Integrate the architecture and
+   stored-contract checks before completing Secrets as the first production reference. Verify
+   embedded and HTTP use, replacement, denial, persistence failures,
    isolation, package dependencies and affected clients on integrated main.
 3. After the reference passes, independent modules may move concurrently. Identify paths, public
    contracts, generated artifacts and affected consumers first. Serialize overlapping edits and
    changes to a contract on which another migration relies. Coordinate shared verification.
 4. Preserve current owners and the announced windows for renames, consolidation and schema work.
-   Keep the coordinated freeze for moves spanning the top-level folders, engine, activities and publishing.
    Changes to runtime or actor code require an explicit handoff from the existing owner.
 5. Use separate pull requests for mechanical moves, deliberate behavior changes and data transitions.
-   Update callers in the same change that breaks a contract. Avoid temporary forwarding layers.
+   A move or rename that changes stored content is a data transition. For example, a secret property
+   can supply a stored JSON key and a namespace can supply a CLR type alias. Compare persisted JSON
+   keys and enum values, type aliases, activity identifiers and executable hashes before moving code.
+   A clean schema check alone proves none of these. Keep stable names explicit or review the transition
+   with the affected fixtures and migration, upcast or pre-stable regeneration evidence under the
+   [serialization rules](../serialization.md#json-rules). The [schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40)
+   remains the default. Obtain release-owner approval before implementing an exception.
+   Update callers together with any deliberate contract break. Avoid temporary forwarding layers.
 
 The layout check must distinguish technical buckets at a project root from local groupings.
 A legacy folder cannot exempt new code from namespace and dependency checks. Keep top-level
@@ -81,7 +109,7 @@ unchanged files, and reconcile findings with their fixes or documented design re
 ## Alternatives considered
 
 - **Keep the layers and regroup folders by concept.** Smaller, but an operation still spans three projects.
-- **Vertical slices everywhere.** Wrong for the engine, for the reason above.
+- **A slice per execution command.** This would duplicate shared transitions and make atomicity harder to verify.
 - **One project per module, always.** Then a module that only needs another module's contract also loads its
   implementation and its dependencies.
 - **Leave `essentials` and `extensions` in place.** Cheaper, but the top of the repository would still not show the

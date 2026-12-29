@@ -8,6 +8,9 @@ These questions can help when reviewing a diff.
 - Do the names use the domain's own terms? Can you follow the decision and its consequences in the code nearby?
 - What distinct failure would each test catch? If a test was removed, was the behaviour deliberately retired, or can you name a remaining test that exercises the same path with the same inputs and checks the same outcomes?
 
+- For execution changes, check the [kernel async rules](backend-conventions.md#keep-asynchronous-behavior-predictable), simulation and cost evidence. Inspect mixed projects before enabling any weaving.
+- For moves and renames, compare stored names, values, aliases, activity keys and executable hashes under [ADR 0103](../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md#how-it-is-applied). Verify recipe feature identities as well as schema checks.
+
 ## Framework
 
 - **§2.1** Trace one operation from an embedded call to its domain logic and from the optional endpoint to the same logic. Check Core's direct and transitive dependencies, including the installed package. Keep HTTP, EF Core, CShells and helpers out. Only an intrinsic dependency justifies another Core reference.

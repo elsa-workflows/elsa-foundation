@@ -13,7 +13,6 @@ These are framework-level terms. Elsa-specific bindings live in [elsa.md](elsa.m
 | Application | A concrete host built from the framework by composing selected domains, features, packages, and configuration. |
 | Foundation repo | The repository that carries the application baseline: host setup, primitives, main-domain `.Core` libraries, default foundation implementations, and architecture knowledge. |
 | `.Core` | The domain's supported contracts, behavior, ordinary defaults and plain service registrations. Embedded callers can use it without the HTTP adapter, shell or a particular persistence provider. |
-| Thin implementation | Dependency-light mechanical code such as delegation, wrapping, simple defaults, guards, option binding, or trivial value transformation. |
 | Heavy dependency | A dependency that pulls meaningful transitive, native, infrastructure, provider, or engine weight into a package; heavy dependencies are forbidden in `.Core` libraries. |
 | Provider | A concrete implementation for a specific backing technology or runtime environment, usually expressed with a provider suffix. |
 | Umbrella module | A provider-agnostic module without a provider suffix. It is justified only when real shared provider-neutral code exists. |

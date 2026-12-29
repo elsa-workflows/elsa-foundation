@@ -1,12 +1,12 @@
 ---
-status: accepted
+status: proposed
 date: 2026-12-29
-amends: ADR 0103 (module layout and rollout), ADR 0068 (HTTP adapters), ADR 0080 (D3 and D5), framework and Elsa constitutions
+amends: ADR 0103 (module layout and rollout), ADR 0095 (Decisions packaging), ADR 0068 (HTTP adapters), ADR 0080 (D3 and D5), framework and Elsa constitutions
 ---
 
 # Backend capabilities work without an HTTP host
 
-Status: accepted (29 December 2026)
+Status: proposed
 
 ## Context
 
@@ -24,7 +24,7 @@ state machine and must commit together. One project layout cannot usefully descr
 
 ### Find an operation by what it does
 
-Keep the four top-level areas and the engine structure in
+Keep the four top-level areas and the execution boundary in
 [ADR 0103](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md).
 Within a module, follow the capability name across projects. A developer looking for rotation
 might find these paths under the Secrets module.
@@ -53,7 +53,11 @@ valid. Split contracts only for a demonstrated independent consumer or dependenc
 Keep provider dependencies in provider projects. Keep transport binding, wire models, security
 metadata and response translation in the optional Api project. A module without HTTP needs no Api project.
 
-CShells features call the same registration code. An optional integration may take
+For example, the default decision compiler and evaluator work through plain DI in Decisions Core
+([ADR 0095](0095-decisions-owns-business-decision-semantics.md#packaging-and-authority)).
+Keep parsing and evaluation independent of publishing and protected asset access.
+
+CShells features call the same registration code. Preserve the feature names used by recipes and hosts. An optional integration may take
 `CShells.Abstractions`. Split features for independent activation or dependency needs.
 Register ordinary services explicitly and constrain conventional discovery to the intended assemblies.
 When offering configuration, use `Use…` for one selection, `Add…` for contributions and `Configure…`
@@ -119,6 +123,10 @@ Exercise a protected operation from a plain DI application and through the optio
 Check denial before any mutation, permitted calls, replacement, cancellation, stale writes,
 tenant separation and redaction. Include a plain compiler or evaluator as a control.
 Prove the installed Core dependency closure separately from successful in-process resolution.
+
+Before classifying a move as mechanical, compare the affected persisted contracts and executable
+hashes. Follow the [transition rules](0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md#how-it-is-applied)
+even when the physical schema is unchanged.
 
 Use one test project initially. Split it for a distinct tier, environment, dependency or isolation
 requirement. Share costly setup and invariant construction. Keep scenario inputs visible. Retain

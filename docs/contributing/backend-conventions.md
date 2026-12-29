@@ -36,7 +36,8 @@ customization, lifetimes and failures near the contract. Keep examples executabl
 
 ## Read and write reliably
 
-Use the shared paging and sorting contracts in `Elsa.Primitives` with consistent defaults.
+Use consistent paging defaults. Shared sorting and consolidated paging contracts in `Elsa.Primitives`
+are planned. Align callers when those contracts land.
 Use typed filters and focused projections from the owning Store. Keep `IQueryable` and provider
 expressions private. Introduce a separate query service only for a clear consumer or read model.
 Use offsets for ordinary lists and cursors for large or changing sets. Counts can be optional.
@@ -48,13 +49,15 @@ their permitted lifetime.
 
 Order by explicit fields with a unique tie-breaker, such as creation time and ID. Include both
 in the cursor and match the index and comparison rules. UUIDv7 does not replace a sort contract.
-Use `IIdentityGenerator` during creation. Default to UUIDv7, preserving justified deterministic
-or compact IDs. Compare opaque string IDs exactly. Use a composite reference for a meaningful
+Use `IIdentityGenerator` during creation. Default to UUIDv7 for new ordinary identifiers.
+Keep partition-prefixed engine run references, partitioned actor addresses, deterministic identifiers
+and identifiers fixed by a protocol in their required formats. Preserve routing and identity on retry. Compare opaque string IDs exactly. Use a composite reference for a meaningful
 combination and a stronger ID type when confusion is a demonstrated risk. Centralize name
 normalization in the owning capability. Test lookup, uniqueness and ordering across providers.
 
 - For ordinary optimistic writes use opaque string `Revision` and `ExpectedRevision` values.
-  Signal a stale write with the shared `ConcurrencyException`. Keep business versions distinct.
+  The shared `ConcurrencyException` for stale writes is planned. Until it lands, keep the existing
+  conflict signal and its translation. Keep business versions distinct.
 - Identify the changes that must commit together. Let the provider commit atomically. Use a
   coordinator only where a shared transaction is warranted. Define recovery across resources.
 - Use `IdempotencyKey` for operations at risk of duplicate effects. Scope by caller, tenant and
@@ -67,13 +70,19 @@ normalization in the owning capability. Test lookup, uniqueness and ordering acr
 
 ## Keep asynchronous behavior predictable
 
-Prefer `Task`. Retain `ValueTask` for framework requirements or measured benefit. Offer optional
-`CancellationToken` parameters at public entry points. Require and propagate tokens for cancellable
-internal work. Enforce CA2016. Respect durable acceptance and shutdown boundaries.
+For ordinary backend code prefer `Task`. Retain `ValueTask` for framework requirements or measured
+benefit. Offer optional `CancellationToken` parameters at public entry points. Require and propagate
+tokens for cancellable internal work. Enforce CA2016. Respect durable acceptance and shutdown boundaries.
 
 Use plain `await` in application code. Context-independent libraries use `ConfigureAwait(false)`.
-Opt into centrally configured, build-private `ConfigureAwait.Fody` per project. Verify the resulting
-continuation behavior before removing explicit calls. Preserve deliberate kernel scheduling semantics.
+Only those libraries may opt in to centrally configured, build-private `ConfigureAwait.Fody` per
+project. Verify continuation behavior before removing explicit calls.
+
+Keep `ConfigureAwait.Fody` off in kernel projects and in mixed projects containing any continuation-sensitive
+path. This includes actor turns and graph continuations. Preserve existing `Task`, `ValueTask` and await
+choices there unless a specific semantic requirement or measurement justifies a change. Verify scheduling,
+ordering and recovery with focused tests, simulation and performance comparisons. A project-wide rewrite
+cannot establish that each continuation is safe.
 
 ## Explain failures without leaking data
 
