@@ -1,4 +1,4 @@
-using System.Text.Json;
+using Elsa.Workflows.Engine.Serving;
 using Elsa.Workflows.Runtime.Core.Configuration;
 using Elsa.Persistence.Core.Contracts;
 using Elsa.Workflows.Runtime.Core.Contracts;
@@ -32,19 +32,20 @@ internal static class EngineExecutableProtectionContract
         var bindings = new EfWorkflowTriggerBindingStore(context, access);
         var schedules = new EfRecurringTriggerScheduleStore(context, access, codec);
         var activationSwitch = new EfWorkflowActivationSwitch(authority, bindings, references, access, clock, schedules);
-        WorkflowActivationCoordinator Coordinator(IWorkflowTriggerIndexObserver? observer = null) => new(materials, authority, activationSwitch,
-            references, new WorkflowExecutableRootWriteLeaseManager(materials, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock),
-            clock, null, bindings, schedules, observer is null ? [] : [observer]);
-
-        async Task<RuntimeExecutionMaterial> ModelAsync(string behavior)
+        var observer = new FailOnDemandObserver();
+        var coordinator = new EngineActivationCoordinator(authority, activationSwitch, references,
+            new WorkflowExecutableRootWriteLeaseManager(materials, Options.Create(new WorkflowExecutableGarbageCollectionOptions()), clock),
+            materials, bindings, new EngineServing(), clock, schedules, triggerObservers: [observer])
         {
-            var definition = JsonSerializer.SerializeToElement(new { behavior });
-            var seed = new WorkflowExecutableIdentity("pending", "content-producer", "producer-version", "1", "pending");
-            var draft = new RuntimeModelMaterial(1, seed, new("test.model", 1), "test-model-v1", definition, new(1, []), [], [], []);
-            var hash = draft.ComputeContentHash();
-            await materials.SaveModelAsync(new(1, seed with { ArtifactId = hash, ArtifactHash = hash }, draft.Protocol, draft.Profile, definition,
-                draft.InputContract, [], [], []));
-            return (await materials.FindMaterialAsync(hash))!;
+            ActivityRegistry = RuntimeEventExecutableTestFixture.InstalledActivities
+        };
+
+        async Task<RuntimeExecutionMaterial> StoreAsync(string artifactId)
+        {
+            // A stored executable names the definition that compiled it first, not the definitions activated below.
+            await materials.SaveAsync(RuntimeEventExecutableTestFixture.Create(
+                new(artifactId, "compiled-first", "compiled-first-version", "1", "sha256:" + artifactId), "event", "protection", clock.GetUtcNow()));
+            return (await materials.FindMaterialAsync(artifactId))!;
         }
 
         WorkflowMaterialActivationCommand Command(string definition, RuntimeExecutionMaterial material, string activation, long revision) =>
@@ -61,26 +62,28 @@ internal static class EngineExecutableProtectionContract
                 .Where(row => row.WorkflowDefinitionIdHash == EfRuntimeOperationalStoreSupport.Hash(definition))
                 .Select(row => row.UnpublishedArtifactIdHash).SingleAsync();
 
-        var first = await ModelAsync("first");
-        var second = await ModelAsync("second");
-        var shared = await ModelAsync("shared");
+        var first = await StoreAsync("first");
+        var second = await StoreAsync("second");
+        var shared = await StoreAsync("shared");
         var activatedAt = clock.GetUtcNow().UtcTicks;
 
         // Activation opens the artifact's row in its own commit.
-        var one = await Coordinator().ActivateMaterialAsync(Command("one", first, "one-first", 0));
+        var one = await coordinator.ActivateMaterialAsync(Command("one", first, "one-first", 0));
         Assert.True(one.Succeeded);
         var opened = Assert.IsType<RuntimeExecutableProtectionEntity>(await RowAsync(first));
         Assert.Equal((activatedAt, null, null, 1L), (opened.ActivatedAtUtcTicks, opened.SupersededAtUtcTicks, opened.ReleasedAtUtcTicks, opened.Revision));
         Assert.Equal(EfRuntimeOperationalStoreSupport.Encode(first.Identity.ArtifactId), opened.ArtifactId);
 
         // A refused switch, here at a stale revision, writes no row.
-        Assert.False((await Coordinator().ActivateMaterialAsync(Command("one", second, "one-stale", 0))).Succeeded);
+        var stale = await coordinator.ActivateMaterialAsync(Command("one", second, "one-stale", 0));
+        Assert.Equal(WorkflowActivationOutcome.Conflict, stale.Outcome);
         Assert.Null(await RowAsync(second));
 
         // A switch whose observer fails is reverted: the restored artifact's row is reopened, the reverted one superseded.
         clock.Advance(TimeSpan.FromMinutes(1));
-        var reverted = await Coordinator(new ThrowOnceObserver()).ActivateMaterialAsync(Command("one", second, "one-reverted", one.Slot.Revision));
-        Assert.False(reverted.Succeeded);
+        observer.FailNext = true;
+        var reverted = await coordinator.ActivateMaterialAsync(Command("one", second, "one-reverted", one.Slot.Revision));
+        Assert.Equal(WorkflowActivationStep.TriggerObserverNotification, reverted.FailedStep);
         Assert.Equal("one-first", reverted.Slot.ActiveActivationId);
         var reopened = (await RowAsync(first))!;
         Assert.Null(reopened.SupersededAtUtcTicks);
@@ -89,23 +92,23 @@ internal static class EngineExecutableProtectionContract
 
         // Replacing the artifact stamps its row superseded, and activating the superseded one again reopens it.
         clock.Advance(TimeSpan.FromMinutes(1));
-        var replaced = await Coordinator().ActivateMaterialAsync(Command("one", second, "one-second", reverted.Slot.Revision));
+        var replaced = await coordinator.ActivateMaterialAsync(Command("one", second, "one-second", reverted.Slot.Revision));
         Assert.True(replaced.Succeeded);
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(first))!.SupersededAtUtcTicks);
         Assert.Equal((null, null), ((await RowAsync(second))!.SupersededAtUtcTicks, (await RowAsync(second))!.ReleasedAtUtcTicks));
 
         // The same artifact serving another slot keeps its row open when one of its slots moves off it.
-        var twoShared = await Coordinator().ActivateMaterialAsync(Command("two", shared, "two-shared", 0));
-        var threeShared = await Coordinator().ActivateMaterialAsync(Command("three", shared, "three-shared", 0));
+        var twoShared = await coordinator.ActivateMaterialAsync(Command("two", shared, "two-shared", 0));
+        var threeShared = await coordinator.ActivateMaterialAsync(Command("three", shared, "three-shared", 0));
         Assert.True(twoShared.Succeeded && threeShared.Succeeded);
-        var twoFirst = await Coordinator().ActivateMaterialAsync(Command("two", first, "two-first", twoShared.Slot.Revision));
+        var twoFirst = await coordinator.ActivateMaterialAsync(Command("two", first, "two-first", twoShared.Slot.Revision));
         Assert.True(twoFirst.Succeeded);
         Assert.Null((await RowAsync(shared))!.SupersededAtUtcTicks);
         Assert.Null((await RowAsync(first))!.SupersededAtUtcTicks);
 
         // Deactivating the last slot that serves it stamps it.
         clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.True((await Coordinator().DeactivateMaterialAsync(new("three", shared, "default", WorkflowActivationSource.Publishing,
+        Assert.True((await coordinator.DeactivateMaterialAsync(new("three", shared, "default", WorkflowActivationSource.Publishing,
             threeShared.Slot.Revision))).Succeeded);
         Assert.Equal(clock.GetUtcNow().UtcTicks, (await RowAsync(shared))!.SupersededAtUtcTicks);
         // Its slot remembers it, because a restore needs it. A slot that only moved on to another artifact does not.
@@ -134,7 +137,7 @@ internal static class EngineExecutableProtectionContract
         Assert.False(await context.IsHeldAsync(shared.Identity.ArtifactId));
         // An open row is never listed, and activating a released artifact again reopens its row.
         var threeSlot = Assert.IsType<WorkflowActivationSlot>(await authority.FindAsync("three", "default"));
-        var threeAgain = await Coordinator().ActivateMaterialAsync(Command("three", shared, "three-again", threeSlot.Revision));
+        var threeAgain = await coordinator.ActivateMaterialAsync(Command("three", shared, "three-again", threeSlot.Revision));
         Assert.True(threeAgain.Succeeded);
         // A failed activation can still empty the slot again, so the slot does not forget it here.
         Assert.Equal(EfRuntimeOperationalStoreSupport.Hash(shared.Identity.ArtifactId), await UnpublishedAsync("three"));
@@ -146,7 +149,7 @@ internal static class EngineExecutableProtectionContract
         foreach (var (definition, material) in new[] { ("one", second), ("two", first) })
         {
             var current = Assert.IsType<WorkflowActivationSlot>(await authority.FindAsync(definition, "default"));
-            Assert.True((await Coordinator().DeactivateMaterialAsync(new(definition, material, "default", WorkflowActivationSource.Publishing,
+            Assert.True((await coordinator.DeactivateMaterialAsync(new(definition, material, "default", WorkflowActivationSource.Publishing,
                 current.Revision))).Succeeded);
         }
         var page1 = await protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 1);
@@ -157,7 +160,7 @@ internal static class EngineExecutableProtectionContract
         Assert.Equal(inKeyOrder, page1.Items.Concat(page2.Items).Select(item => item.ArtifactId));
         // A publish takes back a deletion that began after its lease ran out, and is refused when the deletion came first.
         clock.Advance(TimeSpan.FromMinutes(2));
-        var late = await ModelAsync("late");
+        var late = await StoreAsync("late");
         clock.Advance(TimeSpan.FromMinutes(2));
         var now = clock.GetUtcNow();
         WorkflowActivationSlotRequest Late(string activation) => new("late", "default", activation, WorkflowActivationSource.Publishing, 0, now);
@@ -186,13 +189,14 @@ internal static class EngineExecutableProtectionContract
         await Assert.ThrowsAsync<InvalidDataException>(() => protections.ListReleasableAsync(scope, clock.GetUtcNow(), null, 10).AsTask());
     }
 
-    private sealed class ThrowOnceObserver : IWorkflowTriggerIndexObserver
+    private sealed class FailOnDemandObserver : IWorkflowTriggerIndexObserver
     {
-        private bool _throw = true;
+        public bool FailNext { get; set; }
+
         public ValueTask OnTriggersIndexedAsync(WorkflowTriggerIndexSnapshot snapshot, CancellationToken cancellationToken = default)
         {
-            if (!_throw) return ValueTask.CompletedTask;
-            _throw = false;
+            if (!FailNext) return ValueTask.CompletedTask;
+            FailNext = false;
             throw new InvalidOperationException("Observer unavailable.");
         }
     }
