@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Draft — provisional pending agreement and integration of the applicable decisions.
+**Status**: Approved
 
 **Input**: An embedded caller can use a protected operation with the same permissions as an HTTP caller. A maintainer can prove that installing Core alone does not require the web host, a database framework or a shell.
 

@@ -1,6 +1,6 @@
 # Implementation Plan: Verify embedded operations and protected calls
 
-**Specification** [1268](spec.md) · Provisional · 29 December 2026
+**Specification** [1268](spec.md) · 29 December 2026
 
 ## Summary
 
