@@ -96,6 +96,8 @@ class Snapshot:
     projects: dict[str, dict]
     packages: dict[str, dict]
     other_suites: list[str]
+    wire_models: set[str]
+    studio_modules: set[str]
     findings: list[dict]
 
 
@@ -205,7 +207,23 @@ def snapshot(commit: str) -> Snapshot:
     for path, info in files.items():
         info["projects"] = sorted(graph.owners(path))
     packages = workspace_packages(tree)
-    return Snapshot(commit, graph, files, projects, packages, other_test_suites(tree, packages), findings)
+    studio_modules = {path.split("/")[1] for path in tree.dirs
+                      if path.startswith("modules/") and path.endswith("/studio") and path.count("/") == 2}
+    return Snapshot(commit, graph, files, projects, packages, other_test_suites(tree, packages),
+                    module_wire_models(tree), studio_modules, findings)
+
+
+def module_wire_models(tree: affected_tests.Tree) -> set[str]:
+    # API contracts can live beside their operation or in Core. A context in the API assembly
+    # can register a model such as SecretMetadata whose name alone says nothing about its callers.
+    sources = [path for path in tree.files if path.startswith("modules/") and "/src/" in path and path.endswith(".cs")]
+    contexts = [path for path in sources if path.endswith(("Context.cs", "Api.cs"))]
+    contracts = set()
+    for path, source in tree.read_many(contexts).items():
+        module = path.split("/")[1]
+        for declared in re.findall(r"\bJsonSerializable(?:Attribute)?\s*\(\s*typeof\s*\(([^)]+)\)", source):
+            contracts.update((module, name) for name in re.findall(r"\b[A-Z]\w*\b", declared))
+    return {path for path in sources if (path.split("/")[1], PurePosixPath(path).stem) in contracts}
 
 
 def other_test_suites(tree: affected_tests.Tree, packages: dict) -> list[str]:
@@ -276,6 +294,8 @@ def inventory(head: str, base: str | None = None) -> dict:
     return dict(mode="change" if previous else "full", base=previous.commit if previous else None,
                 ruleSet=rule_set(), changed=changed if previous else None,
                 previousProjects=previous.projects if previous else None,
+                wireModels=sorted(current.wire_models | previous.wire_models if previous else current.wire_models),
+                studioModules=sorted(current.studio_modules | previous.studio_modules if previous else current.studio_modules),
                 otherTestSuites=current.other_suites,
                 previousOtherTestSuites=previous.other_suites if previous else None,
                 studio=dict(packages=packages, affectedTests=studio_tests),
@@ -324,6 +344,7 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
     required = {name: set() for name in RISK_CHECKS}
     required["dependencies"] = set(report.get("selected", []))
     required["studio-journeys"].update(report["studio"]["affectedTests"])
+    wire_models = set(report.get("wireModels", []))
     paths = report["files"] if report["mode"] == "full" else report["changed"]
     for path in paths:
         if path.lower().endswith((".md", ".mdx", ".rst")):
@@ -334,10 +355,12 @@ def evidence_subjects(report: dict) -> dict[str, list[str]]:
         if (path.startswith(("hosts/", "studio/src/apps/", "engine/src/Hosting/"))
                 or any(part.endswith((".Host", ".Hosting")) for part in parts)):
             required["hosts"].add(path)
-        if (parts & {"Api", "Clients", "Endpoints"}
-                or path.endswith(("Endpoint.cs", "Api.cs", "ApiRequest.cs", "ApiResponse.cs", "JsonContext.cs"))
+        if (path in wire_models or parts & {"Api", "Clients", "Endpoints"}
+                or path.endswith(("Endpoint.cs", "Api.cs", "Request.cs", "Response.cs", "JsonContext.cs"))
                 or any(part.endswith((".Api", ".Client")) for part in parts)):
             required["generated-clients"].add(path)
+            if path.startswith("modules/") and path.split("/")[1] in report.get("studioModules", []):
+                required["studio-journeys"].add(path)
         if parts & {"Persistence", "Migrations", "EntityFrameworkCore"} or re.search(
                 r"Sqlite|PostgreSQL|Npgsql|MySql|SqlServer|EntityFrameworkCore", path, re.I):
             required["providers"].add(path)

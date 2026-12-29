@@ -195,6 +195,23 @@ class InventoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "@elsa/"):
                     coverage.inventory(head)
 
+    def test_a_wire_model_used_by_studio_requires_both_client_and_journey_evidence(self):
+        context = "modules/Orders/src/Orders/OrdersJsonContext.cs"
+        response = "modules/Orders/src/Orders/List/ListOrdersResponse.cs"
+        metadata = "modules/Orders/src/Core/OrderSummary.cs"
+        base = self.commit({response: "record ListOrdersResponse(int TotalCount);",
+                            metadata: "record OrderSummary(string Name);",
+                            context: "[JsonSerializable(typeof(ListOrdersResponse))]\n"
+                                     "[JsonSerializable(typeof(OrderSummary))] class OrdersJsonContext {}"})
+        head = self.commit({response: "record ListOrdersResponse(int Count);", metadata: "record OrderSummary(string Label);"})
+        report = coverage.inventory(head, base)
+        self.assertEqual([], report["studio"]["affectedTests"])
+        required = coverage.evidence_subjects(report)
+        for area in ("generated-clients", "studio-journeys"):
+            with self.subTest(area=area):
+                self.assertIn(response, required[area])
+                self.assertIn(metadata, required[area])
+
     def test_an_unreadable_workspace_or_package_cannot_hide_a_consumer(self):
         client = "modules/Orders/studio/Client/package.json"
         for name, contents in [(client, value) for value in (
@@ -606,6 +623,7 @@ class ProducerTests(unittest.TestCase):
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretEndpoint.cs"),
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/Rotate/RotateSecretApiRequest.cs"),
             ("generated-clients", "modules/Secrets/src/Elsa.Secrets/SecretsJsonContext.cs"),
+            ("generated-clients", "modules/Secrets/src/Elsa.Secrets/Management/List/ListSecretsResponse.cs"),
         ]:
             with self.subTest(name=name, path=path):
                 self.report["changed"] = [path]
