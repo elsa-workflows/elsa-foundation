@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { StudioActionNotice, StatusPill, studioRowInteraction, StudioButton, StudioTableContainer } from "@elsa-workflows/studio-ui";
 import { storageDriverLabel, workflowStateStorage } from "../activity-definitions/contract/activityContractAuthoring";
 import { useVariableScope, type VariableScope } from "../variables/variableScopeContext";
+import type { VariableUse } from "../variables/variableUses";
 import { readArgumentType, readStringField, storageDriverKeys } from "../workflow-model/workflowProperties";
 import { CommittedName, DeclarationFields, DeclarationPanel, NewDeclarationForm, type ChangeDeclaration } from "./DeclarationPanel";
 import { createDeclaration, describeType, readKey, readName, summarizeDefault, updateDeclaration, type Declaration, type DeclarationNoun } from "./declarations";
@@ -17,8 +18,20 @@ const nounText = {
 
 /** The last change that the author may want back. */
 type Reversible =
-  | { kind: "removed"; item: Declaration; index: number; uses: string[] }
-  | { kind: "default-cleared"; before: Declaration };
+  | { kind: "removed"; item: Declaration; index: number; usedIn: UsedIn | null }
+  | { kind: "default-cleared"; id: string; before: Declaration };
+
+interface UsedIn {
+  names: string[];
+  /** Undefined until the server has answered. */
+  scriptsChecked?: boolean;
+}
+
+/** Tells the declarations apart. A draft that was edited as code can repeat a reference key or leave it out. */
+function identify(items: Declaration[]): string[] {
+  const keys = items.map(readKey);
+  return keys.map((key, index) => key && keys.indexOf(key) === index ? key : `${key}#${index}`);
+}
 
 /** The declared variables, inputs or outputs as a list, with the settings of the chosen one in a panel. */
 export function DeclarationsEditor({ noun, items, options, description, readOnly = false, warnings, reveal, onChange }: {
@@ -44,15 +57,19 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const latestItems = useRef(items);
   latestItems.current = items;
 
-  const index = items.findIndex(item => readKey(item) === open);
+  const ids = identify(items);
+  const index = open === null ? -1 : ids.indexOf(open);
   const selected = items[index];
   const showsPanel = Boolean(selected) || (open === "new" && !readOnly);
   const { plural } = nounText[noun];
 
   useEffect(() => {
-    const target = reveal && latestItems.current[reveal.index];
-    if (target) setOpen(readKey(target));
+    const target = reveal && identify(latestItems.current)[reveal.index];
+    if (target) setOpen(target);
   }, [reveal]);
+  // Redo can bring a declaration back. That must not open it again and take the focus.
+  const isGone = open !== null && open !== "new" && !selected;
+  useEffect(() => { if (isGone) setOpen(null); }, [isGone]);
 
   const newDraft = () => createDeclaration(noun, options.types?.find(type => type.value === "String")?.value ?? options.types?.[0]?.value);
   const focusList = (key: string | null) => requestAnimationFrame(() => {
@@ -66,9 +83,15 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const validateName = (name: string, own?: Declaration) => !name ? "Enter a name."
     : items.some(item => item !== own && readName(item).toLowerCase() === name.toLowerCase()) ? `There is already ${nounText[noun].a} with this name.` : undefined;
 
-  const change = (item: Declaration): ChangeDeclaration => (patch, defaultCleared) => {
-    onChange(latestItems.current.map(current => readKey(current) === readKey(item) ? updateDeclaration(noun, current, patch) : current));
-    if (patch.type) setReversible(defaultCleared ? { kind: "default-cleared", before: item } : null);
+  const change = (id: string, before: Declaration): ChangeDeclaration => (patch, defaultCleared) => {
+    const latestIds = identify(latestItems.current);
+    onChange(latestItems.current.map((item, position) => latestIds[position] === id ? updateDeclaration(noun, item, patch) : item));
+    if (defaultCleared) setReversible({ kind: "default-cleared", id, before });
+  };
+  const changeDraft: ChangeDeclaration = (patch, defaultCleared) => {
+    const before = draft ?? newDraft();
+    setDraft(current => updateDeclaration(noun, current ?? before, patch));
+    if (defaultCleared) setReversible({ kind: "default-cleared", id: "new", before });
   };
   const add = () => {
     const item = updateDeclaration(noun, draft ?? newDraft(), { name: readName(draft ?? {}).trim() });
@@ -76,22 +99,29 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
     setDraft(null);
   };
   const remove = (item: Declaration) => {
-    const removal = { kind: "removed" as const, item, index, uses: [] };
+    const key = readKey(item);
+    const bound = scope?.uses.bound(scope.scopeId, key) ?? [];
+    const removal = { kind: "removed" as const, item, index, usedIn: scope && { names: scope.uses.describe(bound) } };
     // Asked for before the change, because the server looks the variable up in the draft.
-    void scope?.findUses(scope.scopeId, readKey(item), readName(item)).then(uses =>
-      setReversible(current => current === removal ? { ...removal, uses } : current));
+    void scope?.uses.scripts(scope.scopeId, key, readName(item)).then(scripts => setReversible(current => current === removal
+      ? { ...removal, usedIn: { names: scope.uses.describe([...bound, ...scripts ?? []]), scriptsChecked: scripts !== null } } : current));
     setReversible(removal);
     onChange(items.filter(current => current !== item));
     const neighbour = items[index + 1] ?? items[index - 1];
     setOpen(null);
     focusList(neighbour ? readKey(neighbour) : null);
   };
-  const undo = ({ kind, ...change }: Reversible) => {
-    if ("item" in change) {
-      onChange([...items.slice(0, change.index), change.item, ...items.slice(change.index)]);
-      setOpen(readKey(change.item));
-    } else onChange(items.map(item => readKey(item) === readKey(change.before)
-      ? updateDeclaration(noun, item, { type: change.before.type, default: change.before.default, defaultValue: change.before.defaultValue, defaultSyntax: change.before.defaultSyntax }) : item));
+  const undo = (change: Reversible) => {
+    if (change.kind === "removed") {
+      const next = [...items.slice(0, change.index), change.item, ...items.slice(change.index)];
+      onChange(next);
+      setOpen(identify(next)[change.index]);
+      return;
+    }
+    const { type, default: value, defaultValue, defaultSyntax } = change.before;
+    const restore = (item: Declaration) => updateDeclaration(noun, item, { type, default: value, defaultValue, defaultSyntax });
+    if (change.id === "new") setDraft(current => current && restore(current));
+    else onChange(items.map((item, position) => ids[position] === change.id ? restore(item) : item));
   };
 
   return <section className="wf-declarations" aria-label={plural[0].toUpperCase() + plural.slice(1)} data-panel-open={showsPanel || undefined}>
@@ -102,34 +132,34 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
           <Plus size={14} aria-hidden="true" />Add {noun}</StudioButton>}
       </div>
       {items.length === 0 ? <p className="wf-muted">No {plural} yet.</p>
-        : <DeclarationTable noun={noun} items={items} options={options} warnings={warnings} selectedKey={open} onOpen={setOpen} />}
+        : <DeclarationTable noun={noun} items={items} ids={ids} options={options} warnings={warnings} selectedId={open} onOpen={setOpen} />}
     </div>
     {!showsPanel ? null : selected ? <DeclarationPanel key={open} title={readName(selected) || `Unnamed ${noun}`} readOnly={readOnly} onClose={close}>
       <CommittedName value={readName(selected)} validate={name => validateName(name, selected)} onCommit={name => {
         const oldName = readName(selected);
-        change(selected)({ name });
-        scope?.onVariableRenamed(scope.scopeId, readKey(selected), oldName, name);
+        change(ids[index], selected)({ name });
+        scope?.onVariableRenamed?.(scope.scopeId, readKey(selected), oldName, name);
       }} />
-      <DeclarationFields noun={noun} item={selected} options={options} onChange={change(selected)} />
+      <DeclarationFields noun={noun} item={selected} options={options} onChange={change(ids[index], selected)} />
       {scope ? <VariableUses scope={scope} referenceKey={readKey(selected)} name={readName(selected)} /> : null}
       {readOnly ? null : <div className="wf-declaration-actions">
         <StudioButton onClick={() => remove(selected)}><Trash2 size={14} aria-hidden="true" />Delete {noun}</StudioButton>
       </div>}
     </DeclarationPanel> : <DeclarationPanel key="new" title={`New ${noun}`} readOnly={false} onClose={close}>
-      <NewDeclarationForm noun={noun} item={draft ?? newDraft()} options={options} validateName={validateName}
-        onChange={patch => setDraft(current => updateDeclaration(noun, current ?? newDraft(), patch))} onAdd={add} />
+      <NewDeclarationForm noun={noun} item={draft ?? newDraft()} options={options} validateName={validateName} onChange={changeDraft} onAdd={add} />
     </DeclarationPanel>}
-    <ReversibleNotice reversible={reversible} items={items} readOnly={readOnly} onUndo={undo} onDismiss={() => setReversible(null)} />
+    <ReversibleNotice reversible={reversible} items={items} draft={open === "new" ? draft : null} readOnly={readOnly} onUndo={undo} onDismiss={() => setReversible(null)} />
   </section>;
 }
 
-function DeclarationTable({ noun, items, options, warnings, selectedKey, onOpen }: {
+function DeclarationTable({ noun, items, ids, options, warnings, selectedId, onOpen }: {
   noun: DeclarationNoun;
   items: Declaration[];
+  ids: string[];
   options: DeclarationOptions;
   warnings?: Map<string, string>;
-  selectedKey: string | null;
-  onOpen(key: string): void;
+  selectedId: string | null;
+  onOpen(id: string): void;
 }) {
   return <StudioTableContainer>
     <table className="studio-table wf-declaration-table">
@@ -139,12 +169,12 @@ function DeclarationTable({ noun, items, options, warnings, selectedKey, onOpen 
         {noun === "output" ? null : <th scope="col">Default</th>}
         {noun === "input" ? <th scope="col">Required</th> : null}
       </tr></thead>
-      <tbody>{items.map(item => {
-        const key = readKey(item);
+      <tbody>{items.map((item, index) => {
+        const id = ids[index];
         const storage = readStringField(item, storageDriverKeys);
         const summary = summarizeDefault(noun, item, options);
-        const warning = warnings?.get(key);
-        return <tr key={key} data-declaration-key={key} aria-current={key === selectedKey || undefined} {...studioRowInteraction<HTMLTableRowElement>(() => onOpen(key))}>
+        const warning = warnings?.get(readKey(item));
+        return <tr key={id} data-declaration-key={id} aria-current={id === selectedId || undefined} {...studioRowInteraction<HTMLTableRowElement>(() => onOpen(id))}>
           <th scope="row">
             <span className="wf-declaration-name"><span>{readName(item) || `Unnamed ${noun}`}</span>
               {storage && storage !== workflowStateStorage ? <StatusPill tone="neutral">{storageDriverLabel(storage)}</StatusPill> : null}
@@ -161,41 +191,50 @@ function DeclarationTable({ noun, items, options, warnings, selectedKey, onOpen 
   </StudioTableContainer>;
 }
 
-function VariableUses({ scope, referenceKey, name }: { scope: VariableScope; referenceKey: string; name: string }) {
-  const [uses, setUses] = useState<string[] | null>(null);
-  const latest = useRef({ scope, name });
-  latest.current = { scope, name };
+function VariableUses({ scope: { scopeId, uses }, referenceKey, name }: { scope: VariableScope; referenceKey: string; name: string }) {
+  // Undefined until the server has answered, null when it didn't check the scripts.
+  const [scripts, setScripts] = useState<VariableUse[] | null>();
   useEffect(() => {
     let cancelled = false;
-    const { scope, name } = latest.current;
-    void scope.findUses(scope.scopeId, referenceKey, name).then(found => { if (!cancelled) setUses(found); });
-    return () => { cancelled = true; };
-  }, [referenceKey]);
-  if (uses === null) return null;
+    // The graph changes with every key the author types.
+    const timer = setTimeout(() => void uses.scripts(scopeId, referenceKey, name).then(found => { if (!cancelled) setScripts(found); }), 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [uses, scopeId, referenceKey, name]);
+  const names = uses.describe([...uses.bound(scopeId, referenceKey), ...scripts ?? []]);
+  if (names.length === 0 && scripts === undefined) return null;
   return <div className="wf-declaration-uses">
     <h4>Used in</h4>
-    {uses.length === 0 ? <p className="wf-muted">No step uses this variable yet.</p> : <ul>{uses.map(use => <li key={use}>{use}</li>)}</ul>}
+    {names.length > 0 ? <ul>{names.map(use => <li key={use}>{use}</li>)}</ul>
+      : <p className="wf-muted">{scripts ? "No step uses this variable yet." : "No input or output uses this variable."}</p>}
+    {scripts === null ? <p className="wf-muted">{scriptsNotChecked}</p> : null}
   </div>;
 }
 
-function ReversibleNotice({ reversible, items, readOnly, onUndo, onDismiss }: {
+const scriptsNotChecked = "Scripts were not checked.";
+
+function ReversibleNotice({ reversible, items, draft, readOnly, onUndo, onDismiss }: {
   reversible: Reversible | null;
   items: Declaration[];
+  /** The new declaration, while its form is open. */
+  draft: Declaration | null;
   readOnly: boolean;
   onUndo(change: Reversible): void;
   onDismiss(): void;
 }) {
   if (!reversible || readOnly) return null;
-  const subject = reversible.kind === "removed" ? reversible.item : reversible.before;
-  const declared = items.some(item => readKey(item) === readKey(subject));
+  if (reversible.kind === "default-cleared") {
+    if (reversible.id === "new" ? !draft : !identify(items).includes(reversible.id)) return null;
+    const name = readName(reversible.before);
+    return <StudioActionNotice key={reversible.id} message={`Cleared the default${name ? ` of ${name}` : ""}, because it doesn't fit the new type.`}
+      actionLabel="Undo" onAction={() => onUndo(reversible)} onDismiss={onDismiss} />;
+  }
+  const { item, index, usedIn } = reversible;
   // The editor's own Undo can have brought it back.
-  if (declared === (reversible.kind === "removed")) return null;
-  const name = readName(subject);
-  const uses = reversible.kind === "removed" ? reversible.uses : [];
-  const message = reversible.kind === "removed"
-    ? `Deleted ${name}.${uses.length ? ` Still used in: ${uses.join(", ")}.` : ""}`
-    : `Cleared the default of ${name}, because it doesn't fit the new type.`;
-  // What still needs the variable is worth the time to read it.
-  return <StudioActionNotice key={readKey(subject)} message={message} actionLabel="Undo" durationMs={uses.length ? 60_000 : undefined}
+  if (items[index] && readKey(items[index]) === readKey(item) && readName(items[index]) === readName(item)) return null;
+  const uses = usedIn?.names ?? [];
+  const message = [`Deleted ${readName(item)}.`, uses.length ? `Still used in: ${uses.join(", ")}.` : "", usedIn?.scriptsChecked === false ? scriptsNotChecked : ""].filter(Boolean).join(" ");
+  // What still needs the variable is worth the time to read it, also when the server takes long to tell.
+  const isWorthTime = uses.length > 0 || (usedIn !== null && usedIn.scriptsChecked === undefined);
+  return <StudioActionNotice key={readKey(item)} message={message} actionLabel="Undo" durationMs={isWorthTime ? 60_000 : undefined}
     onAction={() => onUndo(reversible)} onDismiss={onDismiss} />;
 }

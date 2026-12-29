@@ -34,6 +34,9 @@ for (const width of [390, 1440]) {
     test("chooses a type and its collection as one, and gives a dropped default back", async ({ page }) => {
       await addDeclaration(page, "variable", "Tags");
       const panel = await openDeclaration(page, "Tags");
+      // The arrow stands where the other select fields have theirs.
+      const [field, arrow] = await Promise.all([typeField(panel).boundingBox(), typeField(panel).locator("svg").boundingBox()]);
+      expect(field!.x + field!.width - arrow!.x - arrow!.width).toBeLessThan(16);
       const types = page.getByRole("dialog", { name: "Choose a type", exact: true });
       await typeField(panel).click();
       await expect(types.getByRole("combobox", { name: "Search types", exact: true })).toBeFocused();
@@ -62,7 +65,10 @@ for (const width of [390, 1440]) {
       await addDeclaration(page, "variable", "Total");
       await (await openDeclaration(page, "Customer")).getByRole("button", { name: "Delete variable", exact: true }).click();
       await expect(declarationRow(page, "Total")).toBeFocused();
-      await expect(page.getByText("Deleted Customer.")).toBeInViewport();
+      const notice = page.getByRole("status").filter({ hasText: "Deleted Customer." });
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      const { x, width: noticeWidth } = (await notice.boundingBox())!;
+      expect(width - x - noticeWidth).toBeGreaterThanOrEqual(x);
       await page.getByRole("button", { name: "Undo", exact: true }).filter({ hasText: "Undo" }).click();
       await expect(declarationPanel(page, "Customer")).toBeVisible();
       await closeDeclaration(page);

@@ -3,6 +3,7 @@ import {
   createInput,
   createOutput,
   createVariable,
+  numberTextError,
   parseWorkflowInputDefault,
   readArgumentType,
   readStringField,
@@ -79,8 +80,9 @@ export function changeType(noun: DeclarationNoun, item: Declaration, next: Argum
   const current = readArgumentType(item);
   const editor = valueEditor(current, options);
   const text = readDefaultText(noun, item, isCollection(current) ? "" : editor);
-  if (text === null || (current.alias === next.alias && isCollection(current) === isCollection(next))) return { patch: { type: next }, defaultCleared: false };
-  if (!defaultFits(text, current, editor, next, valueEditor(next, options)))
+  // A default that is null or an expression can only be judged by the server.
+  if (text === null || !isWritten(noun, item) || (current.alias === next.alias && isCollection(current) === isCollection(next))) return { patch: { type: next }, defaultCleared: false };
+  if (!defaultFits(noun, text, current, editor, next, valueEditor(next, options)))
     return { patch: { type: next, ...(noun === "input" ? { defaultValue: undefined, defaultSyntax: undefined } : { default: null }) }, defaultCleared: true };
   const patch = noun === "input" && !isCollection(next)
     ? { type: next, defaultValue: parseWorkflowInputDefault({ type: next } as WorkflowInput, text, valueEditor(next, options)).value }
@@ -88,12 +90,19 @@ export function changeType(noun: DeclarationNoun, item: Declaration, next: Argum
   return { patch, defaultCleared: false };
 }
 
-function defaultFits(text: string, current: ArgumentType, currentEditor: string, next: ArgumentType, nextEditor: string) {
+function isWritten(noun: DeclarationNoun, item: Declaration) {
+  const syntax = noun === "input" ? item.defaultSyntax : (item as VariableDefinition).default?.expressionType;
+  return item.defaultValue !== null && (!syntax || syntax === "Literal" || syntax === "Object");
+}
+
+function defaultFits(noun: DeclarationNoun, text: string, current: ArgumentType, currentEditor: string, next: ArgumentType, nextEditor: string) {
   if (isCollection(current) !== isCollection(next)) return false;
   // Only the server knows the text formats of other types, such as a duration.
   const known = next.alias === "String" || (nextEditor !== "text" && nextEditor !== "none");
   if (isCollection(next)) return known && (collectionDefaultTokens(text)?.every(token => collectionItemError(token, nextEditor, next.alias) === null) ?? false);
   // JSON text and plain text are stored in different ways.
   if ((currentEditor === "json") !== (nextEditor === "json")) return false;
+  // A variable keeps the text of its number, so the number doesn't have to be one that JavaScript can hold.
+  if (noun === "variable" && nextEditor === "number") return !numberTextError(next.alias, text);
   return known && !parseWorkflowInputDefault({ type: next } as WorkflowInput, text, nextEditor).error;
 }

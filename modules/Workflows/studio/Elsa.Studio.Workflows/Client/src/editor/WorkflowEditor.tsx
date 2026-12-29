@@ -44,7 +44,7 @@ import {
   type ChildSlot
 } from "../workflow-model/workflowAdapter";
 import { VariableScopeContext, type VariableScope } from "../variables/variableScopeContext";
-import { findVariableUses } from "../variables/variableUses";
+import { labelActivityMember, useVariableUses } from "../variables/variableUses";
 import { workflowVariableScopeId } from "../variables/variableRename";
 import { VariableRenameNotice, useVariableRename } from "../variables/VariableRenameNotice";
 import {
@@ -366,7 +366,6 @@ export function WorkflowEditor({
   // scoped-variable analysis) from the raw draft/frames/selection and the loaded catalog + descriptors.
   const {
     catalogByVersion,
-    describeActivity,
     availabilityLookup,
     scopeOwner,
     isUnsupportedDesigner,
@@ -1277,31 +1276,12 @@ export function WorkflowEditor({
   // references to repair by hand. Container variables are renamed in the inspector (scope = the inspected node); the
   // Variables tab re-provides the workflow scope.
   const variableRename = useVariableRename({ context, state: draft?.state, catalog: catalogByVersion, updateState: updateDraftState });
-  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) => {
-    const node = findActivityNode(draft?.state.rootActivity, nodeId, catalogByVersion);
-    if (!node) return { activity: nodeId, input: inputKey };
-    const item = catalogByVersion.get(node.activityVersionId);
-    const input = describeActivity(node)?.inputs.find(candidate => candidate.name.toLowerCase() === inputKey.toLowerCase());
-    return {
-      activity: resolveActivityLabel(
-        draft?.activityPresentation?.find(record => record.nodeId === nodeId),
-        item,
-        item?.activityTypeKey ?? node.activityVersionId),
-      input: input ? input.displayName || input.name : inputKey
-    };
-  }, [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion, describeActivity]);
-  const { onVariableRenamed } = variableRename;
-  const variableScopeFor = (scopeId: string): VariableScope | null => documentAdapter || !draft ? null : {
-    scopeId,
-    onVariableRenamed,
-    findUses: async (declaringScopeId, referenceKey, name) => {
-      const uses = await findVariableUses({ context, state: draft.state, scopeId: declaringScopeId, referenceKey, name, catalog: catalogByVersion });
-      return uses.map(({ nodeId, key }) => {
-        const { activity, input } = variableRenameLabel(nodeId, key);
-        return input ? `${activity} (${input})` : activity;
-      });
-    }
-  };
+  const variableRenameLabel = useCallback((nodeId: string, inputKey: string) =>
+    labelActivityMember({ nodeId, key: inputKey }, draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion),
+  [draft?.state.rootActivity, draft?.activityPresentation, catalogByVersion]);
+  const variableUses = useVariableUses({ context, state: draft?.state, presentation: draft?.activityPresentation, catalog: catalogByVersion });
+  const variableScopeFor = (scopeId: string): VariableScope | null =>
+    documentAdapter ? null : { scopeId, onVariableRenamed: variableRename.onVariableRenamed, uses: variableUses };
   // Selects the activity and moves focus into the flagged input's editor once the inspector shows it. An input the
   // inspector does not list (a structure-owned one, such as a Switch case condition) leaves focus on the activity.
   const goToRenamedReference = useCallback((nodeId: string, inputKey: string) => {

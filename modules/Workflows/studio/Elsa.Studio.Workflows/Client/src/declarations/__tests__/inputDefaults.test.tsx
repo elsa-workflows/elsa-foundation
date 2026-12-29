@@ -47,6 +47,16 @@ describe("the default of an input", () => {
     expect(latest).toMatchObject({ defaultValue: 10, defaultSyntax: "Literal" });
   });
 
+  it("saves nothing of a number that can't be read", () => {
+    const container = render("Int32", "number", { defaultValue: 5, defaultSyntax: "Literal" });
+    field(container, "Default").focus();
+    edit(field(container, "Default"), "999999999");
+    edit(field(container, "Default"), "9999999999");
+    expect(latest.defaultValue).toBe(5);
+    expect(field(container, "Default").value).toBe("9999999999");
+    expect(container.querySelector("[role='alert']")?.textContent).toBe("Value out of range.");
+  });
+
   it("tells a Boolean without a default from one that is false", () => {
     const container = render("Boolean", "checkbox");
     const select = field(container, "Default") as HTMLSelectElement;

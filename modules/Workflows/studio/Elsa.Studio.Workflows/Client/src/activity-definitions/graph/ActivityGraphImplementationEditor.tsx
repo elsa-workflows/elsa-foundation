@@ -85,6 +85,9 @@ import { bpmnPaletteElements } from "../../bpmn/bpmnPaletteElements";
 import { emptyGraphElements } from "../../canvas/graphPaletteElements";
 import { bpmnElementTypeLabel, isBpmnDecisionType, type BpmnElement, type BpmnSequenceFlow } from "../../bpmn/bpmnTypes";
 import { filterGraphAuthoringContributions } from "../../canvas/graphAuthoringContributions";
+import { workflowVariableScopeId } from "../../variables/variableRename";
+import { VariableScopeContext } from "../../variables/variableScopeContext";
+import { useVariableUses } from "../../variables/variableUses";
 import { ScopedVariablesEditor } from "../../declarations/WorkflowDataView";
 import { toActivityDescriptor } from "../../editor/useWorkflowEditorData";
 import { ScopeBreadcrumb } from "../../canvas/ScopeBreadcrumb";
@@ -264,7 +267,16 @@ export function ActivityGraphPublicInterfaceEditor({
 
 export function ActivityGraphVariablesEditor({ context, value, readOnly, reveal, onChange }: Pick<StudioActivityDefinitionImplementationEditorProps, "context" | "value" | "readOnly" | "onChange"> & { reveal?: { index: number } }) {
   const payload = normalizePayload(value.payload);
-  return <ScopedVariablesEditor
+  const catalog = useWorkflowActivities(context).data?.activities;
+  const catalogByVersion = useMemo(() => new Map(catalog?.map(item => [item.activityVersionId, item])), [catalog]);
+  const state = useMemo<WorkflowDefinitionState>(() => ({
+    inputs: [],
+    outputs: [],
+    variables: toWorkflowVariables(normalizePayload(value.payload).variables),
+    rootActivity: activityGraphDocumentAdapter.readRoot(value)
+  }), [value]);
+  const uses = useVariableUses({ context, state, presentation: value.activityPresentation, catalog: catalogByVersion });
+  return <VariableScopeContext.Provider value={{ scopeId: workflowVariableScopeId, uses }}><ScopedVariablesEditor
     context={context}
     variables={toVariableEditorRecords(payload.variables)}
     description="Only the steps of this activity can use these variables. Every run starts with its own values."
@@ -274,7 +286,7 @@ export function ActivityGraphVariablesEditor({ context, value, readOnly, reveal,
       ...(isRecord(value.payload) ? value.payload : {}),
       variables: fromVariableEditorRecords(next)
     } })}
-  />;
+  /></VariableScopeContext.Provider>;
 }
 
 export function ActivityGraphImplementationEditor({
@@ -517,6 +529,7 @@ export function ActivityGraphImplementationEditor({
     () => ({ inputs: publicInputs, outputs: contract?.outputs ?? [], variables: toWorkflowVariables(payload.variables), rootActivity: root }),
     [contract?.outputs, payload.variables, publicInputs, root]
   );
+  const variableUses = useVariableUses({ context, state: workflowState, presentation: value.activityPresentation, catalog: catalogByVersion });
   const visibleVariables = useMemo(
     () => payload.variables.flatMap(toVisibleGraphVariable),
     [payload.variables]
@@ -961,7 +974,7 @@ export function ActivityGraphImplementationEditor({
     onSelectedActivityChange: updateSelected,
     onEnterSlot: enterChildSlot,
     onReplaceSlotActivity: replaceInspectedSlotActivity
-  });
+  }).map(tab => ({ ...tab, content: <VariableScopeContext.Provider value={{ scopeId: inspectedNode.nodeId, uses: variableUses }}>{tab.content}</VariableScopeContext.Provider> }));
   const inSequence = slot?.mode === "sequence";
   const inspectorMenu: OverflowMenuItem[] = [
     ...(mayEdit && selected && inSequence ? [

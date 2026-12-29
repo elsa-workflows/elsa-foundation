@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { StudioButton, StudioField, StudioIconButton } from "@elsa-workflows/studio-ui";
-import { literalDefault, parseWorkflowInputDefault, readArgumentType, readVariableDefault, readWorkflowInputDefault, variableDefaultFromEditor } from "../workflow-model/workflowProperties";
+import { literalDefault, numberTextError, parseWorkflowInputDefault, readArgumentType, readVariableDefault, readWorkflowInputDefault, variableDefaultFromEditor } from "../workflow-model/workflowProperties";
 import type { ArgumentType, VariableDefinition, WorkflowInput } from "../workflow-model/workflowTypes";
 import { isCollection, valueEditor, type Declaration } from "./declarations";
 import {
@@ -31,7 +31,8 @@ export function VariableDefaultField({ item, options, onChange }: {
   const value = readVariableDefault(stored, editor);
   const change = (next: string) => onChange({ default: variableDefaultFromEditor(next, editor) });
   if (editor === "checkbox" && fitsEditor(editor, value)) return <BooleanDefaultField value={value.toLowerCase()} onChange={change} />;
-  const error = editor === "json" && value.trim() && !isJsonToken(value) ? "Enter a valid JSON value." : undefined;
+  const error = editor === "json" && value.trim() && !isJsonToken(value) ? "Enter a valid JSON value."
+    : editor === "number" && value ? numberTextError(type.alias, value) : undefined;
   return <ValueField label={label} value={value} editor={editor} placeholder="No default" error={error} disabled={editor === "none"} onChange={change} />;
 }
 
@@ -49,17 +50,22 @@ export function InputDefaultField({ item, options, onChange }: {
   const [draft, setDraft] = useState(() => readWorkflowInputDefault(stored, readEditor));
   // Which stored default an unreadable draft was typed over; null while the draft can be read.
   const [invalidOver, setInvalidOver] = useState<{ stored: string | undefined } | null>(null);
+  // What a text that can't be read puts back, so that the readable start of it is not saved in its place.
+  const beforeEdit = useRef<Declaration>({ defaultValue: stored, defaultSyntax: input.defaultSyntax });
   const storedJson = JSON.stringify(stored);
   // The author's text stays, with its spacing and line breaks, while it still stands for the stored default.
-  const keepsDraft = invalidOver ? invalidOver.stored === storedJson : JSON.stringify(parseWorkflowInputDefault(input, draft, editor).value) === storedJson;
+  const keepsDraft = invalidOver
+    ? invalidOver.stored === storedJson && parseWorkflowInputDefault(input, draft, editor).error !== undefined
+    : JSON.stringify(parseWorkflowInputDefault(input, draft, editor).value) === storedJson;
   const text = keepsDraft ? draft : readWorkflowInputDefault(stored, readEditor);
 
   if (editor === "none" && stored === undefined) return <ValueField label={label} value="" editor={editor} placeholder="No default" disabled onChange={() => undefined} />;
   const change = (next: string) => {
     setDraft(next);
     const parsed = parseWorkflowInputDefault(input, next, editor);
-    setInvalidOver(parsed.error ? { stored: storedJson } : null);
-    if (!parsed.error) onChange({ defaultValue: parsed.value, defaultSyntax: "Literal" });
+    const before = beforeEdit.current;
+    setInvalidOver(parsed.error ? { stored: JSON.stringify(before.defaultValue) } : null);
+    onChange(parsed.error ? before : { defaultValue: parsed.value, defaultSyntax: "Literal" });
   };
   const clear = () => onChange({ defaultValue: undefined, defaultSyntax: undefined });
   if (editor === "checkbox" && (stored === undefined || typeof stored === "boolean"))
@@ -69,8 +75,10 @@ export function InputDefaultField({ item, options, onChange }: {
   return <>
     <StudioField label="Has a default"><input type="checkbox" checked={stored !== undefined}
       onChange={event => event.currentTarget.checked ? change(initialInputDefault(type, editor)) : clear()} /></StudioField>
-    {stored === undefined ? null : <ValueField label={label} value={text} editor={editor} disabled={editor === "none" || !literal}
-      error={literal ? parseWorkflowInputDefault(input, text, editor).error : "Literal defaults only."} onChange={change} />}
+    {stored === undefined ? null : <div onFocus={() => { beforeEdit.current = { defaultValue: stored, defaultSyntax: input.defaultSyntax }; }}>
+      <ValueField label={label} value={text} editor={editor} disabled={editor === "none" || !literal}
+        error={literal ? parseWorkflowInputDefault(input, text, editor).error : "Literal defaults only."} onChange={change} />
+    </div>}
   </>;
 }
 

@@ -226,7 +226,8 @@ function parseDateDefault(draft: string): { value?: unknown; error?: string } {
     : { error: "Invalid date." };
 }
 
-function parseNumericDefault(alias: string, draft: string): { value?: unknown; error?: string } {
+/** Why the text is no number of the type. A number that JavaScript can't hold exactly is still one. */
+export function numberTextError(alias: string, draft: string): string | undefined {
   const canonicalAlias = alias.trim().split(".").pop()?.toLowerCase() ?? "";
   const decimal = draft.trim();
   const integerRanges: Record<string, [bigint, bigint]> = {
@@ -240,18 +241,22 @@ function parseNumericDefault(alias: string, draft: string): { value?: unknown; e
   };
   const range = integerRanges[canonicalAlias];
   if (range) {
-    if (!/^-?\d+$/.test(decimal)) return { error: "Integer required." };
+    if (!/^-?\d+$/.test(decimal)) return "Integer required.";
     const value = BigInt(decimal);
-    if (value < range[0] || value > range[1]) return { error: "Value out of range." };
-    const number = Number(value);
-    return Number.isSafeInteger(number) ? { value: number } : { error: "Integer exceeds safe range." };
+    return value < range[0] || value > range[1] ? "Value out of range." : undefined;
   }
 
   const isDecimal = canonicalAlias === "decimal";
   const pattern = isDecimal ? /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/ : /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
-  const number = Number(decimal);
-  if (!pattern.test(decimal) || decimal === "" || !Number.isFinite(number)) return { error: "Enter a number." };
-  if (!hasSafeNumericPrecision(decimal)) return { error: "Number exceeds safe precision." };
+  return pattern.test(decimal) && Number.isFinite(Number(decimal)) ? undefined : "Enter a number.";
+}
+
+function parseNumericDefault(alias: string, draft: string): { value?: unknown; error?: string } {
+  const error = numberTextError(alias, draft);
+  if (error) return { error };
+  const text = draft.trim();
+  const number = Number(text);
+  if (/^-?\d+$/.test(text) ? !Number.isSafeInteger(number) : !hasSafeNumericPrecision(text)) return { error: "Number exceeds safe precision." };
   return { value: number };
 }
 

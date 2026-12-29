@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VariableScopeContext, type VariableScope } from "../../variables/variableScopeContext";
+import type { VariableUse, VariableUses } from "../../variables/variableUses";
 import type { Declaration } from "../declarations";
 import { DeclarationsEditor } from "../DeclarationsEditor";
 import { clickOn, edit, field, options, press } from "./declarationHarness";
@@ -10,6 +11,7 @@ import { clickOn, edit, field, options, press } from "./declarationHarness";
 let root: Root | null = null;
 let container: HTMLElement;
 let latest: Declaration[];
+let setScope: (scope: VariableScope) => void;
 
 afterEach(() => {
   flushSync(() => root?.unmount());
@@ -23,10 +25,12 @@ const title: Declaration = { referenceKey: "title", name: "Title", type: { alias
 
 type Props = Partial<ComponentProps<typeof DeclarationsEditor>>;
 
-function render(initial: Declaration[], props: Props = {}, scope: VariableScope | null = null) {
+function render(initial: Declaration[], props: Props = {}, initialScope: VariableScope | null = null) {
   function Host() {
     const [items, setItems] = useState(initial);
+    const [scope, changeScope] = useState(initialScope);
     latest = items;
+    setScope = changeScope;
     return <VariableScopeContext.Provider value={scope}>
       <DeclarationsEditor noun="variable" description="Values." options={host} {...props} items={items} onChange={setItems} />
     </VariableScopeContext.Provider>;
@@ -43,7 +47,16 @@ const panel = () => container.querySelector<HTMLElement>(".wf-declaration-panel"
 const open = (key: string) => press(row(key), "Enter");
 const submit = () => flushSync(() => panel()!.querySelector("form")!.requestSubmit());
 const blur = (control: HTMLElement) => flushSync(() => { control.focus(); control.blur(); });
-const scope = (more: Partial<VariableScope> = {}): VariableScope => ({ scopeId: "box", onVariableRenamed: vi.fn(), findUses: async () => [], ...more });
+const uses = (bound: VariableUse[] = [], scripts: VariableUse[] | null = []): VariableUses => ({
+  bound: () => bound,
+  scripts: async () => scripts,
+  describe: found => found.map(use => use.key)
+});
+const scope = (more: Partial<VariableScope> = {}): VariableScope => ({ scopeId: "box", onVariableRenamed: vi.fn(), uses: uses(), ...more });
+const chooseType = (alias: string) => {
+  flushSync(() => panel()!.querySelector<HTMLElement>("[aria-haspopup='dialog']")!.click());
+  clickOn(document.body, alias);
+};
 
 describe("the list of declarations", () => {
   it("shows values as text and edits nothing in place", () => {
@@ -89,6 +102,22 @@ describe("adding", () => {
     submit();
     expect(names()).toEqual(["Count"]);
     expect(panel()!.querySelector("[role='alert']")?.textContent).toBe(error);
+  });
+
+  it("doesn't add an input while its default can't be read", () => {
+    render([], { noun: "input" });
+    clickOn(container, "Add input");
+    edit(field(container, "Name"), "Total");
+    chooseType("Int32");
+    flushSync(() => field(container, "Has a default").click());
+    field(container, "Default").focus();
+    edit(field(container, "Default"), "99999999999");
+    submit();
+    expect(latest).toEqual([]);
+    expect(document.activeElement).toBe(field(container, "Default"));
+    edit(field(container, "Default"), "9");
+    submit();
+    expect(latest).toMatchObject([{ name: "Total", defaultValue: 9 }]);
   });
 
   it("keeps what was typed while the author looks at another one", () => {
@@ -141,12 +170,37 @@ describe("editing", () => {
   it("clears a default that doesn't fit the new type, says so and can undo it", () => {
     render([count]);
     open("count");
-    flushSync(() => panel()!.querySelector<HTMLElement>("[aria-haspopup='dialog']")!.click());
-    clickOn(document.body, "Boolean");
+    chooseType("Boolean");
     expect(latest[0]).toMatchObject({ type: { alias: "Boolean" }, default: null });
     expect(container.textContent).toContain("Cleared the default of Count");
     clickOn(container, "Undo");
     expect(latest[0]).toEqual(count);
+  });
+
+  it("offers the cleared default for as long as the message shows, also after another choice", () => {
+    render([count]);
+    open("count");
+    chooseType("Boolean");
+    chooseType("String");
+    clickOn(container, "Undo");
+    expect(latest[0]).toEqual(count);
+  });
+
+  it("clears a default of a variable that is not added yet in the same way", () => {
+    render([]);
+    clickOn(container, "Add variable");
+    edit(field(container, "Default"), "hello");
+    chooseType("Int32");
+    expect(field(container, "Default").value).toBe("");
+    clickOn(container, "Undo");
+    expect(field(container, "Default").value).toBe("hello");
+  });
+
+  it("changes only the chosen one of two declarations with the same key", () => {
+    render([count, { ...title, referenceKey: "count" }]);
+    open("count#1");
+    edit(field(container, "Default"), "hello");
+    expect(latest).toEqual([count, { ...title, referenceKey: "count", default: { value: "hello", expressionType: "Literal" } }]);
   });
 
   it("chooses a type by keyboard", () => {
@@ -189,16 +243,32 @@ describe("editing", () => {
   });
 });
 
-describe("deleting", () => {
+describe("what uses a variable", () => {
   it("names the steps that still use the variable, and can undo it", async () => {
-    render([count, title], {}, scope({ findUses: async () => ["Write Line (Text)"] }));
+    render([count, title], {}, scope({ uses: uses([{ nodeId: "a", key: "Text" }], [{ nodeId: "b", key: "Script" }]) }));
     open("count");
-    await vi.waitFor(() => expect(panel()!.textContent).toContain("Used inWrite Line (Text)"));
+    await vi.waitFor(() => expect(panel()!.textContent).toContain("Used inTextScript"));
     clickOn(container, "Delete variable");
     expect(names()).toEqual(["Title"]);
-    await vi.waitFor(() => expect(container.querySelector("[role='status']")!.textContent).toContain("Deleted Count. Still used in: Write Line (Text)."));
+    await vi.waitFor(() => expect(container.querySelector("[role='status']")!.textContent).toContain("Deleted Count. Still used in: Text, Script."));
     clickOn(container, "Undo");
     expect(latest).toEqual([count, title]);
+  });
+
+  it("follows the steps while the variable is open", async () => {
+    render([count], {}, scope({ uses: uses([{ nodeId: "a", key: "Text" }]) }));
+    open("count");
+    expect(panel()!.textContent).toContain("Used inText");
+    flushSync(() => setScope(scope()));
+    await vi.waitFor(() => expect(panel()!.textContent).toContain("No step uses this variable yet."));
+  });
+
+  it("says when nobody checked the scripts", async () => {
+    render([count, title], {}, scope({ uses: uses([], null) }));
+    open("count");
+    await vi.waitFor(() => expect(panel()!.textContent).toContain("No input or output uses this variable.Scripts were not checked."));
+    clickOn(container, "Delete variable");
+    await vi.waitFor(() => expect(container.querySelector("[role='status']")!.textContent).toContain("Deleted Count. Scripts were not checked."));
   });
 });
 

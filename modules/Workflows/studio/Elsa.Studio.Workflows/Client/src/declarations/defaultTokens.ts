@@ -1,3 +1,5 @@
+import { numberTextError } from "../workflow-model/workflowProperties";
+
 // Defaults are kept as the text the author wrote: a number is never rewritten by parsing it.
 
 // True when `value` is empty or already fits the specialized editor's expected format. A stored default
@@ -33,7 +35,7 @@ export function collectionItemError(token: string, editor: string, alias: string
   let value: unknown;
   try { value = JSON.parse(token); } catch { return "Enter one valid JSON value."; }
   if (editor === "checkbox" && typeof value !== "boolean") return "Enter a JSON boolean (true or false).";
-  if (editor === "number" && typeof value !== "number") return "Enter a JSON number.";
+  if (editor === "number") return typeof value === "number" ? numberTextError(alias, token) ?? null : "Enter a JSON number.";
   // Null handling and custom type conversion remain the publisher's responsibility.
   if ((alias === "String" || editor === "date") && value !== null && typeof value !== "string") return "Enter a JSON string.";
   if (editor === "date" && typeof value === "string") {

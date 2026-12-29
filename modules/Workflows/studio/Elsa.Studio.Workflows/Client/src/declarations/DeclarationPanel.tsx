@@ -123,7 +123,7 @@ export function NewDeclarationForm({ noun, item, options, validateName, onChange
   item: Declaration;
   options: DeclarationOptions;
   validateName(name: string): string | undefined;
-  onChange(patch: Declaration): void;
+  onChange: ChangeDeclaration;
   onAdd(): void;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -134,11 +134,13 @@ export function NewDeclarationForm({ noun, item, options, validateName, onChange
     event.preventDefault();
     const problem = validateName(name.trim());
     setError(problem);
-    if (!problem) {
+    // The default shows its own problem.
+    const invalidDefault = problem ? null : form.current?.querySelector<HTMLElement>("[data-declaration-default] [aria-invalid='true']");
+    if (!problem && !invalidDefault) {
       onAdd();
       setAdded(name.trim());
     }
-    form.current?.querySelector("input")?.focus();
+    (invalidDefault ?? form.current?.querySelector("input"))?.focus();
   }}>
     <StudioField label="Name" error={error} errorRole="alert">
       <input value={name} autoComplete="off" spellCheck={false} onChange={event => { onChange({ name: event.target.value }); setError(undefined); }} />
@@ -146,7 +148,7 @@ export function NewDeclarationForm({ noun, item, options, validateName, onChange
     <DeclarationFields noun={noun} item={item} options={options} onChange={onChange} />
     <div className="wf-declaration-actions">
       <StudioButton type="submit" variant="primary">Add {noun}</StudioButton>
-      <span role="status" className="wf-muted">{added && !name ? `Added ${added}. Type the next name, or close.` : ""}</span>
+      <span role="status" className="wf-muted">{added && !name && !error ? `Added ${added}. Type the next name, or close.` : ""}</span>
     </div>
   </form>;
 }

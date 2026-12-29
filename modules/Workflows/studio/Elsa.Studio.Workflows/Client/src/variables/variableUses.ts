@@ -1,12 +1,14 @@
-import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { getChildSlots, type ActivityCatalogLookup } from "../workflow-model/workflowAdapter";
+import { useMemo } from "react";
+import type { StudioActivityInputDescriptor, StudioActivityOutputDescriptor, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
+import { findActivityNode, getChildSlots, type ActivityCatalogLookup } from "../workflow-model/workflowAdapter";
+import { resolveActivityLabel } from "../activities/activityPresentation";
 import { isPlainRecord } from "../workflow-model/workflowProperties";
-import type { ActivityNode, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
+import type { ActivityCatalogItem, ActivityNode, ActivityPresentationRecord, WorkflowDefinitionState } from "../workflow-model/workflowTypes";
 import { readVariableReference, WORKFLOW_SCOPE_ID } from "./scopedVariables";
 import { planVariableRename } from "./variableRenameApi";
 
 /** An activity's input or output that needs the variable. The key is empty for a place that is neither. */
-interface VariableUse {
+export interface VariableUse {
   nodeId: string;
   key: string;
 }
@@ -37,23 +39,58 @@ export function findVariableReferences(root: ActivityNode | null | undefined, sc
   return uses;
 }
 
-/** Everything known to need the variable: the bound inputs and outputs, and the scripts the server finds reading it. */
-export async function findVariableUses({ context, state, scopeId, referenceKey, name, catalog }: {
+/** The activity and its input or output as the author knows them. */
+export function labelActivityMember({ nodeId, key }: VariableUse, root: ActivityNode | null | undefined, presentation: ActivityPresentationRecord[] | undefined, catalog: Map<string, ActivityCatalogItem>) {
+  const node = findActivityNode(root, nodeId, catalog);
+  if (!node) return { activity: nodeId, input: key };
+  const item = catalog.get(node.activityVersionId);
+  const members = [...item?.inputs ?? [], ...item?.outputs ?? []] as (StudioActivityInputDescriptor | StudioActivityOutputDescriptor)[];
+  const member = members.find(candidate => candidate.name.toLowerCase() === key.toLowerCase());
+  return {
+    activity: resolveActivityLabel(presentation?.find(record => record.nodeId === nodeId), item, item?.activityTypeKey ?? node.activityVersionId),
+    input: member ? member.displayName || member.name : key
+  };
+}
+
+/** Finds what needs a variable, in the graph as it is now. */
+export interface VariableUses {
+  /** The inputs and outputs bound to the variable. */
+  bound(scopeId: string, referenceKey: string): VariableUse[];
+  /** The scripts that the server finds reading the variable. Null when it did not check them. */
+  scripts(scopeId: string, referenceKey: string, name: string): Promise<VariableUse[] | null>;
+  /** The uses as the author knows them. Activities with the same name are counted. */
+  describe(uses: VariableUse[]): string[];
+}
+
+/** A new object for every change of the graph, so that what it told before can be asked again. */
+export function useVariableUses({ context, state, presentation, catalog }: {
   context: StudioEndpointContext;
-  state: WorkflowDefinitionState;
-  scopeId: string;
-  referenceKey: string;
-  name: string;
-  catalog?: ActivityCatalogLookup;
-}): Promise<VariableUse[]> {
-  const uses = findVariableReferences(state.rootActivity, scopeId, referenceKey, catalog);
-  try {
-    // What a rename has to change is what reads the variable now. A script with a computed name only might read it.
-    const plan = await planVariableRename(context, state, scopeId, referenceKey, `${name}_`);
-    for (const { nodeId, inputKey } of [...plan?.edits ?? [], ...plan?.flags.filter(flag => flag.reason !== "ComputedRead" && flag.reason !== "Captured") ?? []])
-      if (!uses.some(use => use.nodeId === nodeId && use.key === inputKey)) uses.push({ nodeId, key: inputKey });
-  } catch {
-    // The bound inputs and outputs are known without the server.
-  }
-  return uses;
+  state: WorkflowDefinitionState | undefined;
+  presentation: ActivityPresentationRecord[] | undefined;
+  catalog: Map<string, ActivityCatalogItem>;
+}): VariableUses {
+  return useMemo(() => ({
+    bound: (scopeId, referenceKey) => findVariableReferences(state?.rootActivity, scopeId, referenceKey, catalog),
+    scripts: async (scopeId, referenceKey, name) => {
+      if (!state) return null;
+      try {
+        // What a rename has to change is what reads the variable now. A script with a computed name only might read it.
+        const plan = await planVariableRename(context, state, scopeId, referenceKey, `${name}_`);
+        return plan && [...plan.edits, ...plan.flags.filter(flag => flag.reason !== "ComputedRead" && flag.reason !== "Captured")]
+          .map(({ nodeId, inputKey }) => ({ nodeId, key: inputKey }));
+      } catch {
+        return null;
+      }
+    },
+    describe: uses => {
+      const distinct = new Map(uses.map(use => [`${use.nodeId}/${use.key}`, use]));
+      const counts = new Map<string, number>();
+      for (const use of distinct.values()) {
+        const { activity, input } = labelActivityMember(use, state?.rootActivity, presentation, catalog);
+        const label = input ? `${activity} (${input})` : activity;
+        counts.set(label, (counts.get(label) ?? 0) + 1);
+      }
+      return [...counts].map(([label, count]) => count === 1 ? label : `${label} ×${count}`);
+    }
+  }), [catalog, context, presentation, state]);
 }

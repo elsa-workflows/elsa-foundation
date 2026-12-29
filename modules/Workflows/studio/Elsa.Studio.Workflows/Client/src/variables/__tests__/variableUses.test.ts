@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityNode } from "../../workflow-model/workflowTypes";
-import { findVariableReferences } from "../variableUses";
+import type { ActivityCatalogItem, ActivityNode } from "../../workflow-model/workflowTypes";
+import { findVariableReferences, labelActivityMember } from "../variableUses";
 
 const node = (nodeId: string, more: Partial<ActivityNode> = {}): ActivityNode => ({ nodeId, activityVersionId: "v1", inputs: [], outputs: [], structure: null, ...more });
 const reference = { referenceKey: "count", declaringScopeId: "workflow" };
 const box = (nodeId: string, ...activities: ActivityNode[]) => node(nodeId, { structure: { kind: "Sequence", schemaVersion: "1", payload: { activities } } });
+
+const activity = (inputs: object[]) => ({ activityVersionId: "v1", activityTypeKey: "WriteLine", displayName: "Write Line", inputs, outputs: [] }) as unknown as ActivityCatalogItem;
+
+describe("naming what uses a variable", () => {
+  it("uses the name of the input, and falls back to the key", () => {
+    const catalog = new Map([["v1", activity([{ name: "text", displayName: "Text to write" }])]]);
+    expect(labelActivityMember({ nodeId: "a", key: "Text" }, node("a"), undefined, catalog)).toEqual({ activity: "Write Line", input: "Text to write" });
+    expect(labelActivityMember({ nodeId: "gone", key: "Text" }, node("a"), undefined, catalog)).toEqual({ activity: "gone", input: "Text" });
+  });
+});
 
 describe("finding what uses a variable", () => {
   it("finds inputs, captured outputs and engine steps at any depth, each in the activity that has it", () => {
