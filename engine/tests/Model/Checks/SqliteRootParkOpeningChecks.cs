@@ -29,7 +29,7 @@ internal static partial class SqliteHostLifetimeChecks
             var ingress = await SqliteEmbeddedHosting.OpenFoundationWithOperatorsAsync(file, ParkKind,
                 (_, _, kind) => kind == ActorCore.Kinds.Terminate, requests: requests, cancellationToken: token);
             await using var initialDb = OpenDb(file);
-            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(initialDb, token));
+            var cursor = (await StoreIssuer.ReadAsync(initialDb, token)).CreateReadCursor();
             var creator = await StartAsync("throw-at-start");
             var continuation = await StartAsync("running");
             var faultingOperator = await StartAsync("throw-at-terminate");

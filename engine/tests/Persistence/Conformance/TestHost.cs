@@ -97,7 +97,7 @@ internal sealed class TestHost(HostSide side) : IAsyncDisposable
     internal async Task<RootReads> OpenReadsAsync(int pageSize = 2) => new(Reads, Store, await OpenCursorAsync(), pageSize);
 
     private async Task<Durable.FoundationReadCursor> OpenCursorAsync() =>
-        Durable.FoundationReadCursor.For(await Store.RunAsync((transaction, token) => transaction.ReadIssuerAsync(token), default, readOnly: true));
+        (await Store.RunAsync((transaction, token) => transaction.ReadIssuerAsync(token), default, readOnly: true)).CreateReadCursor();
 
     internal async Task<ScheduleControlResult> ControlAsync(string key, long revision, bool set = true) =>
         await new RootSchedules(Store, HostSide.Schedule).ApplyScheduleControlAsync(ContractScopes.Bind(Tenant), "d", key, revision,

@@ -36,7 +36,7 @@ internal static partial class SqliteHostLifetimeChecks
             var sibling = (await ingress.SendAsync(scope, start, "sibling", ActorCore.Kinds.Start, cancellationToken: token)).Actor!.Value;
             var target = new ActorCore.Target.Ref(actor);
             await using var db = OpenDb(file);
-            var cursor = FoundationReadCursor.For(await StoreIssuer.ReadAsync(db, token));
+            var cursor = (await StoreIssuer.ReadAsync(db, token)).CreateReadCursor();
             var probe = new ParkOpeningActor();
             var raw = new EfStore(() => OpenDb(file));
             ActorCore.ActorView park;

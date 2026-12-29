@@ -16,5 +16,5 @@ internal sealed partial class RootAdmission
 
     /// <summary>What seals the selections and the pages that readers of the store get.</summary>
     internal Task<FoundationReadCursor> OpenJournalCursorAsync(CancellationToken token) =>
-        Store.RunAsync((store, _) => Task.FromResult(FoundationReadCursor.For(store.Issuer)), token, readOnly: true);
+        Store.RunAsync((store, _) => Task.FromResult(store.Issuer.CreateReadCursor()), token, readOnly: true);
 }

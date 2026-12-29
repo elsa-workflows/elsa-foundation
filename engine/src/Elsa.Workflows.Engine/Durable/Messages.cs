@@ -55,9 +55,10 @@ public readonly record struct InboxKey(string Id, long Scope = 0, string? Match 
     internal static InboxKey Ticket(string actor, string key, long creation, long generation)
     {
         if (generation < 0 || generation > 0 && creation <= 0) throw new ArgumentOutOfRangeException(nameof(generation));
-        var id = Worker.TicketId(actor, key, creation);
+        var origin = CreationProtocol.Origin(actor, creation);
+        var id = creation > 0 ? FormattableString.Invariant($"{origin}!{key.Length}_{key}") : $"{actor}!{key}";
         if (generation > 0) id += FormattableString.Invariant($"#g{generation}");
-        return new(id, (long)CreationProtocol.Origin(actor, creation).Length + 1);
+        return new(id, (long)origin.Length + 1);
     }
 
     internal static InboxKey JobResult(string actor, string key, long creation, long generation = 0)

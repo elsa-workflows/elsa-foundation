@@ -72,7 +72,7 @@ internal sealed class OperatorAdmission(IDeliveryStore store, TimeSpan deduplica
         FoundationParkMark? parked = null;
         if (command.Selection is not null)
         {
-            var cursor = FoundationReadCursor.For(await transaction.ReadIssuerAsync(token));
+            var cursor = (await transaction.ReadIssuerAsync(token)).CreateReadCursor();
             if (!TryOpenSelection(cursor, command, out ended, out parked)) return stale;
         }
         if (await transaction.FindRootAsync(command.Tenant, command.Reference, exclusive: command.Reply is not null && attempt?.IsBusy != true, token)

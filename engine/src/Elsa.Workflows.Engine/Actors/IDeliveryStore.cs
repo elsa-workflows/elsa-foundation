@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using Elsa.Workflows.Engine.Durable;
+
 namespace Elsa.Workflows.Engine.Actors;
 
 /// <summary>
@@ -46,4 +49,8 @@ internal interface IStoreHeadTransaction
 }
 
 /// <summary>The secret and the partition count from which a store derives the references of its generated roots and the selections of its operators.</summary>
-internal sealed record RootIssuer(byte[] Key, int PartitionCount);
+internal sealed record RootIssuer(byte[] Key, int PartitionCount)
+{
+    /// <summary>Every host of this store can open the same selections and pages.</summary>
+    internal FoundationReadCursor CreateReadCursor() => new(HMACSHA256.HashData(Key, "elsa-preview/journal-cursor/1"u8));
+}
