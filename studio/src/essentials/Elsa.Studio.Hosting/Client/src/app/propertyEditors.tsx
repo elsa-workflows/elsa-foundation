@@ -192,15 +192,30 @@ function SinglelineEditor({ descriptor, value, disabled, onChange }: StudioActiv
   const enumHint = isEnumDescriptor(descriptor) && !hasOptionSource(descriptor)
     ? `Enter a valid ${formatSimpleTypeName(descriptor.typeName)} value (enum member name).`
     : undefined;
+  const text = value == null ? "" : String(value);
+  // Long text wraps, but takes no line breaks: a path or an identifier with one would fail only when the workflow runs.
   return (
-    <StudioField label={accessibleName(descriptor)}><input
-      type="text"
+    <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text"
+      rows={1}
       aria-label={accessibleName(descriptor)}
       title={enumHint}
-      value={value == null ? "" : String(value)}
+      value={text}
       disabled={disabled}
       placeholder={stringValue(descriptor.defaultValue) || (enumHint ? formatSimpleTypeName(descriptor.typeName) : "")}
-      onChange={event => onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      onPaste={event => {
+        const pasted = event.clipboardData.getData("text/plain");
+        if (text.includes("\n") || !/[\r\n]/.test(pasted)) return;
+        // Inserted by the browser, unlike a corrected value, so that the caret stays and Undo works.
+        // It waits for this event to end, because React then puts the old value back, which clears the undo history.
+        event.preventDefault();
+        queueMicrotask(() => document.execCommand("insertText", false, pasted.replace(/[\r\n]+$/, "").replace(/\r\n?|\n/g, " ")));
+      }}
+      // Dropped text can still hold line breaks. Text that already has them, from code or a file, keeps them.
+      onChange={event => onChange(text.includes("\n") ? event.target.value : event.target.value.replace(/\n/g, " "))}
     /></StudioField>
   );
 }
@@ -299,6 +314,7 @@ function PasswordField({ descriptor, value, disabled, onChange }: StudioActivity
 function MultilineEditor({ descriptor, value, disabled, onChange }: StudioActivityPropertyEditorProps) {
   return (
     <StudioField label={accessibleName(descriptor)}><textarea
+      className="studio-growing-text studio-growing-text--multiline"
       aria-label={accessibleName(descriptor)}
       value={value == null ? "" : String(value)}
       disabled={disabled}

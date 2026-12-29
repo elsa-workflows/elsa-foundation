@@ -25,6 +25,7 @@ public string? Field { get; set; }
 
 - `ActivityInputUIHints.Dropdown` → `"dropdown"`
 - `ActivityInputUIHints.CheckList` → `"checklist"`
+- `ActivityInputUIHints.MultiLine` → `"multiline"`: text that can hold line breaks, such as a message. Studio wraps other text too, but takes no line breaks in it.
 
 Unknown hints remain legal so Studio plugins can claim them.
 

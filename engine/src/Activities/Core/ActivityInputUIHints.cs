@@ -5,4 +5,5 @@ public static class ActivityInputUIHints
 {
     public const string Dropdown = "dropdown";
     public const string CheckList = "checklist";
+    public const string MultiLine = "multiline";
 }

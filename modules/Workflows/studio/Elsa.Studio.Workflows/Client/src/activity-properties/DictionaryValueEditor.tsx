@@ -539,7 +539,7 @@ function DictionaryRowEditor({
               onKeyDown={event => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
+                event.currentTarget.closest("[role='row']")?.querySelector<HTMLElement>(".wf-dictionary-cell.value input, .wf-dictionary-cell.value textarea, .wf-dictionary-cell.value select, .wf-dictionary-cell.value button")?.focus();
               }}
             />
           </StudioField>
@@ -549,7 +549,11 @@ function DictionaryRowEditor({
         role="cell"
         className="wf-dictionary-cell value"
         onKeyDown={event => {
-          if (event.key !== "Enter" || event.defaultPrevented || !(event.target instanceof HTMLInputElement)) return;
+          if (event.key !== "Enter") return;
+          // Single-line text is a text area that refuses Enter; one that takes it gets a new line.
+          const advances = event.target instanceof HTMLTextAreaElement ? event.defaultPrevented
+            : event.target instanceof HTMLInputElement && !event.defaultPrevented;
+          if (!advances) return;
           event.preventDefault();
           onAdvance();
         }}

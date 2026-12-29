@@ -501,7 +501,13 @@ export async function nativeDashboardsJourney(page: Page, info: TestInfo, captur
       expect((await backend.api<{ items: unknown[] }>(`/_elsa/studio/dashboards/${dashboardCopy.id}/audience`)).items).toEqual([]);
       await expectResourceLocation("dashboards", dashboardCopy.id); await capture(page, info, "dashboard-copy");
       await page.goto("/dashboards");
+      // The list searches shortly after typing. A deletion that starts before that is dropped, because the list then changed.
+      const copySearch = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/_elsa/studio/dashboards" && url.searchParams.get("search") === dashboardCopy.name;
+      });
       await page.getByRole("searchbox", { name: "Search dashboards", exact: true }).fill(dashboardCopy.name);
+      expect((await copySearch).ok()).toBe(true);
       await expect(page.getByRole("link", { name: dashboardCopy.name, exact: true })).toBeVisible();
       const rowActions = page.getByRole("button", { name: `Actions for ${dashboardCopy.name}`, exact: true });
       const deleteCopy = page.getByRole("menuitem", { name: "Delete", exact: true });

@@ -306,7 +306,7 @@ function browserGraphAuthoringDraft(): ActivityDefinitionDraftView {
 
 const expressionDescriptors: StudioExpressionDescriptor[] = [
   { type: "Input", displayName: "Input", editingMode: "reference" },
-  { type: "JavaScript", displayName: "JavaScript", editingMode: "text" },
+  { type: "JavaScript", displayName: "JavaScript", shortName: "JS", editingMode: "text" },
   { type: "Liquid", displayName: "Liquid", editingMode: "text" },
   { type: "Literal", displayName: "Literal", editingMode: "literal" },
   { type: "Object", displayName: "Object", editingMode: "structured" },

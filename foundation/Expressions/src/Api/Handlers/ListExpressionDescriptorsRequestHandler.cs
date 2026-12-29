@@ -23,8 +23,9 @@ internal sealed class ListExpressionDescriptorsRequestHandler(IExpressionDescrip
             .Concat(registry.ListAll().Select(descriptor => new ExpressionDescriptorView(
                 descriptor.TypeName,
                 descriptor.DisplayName,
-                Description: ReadDescription(descriptor),
-                ToView(descriptor.EditingMode))))
+                ReadText(descriptor, "Description"),
+                ToView(descriptor.EditingMode),
+                ReadText(descriptor, "ShortName"))))
             .DistinctBy(descriptor => descriptor.Type, StringComparer.Ordinal)
             .OrderBy(descriptor => descriptor.DisplayName, StringComparer.Ordinal)
             .ThenBy(descriptor => descriptor.Type, StringComparer.Ordinal)
@@ -32,8 +33,8 @@ internal sealed class ListExpressionDescriptorsRequestHandler(IExpressionDescrip
         return Task.FromResult(new ExpressionDescriptorsResponse(descriptors));
     }
 
-    private static string? ReadDescription(IExpressionDescriptor descriptor) =>
-        descriptor.Properties.TryGetValue("Description", out var description) ? description as string : null;
+    private static string? ReadText(IExpressionDescriptor descriptor, string property) =>
+        descriptor.Properties.TryGetValue(property, out var value) ? value as string : null;
 
     private static ExpressionEditingModeView ToView(ExpressionEditingMode mode) => mode switch
     {
