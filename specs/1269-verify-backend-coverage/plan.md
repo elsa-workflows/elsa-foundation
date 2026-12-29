@@ -12,6 +12,10 @@ Consume the layout and embedding checks without reimplementing their policies. I
 
 Prove the report with a small two-revision fixture. Run one real full inventory as a diagnostic after integration. Existing production findings flow to the delivery program. A functioning checker can be verified while its production report still contains open work. Never relabel that report clean.
 
+For removed tests, compare old and new test identities before evaluating evidence. Reconcile simple moves first. Accept a group only if its list covers the removals and its proof covers every distinct failure mode. Report an uncovered removal or provider case by name. Do not generate individual forms for retained tests.
+
+The full inventory and its production evidence can finish after the Secrets reference. The initiative’s checks still follow the agreed branch and landing process. No new prerequisite is imposed on the reference module.
+
 ## Technical Context
 
 Use Python 3.14 and the repository’s existing checks and test results. Read Git trees for the requested revisions. Keep generated evidence outside the tracked source tree. No service, database, new package or permanent manually maintained project list.

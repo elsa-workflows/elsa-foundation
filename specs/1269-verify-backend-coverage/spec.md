@@ -30,7 +30,7 @@
 **Acceptance Scenarios**
 
 1. A move maps old to new once. A missing project without evidence cannot silently reduce scope. A newly added project appears automatically.
-2. A removed test needs a surviving proof covering the same risk or explicit retirement of the behavior. Distinct inputs, isolation or provider failure modes stay visible even when bodies match.
+2. One retirement record can cover all removed tests of the same behavior if it lists the tests and shows surviving coverage for each distinct risk or the explicit retirement decision. Retained tests need no individual justification. Distinct inputs, isolation or provider failure modes stay visible even when bodies match.
 
 ### User Story 3 - Judge readiness from evidence (Priority: P3)
 
@@ -54,7 +54,7 @@ Exercise a rename with a changed namespace, a split project, excluded generated 
 - **FR-001** Enumerate tracked projects and relevant non-project sources from the reviewed revision. Cover Foundation, engine, modules, hosts, shared tests, tooling and samples. Inventory affected Studio and other consumers and explain every exclusion.
 - **FR-002** Use the same rule definitions in change and full modes. Record the base and head, scope, input identity, examined paths and failures. Give deterministic ordering and distinguish a clean outcome from missing evidence.
 - **FR-003** Reconcile additions, splits, moves, removals and retained exceptions against the prior inventory. Detect stale justifications and missing mappings without suppressing new findings.
-- **FR-004** Record the behavior, distinguishing inputs, assertions and provider risks for any test removed. Link the surviving proof or the decision retiring that behavior. Duplicate source text alone is insufficient.
+- **FR-004** Account for every removed test. Group removals by behavior, listing the covered tests, distinguishing inputs, assertions, provider risks and surviving proof or retirement decision. A retained test requires no record. Duplicate source text alone is insufficient.
 - **FR-005** Report findings with owner, disposition and revision-specific proof. Require explicit evidence for affected dependencies, stored contracts, execution, performance, providers, generated clients and composed Studio journeys. Record why a check is inapplicable.
 - **FR-006** Publish a short contributor walkthrough showing both modes, failure recovery, correction and recheck. Keep release authority and the existing schema, public API and runtime controls unchanged.
 
@@ -63,11 +63,13 @@ Exercise a rename with a changed namespace, a split project, excluded generated 
 ### Measurable Outcomes
 
 - **SC-001** The seeded change lists one new problem and the full review lists both. Repeated runs with identical inputs produce the same findings in the same order.
-- **SC-002** Every tracked project and removed test in the scenario is accounted for. Removing any one required proof prevents a clean result.
+- **SC-002** Every tracked project and removed test is accounted for. One complete record covers multiple removals of the same behavior. Omitting a test or distinct risk prevents a clean result. A retained test requires no record.
 - **SC-003** A contributor can follow the walkthrough from a finding to its proof and reproduce the outcome without a private inventory or a running release environment.
 
 ## Assumptions
 
 D-3 and D-4, ADRs 0103 and 0106, the layout and embedding checks and their agreed outputs. Recheck the design if either producer changes. The independent stored-contract check supplies evidence to reference, not a second implementation.
+
+The inventory is required for whole-backend sign-off. Secrets can proceed when the layout and embedding checks, headless Identity and the independent stored-contract check are integrated. Inventory work may run alongside Secrets. Completing this report is not a Secrets acceptance criterion.
 
 Scope covers verification and guidance. The real backend rollout, production Secrets sign-off, Studio changes, final API baselines, candidate and endurance qualification stay with their respective delivery owners.

@@ -19,10 +19,10 @@
 
 ## Phase 4: User Story 2 - Account for moves and removals
 
-- [ ] T005 [US2] Test a move, split, removal, changed provider, retired behavior and missing proof in `tools/ci/test_backend_coverage.py` (FR-003–004).
-- [ ] T006 [US2] Reconcile predecessors and surviving test evidence in `tools/ci/backend_coverage.py`. Never infer test equivalence from matching source.
+- [ ] T005 [US2] Test a move, split, removal, changed provider, grouped removals, retained tests, retired behavior and missing proof in `tools/ci/test_backend_coverage.py` (FR-003–004).
+- [ ] T006 [US2] Reconcile predecessors and grouped removal evidence by behavior, list uncovered cases and exempt retained tests from individual records in `tools/ci/backend_coverage.py`. Never infer test equivalence from matching source.
 
-**Independent check** Move one project, remove another and compare two tests with identical bodies but different inputs. Every tracked project and removed test in the scenario is accounted for. Removing any one required proof prevents a clean result.
+**Independent check** Move one project, remove another and compare two tests with identical bodies but different inputs. Verify two removals with one record. Drop one listed case or provider risk and require failure. Keep another test without a record.
 
 ## Phase 5: User Story 3 - Judge readiness from evidence
 
