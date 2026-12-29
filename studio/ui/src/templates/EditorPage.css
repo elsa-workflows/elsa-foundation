@@ -92,14 +92,15 @@
 @media (width <= 740px) {
   .studio-editor-header, .studio-editor-header:has(> .studio-editor-tools) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    > :is(.studio-editor-state, .studio-editor-save) { grid-column: auto; }
+    /* The state takes the room that the save status leaves below the buttons. */
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    > .studio-page-actions { grid-column: 2 / 4; justify-self: end; }
+    > .studio-editor-state { grid-column: 1 / 3; order: 1; }
+    > .studio-editor-save { grid-column: 3; order: 1; }
+    > .studio-editor-tools { grid-column: 1 / -1; order: 2; justify-self: end; }
   }
-  .studio-editor-header > :is(.studio-breadcrumbs, .studio-editor-tools) { grid-column: 1 / -1; }
+  .studio-editor-header > .studio-breadcrumbs { grid-column: 1 / -1; }
   .studio-editor-header > .studio-breadcrumbs > ol::after { content: none; }
-  .studio-editor-header > .studio-page-actions { justify-self: end; }
-  .studio-editor-header > :is(.studio-editor-state, .studio-editor-save) { order: 1; }
-  .studio-editor-header > .studio-editor-tools { order: 2; justify-self: end; }
 }
 
 .studio-editor-body > .studio-tabs {

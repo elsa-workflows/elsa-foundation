@@ -800,7 +800,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   }]);
 
   const header = page.locator(".studio-editor-header");
-  const live = header.locator(".studio-editor-state");
+  const live = header.locator(".studio-editor-live");
   await expect(header.getByText("Draft", { exact: true })).toBeVisible({ timeout: 30_000 });
   await reviewPublication(page);
   const review = page.getByRole("dialog", { name: "Publish workflow", exact: true });
