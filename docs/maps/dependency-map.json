@@ -7047,6 +7047,11 @@
       "edges": [
         {
           "type": "internal",
+          "id": "Elsa.Workflows.Engine.Hosting",
+          "path": "engine/src/Hosting/Elsa.Workflows.Engine.Hosting.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore",
           "path": "engine/src/Persistence/Schema/EntityFrameworkCore/Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.csproj"
         },
@@ -7082,6 +7087,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Expressions",
+          "path": "foundation/Expressions/src/Elsa.Expressions/Elsa.Expressions.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Modularity.EntityFrameworkCore",
           "path": "foundation/Modularity/src/EntityFrameworkCore/Elsa.Modularity.EntityFrameworkCore.csproj"
         },
@@ -7094,6 +7104,11 @@
           "type": "internal",
           "id": "Elsa.Studio.Preferences.Persistence.EntityFrameworkCore",
           "path": "foundation/Preferences/src/Persistence/EntityFrameworkCore/Elsa.Studio.Preferences.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Serialization.SystemText",
+          "path": "foundation/Serialization/src/SystemText/Elsa.Serialization.SystemText.csproj"
         },
         {
           "type": "internal",
@@ -7122,6 +7137,11 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Connections",
+          "path": "modules/Connections/src/Elsa.Connections/Elsa.Connections.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore",
           "path": "modules/Dashboard/src/Persistence/EntityFrameworkCore/Elsa.Studio.Dashboard.Persistence.EntityFrameworkCore.csproj"
         },
@@ -7144,6 +7164,11 @@
           "type": "internal",
           "id": "Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore",
           "path": "modules/Elsa3/src/Activities/Design/Import/Persistence/EntityFrameworkCore/Elsa3.Activities.Design.Import.Persistence.EntityFrameworkCore.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Activities.Http",
+          "path": "modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj"
         },
         {
           "type": "internal",
@@ -14591,8 +14616,23 @@
         },
         {
           "type": "internal",
+          "id": "Elsa.Decisions.Workflows",
+          "path": "modules/Decisions/src/Workflows/Elsa.Decisions.Workflows.csproj"
+        },
+        {
+          "type": "internal",
           "id": "Elsa.Activities.Http",
           "path": "modules/Http/src/Elsa.Activities.Http/Elsa.Activities.Http.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Microsoft365",
+          "path": "modules/Integrations/src/Connectors/Microsoft365/Elsa.Integrations.Connectors.Microsoft365.csproj"
+        },
+        {
+          "type": "internal",
+          "id": "Elsa.Integrations.Connectors.Slack",
+          "path": "modules/Integrations/src/Connectors/Slack/Elsa.Integrations.Connectors.Slack.csproj"
         },
         {
           "type": "internal",
