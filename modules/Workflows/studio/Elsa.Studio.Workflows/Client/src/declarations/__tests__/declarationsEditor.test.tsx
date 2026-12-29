@@ -209,6 +209,17 @@ describe("editing", () => {
     expect(container.textContent).not.toContain("Cleared the default");
   });
 
+  it("doesn't offer the cleared default of a new variable once its form is closed", () => {
+    render([]);
+    clickOn(container, "Add variable");
+    edit(field(container, "Name"), "First");
+    edit(field(container, "Default"), "hello");
+    chooseType("Int32");
+    expect(container.textContent).toContain("Cleared the default");
+    clickOn(container, "Close");
+    expect(container.textContent).not.toContain("Cleared the default");
+  });
+
   it("changes only the chosen one of two declarations with the same key", () => {
     render([count, { ...title, referenceKey: "count" }]);
     open("count#1");

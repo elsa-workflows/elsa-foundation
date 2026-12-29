@@ -65,6 +65,15 @@ describe("finding what uses a variable", () => {
     expect(await result.scripts("workflow", "count", "Count")).toEqual([]);
   });
 
+  it.each([
+    ["variables.Total + 1", true], ['variables["Total"]', true], ["{{ Variables.Total }}", true],
+    ["variables.TotalTax", false], ["inputs.Total", false]
+  ])("tells whether the script %s of an output value reads the variable", async (script, reads) => {
+    vi.mocked(planVariableRename).mockResolvedValueOnce({ oldName: "", newName: "", edits: [], flags: [] });
+    const { result } = renderUses({ results: [{ name: "Amount", value: { syntax: "JavaScript", value: script } }] });
+    expect(await result.scripts("workflow", "total", "Total")).toEqual(reads ? [{ nodeId: "", key: "Amount" }] : []);
+  });
+
   it("counts activities with the same name once each", () => {
     const { result } = renderUses({});
     expect(result.describe([{ nodeId: "a", key: "Text" }, { nodeId: "a", key: "Text" }, { nodeId: "b", key: "Text" }])).toEqual(["Write Line (Text) ×2"]);

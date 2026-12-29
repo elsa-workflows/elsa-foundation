@@ -85,8 +85,8 @@ export function DeclarationsEditor({ noun, items, options, description, readOnly
   const validateName = (name: string, own?: Declaration) => !name ? "Enter a name."
     : items.some(item => item !== own && readName(item).toLowerCase() === name.toLowerCase()) ? `There is already ${nounText[noun].a} with this name.` : undefined;
 
-  // Once the change is undone in another way, or a new default is given, there is nothing left to bring back.
-  const cleared = reversible?.kind !== "default-cleared" ? undefined : reversible.id === "new" ? draft : items[ids.indexOf(reversible.id)];
+  // Once the change is undone in another way, a new default is given or the new declaration is put away, there is nothing left to bring back.
+  const cleared = reversible?.kind !== "default-cleared" ? undefined : reversible.id === "new" ? (open === "new" ? draft : null) : items[ids.indexOf(reversible.id)];
   const isSettled = reversible !== null && (reversible.kind === "removed" ? countKey(items, readKey(reversible.item)) >= reversible.copies
     : !cleared || (noun === "input" ? cleared.defaultValue !== undefined : cleared.default != null));
   useEffect(() => { if (isSettled) setReversible(null); }, [isSettled]);

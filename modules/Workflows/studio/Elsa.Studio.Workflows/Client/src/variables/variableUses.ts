@@ -23,6 +23,15 @@ function refersToVariable(value: unknown, scopeId: string, referenceKey: string,
     || Object.values(value).some(item => refersToVariable(item, scopeId, referenceKey, outside));
 }
 
+/** Whether a script in the value reads the variable by its name, as in `variables.Total` or `variables["Total"]`. */
+function readsVariable(value: unknown, name: string): boolean {
+  if (typeof value === "string") {
+    const literal = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\bvariables\\s*(?:\\??\\.\\s*${literal}(?![\\w$])|(?:\\?\\.)?\\[\\s*(["'\`])${literal}\\1)`, "i").test(value);
+  }
+  return value !== null && typeof value === "object" && Object.values(value).some(item => readsVariable(item, name));
+}
+
 /** The inputs and outputs bound to the variable by its key. Scripts name a variable instead, so they are not here. */
 export function findVariableReferences(root: ActivityNode | null | undefined, scopeId: string, referenceKey: string, catalog?: ActivityCatalogLookup): VariableUse[] {
   const uses: VariableUse[] = [];
@@ -85,8 +94,12 @@ export function useVariableUses({ context, state, presentation, catalog, results
       try {
         // What a rename has to change is what reads the variable now. A script with a computed name only might read it.
         const plan = await planVariableRename(context, state, scopeId, referenceKey, `${name}_`);
-        return plan && [...plan.edits, ...plan.flags.filter(flag => flag.reason !== "ComputedRead" && flag.reason !== "Captured")]
-          .map(({ nodeId, inputKey }) => ({ nodeId, key: inputKey }));
+        return plan && [
+          ...[...plan.edits, ...plan.flags.filter(flag => flag.reason !== "ComputedRead" && flag.reason !== "Captured")]
+            .map(({ nodeId, inputKey }) => ({ nodeId, key: inputKey })),
+          // The server looks at the activities only.
+          ...(results ?? []).filter(result => readsVariable(result.value, name)).map(result => ({ nodeId: "", key: result.name }))
+        ];
       } catch {
         return null;
       }
