@@ -323,14 +323,14 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
     maxHeight={420}
     keepAnchorVisible
     keepHeight
-    beside={propertyRowOf}
+    beside={panelOf}
     onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
   >{panel}</AnchoredPopover> : panel;
 }
 
 /** The fields stay in view beside the data that is chosen for them. */
-function propertyRowOf(anchor: HTMLElement) {
-  return anchor.closest(".wf-property-row");
+function panelOf(anchor: HTMLElement) {
+  return anchor.closest("[data-studio-side-panel]") ?? anchor.closest(".wf-property-row");
 }
 
 const typingPause = 400;
