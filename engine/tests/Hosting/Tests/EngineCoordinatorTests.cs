@@ -239,25 +239,6 @@ public sealed class EngineCoordinatorTests
         public ValueTask ApplyAsync(RuntimeEventPublication publication, CancellationToken cancellationToken) => throw new TimeoutException();
     }
 
-    private sealed class AdoptingScheduleSwitch(InMemoryWorkflowTriggerBindingStore bindings) : IWorkflowActivationSwitch, IWorkflowScheduleAdoption
-    {
-        public ValueTask<WorkflowActivationTransition> TryActivateAsync(WorkflowActivationSlotRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryRevertAsync(WorkflowActivationRevert revert, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<WorkflowActivationTransition> TryDeactivateAsync(WorkflowDeactivationSlotRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public ValueTask<bool> TryDiscardAsync(string activationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public async ValueTask<bool> TryAdoptSchedulesAsync(WorkflowActivationSlot slot, WorkflowExecutableSourceReference source,
-            IReadOnlyCollection<WorkflowTriggerBinding> claims, CancellationToken cancellationToken = default)
-        {
-            var claim = Assert.Single(claims);
-            Assert.Equal((slot.ActiveActivationId, slot.SlotId, source.ArtifactId, "tick"),
-                (claim.ActivationId, claim.SlotId, claim.ArtifactId, claim.ExecutableNodeId));
-            await bindings.DeleteByActivationAsync(slot.ActiveActivationId!, cancellationToken);
-            await bindings.PrepareActivationAsync(slot.ActiveActivationId!, claims, cancellationToken);
-            await bindings.ActivateAsync(slot.ActiveActivationId!, null, cancellationToken);
-            return true;
-        }
-    }
-
     /// <summary>One host's stores, and a coordinator over them; <see cref="Restart"/> keeps the stores and starts a new host.</summary>
     private sealed class Host : IDisposable
     {
@@ -888,21 +869,6 @@ public sealed class EngineCoordinatorTests
         Assert.True((await host.ActivateAsync(later, "ship-3", coordinator: peer)).Succeeded);
         Assert.Equal("ship@3", serving.HttpStart("POST", "ship")!.Value.Slot.Workflow.Id);
         Assert.Null(serving.HttpStart("POST", "orders"));
-    }
-
-    [Fact]
-    public async Task Startup_adopts_a_published_schedule_before_serving_its_existing_slot()
-    {
-        using var host = new Host();
-        var previous = await ActivateWithoutClaimsAsync(host, Ticks("ticks@1"), "legacy-ticks");
-
-        var coordinator = host.NewCoordinator(new AdoptingScheduleSwitch(host.Bindings));
-        var restored = Assert.Single(await coordinator.ServeActiveSlotsAsync());
-
-        Assert.True(restored.Succeeded);
-        Assert.Equal(previous, restored.Slot);
-        Assert.Equal("ticks@1", Assert.Single(host.Serving.Schedules.All).Workflow);
-        Assert.True(Assert.Single(await host.Bindings.ListAllByActivationAsync("legacy-ticks")).IsActive);
     }
 
     [Fact]

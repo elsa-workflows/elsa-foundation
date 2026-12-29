@@ -30,7 +30,7 @@ namespace Elsa.Workflows.Runtime.Persistence.EntityFrameworkCore.Stores;
 /// <c>AddRuntimeEntityFrameworkCore</c> registers together, and refuses any other: nothing else could commit with them.
 /// </para>
 /// </remarks>
-public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwitch, IWorkflowScheduleAdoption
+public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwitch
 {
     private readonly RuntimeDbContext _context;
     private readonly IPersistenceAccessContextAccessor _accessContextAccessor;
@@ -200,12 +200,6 @@ public sealed partial class EfWorkflowActivationSwitch : IWorkflowActivationSwit
             },
             cancellationToken);
     }
-
-    /// <summary>The activation's projection state in each store, read in the transaction.</summary>
-    private async ValueTask<WorkflowActivationProjectionState[]> StageStatesAsync(string scope, string activationId, CancellationToken cancellationToken) =>
-        _schedules is null
-            ? [await _bindings.StageStateAsync(scope, activationId, cancellationToken)]
-            : [await _bindings.StageStateAsync(scope, activationId, cancellationToken), await _schedules.StageStateAsync(scope, activationId, cancellationToken)];
 
     /// <summary>Stages a projection switch in both stores; whether a state moved while it was read.</summary>
     private async ValueTask<bool> StageSwitchAsync(string scope, string activationId, string? replacedActivationId, bool deleteReplaced, CancellationToken cancellationToken) =>

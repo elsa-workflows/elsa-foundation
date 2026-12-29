@@ -173,32 +173,6 @@ public sealed class EfWorkflowTriggerBindingStore(
         return ProjectionStaging.Staged;
     }
 
-    internal async ValueTask StageBindingAdoptionAsync(string scope, string activationId, string stimulusType,
-        IReadOnlyCollection<WorkflowTriggerBinding> claims, CancellationToken token)
-    {
-        ValidateActivation(activationId, claims);
-        var state = await context.WorkflowTriggerBindingProjectionStates.SingleAsync(x => x.Id == ProjectionId(scope, activationId), token);
-        var rows = await RowsForActivation(scope, activationId, token);
-        EnsureProjection(state, rows, scope, activationId);
-        if (!state.IsActive) throw ProjectionMismatch(activationId);
-
-        var current = rows.Select(row => Read(row, scope)).ToArray();
-        var missing = claims.ToDictionary(binding => binding.TriggerBindingId, StringComparer.Ordinal);
-        foreach (var existing in current.Where(binding => binding.StimulusType == stimulusType))
-            if (!missing.Remove(existing.TriggerBindingId, out var expected) ||
-                RuntimeArtifactJson.Serialize(existing) != RuntimeArtifactJson.Serialize(expected with { IsActive = true }))
-                throw new InvalidDataException("The existing Engine trigger bindings differ from the selected publication.");
-
-        if (missing.Count == 0) return;
-        foreach (var claim in missing.Values)
-            context.WorkflowTriggerBindings.Add(ToEntity(claim with { IsActive = true }, scope, Id(scope, claim.TriggerBindingId), 1));
-        state.BindingCount = checked(current.Length + missing.Count);
-        state.ProjectionFingerprint = Fingerprint(current.Concat(missing.Values));
-        state.ContentJson = state.ProjectionFingerprint;
-        state.SchemaVersion = RuntimeSchemaWriteVersion.TriggerBinding(context, state.SchemaVersion);
-        state.Revision = checked(state.Revision + 1);
-    }
-
     /// <summary>
     /// Stages the deletion of an activation's projection in the caller's transaction (#2230). Unlike
     /// <see cref="DeleteByActivationAsync"/>, it reads the state before the rows and again after them, so a switch committed
@@ -225,12 +199,6 @@ public sealed class EfWorkflowTriggerBindingStore(
         context.WorkflowTriggerBindings.RemoveRange(rows);
         return state is null && rows.Length == 0 ? ProjectionStaging.Unchanged : ProjectionStaging.Staged;
     }
-
-    /// <summary>Where the activation's projection stands, read in the caller's transaction (#2230).</summary>
-    internal async ValueTask<WorkflowActivationProjectionState> StageStateAsync(string scope, string activationId, CancellationToken cancellationToken) =>
-        await context.WorkflowTriggerBindingProjectionStates.SingleOrDefaultAsync(x => x.Id == ProjectionId(scope, activationId), cancellationToken) is { } state
-            ? ActivationProjectionStateLifecycle.Read(state.IsActive, state.Revision)
-            : WorkflowActivationProjectionState.Missing;
 
     /// <summary>The context every staged change writes through; a switch commits only stores that share it.</summary>
     internal RuntimeDbContext Context => context;
