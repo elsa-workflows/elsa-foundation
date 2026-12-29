@@ -3394,7 +3394,7 @@ function chooseFromMenu(container: HTMLElement, label: string) {
 }
 
 function saveState(container: HTMLElement) {
-  return container.querySelector<HTMLElement>(".studio-editor-state [data-state]")?.dataset.state;
+  return container.querySelector<HTMLElement>(".studio-editor-save")?.dataset.state;
 }
 
 async function waitForSaved(container: HTMLElement) {
