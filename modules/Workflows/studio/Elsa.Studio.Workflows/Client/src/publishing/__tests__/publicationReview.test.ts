@@ -30,11 +30,10 @@ describe("publication review model", () => {
       outputs: []
     };
 
-    expect(summarizePublicationChanges(before, after, new Set(["trigger-v1"]), [flowchartActivity])).toEqual({
+    expect(summarizePublicationChanges(before, after, [flowchartActivity])).toEqual({
       activities: { added: 1, changed: 2, removed: 1 },
       inputs: { added: 1, changed: 1, removed: 0 },
-      outputs: { added: 0, changed: 0, removed: 1 },
-      triggers: { added: 0, changed: 1, removed: 0 }
+      outputs: { added: 0, changed: 0, removed: 1 }
     });
   });
 
@@ -113,7 +112,7 @@ describe("publication review model", () => {
       rootActivity: switchNode(activity("kept", { value: 2 }), null, activity("added"))
     };
 
-    expect(summarizePublicationChanges(before, after, new Set(), [switchActivity]).activities).toEqual({
+    expect(summarizePublicationChanges(before, after, [switchActivity]).activities).toEqual({
       added: 1,
       changed: 1,
       removed: 1
@@ -128,7 +127,7 @@ describe("publication review model", () => {
       rootActivity: flowchart([sequence([activity("kept", { value: 2 }), activity("added")])])
     };
 
-    expect(summarizePublicationChanges(before, after, new Set(), [flowchartActivity, sequenceActivity]).activities).toEqual({
+    expect(summarizePublicationChanges(before, after, [flowchartActivity, sequenceActivity]).activities).toEqual({
       added: 1,
       changed: 1,
       removed: 0

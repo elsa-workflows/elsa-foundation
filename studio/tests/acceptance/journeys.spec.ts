@@ -832,6 +832,7 @@ test("workflow toolbar retains publication and draft status", async ({ page }, i
   // Nothing changed since, so publishing again makes no new version.
   await reviewPublication(page);
   await expect(review).toContainText(`Version ${version} already matches your draft, so no new version is made.`, { timeout: 60_000 });
+  await review.getByRole("button", { name: "Review changes", exact: true }).click();
   await capture(page, info, "publish-unchanged");
   await publish.click();
   await expect(versionHeading).toHaveText(`Version ${version} is active in default.`, { timeout: 30_000 });

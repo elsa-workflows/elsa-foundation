@@ -1232,8 +1232,6 @@ function publicationReview(): PublicationReviewState {
       policySource: "host",
       policyRevision: 12,
       canActivate: !conflictOutcome,
-      claims: [{ key: triggerKey, cardinality: "exclusive" }],
-      triggers: [{ change: "added", key: triggerKey, cardinality: "exclusive" }],
       conflicts: conflict ? [conflict] : []
     },
     versionPreflight: {
