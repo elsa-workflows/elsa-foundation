@@ -133,14 +133,15 @@ public sealed record TurnCommit(
     string Instance, InstanceRow? Row, long? Expected, IReadOnlyList<InboxKey> Consumed, IReadOnlyList<InboxKey> Done, IReadOnlyList<Message> Sent,
     IReadOnlyList<SubscriptionRow> Subscribed, IReadOnlyList<SubscriptionRow> Unsubscribed, string? Journal, bool Unsubscribe = false, IReadOnlyList<InboxKey>? Held = null, bool Delete = false)
 {
+    /// <summary>What kind of turn this is, with what only that kind writes. Null for a kind that still travels in the properties below.</summary>
+    internal TurnCommand? Command { get; init; }
+
     internal FoundationHeaderChange? Header { get; init; }
     internal RootCreatorWitness? RootCreator { get; init; }
     internal InlineParkWitness? FoundationInlinePark { get; init; }
     // The qualified writer compares the exact envelope the owner dispatched with the locked occurrence.
     internal Message? FoundationRootOperator { get; init; }
-    internal Message? FoundationRootRefusedInput { get; init; }
     internal RootJobCompletion? FoundationRootJobCompletion { get; init; }
-    internal ParkedRootJobCompletion? FoundationParkedJob { get; init; }
     internal IReadOnlyList<Message>? FoundationRootParkInputs { get; init; }
     internal IReadOnlySet<InboxKey>? FoundationSelfRecalls { get; init; }
     internal HashSet<InboxKey>? FoundationHeldPromotions { get; init; }

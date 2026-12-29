@@ -4,6 +4,17 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
+    private static PreparedRoot PrepareParkedJobResult(WorkerRoot root, TurnCommit turn, SaveParkedJobResult command)
+    {
+        // The commit carries the two inputs of the job, the command, and nothing else.
+        var shape = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
+            turn.Unsubscribed, null, Held: turn.Held) { Command = command };
+        if (turn != shape || turn.Held is { Count: > 0 } || turn.Consumed.Count != 2 || turn.Done.Count != 0 ||
+            turn.Sent.Count != 0 || turn.Subscribed.Count != 0 || turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
+            throw RootShape();
+        return new(null, new ParkedTimedJobCheckpoint(root, command.Result));
+    }
+
     /// <summary>
     /// Saves the result of a job that ended while its workflow is parked. The workflow itself does not change, and receives the result once it is resumed.
     /// </summary>

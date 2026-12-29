@@ -70,12 +70,12 @@ internal sealed class TurnCommitBuilder(IActorType type, Flaw flaws)
                 unit.Consumed is [{ Durable: true, RootCreator: { } witness } source] && ReferenceEquals(source.Message, witness.Envelope)
                 ? witness : null),
             FoundationInlinePark = inlinePark,
-            FoundationParkedJob = unit.FoundationParkedJob,
+            Command = unit.FoundationParkedJob is { } parkedJob ? new SaveParkedJobResult(parkedJob)
+                : unit.FoundationRootRefusedInput is { } refused ? new RefuseInput(refused) : null,
             FoundationRootOperator = unit.Consumed is [var qualified] && qualified.Message.Operator is { } command &&
                 (command.RootHeldReply || unit.Row?.FoundationDispatchHeader is not null ||
                     unit.Delete && command is { QualifiedTerminal: not null } or { RootThenDelete: true } or { RootParkMark: not null })
                     ? qualified.Message : null,
-            FoundationRootRefusedInput = unit.FoundationRootRefusedInput,
             FoundationRootJobCompletion = unit.Row?.FoundationDispatchHeader is not null &&
                 unit.Consumed is [{ IsWorkerJobCompletion: true, Original: { } original } completed] &&
                 (completed.JobDeadline is null || type.RootTimedJobPublicationClock is not null)

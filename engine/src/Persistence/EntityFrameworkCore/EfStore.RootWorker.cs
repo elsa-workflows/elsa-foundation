@@ -552,21 +552,16 @@ public sealed partial class EfStore
     private async Task<PreparedRoot?> PrepareWorkerTurnAsync(WorkerRoot root, TurnCommit turn, PartitionFence fence,
         CancellationToken cancellationToken, EngineDb? pinnedScope = null, StoredCreatorWitness? observedCreator = null)
     {
-        if (turn.FoundationParkedJob is { } completion)
-        {
-            var parkedShape = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent,
-                turn.Subscribed, turn.Unsubscribed, null, Held: turn.Held) { FoundationParkedJob = completion };
-            if (turn != parkedShape || turn.Held is { Count: > 0 } ||
-                turn.Consumed.Count != 2 || turn.Done.Count != 0 || turn.Sent.Count != 0 || turn.Subscribed.Count != 0 ||
-                turn.Unsubscribed.Count != 0 || !InputsMatch(root, turn))
-                throw RootShape();
-            return new(null, new ParkedTimedJobCheckpoint(root, completion));
-        }
         // An operator's outcome entry without its command would wedge the root. The command's own path compares the entry with it.
         if (turn.FoundationRootOperator is null && turn.Journal?.StartsWith("""{"Outcome":""", StringComparison.Ordinal) == true)
             throw RootShape();
-        if (turn.FoundationRootRefusedInput is { } refusal)
-            return PrepareRootRefusal(root, turn, refusal);
+        switch (turn.Command)
+        {
+            case SaveParkedJobResult save: return PrepareParkedJobResult(root, turn, save);
+            case RefuseInput refuse: return PrepareRootRefusal(root, turn, refuse);
+            case null: break; // A kind of turn that still travels in the properties of the commit.
+            default: throw RootShape();
+        }
         if (turn.FoundationRootTimerRearms is not null && turn.FoundationRootOperator?.Kind != Kinds.Recover)
             throw RootShape();
         if (turn.FoundationRetainedResponse is { } response &&

@@ -7,12 +7,13 @@ namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
 
 public sealed partial class EfStore
 {
-    private static PreparedRoot PrepareRootRefusal(WorkerRoot root, TurnCommit turn, Message refusal)
+    private static PreparedRoot PrepareRootRefusal(WorkerRoot root, TurnCommit turn, RefuseInput command)
     {
+        var refusal = command.Refused;
         var key = refusal.InboxKey;
         var disposition = new TurnCommit(root.Actor, null, null, turn.Consumed, turn.Done, turn.Sent, turn.Subscribed,
             turn.Unsubscribed, null, Held: turn.Held)
-            { FoundationRootRefusedInput = refusal };
+            { Command = command };
         var consumes = turn.Consumed is [var consumed] && consumed == key && turn.Done.Count == 0;
         var marksDone = turn.Done is [var done] && done == key && turn.Consumed.Count == 0;
         var matches = key.Scope switch
