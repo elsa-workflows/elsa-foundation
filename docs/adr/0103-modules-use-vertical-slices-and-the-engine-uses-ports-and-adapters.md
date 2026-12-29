@@ -7,6 +7,8 @@ amends: ADR 0068 (one API assembly per domain)
 
 # Modules use vertical slices and the engine uses ports and adapters
 
+> Amended by [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md).
+
 ## Context
 
 A .NET developer who is new to Elsa should be able to find, change and test one behaviour without understanding the
@@ -31,44 +33,83 @@ hosts/                               runnable applications
 ```
 
 A folder references only itself and the folders above it in this list. `studio/` keeps the Studio shell and shared UI.
-A module keeps its backend, its Studio UI and its tests together, as `extensions/<Name>` already does.
+A module keeps its backend, Studio integration and tests under the same module directory. Studio code stays out of backend assemblies.
 
 ### Vertical slices inside a module
 
-- `Elsa.X` holds the features, endpoints and logic. It has one folder per capability and below that one per operation:
-  `Management/Rotate/RotateSecretEndpoint.cs` next to `RotateSecret.cs`.
-- `Elsa.X.Core` exists only when something outside the module uses it. It holds only what those users need.
-- `Elsa.X.Persistence.EntityFrameworkCore` holds all EF code of the module.
-- A further project needs a reason: a heavy or optional dependency, or a separate deployment.
-- An operation used only over HTTP lives entirely in its slice. An operation another module calls also has a method on
-  the `.Core` contract.
-- A slice does not use another slice. Code that two slices need moves one level up, into a class named after what it does.
-- No folder is named after a kind of type (`Models`, `Services`, `Contracts`, `Helpers`, `Extensions`, `Requests`,
-  `Endpoints`). The namespace equals the folder.
+Follow the same capability name from the embedded operation to its optional HTTP entry point and
+tests. [ADR 0106](0106-backend-capabilities-work-without-an-http-host.md) gives the rotation example.
+
+- `Elsa.X.Core` holds the supported contracts, domain behavior, ordinary implementations and plain
+  DI registrations. Keep a small capability flat. Add a subfolder when it improves navigation.
+- `Elsa.X.Api` holds HTTP endpoints, wire types and transport concerns. Omit it for a module without HTTP.
+- `Elsa.X` composes optional features using the same registrations. Keep EF code in the provider project.
+- A separate contracts assembly needs an independent consumer or dependency reason. Keep the public
+  surface focused on what callers, hosts and extension authors need.
+- Keep shared policy with its owner. Use a supported service across capability boundaries.
+  Never call another capability's endpoint or reach into its private implementation.
+- Match namespaces to folders. A technical grouping inside a substantial capability is valid.
+  A project-wide `Models`, `Services` or `Endpoints` directory spanning unrelated operations is not.
 
 ### Ports and adapters for the engine
 
-The engine gets no slices. Start, resume, cancel and time out change the same state under the same rules, and a slice
-per operation would copy those rules. It has folders by concern (inbox, turns, waits, timers, jobs, journal), an
-execution model that does no I/O, and stores behind one contract ([ADR 0102](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)).
-Its HTTP API stays a separate project, so a worker can run the engine without ASP.NET Core.
+Group code by concern where operations advance the same state machine. In `Elsa.Workflows.Engine`
+keep ownership, inbox, turns, waits, timers, jobs, journal and commit rules together across start,
+resume, cancel and timeout. Keep the execution model free of I/O. Group the corresponding storage
+adapters by provider behind [one contract](0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md).
+This boundary follows execution semantics into [Actors](0105-actor-foundation-is-independent-of-the-workflow-engine.md).
+Every area, including these internals, is in scope for naming, readability, dependency, duplication and test review.
+
+Apply that distinction within `engine/src/Runtime`.
+
+| Area | Organize and verify |
+|---|---|
+| Core | Bring each capability's contracts, models and behavior together. Give genuinely shared execution contracts one owner. |
+| Publications | Group by publication capability. Preserve executable identity, hashes and replay. |
+| Persistence | Group by the capability being stored within its provider boundary. Coordinate the worker, store and commit handoffs first. Preserve transactions, fences and recovery. |
+| Graph | Keep graph state and continuation machinery together by execution concern. Preserve ordering, waits and replay. |
+| StandaloneTriggers | Group by trigger capability. Preserve delivery identity, retries, deduplication and recovery. |
+| Inspection | Apply ordinary capability conventions and keep reads independent of HTTP. |
+
+Apply ordinary capability conventions to other independent behavior, including host and serving adapters.
+Do not duplicate a shared transition to make folders symmetrical. Require focused regression, simulation
+and performance evidence for changes to ordering, ownership, scheduling, replay, recovery or atomicity.
+Follow the [kernel async rules](../contributing/backend-conventions.md#keep-asynchronous-behavior-predictable).
+
+Keep the HTTP API separate. Verify a published worker in a plain .NET environment before claiming
+it runs without ASP.NET Core. Cover startup, persistence, restart, resume and shutdown.
 
 ## How it is applied
 
-1. Unused types go first, so nobody restructures dead code.
-2. Secrets moves first and is the example to copy.
-3. Other modules follow one at a time, without a freeze. A module that has not moved keeps the old layout until its turn.
-4. The top-level folders, the engine, activities and publishing move in one short code freeze.
-5. Moving code and changing behaviour are separate pull requests. No forwarding types or old namespaces are kept.
+1. Remove dead paths after checking real consumers and distinct regression coverage.
+2. Move the ASP.NET authorization requirements out of Identity Core. Integrate the architecture and
+   stored-contract checks before completing Secrets as the first production reference. Verify
+   embedded and HTTP use, replacement, denial, persistence failures,
+   isolation, package dependencies and affected clients on integrated main.
+3. After the reference passes, independent modules may move concurrently. Identify paths, public
+   contracts, generated artifacts and affected consumers first. Serialize overlapping edits and
+   changes to a contract on which another migration relies. Coordinate shared verification.
+4. Preserve current owners and the announced windows for renames, consolidation and schema work.
+   Changes to runtime or actor code require an explicit handoff from the existing owner.
+5. Use separate pull requests for mechanical moves, deliberate behavior changes and data transitions.
+   A move or rename that changes stored content is a data transition. For example, a secret property
+   can supply a stored JSON key and a namespace can supply a CLR type alias. Compare persisted JSON
+   keys and enum values, type aliases, activity identifiers and executable hashes before moving code.
+   A clean schema check alone proves none of these. Keep stable names explicit or review the transition
+   with the affected fixtures and migration, upcast or pre-stable regeneration evidence under the
+   [serialization rules](../serialization.md#json-rules). The [schema freeze](../../tools/ef/README.md#the-schema-is-frozen-for-40)
+   remains the default. Obtain release-owner approval before implementing an exception.
+   Update callers together with any deliberate contract break. Avoid temporary forwarding layers.
 
-`tools/ci/module_layout.py` enforces the rules. It compares a pull request with its base and reports only what the change
-adds. The folder, namespace and slice rules start to apply to a module once it has no folder named after a kind of type,
-so there is no list of exceptions to keep. `Elsa.Architecture.Boundaries.Tests` checks what each top-level folder references.
+The layout check must distinguish technical buckets at a project root from local groupings.
+A legacy folder cannot exempt new code from namespace and dependency checks. Keep top-level
+dependency tests. Review the entire backend against the agreed rules before release, including
+unchanged files, and reconcile findings with their fixes or documented design reasons.
 
 ## Alternatives considered
 
 - **Keep the layers and regroup folders by concept.** Smaller, but an operation still spans three projects.
-- **Vertical slices everywhere.** Wrong for the engine, for the reason above.
+- **A slice per execution command.** This would duplicate shared transitions and make atomicity harder to verify.
 - **One project per module, always.** Then a module that only needs another module's contract also loads its
   implementation and its dependencies.
 - **Leave `essentials` and `extensions` in place.** Cheaper, but the top of the repository would still not show the
@@ -76,10 +117,11 @@ so there is no list of exceptions to keep. `Elsa.Architecture.Boundaries.Tests` 
 
 ## Consequences
 
-- About 30 projects, and the package ids that go with them, disappear: most `*.Api` and `*.Persistence.Core` projects,
-  the `*.Tooling` projects, and `.Core` projects nobody else uses. Shell feature names do not change.
-- A module that contains endpoints depends on ASP.NET Core.
-- ADR 0068 already gave up unloading for first-party REST modules. A module that merges its API drops the tests that
-  still prove it.
-- Moving a file breaks open pull requests that touch it, which is why the large move waits for a freeze.
-- Framework constitution §2.1, §2.2 and §2.20 change with this decision.
+- Package count follows consumer and dependency needs. Preserve existing feature identities.
+- Consumers can install Core without the web stack. Verify the published dependency closure.
+- HTTP route activation and assembly unloading are distinct. Retain the tests for each supported lifetime.
+- A module in transition keeps its existing behavior until its migration is verified.
+  Before the 4.0 release branch, complete the restructuring across Foundation, the engine, all modules,
+  hosts, tests, tooling and samples. Verify affected Studio and other consumers against the integrated
+  revision. Review the full tree, reconcile exceptions and requalify affected release artifacts.
+  Existing release authority, schema controls and separately deferred work remain unchanged.

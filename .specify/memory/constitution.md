@@ -1,19 +1,16 @@
 <!--
-SYNC IMPACT REPORT — 7.0.1 -> 8.0.0 (2026-12-28)
-MAJOR: §E2.8, §E2.9.2 and §E2.9.7 now state what the code does (ADR 0104): picker provenance fields, the built-in intrinsics exception, the input-presentation rewrite, derived validation errors, and one draft mutation command without per-change events. No Speckit template restates these rules.
-Approval: Sipke Schoorstra, 2026-12-28, on Sipke Schoorstra's authority alone (ADR 0104).
-
-SYNC IMPACT REPORT — 7.0.0 -> 7.0.1 (2026-12-25)
-PATCH: the pinned root-level domains no longer list `Elsa.Caching`, whose packages were removed (#7351). No rule changed.
-
-SYNC IMPACT REPORT — 6.5.1 -> 7.0.0 (2026-12-24)
-MAJOR: re-pins framework v7.0.0 (ADR 0103: vertical slices inside modules, §2.1, §2.2 and §2.20 redefined). No Elsa specialization restates those sections, and no Elsa rule changed. Reports before 7.0.0 are removed; git keeps them.
-Approval: Sipke Schoorstra, 2026-12-24 (ADR 0103).
+SYNC IMPACT REPORT — 8.0.0 -> 9.0.0 (2026-12-29)
+MAJOR. Re-pin to framework v8.0.0 and apply ADR 0106.
+Add §E2.10 for embedded use and protected operations. Amend §E6 R1, R2 and R4 and add §E6.1.
+No section removed. Existing draft and provisional exclusions, CI tiers and governance are unchanged.
+Synchronized with this amendment: contributor conventions, review checklist, plan, spec and task templates.
+Approved by Sipke Schoorstra as sole architecture approver on 2026-12-29 (ADR 0106).
+Retain existing automated guards until their replacements and regression fixtures are verified.
 -->
 # Elsa Workflow Engine Constitution
 
 
-**Version:** 8.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-28 | **Derives from:** [framework constitution](constitution-framework.md) **v7.0.0**
+**Version:** 9.0.0 | **Ratified:** 2026-08-08 | **Last Amended:** 2026-12-29 | **Derives from:** [framework constitution](constitution-framework.md) **v8.0.0**
 
 **Status:** Ratified 2026-08-08 by Sipke Schoorstra. Governance calls for consensus among Joey Barten, Sipke Schoorstra and Frans van Ek; this ratification was taken on Sipke Schoorstra's authority alone and is open to revision if the other architects dissent. Sections marked draft or provisional (§E2.8 activity versioning and Model X, §E2.9) are **not** covered by it.
 
@@ -90,6 +87,17 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 - **§E2.9.5** Workflow-definition reconciliation follows Model X (§E2.8); no workflow-design entity carries per-pass mutating fields.
 - **§E2.9.7 Draft mutation:** one `IUpdateDraftCommand` takes the complete desired state with its layout beside it, and inside the per-draft lock assigns it, validates it and persists atomically. The last writer wins unless the request names the revision it read, which must then still be current. It publishes `DraftValidated`; it computes no per-change events. Lifecycle commands (`ICreateDraftCommand`, `ICloneDraftFromVersionCommand`, `IDiscardDraftCommand`, `IPromoteDraftToVersionCommand`) stay separate; a clone is a `DraftCreated` carrying `SourceVersionId`. Adding or submitting a definition and applying an activity upgrade write drafts themselves and publish no draft lifecycle event. Read-only commands use the named read ports. `DraftValidating` (Sequential) is published wherever a draft is validated; `DraftValidated` (Background) follows a create, clone or update. Validation needs the host's inline event publisher and `DraftValidated` its deferred publisher.
 
+### §E2.10 Embedded operations and optional HTTP
+
+**framework §§2.1, 2.5 and 2.6.7 — Elsa specialization.** Keep CShells out of Core. Use CShells for feature composition and share the plain DI registrations. An optional integration may depend on `CShells.Abstractions`. Keep the HTTP adapter independently activatable. Preserve [endpoint ownership, binding and security metadata](../../docs/adr/0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md).
+
+For protected application services, declare a partial consumer interface beside the implementation contract. Generate the decorator and diagnostics. Require an explicit authorization declaration on every operation. Register replacements behind the decorator. Resource-dependent policies stay in ordinary C#. Expose no second public route to the unprotected implementation.
+
+- An ordinary method call checks authorization and distinguishes unauthenticated callers from denied callers through shared exceptions. Translate them centrally at the HTTP boundary.
+- Generate an advisory `Can` member by default. An ordinary call still authorizes after a successful preflight.
+- Generate `Try` only by opt-in. Authorize once and invoke at most once. Return only the authorization outcome and the ordinary value on success. Preserve cancellation and domain and infrastructure failures.
+- Verify denial before mutation through both embedded and HTTP entry points. Other modules consume the protected interface unless a distinct integration boundary is justified.
+
 ## §E5 Elsa packaging and versioning
 
 **framework §2.13 — Elsa specialization.** `hosts/src/Elsa.Workbench.Host` is a development and demo host, not the product; it publishes as `elsaworkflows/elsa-workbench`. A clean product host is a product specification, and the `Elsa.Server` name and `elsaworkflows/elsa-server` image are reserved for it.
@@ -98,18 +106,24 @@ Every activity the design-time picker can show is a persisted `ActivityDefinitio
 
 ## §E6 Type-naming rules
 
-**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned type names (D8) and are checked at review whenever a type is introduced or renamed. Names mirroring an external contract are exempt. Persisted and wire identifiers (type discriminators, document-kind strings, `nameof()`-derived names, checkpoint constants, serialized keys) are never renamed to satisfy them: keep the value and comment the divergence. Full text and origins: [docs/reference/elsa-naming.md](../../docs/reference/elsa-naming.md).
+**framework §2.2 — Elsa specialization.** R1–R8 govern Elsa-owned types (D8). Review new and renamed types. External mirrors are exempt. Preserve persisted and wire identities during naming changes, including type discriminators, document kinds, checkpoint constants, `nameof()`-derived names, stored JSON member names, enum values, type aliases, activity identifiers and executable hashes. Make the stable value explicit and explain any divergence. A deliberate change follows the [data transition rules](../../docs/adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md#how-it-is-applied). See [naming examples](../../docs/reference/elsa-naming.md).
 
-- **R1** At most **4** CamelCase components; **5** is a hard cap.
-- **R2** Don't repeat the namespace; a leading `Workflow`/`Runtime`/`Activity` only to disambiguate from a sibling.
+- **R1** Use the shortest unambiguous name that describes the operation and role. A reader must be able to identify it outside the namespace. Avoid standalone `Endpoint`, `Request`, `Response`, `Handler` and `Validator`.
+- **R2** Include domain words when they clarify the action. Prefer `RotateSecretEndpoint` to `Endpoint`. Avoid repeating namespace words that add no meaning.
 - **R3** Banned vague words: `Manager`, `Helper`, `Util(s)`, `Info`, `Data`, `Object`, `Service` (when a specific role fits), `Processor`. External mirrors (`UserManager`, `IApplicationManager`, `IRoleManager`, `ILiquidTemplateManager`) keep their names.
-- **R4** One suffix, one meaning: `…Source` returns on request (reserved for that sense, *pending maintainer consensus*); `…Contributor` pushes into a context (→ `…Extension`, ADR 0080 D5); `…PreProcessor`/`…PostProcessor` phased; `…Validator` returns findings; `…Store` persists one aggregate; `…View` wire projection, `…Response` its envelope, both in one file; `…State` data structure, `…Status` lifecycle enum, sharing a file when a type has both; `…Provider` yields, `…Factory` constructs, `…Resolver` maps key→value, `…Registry` holds registrations; `…Executor`/`…Runner` do the work, `…Router`/`…Dispatcher` select and forward, `…Orchestrator`/`…Coordinator` sequence; `…Handler` only for mediator and sanctioned entity-lifecycle handlers.
+- **R4** One suffix, one meaning: `…Source` returns on request (reserved for that sense, *pending maintainer consensus*); `…Contributor` pushes into a context (→ `…Extension`, ADR 0080 D5); `…PreProcessor`/`…PostProcessor` phased; `…Validator` returns findings; `…Store` persists a cohesive set of records or values (replace `…Repository`); `…View` wire projection, `…Response` its envelope, which may share a file; `…State` data structure, `…Status` lifecycle enum, which may share a file when a type has both; `…Provider` yields, `…Factory` constructs, `…Resolver` maps key→value, `…Registry` holds registrations; `…Executor`/`…Runner` do the work, `…Router`/`…Dispatcher` select and forward, `…Orchestrator`/`…Coordinator` sequence; `…Handler` only for mediator and sanctioned entity-lifecycle handlers.
 - **R5** Concrete domain nouns over borrowed infra metaphors; kept jargon (`Quiesce`, `Passivation`, `ControlPlane`, `Nuplane`) MUST have a `docs/glossary/elsa.md` entry.
 - **R6** One concept, one head noun; the head makes the distinction.
 - **R7** Default-implementation prefixes `Default…`, `InMemory…`, `Noop…` and the provider prefix `Ef…`.
 - **R8** `Agent` is reserved for user-defined agents (the `Elsa.Agent` domain) and `Assistant` for the assistant in Studio (the `Elsa.AI` domain); workflow-execution roles use `Actor`/`Worker`/`Host`.
 
 **Exceptions:** provenance `Source…` names, OpenTelemetry `ActivitySource` mirrors and the existing origin-value `…Source` types; the serialized single-payload `…Response` types in `Elsa.AI.Api` and `Elsa.Foundation.Identity.Api`; older `…State` enums with serialized values; the scheduler `…WorkHandler` family. New and renamed types conform or record an explicit exception. **Protected names (NM-14):** `Bookmark`, `Trigger`, `Incident`, `Outbox`, `Checkpoint`, `WorkItem`, `Hold`, `PauseGate`, `Envelope` and `Slot` are exempt from shortening pressure.
+
+### §E6.1 Readable implementation and test names
+
+Use `_camelCase` for private fields and PascalCase for constants. Spell out `cancellationToken`, `context`, `request` and `exception`. Use primary constructor parameters directly unless a field adds a guarantee. Name the file after the main type. Small related types may share it.
+
+Use behavioral test statements with underscores, such as `A_stale_revision_cannot_overwrite_a_newer_secret`. Apply the [backend conventions](../../docs/contributing/backend-conventions.md) to the changed capability and its tests. Keep serialization and operation identifiers independent of source renames.
 
 ## §E7 CI test tiers
 

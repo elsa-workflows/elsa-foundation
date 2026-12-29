@@ -78,6 +78,10 @@
 - What happens when [boundary condition]?
 - How does system handle [error scenario]?
 
+<!-- For backend operations select relevant acceptance cases. Compare direct and HTTP use where
+     both are supported. Include denial before mutation, caller and tenant isolation, cancellation,
+     stale writes, replay or provider-specific behavior when each is at risk. -->
+
 ## Requirements *(mandatory)*
 
 <!--

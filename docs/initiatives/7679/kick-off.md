@@ -17,7 +17,8 @@ module, hosts, test infrastructure, samples, tooling and affected consumers befo
 implementation and tests together with each capability. Verify affected Studio journeys in this repository.
 
 No new top-level layout, generic repository layer, mandatory mediator, solution-wide rewrite or
-new release process is proposed. The engine retains its concern-based structure.
+new release process is proposed. Keep shared execution machinery organized by concern. Group independent Runtime behavior by
+capability. Include all engine and actor internals in the quality review.
 [Actor Foundation](../../adr/0105-actor-foundation-is-independent-of-the-workflow-engine.md) and
 [engine persistence](../../adr/0102-the-engine-uses-standard-ef-persistence-behind-one-storage-contract.md)
 keep their owners, dependency direction, atomic commits and schema controls.
@@ -29,6 +30,7 @@ keep their owners, dependency direction, atomic commits and schema controls.
 | [ADR 0103](../../adr/0103-modules-use-vertical-slices-and-the-engine-uses-ports-and-adapters.md) | Retain capability names across Core and optional Api. Allow local organization inside a busy capability. Keep Secrets first and permit independent migrations after it passes. | The current rule puts an operation beside its endpoint, prohibits every technical folder and serializes every migration. |
 | [ADR 0068](../../adr/0068-first-party-rest-apis-use-aspnet-core-minimal-apis.md) | Keep wire contracts with named endpoints. Preserve route ownership and security metadata. Distinguish disabling an API from unloading its assemblies. | [DecisionsApi](../../../modules/Decisions/src/Api/DecisionsApi.cs) maps 24 operations in one method. A published version must still be the same on retry. |
 | [ADR 0080 D3 and D5](../../adr/0080-elsa-4-simplification-decisions.md#d3--internal-by-default) | Recognize meaningful service boundaries, including generated authorization. Use descriptive operation names. Keep the default implementation internal and preserve the public API review and rename windows. | [The interface check](../../../tools/ci/module_layout.py) can see implementations in source but cannot infer a generated protection boundary from a partial declaration. |
+| [ADR 0095](../../adr/0095-decisions-owns-business-decision-semantics.md) | Keep ordinary compiler and evaluator defaults in Core with plain DI. | The original packaging rule allows only values and ports in Core. |
 | One numbered amendment covering those decisions | Define the dependency, authorization, registration, persistence and test rules together. Reconcile [framework](../../../.specify/memory/constitution-framework.md) §§2.1–2.2, 2.5–2.6, 2.8–2.9, 2.17, 2.20–2.23 and [Elsa](../../../.specify/memory/constitution.md) §E6, then update the review checklist and Spec Kit templates. | The [Core guard](../../../tests/Architecture/Tests/ArchitectureGuardTests.CoreImplementationShape.cs) rejects ordinary services that implement their own domain contracts. The plan and task templates still suggest global technical folders. |
 
 ## What should prove the direction
@@ -68,6 +70,8 @@ check against a representative fixture first. Keep external package releases out
 
 ## Delivery after the rules land
 
+Integrate the Identity separation, architecture checks and stored-contract check before completing Secrets.
+Treat a move that changes stored content as a data transition.
 Apply the conventions to Secrets and verify a clean embedded installation, optional HTTP, provider behavior
 and affected callers on integrated main. Then schedule independent capabilities in parallel where contracts
 are stable. Shared consumers require a common verification plan. Overlapping edits require an explicit
@@ -77,7 +81,7 @@ and project consolidation.
 Respect the [actor handoff](https://github.com/elsa-workflows/elsa-foundation/issues/7553#issuecomment-8182308495)
 and the [post-4.0 scope](https://github.com/elsa-workflows/elsa-foundation/issues/7553#issuecomment-8165973604).
 Use the composed worker and store verification on four providers for 4.0. Leave the actor-only migrations,
-standalone host and durable counter restart proof on their existing issue.
+standalone host and durable counter restart proof in [the follow-up](https://github.com/elsa-workflows/elsa-foundation/issues/7689).
 
 Before the [release branch](../../contributing/releasing.md#before-the-release-branch), reconcile the full
 project inventory, remaining findings and justified exceptions against the integrated revision.

@@ -134,9 +134,7 @@ Framework constitution §2 prescribes the rules that prevent each of these failu
 
 ## Naming convention alternatives
 
-Supports framework §2.2. Moved verbatim from framework constitution v5.0.1.
-
-The `*.Contracts`, `*.Abstractions`, `Features.*`, and `Modules.*` alternatives have all been considered and rejected. Domain-only naming is the chosen convention.
+A capability such as secret management is easier to find by its domain name than by a project-wide technical category. A local `Management/Models` folder keeps that context. A separate contracts package is justified when a concrete consumer needs it independently of Core. A new folder alone cannot justify a package.
 
 The reverse form (`<App>.<ConsumerDomain>.<ModelDomain>`) is an anti-pattern. It forces the consumer domain to grow one sub-branch per upstream consumer — `<ConsumerDomain>.<ModelDomainA>`, `<ConsumerDomain>.<ModelDomainB>`, … — until the namespace is a junk drawer of unrelated model branches glued together by their shared contributor surface. A domain that grows one branch per consumer is not a domain.
 
@@ -235,15 +233,10 @@ Those decisions are **revisable**: a `.Core` and its implementations can graduat
 
 ## Duplication beats dependency
 
-Supports framework §2.17. Moved verbatim from framework constitution v5.0.1.
-
-The DRY principle is constrained by AI-era economics: *changing* code is cheap; *understanding* code across a wide blast radius is expensive. The constitution's preference order:
-
-1. **A few duplicated lines, each call site, no shared helper** — preferred when the duplication is small and the helper would create a transitive dependency.
-2. **A shared helper in `<App>.Primitives` or a domain `.Core`** — only when ≥3 consumers, no new external dependency introduced.
-3. **A shared helper in a separate module/library** — only when the helper itself is a feature.
-
-**Scope of the three-repetition rule.** It applies to `<App>.Primitives` and to broadly-shared utilities. Inside a single domain or feature, duplication is a local design tradeoff for that owner — **not** a constitutional violation.
+A rule shared by two writers already needs one owner if a mismatch would corrupt data. Conversely, two tests
+can use identical setup with different meanings. Keeping the deciding values in each scenario helps a reader
+understand why it passes. Treat the third occurrence as a prompt to compare meaning and dependency cost.
+Keep generic utilities out of the dependency graph and retain the strict admission rules for primitives.
 
 ## Exception boundaries
 
