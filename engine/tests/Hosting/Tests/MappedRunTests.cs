@@ -392,8 +392,8 @@ public sealed class MappedRunTests
 
     /// <summary>
     /// While a cluster is upgraded host by host, an older class takes a workflow that a later release published, as long as every input
-    /// that the release added has what publication writes for an input the author left out: its declared default, else nothing where it
-    /// can be null, else the default of its type.
+    /// that the release added has what publication writes for an input the author left out: its declared default, else
+    /// nothing.
     /// </summary>
     [Theory]
     [InlineData(null, null)]
@@ -421,7 +421,7 @@ public sealed class MappedRunTests
         {
             ["text"] = LeftOut("text", "String"),
             ["priority"] = LeftOut("priority", "Int32"),
-            ["urgent"] = Literal("urgent", false, "Boolean"),
+            ["urgent"] = LeftOut("urgent", "Boolean"),
             ["retries"] = Literal("retries", 3, "Int32")
         };
         if (used is not null) bindings[used] = used == "urgent" ? Literal(used, true, "Boolean") : Literal(used, 7, "Int32");

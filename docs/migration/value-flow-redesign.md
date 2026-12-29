@@ -7,10 +7,10 @@ activity input, activity result, variable, private state, and trigger payload ar
 
 ## Activity authors
 
-Replace `InputArgument<T>` properties with ordinary CLR properties annotated by `[ActivityInput]`.
+Replace `InputArgument<T>` properties with ordinary public properties.
 Return an `ActivityTransition` from `Activity<TResult>` instead of writing
-`OutputArgument<T>` members or calling mutable context output methods. Use an immutable result record with
-`[Output]` projections when consumers need named members.
+`OutputArgument<T>` members or calling mutable context output methods. Use an immutable result record when
+consumers need named members: each public property is an output, and `[Output]` promises that it is always there.
 
 ```csharp
 public sealed record LookupResult([property: Output] string Name, [property: Output] int Score);

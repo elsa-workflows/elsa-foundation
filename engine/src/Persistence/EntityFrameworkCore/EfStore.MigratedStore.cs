@@ -1,6 +1,4 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using ReferenceIssuerEntity = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.ReferenceIssuerEntity;
 using StoredVersion = Elsa.Workflows.Engine.Persistence.Schema.EntityFrameworkCore.Entities.StoreVersionEntity;
 
 namespace Elsa.Workflows.Engine.Persistence.EntityFrameworkCore;
@@ -27,17 +25,10 @@ public sealed partial class EfStore
         // One host prepares at a time. The next one then has to see what the previous one wrote.
         await dialect.Hold<StoredVersion>(engine, "\"Id\" = {0}", StoreVersionEntity.MarkerId).AsNoTracking().SingleAsync(token);
         await RequireWorkerIndexesAsync(db, token);
-        var create = !await db.Partitions.AnyAsync(token);
-        if (create)
-        {
-            db.Partitions.AddRange(Enumerable.Range(0, partitions).Select(id => new PartitionEntity { Id = id }));
-            await db.SaveChangesAsync(token);
-            engine.Add(new ReferenceIssuerEntity { Singleton = true, Key = RandomNumberGenerator.GetBytes(32), PartitionCount = partitions });
-            await engine.SaveChangesAsync(token);
-        }
+        var create = await StoreIssuer.InstallIfEmptyAsync(db, engine, partitions, token);
         await RootPublicEventHost.InstallAsync(db, db.PublicEventHost, create, token);
         await RootAuthoredStandaloneEvents.InstallAsync(db, create, token);
-        await RootAdmission.RequirePartitionsAsync(engine, (await StoreIssuer.ReadAsync(db, token)).PartitionCount, token);
+        await StoreIssuer.RequirePartitionsAsync(engine, (await StoreIssuer.ReadAsync(db, token)).PartitionCount, token);
         await transaction.CommitAsync(token);
     }
 }

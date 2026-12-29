@@ -165,10 +165,54 @@ public sealed class ActivityRegistryTests
     }
 
     [Fact]
-    public void Refuses_a_class_without_its_own_type_key()
+    public void A_class_without_attributes_is_described_by_its_public_members()
     {
-        var services = new ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => services.AddActivity<UndeclaredInvoice>());
+        var descriptor = Describe<Receipt>();
+
+        Assert.Equal("Elsa.Receipt", descriptor.Type);
+        Assert.Equal([("Customer", true), ("Amount", false), ("Note", false)], descriptor.Inputs.Select(input => (input.Key, input.Required)));
+        Assert.Equal([("Number", "no", false), ("Reference", "reference", false), ("Total", "total", true)],
+            descriptor.Outputs.Select(output => (output.Key, output.Path!, output.IsRequired)));
+    }
+
+    [Fact]
+    public void A_result_that_is_one_value_has_no_outputs()
+    {
+        Assert.Empty(Describe<Returns<string>>().Outputs);
+        Assert.Empty(Describe<Returns<DateTimeOffset?>>().Outputs);
+        Assert.Empty(Describe<Returns<IReadOnlyList<InvoiceResult>>>().Outputs);
+        Assert.Empty(Describe<Returns<JsonElement>>().Outputs);
+        Assert.Empty(Describe<Returns<Money>>().Outputs);
+    }
+
+    [Fact]
+    public void A_property_that_hides_another_replaces_it()
+    {
+        var descriptor = Describe<PrintedReceipt>();
+
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Inputs.Select(input => (input.Key, input.Type))));
+        Assert.Equal(("Content", "String"), Assert.Single(descriptor.Outputs.Select(output => (output.Key, output.Type))));
+    }
+
+    [Fact]
+    public void Two_classes_are_versions_of_one_activity_only_when_both_declare_the_key()
+    {
+        static ActivityRegistration Of(Type type, string key, string version) => new(type, Describe<Receipt>() with { Type = key, Version = version }, _ => null!);
+
+        Assert.Throws<ArgumentException>(() => new ActivityRegistry([Of(typeof(Receipt), "Elsa.Receipt", "1.0.0"), Of(typeof(PrintedReceipt), "Elsa.Receipt", "1.2.0")]));
+        Assert.Equal(2, new ActivityRegistry([Of(typeof(Invoice), "Acme.Invoice", "1.2.0"), Of(typeof(InvoiceV2), "Acme.Invoice", "2.0.0")]).All.Count);
+    }
+
+    [Theory]
+    [InlineData("Acme.Billing", "Acme.SendInvoice")]
+    [InlineData("my-shop", "MyShop.SendInvoice")]
+    public void A_key_without_a_declaration_names_the_assembly_and_the_class(string assembly, string key) =>
+        Assert.Equal(key, ActivityKeyConvention.KeyOf(assembly, "SendInvoice"));
+
+    [Fact]
+    public void Refuses_a_property_that_cannot_be_an_input()
+    {
+        Assert.Contains("TakesService.Sequence", Refusal<TakesService>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -194,10 +238,13 @@ public sealed class ActivityRegistryTests
     {
         Assert.Contains("offers 'many'", Refusal<UploadWithUnreadableParts>(), StringComparison.Ordinal);
         Assert.Contains("offers 'auto'", Refusal<UploadWithUnreadableRetries>(), StringComparison.Ordinal);
-
-        static string Refusal<TActivity>() where TActivity : class, IActivity =>
-            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<TActivity>()).Message;
     }
+
+    private static string Refusal<TActivity>() where TActivity : class, IActivity =>
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddActivity<TActivity>()).Message;
+
+    private static ActivityDescriptor Describe<TActivity>() where TActivity : class, IActivity =>
+        Assert.Single(new ServiceCollection().AddActivity<TActivity>().BuildServiceProvider().GetServices<ActivityRegistration>()).Descriptor;
 
     private static ActivityRegistration Register(string type, string version, string? unavailable = null) =>
         new(new ActivityDescriptor(type, version, ActivityKind.Leaf, [], [], ["Done"], [], null, false,
@@ -229,7 +276,68 @@ public sealed class ActivityRegistryTests
             ValueTask.FromResult(Complete(new InvoiceResult(++sequence.Next)));
     }
 
-    private sealed class UndeclaredInvoice(InvoiceSequence sequence) : Invoice(sequence);
+    private class Returns<T> : Activity<T>
+    {
+        protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) => throw new NotSupportedException();
+    }
+
+    private sealed class Receipt : Returns<ReceiptResult>
+    {
+        public required string Customer { get; set; }
+        public decimal Amount { get; init; } = 10;
+        public string? Note { get; set; }
+
+        [ActivityIgnore]
+        public string? Trace { get; set; }
+        public int Attempts { get; private set; }
+        public string Label => $"{Customer} {Attempts}";
+        public static int Printed { get; set; }
+    }
+
+    private sealed record ReceiptResult(
+        [property: JsonPropertyName("no")] int Number,
+        string? Reference,
+        [property: Output(DisplayName = "Total amount")] decimal? Total,
+        [property: Output, ActivityIgnore] string Checksum,
+        [property: JsonIgnore] string Internal,
+        [property: JsonPropertyName("tax.rate")] decimal TaxRate);
+
+    private class Printed<T> : Returns<T>
+    {
+        public object? Content { get; set; }
+    }
+
+    private sealed class PrintedReceipt : Printed<PrintedResult>
+    {
+        public new string? Content { get; set; }
+    }
+
+    private record PrintedContent(object? Content);
+
+    private sealed record PrintedResult(string Text) : PrintedContent(Text)
+    {
+        public new string Content => Text;
+
+        [ActivityIgnore]
+        public string Text { get; } = Text;
+    }
+
+    [Activity("Acme.Invoice"), Version("2.0.0")]
+    private sealed class InvoiceV2 : Returns<int>;
+
+    [JsonConverter(typeof(MoneyConverter))]
+    private sealed record Money(decimal Amount, string Currency);
+
+    private sealed class MoneyConverter : JsonConverter<Money>
+    {
+        public override Money Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => throw new NotSupportedException();
+        public override void Write(Utf8JsonWriter writer, Money value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
+    private sealed class TakesService : Returns<int>
+    {
+        public IServiceProvider? Sequence { get; set; }
+    }
 
     [Activity("Acme.InvoiceBatch"), Version("1.0.0")]
     private sealed class InvoiceBatch : CompositeActivity<InvoiceResult>
