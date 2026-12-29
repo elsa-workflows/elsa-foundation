@@ -147,7 +147,7 @@ public sealed partial class EfStore(Func<EngineDb> create) : IWorkerStore, IDueB
             throw new StoreException(Failure.Definite, "Qualified inputs require their root checkpoint writer.");
         if (batch.Turns.Any(turn => turn.FoundationRootPublications is not null))
             throw new StoreException(Failure.Definite, "Generated-root event publication requires its qualified writer.");
-        if (root is null && batch.Turns.Any(turn => turn.FoundationRootJobCompletion is not null || turn.FoundationParkedJob is not null))
+        if (root is null && batch.Turns.Any(turn => turn.FoundationRootJobCompletion is not null || turn.Command is SaveParkedJobResult))
             throw new StoreException(Failure.Definite, "Generated-root job completions require the qualified writer.");
         // The ordinary Done mark remains eligible for sweeping. It cannot preserve a Park's kept inputs.
         if (batch.Turns.Any(turn => turn.FoundationKept is not null || turn.FoundationRootParkInputs is not null))

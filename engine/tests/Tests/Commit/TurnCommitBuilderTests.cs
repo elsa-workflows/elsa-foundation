@@ -603,6 +603,28 @@ public sealed class TurnCommitBuilderTests
         Assert.Null(Build(turn).FoundationRootOperator);
     }
 
+    [Fact]
+    public void A_message_refused_without_a_turn_is_committed_as_the_command_to_refuse_it()
+    {
+        var start = Row("start");
+        var turn = new TurnOutcome(Workflow) { Status = null, Consumed = [start], FoundationRootRefusedInput = start.Message };
+
+        var command = Assert.IsType<RefuseInput>(Build(turn).Command);
+
+        Assert.Same(start.Message, command.Refused);
+    }
+
+    [Fact]
+    public void The_result_of_a_job_that_ended_while_its_actor_is_parked_is_committed_as_the_command_to_save_it()
+    {
+        var result = new ParkedRootJobCompletion(Revision: 3, new(Send("ticket"), Send("result")));
+        var turn = new TurnOutcome(Workflow) { Status = InstanceStatus.Faulted, Revision = 3, FoundationParkedJob = result };
+
+        var command = Assert.IsType<SaveParkedJobResult>(Build(turn).Command);
+
+        Assert.Same(result, command.Result);
+    }
+
     private TurnCommit Build(TurnOutcome turn, IActorType? type = null, RootCreatorWitness? promotion = null) =>
         Assert.Single(new TurnCommitBuilder(type ?? new PlainType(), Flaw.None).Build([turn], _ => promotion, _held));
 
