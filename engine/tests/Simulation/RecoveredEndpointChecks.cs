@@ -61,7 +61,7 @@ internal static partial class GenerationSamplingChecks
             var (w, owner, id) = await New(); var spec = Http.Spec(Http.Wait) with { Creation = new(1, 0, "wait") };
             w.Apply(new("request", 0, S: Http.Wait, M: new("start", id, Kinds.Start, Start: spec, TargetCreation: 1, ReplyTo: "|q1")));
             await Pump(owner.Worker); var caller = w.Asked.Single().Request;
-            if (forged) w.Processes[owner.Worker.Node].Receive(new(caller.Registration, CreationProtocol.Origin(id.Id, 1) + "#end", null, null, InstanceStatus.Cancelled));
+            if (forged) w.Processes[owner.Worker.Node].Receive(new(caller.Registration, CreationAddress.Origin(id.Id, 1) + "#end", null, null, InstanceStatus.Cancelled));
             w.Apply(new("add", M: new("host", id, Kinds.Terminate, TargetCreation: 1))); await Pump(owner.Worker);
             if (atMarker) await Delete(w, owner, id, 1);
             string? end = forged ? $"END {id} (wait) ended as Cancelled" : null;

@@ -65,7 +65,7 @@ public sealed partial class EfStore
                 if (!message.ActorAuthored || !FoundationSelfSend.IsHandle(message.Id) ||
                     !(FoundationMetadataLimits.IsOrdinaryKind(message.Kind) || message.Kind == Kinds.Terminate && message.Payload is null) ||
                     message.Due is not null || message.TargetCreation != 1 || message.Sender != root.Actor || message.SenderCreation != 1 ||
-                    message.InboxKey != InboxKey.Issued(CreationProtocol.Origin(root.Actor, 1) + "#" + message.Id))
+                    message.InboxKey != InboxKey.Issued(CreationAddress.Origin(root.Actor, 1) + "#" + message.Id))
                     throw RootShape();
                 var child = new CreationAddress(message.Target.Id, 1);
                 inputs.Add(message with { StorageId = ChildOccurrence(reference(root.Tenant, child), message.Id) });
@@ -208,7 +208,7 @@ public sealed partial class EfStore
             row.JobGeneration != 0 || row.Due != 0 || row.KeepUntil is not null || row.ReplyTo is not null || row.Payload is not null ||
             notice.Creation != 1 || notice.Status is not (InstanceStatus.Finished or InstanceStatus.Faulted or InstanceStatus.Cancelled) ||
             stored.Final != notice.Final || !notice.Final && notice.Status != InstanceStatus.Faulted ||
-            !CreationProtocol.IsTerminalHandle(stored.Id, CreationProtocol.Origin(notice.Child, 1)) ||
+            !CreationProtocol.IsTerminalHandle(stored.Id, CreationAddress.Origin(notice.Child, 1)) ||
             row.Id != ChildOccurrence(reference, stored.Id))
             throw new StoreException(Failure.Definite, "Invalid child notice.");
         return (new Message(stored.Id, new(row.Target), Kinds.ChildFinished, stored.Payload,

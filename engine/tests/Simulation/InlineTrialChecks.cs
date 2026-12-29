@@ -22,7 +22,7 @@ internal static class InlineTrialChecks
         };
         Worker NewOwner(string name) => new(name, 0, store, new ActorAdapter(store, actor, (requests, name)), opts);
         ActorCore.IIngress Edge(Worker worker) => new InMemoryIngress(store, requests, worker.Node,
-            (bound, _) => bound == scope, worker);
+            (bound, _) => bound == scope, worker.InMemoryStarts);
         var reads = new ActorList(store, 10);
         var first = NewOwner("first");
         await using var firstScope = (await new DurableHost([first]).ActivateAsync(0))!;

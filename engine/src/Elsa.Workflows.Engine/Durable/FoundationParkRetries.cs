@@ -86,7 +86,7 @@ internal sealed partial class InMemoryStore
 
             var context = RetryHandleContext(tenant, reference, actor, park);
             var dispositions = ReadTimerDispositions(actor.ParkTimerDispositions);
-            var origin = CreationProtocol.Origin(actor.Id, actor.Creation);
+            var origin = CreationAddress.Origin(actor.Id, actor.Creation);
             var timers = timerRecipes.Where(recipe => IsTimerHandleShape(recipe.Id))
                 .Select(recipe => InboxKey.Issued(origin + "#" + recipe.Id)).ToHashSet();
             var jobs = CurrentParkJobKeys(actor);
@@ -192,7 +192,7 @@ internal sealed partial class InMemoryStore
 
     private bool IsFoundationTimerKey(InstanceRow row, InboxKey key, MessageRow? stored, byte disposition)
     {
-        var origin = CreationProtocol.Origin(row.Id, row.Creation);
+        var origin = CreationAddress.Origin(row.Id, row.Creation);
         if (key.Scope != InboxKey.Issued("").Scope || key.Match is not null ||
             key.Id.Length != origin.Length + 66 || key.Id[origin.Length] != '#' ||
             !key.Id.StartsWith(origin, StringComparison.Ordinal)) return false;

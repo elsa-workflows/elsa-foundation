@@ -147,7 +147,7 @@ internal static partial class GenerationSamplingChecks
 
         foreach (var generation in new[] { 0, 1 })
         {
-            var (w, owner, id) = await New(); var key = "last-" + CreationProtocol.Origin(id.Id, generation);
+            var (w, owner, id) = await New(); var key = "last-" + CreationAddress.Origin(id.Id, generation);
             var spec = Http.Spec(Http.Wait) with { Creation = generation == 0 ? null : new(1, 0, "wait") };
             long? address = generation == 0 ? null : generation;
             var first = new Message(key, id, Kinds.Start, Start: spec, TargetCreation: address, KeepUntil: w.Time + 3600000);

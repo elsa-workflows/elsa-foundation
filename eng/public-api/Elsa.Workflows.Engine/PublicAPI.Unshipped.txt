@@ -972,7 +972,6 @@ static Elsa.Workflows.Engine.Durable.CreationProtocol.Fingerprint(Elsa.Workflows
 static Elsa.Workflows.Engine.Durable.CreationProtocol.HasTerminalNoticeId(Elsa.Workflows.Engine.Durable.Message! message, string! child, long creation) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.HeaderError(Elsa.Workflows.Engine.Durable.InstanceRow! row, bool born) -> string?
 static Elsa.Workflows.Engine.Durable.CreationProtocol.IsPhysicalAddress(string! id) -> bool
-static Elsa.Workflows.Engine.Durable.CreationProtocol.Origin(string! actor, long creation) -> string!
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Qualified(Elsa.Workflows.Engine.Durable.Message! message) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.Qualified(Elsa.Workflows.Engine.Durable.SubscriptionRow! subscription) -> bool
 static Elsa.Workflows.Engine.Durable.CreationProtocol.RejectUnsupported(Elsa.Workflows.Engine.Durable.CommitBatch! batch, bool physicalRetirement = false) -> void

@@ -457,7 +457,7 @@ internal static class ShippedDelayRecoveryChecks
                 await keeper.PrepareOwnerAsync(token);
                 var issuer = keeper.RootSelfIssuer!;
                 // Place a legitimately issued immediate send behind the command while no owner is polling.
-                var key = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(timer.Actor, 1), image.Revision, 1, null);
+                var key = FoundationSelfSend.Issue(issuer.Handle, CreationAddress.Origin(timer.Actor, 1), image.Revision, 1, null);
                 var wire = keeper.EncodeRootSelf(timer.Actor, image.Revision, 1,
                     FoundationSelfSend.Create(timer.Actor, 1, key, Immediate, null));
                 if (server)
@@ -524,7 +524,7 @@ internal static class ShippedDelayRecoveryChecks
                     if (await cold.ReadFirstRootAsync(scope.Tenant, root.Id, token) is not { Status: InstanceStatus.Running } image ||
                         Json.Read<NativeState>(image.State!).Waits.Values.SingleOrDefault(wait => wait.Kind == "timer") is not { } wait)
                         return null;
-                    var physical = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
+                    var physical = CreationAddress.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
                     var timer = await FindTimerAsync(image.Actor.Id, physical);
                     Check(timer is { Done: false } && timer.Due == wait.Due && wait.Due - HostClock.Now > 0 && wait.Due - HostClock.Now <= duration,
                         "the authored Delay checkpoint and its private timer agree on the absolute deadline");

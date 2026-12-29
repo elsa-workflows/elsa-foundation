@@ -16,10 +16,10 @@ internal static class FailedStart
     internal const int Ordinal = int.MaxValue;
 
     private static string Id(FoundationSelfIssuer issuer, string actor) =>
-        FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(actor, 1), 1, Ordinal, due: null);
+        FoundationSelfSend.Issue(issuer.Handle, CreationAddress.Origin(actor, 1), 1, Ordinal, due: null);
 
     internal static InboxKey Key(FoundationSelfIssuer issuer, string actor) =>
-        InboxKey.Issued(CreationProtocol.Origin(actor, 1) + "#" + Id(issuer, actor));
+        InboxKey.Issued(CreationAddress.Origin(actor, 1) + "#" + Id(issuer, actor));
 
     internal static Message Create(FoundationSelfIssuer issuer, Message creator) =>
         FoundationSelfSend.Create(creator.Target.Id, 1, Id(issuer, creator.Target.Id), KindPrefix + creator.Sender, creator.Payload);

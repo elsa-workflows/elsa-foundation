@@ -171,6 +171,8 @@ internal static class WorkerSetChecks
             await scope.WokenAsync(null);
             for (var i = 0; i < 5; i++) await scope.RunAsync();
         }
+        check(host.InlineStartOwner is null && host.WorkerResultOwner is null,
+            "a worker per scope has no node owner for inline starts or job results");
         check(host.NodeWorker is null && zero is Worker { Partition: 0 } && again is Worker { Partition: 1, Active: true } && ReferenceEquals(again, one)
               && given is null && store.Partitions[1].Epoch == epoch + 1 && store.Instances.ContainsKey("0/x") && store.Instances.ContainsKey("1/x")
               && wire.Batches.Count > 0 && wire.Batches.All(b => b.Fences is null),
@@ -301,6 +303,9 @@ internal static class WorkerSetChecks
         var worker = host.NodeWorker!;
         var scopes = new IScopeActivation?[4];
         foreach (var p in new[] { 0, 2, 3 }) scopes[p] = await host.ActivateAsync(p);
+        check(host.InlineStartOwner is { Owns: true } starts && starts.SameWorkerAs(new(worker))
+              && host.WorkerResultOwner?.Lease == worker.Lease && worker.InMemoryStarts.InlinePartition == worker.Fences.First().Partition,
+            "the node exposes its active owner for inline starts and job results");
         var (x, y, r) = (InstanceRef.In(0, "x"), InstanceRef.In(2, "y"), InstanceRef.In(3, "r"));
         await store.AddAsync(Add(x, "one"));
         await store.AddAsync(Add(y, "two"));

@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -35,7 +36,7 @@ internal sealed record ParkDrainEnvelope(long Creation, long ParkRevision, long 
 
     private InboxKey Key(InstanceRow row, long serial)
     {
-        var origin = CreationProtocol.Origin(row.Id, row.Creation);
+        var origin = CreationAddress.Origin(row.Id, row.Creation);
         return new(FormattableString.Invariant($"{origin}#park:{ParkRevision}:{ParkAt}:{Generation}:{serial}"), Scope);
     }
 

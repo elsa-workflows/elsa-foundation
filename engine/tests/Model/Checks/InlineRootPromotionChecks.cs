@@ -274,7 +274,7 @@ internal static class InlineRootPromotionChecks
                     rootTimedJobClock: physical.ReadRootTimedJobPublicationTimeAsync,
                     supported: WorkflowContributions.Supported);
                 await using var owner = Worker.ForNode("inline-promoting-owner", physical, ownerAdapter, ownerOptions);
-                requests.Attach(physical, owner, _ => { });
+                requests.Attach(physical, new(owner), _ => { });
                 // The owner's node renews its lease as a host does: a heartbeat after completed passes, at a third of the lease.
                 // Without it a slow run reached the later scenarios after the lease expired (#6922). The short-lease case below
                 // uses its own owner.
@@ -292,7 +292,7 @@ internal static class InlineRootPromotionChecks
                     (checkpoint, firstCreator) = (null, null);
                     trace.GetStringBuilder().Clear();
                     var firstPosition = owner.PositionOf(0);
-                    var admitted = physical.QueueInlineRoot(owner, "later-native", spec, model.CaptureInlineMaterial(workflow)) ??
+                    var admitted = physical.QueueInlineRoot(new(owner), "later-native", spec, model.CaptureInlineMaterial(workflow)) ??
                         throw new InvalidOperationException("Could not admit the local fixture turn.");
                     var reference = admitted.Reference.Id;
                     var receipt = admitted.Outcome;
@@ -524,7 +524,7 @@ internal static class InlineRootPromotionChecks
                 finally { WriteLine.Out = originalTrace; }
 
                 (ActorCore.ActorRef Reference, Task<InlineRootResult> Outcome) Queue(string operation, Workflow selected, Worker? target = null, JsonObject? values = null) =>
-                    physical.QueueInlineRoot(target ?? owner, operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values))
+                    physical.QueueInlineRoot(new(target ?? owner), operation, WorkflowActorType.Start(NativeExecutionModel.Start(selected, Modes.Ephemeral, values))
                         with { Labels = BirthLabels(selected) },
                         model.CaptureInlineMaterial(selected)) ?? throw new InvalidOperationException("Could not queue an inline workflow.");
 

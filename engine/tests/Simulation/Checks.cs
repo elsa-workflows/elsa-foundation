@@ -619,7 +619,7 @@ internal sealed partial class World
         foreach (var id in Oracle.Https.Keys)
             if (Store.Instances.GetValueOrDefault(id) is { Model: "http", Status: InstanceStatus.Running, Retired: false } row &&
                 State<HttpState>(id)?.Mode == Http.Wait)
-                AddDistinct(new Message("last-" + CreationProtocol.Origin(id, row.Creation), new InstanceRef(id), "resume",
+                AddDistinct(new Message("last-" + CreationAddress.Origin(id, row.Creation), new InstanceRef(id), "resume",
                     KeepUntil: Time + 3_600_000, TargetCreation: row.Creation > 0 ? row.Creation : null));
         var left = Oracle.Waiters.Keys.Where(id => Store.Instances.GetValueOrDefault(id)?.Status == InstanceStatus.Running)
             .Select(id => (Id: id, State<WaiterState>(id)!.Waits)).Where(w => w.Waits.Count > 0).ToList();

@@ -55,7 +55,7 @@ internal sealed class Turn : ITurn
     {
         // With its parent by default, so a call tree talks in memory and commits together; spread, for a wide fan-out.
         if (Instance.Creation == 0 && spec.Creation is not null) throw new NotSupportedException("an unqualified parent cannot pin a qualified child");
-        var stem = Instance.Creation > 0 ? CreationProtocol.Origin(Id, Instance.Creation) : Id[(Id.IndexOf('/') + 1)..];
+        var stem = Instance.Creation > 0 ? CreationAddress.Origin(Id, Instance.Creation) : Id[(Id.IndexOf('/') + 1)..];
         var name = $"{stem}~{_durable.Revision}.{_durable.Ordinal}";
         var destination = placement == Placement.Spread ? InstanceRef.Spread(name, _input.Services.Partitions) : Instance.Ref.Partition;
         var child = _durable.StartChild(spec with { Parent = detached ? null : Id, ParentCreation = detached ? 0 : Instance.Creation }, destination);

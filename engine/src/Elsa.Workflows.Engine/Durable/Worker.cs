@@ -276,6 +276,8 @@ internal sealed partial class Worker : IScopeActivation, ITurnServices
     // Finding F11: another worker of this process has a trial in flight, so this one starts nothing.
     private bool Blocked => _gate.Blocks(this);
 
+    internal InMemoryStartOwner InMemoryStarts => new(Node, () => Fences.FirstOrDefault()?.Partition, TryQueueInlineStart);
+
     public string Node { get; }
     /// <summary>The lowest partition of <see cref="Assigned"/>: the scope layer 1 activates. A node's worker has none (-1).</summary>
     public int Partition { get; }
@@ -4116,7 +4118,11 @@ internal sealed record JobTicket(string Model, [property: System.Text.Json.Seria
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Timer = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Pool = null);
 
-internal sealed record JobDeadline([property: System.Text.Json.Serialization.JsonConverter(typeof(DurableKeyJson))] string Key);
+internal sealed record JobDeadline([property: System.Text.Json.Serialization.JsonConverter(typeof(DurableKeyJson))] string Key)
+{
+    internal static string TimerId(string actor, long creation, long generation) =>
+        FormattableString.Invariant($"{CreationAddress.Origin(actor, creation)}#job-deadline:{generation}");
+}
 
 internal sealed class JobContext(InstanceRef instance, string key, string? arguments, long creation, int attemptNumber, long? deadline) : IJob
 {

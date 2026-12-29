@@ -349,7 +349,7 @@ internal sealed partial class World
         if (caller.Request is null) return;
         var generation = _requestedCreations.GetValueOrDefault(caller.Request);
         var split = reply.Key.LastIndexOf('#');
-        if (split < 0 || reply.Key[..split] != CreationProtocol.Origin(caller.Instance, generation)) return;
+        if (split < 0 || reply.Key[..split] != CreationAddress.Origin(caller.Instance, generation)) return;
         if (release == ReplyRelease.WriteFree) return;
         if (release == ReplyRelease.EphemeralWriteFree && (generation != 0 || Store.Instances.ContainsKey(caller.Instance))) return;
         // Reference identity follows this carrier through local delivery, a delayed hop and replay.

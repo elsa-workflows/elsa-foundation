@@ -86,7 +86,7 @@ internal static class WorkerDiscoveryBoundaries
         var errors = new ConcurrentQueue<Exception>();
         var routes = new ConcurrentQueue<Route>();
         var resultEndpoint = new QualifiedWorkerResults();
-        resultEndpoint.Attach(store, owner, new Watchdog(TimeSpan.FromSeconds(20),
+        resultEndpoint.Attach(store, new(owner), new Watchdog(TimeSpan.FromSeconds(20),
             message => errors.Enqueue(new InvalidOperationException(message))), _ => { });
         var pickup = CheckJobWorkers.For(Tenant, actor, RouteAsync, TimeSpan.FromSeconds(5), firstPartition: 0);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);

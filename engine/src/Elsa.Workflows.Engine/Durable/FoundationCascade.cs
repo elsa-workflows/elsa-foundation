@@ -73,7 +73,7 @@ internal static class CascadeProtocol
         var end = cursor + Math.Min(PageLimit, registry.Count - cursor);
         var jobs = registry.Jobs.Skip(cursor).Take(end - cursor).ToArray();
         var sent = new List<Message>();
-        var origin = CreationProtocol.Origin(row.Id, row.Creation);
+        var origin = CreationAddress.Origin(row.Id, row.Creation);
         for (var index = Math.Max(cursor, registry.Jobs.Length); index < end; index++)
         {
             var child = registry.Children[index - registry.Jobs.Length];
@@ -99,7 +99,7 @@ internal static class CascadeProtocol
         message.TargetCreation == (row.Creation > 0 ? row.Creation : (long?)null);
 
     private static InboxKey ControlKey(InstanceRow row, long serial) =>
-        new(FormattableString.Invariant($"{CreationProtocol.Origin(row.Id, row.Creation)}#cascade:{serial}"), ParkDrainEnvelope.Scope);
+        new(FormattableString.Invariant($"{CreationAddress.Origin(row.Id, row.Creation)}#cascade:{serial}"), ParkDrainEnvelope.Scope);
 }
 
 internal sealed partial class InMemoryStore
@@ -127,7 +127,7 @@ internal sealed partial class InMemoryStore
                 !(entries?.Contains(new JobRegistration(name, job.JobGeneration)) == true ||
                     JobRegistry.Generation(previous, name) == job.JobGeneration) ||
                 key != InboxKey.Ticket(previous.Id, name, previous.Creation, job.JobGeneration) ||
-                timer == DurableTurn.FoundationJobDeadlineId(previous.Id, previous.Creation, job.JobGeneration)) continue;
+                timer == JobDeadline.TimerId(previous.Id, previous.Creation, job.JobGeneration)) continue;
 
             var deadlineKey = InboxKey.Issued(timer);
             if (Messages.GetValueOrDefault(deadlineKey) is not { Done: false, Message: { Kind: Kinds.JobDeadline } deadline } stored ||
@@ -228,7 +228,7 @@ internal sealed partial class InMemoryStore
             if (next.Creation > 0)
                 Include(InboxKey.JobResult(next.Id, job.Key, next.Creation, job.Generation), Kinds.JobFinished, job.Generation);
             var timer = ticket?.JobTiming.Timer ?? (next.Creation > 0
-                ? DurableTurn.FoundationJobDeadlineId(next.Id, next.Creation, job.Generation) : null);
+                ? JobDeadline.TimerId(next.Id, next.Creation, job.Generation) : null);
             if (timer is not null)
             {
                 var timeout = InboxKey.Issued(timer);

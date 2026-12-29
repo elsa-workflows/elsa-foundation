@@ -1481,7 +1481,7 @@ internal static class ServerRootParkedOperatorChecks
                 async Task SeedAsync(int ordinal, string kind, long? due)
                 {
                     // Seed qualified private envelopes without adding authored timer support to this fixture's actor.
-                    var handle = FoundationSelfSend.Issue(issuer.Handle, CreationProtocol.Origin(parked.Actor.Id, 1), 1, ordinal, due);
+                    var handle = FoundationSelfSend.Issue(issuer.Handle, CreationAddress.Origin(parked.Actor.Id, 1), 1, ordinal, due);
                     var sent = FoundationSelfSend.Create(parked.Actor.Id, 1, handle, kind, null, due);
                     var wire = set.Cold.EncodeRootSelf(parked.Actor.Id, 1, ordinal, sent);
                     await set.ExecuteAsync($"""

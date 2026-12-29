@@ -64,7 +64,7 @@ internal static class ServerDelayPreview
             var due = checked(issuedAt + DelayMs);
             Check(wait.Due == due, "the saved deadline must be the issuing turn time plus the authored Delay");
             await using var db = Open();
-            var key = CreationProtocol.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
+            var key = CreationAddress.Origin(image.Actor.Id, image.Actor.Creation) + "#" + wait.Key;
             Check(await db.Database.SqlQuery<bool>($"""
                 SELECT EXISTS (SELECT 1 FROM "elsa_engine_message" m JOIN "elsa_engine_actor" i ON m."Target" = i."Id" AND m.xmin = i.xmin
                    WHERE m."Id" = {key} AND m."InboxScope" = {EfStore.RootSelfScope} AND m."Due" = {due} AND NOT m."Done"

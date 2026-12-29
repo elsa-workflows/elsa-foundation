@@ -346,7 +346,7 @@ internal sealed class Http(int actor, Func<IJob, CancellationToken, ValueTask<ob
     internal Action<ITurn, HttpState>? ObserveAmbient { get; init; }
     public override string Key => "http";
 
-    internal static string StarterAmbient(InstanceRef target, long creation, int actor) => $"amb:{CreationProtocol.Origin(target.Id, creation)}@{actor}";
+    internal static string StarterAmbient(InstanceRef target, long creation, int actor) => $"amb:{CreationAddress.Origin(target.Id, creation)}@{actor}";
     public static StartSpec Spec(string mode, bool ephemeral = false) => new("http", "h", Json.Write(new HttpInput(mode)), Ephemeral: ephemeral);
     public override object CreateState(StartSpec start) => new HttpState { Mode = Json.Read<HttpInput>(start.Input!).Mode, NewInstance = true };
     public override ValueTask<object?> ExecuteJobAsync(IJob job, CancellationToken cancellationToken) => work(job, cancellationToken);

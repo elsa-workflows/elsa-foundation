@@ -62,13 +62,13 @@ internal static class RetirementCascadeChecks
             var running = Row(child);
             var job = JobRegistry.Read(running.Jobs).Single();
             var ticket = InboxKey.Ticket(running.Id, job.Key, running.Creation, job.Generation);
-            var deadline = InboxKey.Issued(DurableTurn.FoundationJobDeadlineId(running.Id, running.Creation, job.Generation));
+            var deadline = InboxKey.Issued(JobDeadline.TimerId(running.Id, running.Creation, job.Generation));
             if (legacyDeadline)
             {
                 var original = store.Messages[deadline];
                 var stored = store.Messages[ticket];
                 store.Messages.Remove(deadline);
-                deadline = InboxKey.Issued($"{CreationProtocol.Origin(running.Id, running.Creation)}#{running.Revision}.0000");
+                deadline = InboxKey.Issued($"{CreationAddress.Origin(running.Id, running.Creation)}#{running.Revision}.0000");
                 store.Messages[deadline] = new((original.Message with { Id = deadline.Id }).AsEngineTicket(), original.Seq, original.Seen);
                 var timing = stored.Message.Read<JobTicket>() with { Timer = deadline.Id };
                 store.Messages[ticket] = new((stored.Message with { Payload = Json.Write(timing) }).AsEngineTicket(), stored.Seq, stored.Seen);

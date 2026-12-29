@@ -81,7 +81,7 @@ internal static class ParkRotatingWaitChecks
                 throw new InvalidOperationException($"D-1 at Open {generation}: no handle for retained timer {key}");
             InstanceRow Row() => store.Instances[id];
             bool Parked() => Row() is { Status: InstanceStatus.Faulted, ParkRecovery: null };
-            InboxKey Key(ActorCore.TimerSpec timer) => InboxKey.Issued(CreationProtocol.Origin(id, Row().Creation) + "#" + timer.Id);
+            InboxKey Key(ActorCore.TimerSpec timer) => InboxKey.Issued(CreationAddress.Origin(id, Row().Creation) + "#" + timer.Id);
 
             async Task Open(string operation, InboxKey? suppressed)
             {

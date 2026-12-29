@@ -405,7 +405,7 @@ internal sealed class DurableTurn
     public int SentCount => _sent.Count;
     public int SubscribedCount => _subscribed.Count;
     private string Id => Actor.Id;
-    private string Origin => CreationProtocol.Origin(Id, _input.Creation);
+    private string Origin => CreationAddress.Origin(Id, _input.Creation);
     private ITurnServices Services => _input.Services;
 
     public void Emit(string channel, object? item) => _emitted.Add((channel, item));
@@ -567,7 +567,7 @@ internal sealed class DurableTurn
         if (_jobs.Exists(job => job.Key == key)) throw new InvalidOperationException($"Job '{key}' is in flight already.");
         if (boundMessage) FoundationMetadataLimits.RequireContent(arguments, nameof(arguments));
         var generation = _allocateJobGenerations ? _nextJobGeneration!.Value : 0;
-        var timer = deadline is null ? null : _allocateJobGenerations ? FoundationJobDeadlineId(Id, _input.Creation, generation) : IssuedAt(_ordinal).Id;
+        var timer = deadline is null ? null : _allocateJobGenerations ? JobDeadline.TimerId(Id, _input.Creation, generation) : IssuedAt(_ordinal).Id;
         var ticket = Json.Write(new JobTicket(_input.Model, key, arguments, deadline, timer, pool));
         if (boundMessage) FoundationMetadataLimits.RequireContent(ticket, nameof(arguments));
 
@@ -588,9 +588,6 @@ internal sealed class DurableTurn
         Send(InboxKey.Ticket(Id, key, _input.Creation, generation), Actor, Kinds.Job, ticket, encodedPayload: true, jobGeneration: generation);
         if (Services.Has(Flaw.VolatileJobTicket)) _volatile.Add(_sent[^1].InboxKey);
     }
-
-    internal static string FoundationJobDeadlineId(string actor, long creation, long generation) =>
-        FormattableString.Invariant($"{CreationProtocol.Origin(actor, creation)}#job-deadline:{generation}");
 
     internal long? JobGeneration(string key)
     {

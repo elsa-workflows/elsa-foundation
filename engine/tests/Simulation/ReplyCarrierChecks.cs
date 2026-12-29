@@ -43,7 +43,7 @@ internal static class ReplyCarrierChecks
             w.Apply(new("resume-request", 0, M: new("resume", target, "resume", TargetCreation: 1, ReplyTo: "q1")));
             var caller = w.Asked.Single().Request; var receiver = w.Processes[w.Of(0, 0).Worker.Node];
             var value = $"{target}:3@{actor.Id}";
-            var equalCarrier = new Reply(caller.Registration, $"{CreationProtocol.Origin(target.Id, 1)}#3.0", Request.Response, value);
+            var equalCarrier = new Reply(caller.Registration, $"{CreationAddress.Origin(target.Id, 1)}#3.0", Request.Response, value);
             if (input == "before emission") receiver.Receive(equalCarrier);
             await Pump(actor.Worker); w.Time += 350; await Pump(actor.Worker);
             var index = w.Deliveries.FindIndex(item => item.Reply.Channel == Request.Response);

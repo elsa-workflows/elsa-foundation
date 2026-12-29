@@ -1,3 +1,4 @@
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 using Elsa.Workflows.Engine.Durable;
 using Elsa.Workflows.Engine.Partitions;
@@ -93,7 +94,7 @@ internal sealed class ReplySender(WorkerOptions options, Func<long> now)
         foreach (var slot in slots) slot.Replies.RemoveWhere(route => Expired(route.Address));
     }
 
-    private static string Origin(TurnOutcome unit) => CreationProtocol.Origin(unit.Instance, (unit.Row ?? unit.Slot?.Row)?.Creation ?? 0);
+    private static string Origin(TurnOutcome unit) => CreationAddress.Origin(unit.Instance, (unit.Row ?? unit.Slot?.Row)?.Creation ?? 0);
 
     private void Send(LiveReplyRoute route, string key, string? channel, object? item, InstanceStatus? status = null, string? error = null, long revision = 0, ReplyRelease? release = null, Message? refusedInput = null)
     {

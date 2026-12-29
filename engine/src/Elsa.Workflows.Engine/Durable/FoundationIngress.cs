@@ -12,12 +12,12 @@ internal sealed partial class InMemoryStore
     private readonly Dictionary<string, (string Reference, long Until)> _foundationOperatorReceipts = new(StringComparer.Ordinal);
 
     internal FoundationStartReceipt AdmitGeneratedFoundationStart(string tenant, string id, StartSpec spec,
-        long? due, TimeSpan? keepFor, string? replyTo = null, Worker? inlineOwner = null)
+        long? due, TimeSpan? keepFor, string? replyTo = null, InMemoryStartOwner? inlineOwner = null)
     {
         if (spec.Parent is not null || spec.Creation is not null)
             throw new ArgumentException("The foundation assigns the generated actor's creation.", nameof(spec));
         FoundationMetadataLimits.RequireContent(spec.Input, nameof(spec), FoundationMetadataLimits.StartContentBytes);
-        var partition = inlineOwner?.Fences.FirstOrDefault()?.Partition;
+        var partition = inlineOwner?.InlinePartition;
         var window = FoundationIngressWindow(keepFor);
         var operation = FoundationRootCreator.OperationDigest(id);
         lock (_gate)
@@ -40,7 +40,7 @@ internal sealed partial class InMemoryStore
         }
     }
 
-    private string? TryInlineRoot(Worker owner, int partition, string name, string tenant, Message creator)
+    private string? TryInlineRoot(InMemoryStartOwner owner, int partition, string name, string tenant, Message creator)
     {
         var address = InstanceRef.In(partition, name);
         var local = creator with

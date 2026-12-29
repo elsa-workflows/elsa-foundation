@@ -145,7 +145,7 @@ internal sealed class ChildWriter(EngineDb db, EngineDbContext engine, string te
         {
             var child = children[ordinal - jobs.Length];
             var id = handle(FormattableString.Invariant(
-                $"cascade:{CreationProtocol.Origin(parent.Actor, 1)}#cascade-child:{cascade.Revision}:{ordinal}"));
+                $"cascade:{CreationAddress.Origin(parent.Actor, 1)}#cascade-child:{cascade.Revision}:{ordinal}"));
             ends.Add(new(id, new(child.Id), Kinds.Terminate, Sender: parent.Actor, TargetCreation: 1, SenderCreation: 1)
                 { StorageId = ChildOccurrence(reference(parent.Tenant, child), id) });
         }

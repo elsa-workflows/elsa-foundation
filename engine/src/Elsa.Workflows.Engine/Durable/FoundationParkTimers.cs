@@ -1,4 +1,5 @@
 using System.Text;
+using Elsa.Actors.Addressing;
 using Elsa.Actors.Storage;
 
 namespace Elsa.Workflows.Engine.Durable;
@@ -40,7 +41,7 @@ internal sealed partial class InMemoryStore
         var dispositions = new SortedDictionary<string, byte>(StringComparer.Ordinal);
         var rearms = new List<ParkTimerRearm>();
         var preserved = new List<InboxKey>();
-        var origin = CreationProtocol.Origin(row.Id, row.Creation);
+        var origin = CreationAddress.Origin(row.Id, row.Creation);
         var bytes = 0L;
         lock (_gate)
         {
