@@ -20,3 +20,25 @@ it.each(["{% comment %}note", "{% raw %}note", '{{ "unfinished'])("preserves an 
   expect(render(source, source.length).supported).toBe(false);
 });
 it("supports a filter's value argument", () => { expect(render("{{ data | append: other }}", 18, 23).supported).toBe(true); });
+it("gives a value that is picked right after another one an output of its own", () => {
+  let source = "Hello ", caret = source.length;
+  for (const alias of ["first", "second", "third"]) {
+    const result = adapter.render({ alias, memberPath: [], source, selection: { anchor: caret, head: caret } });
+    if (!result.supported) throw new Error(result.reason);
+    source = source.slice(0, caret) + result.insert + source.slice(caret);
+    caret += result.selection!.head;
+  }
+  expect(source).toBe("Hello {{ first }}{{ second }}{{ third }}");
+  expect(source.slice(caret)).toBe(" }}");
+});
+it.each([
+  ["{{ old ^}}", "{{ old }}{{ data}}"], ["{{ old | append: ^ }}", "{{ old | append: data }}"],
+  ["{{ old | append: other^ }}", "{{ old | append: other }}{{ data }}"], ["{{ old == ^ }}", "{{ old == data }}"]
+])("inserts at the caret in %s", (marked, expected) => {
+  const caret = marked.indexOf("^"), source = marked.replace("^", "");
+  const result = adapter.render({ alias: "data", memberPath: [], source, selection: { anchor: caret, head: caret } });
+  expect(result.supported && source.slice(0, caret) + result.insert + source.slice(caret)).toBe(expected);
+});
+it.each(["{{ o^ld }}", "{{ ^old }}", "{{ old^ | upcase }}"])("refuses to run two values together in %s", marked => {
+  expect(render(marked.replace("^", ""), marked.indexOf("^")).supported).toBe(false);
+});
