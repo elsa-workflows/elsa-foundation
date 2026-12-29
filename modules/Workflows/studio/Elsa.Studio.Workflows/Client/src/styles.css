@@ -1990,6 +1990,7 @@
   margin: 0;
 }
 
+.wf-properties-unlisted,
 .wf-properties-facts > div {
   display: grid;
   gap: var(--studio-space-1);

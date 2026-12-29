@@ -65,6 +65,9 @@ it("keeps the last known values when reading them again fails", async () => {
   render(); await start();
   api.getWorkflowOrganization.mockRejectedValue(new Error("offline"));
   flushSync(pending.shift()!);
+  const alert = await vi.waitFor(() => { const node = container.querySelector("[role='alert']"); expect(node).not.toBeNull(); return node!; });
+  flushSync(() => alert.querySelector("button")!.click());
+  expect(rows()).toEqual(["UnfiledChange", "No tagsChange"]);
   await vi.waitFor(() => expect(container.querySelector("[role='alert']")).not.toBeNull());
   expect(rows()).toEqual(["UnfiledChange", "No tagsChange"]);
 });

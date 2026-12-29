@@ -20,13 +20,13 @@ interface OrganizationSummary {
 export function WorkflowOrganizationFields({ context, definitionId, name, onSaved }: {
   context: StudioEndpointContext; definitionId: string; name: string; onSaved(): void;
 }) {
-  const [loaded, setLoaded] = useState<{ context: StudioEndpointContext; definitionId: string; summary: OrganizationSummary | null; failed?: boolean }>();
+  const [loaded, setLoaded] = useState<{ context: StudioEndpointContext; definitionId: string; summary: OrganizationSummary | null; status?: "loading" | "failed" }>();
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<{ kind: "tags" | "move"; saved(): void } | null>(null);
   const notificationScope = useMemo(() => ({ context, definitionId }), [context, definitionId]);
   const captureNotificationGuard = useNotificationGuard(notificationScope);
   const reload = () => setAttempt(value => value + 1);
-  const retry = () => { setLoaded(undefined); reload(); };
+  const retry = () => { setLoaded(last => last && { ...last, status: "loading" }); reload(); };
 
   useEffect(() => setOpen(null), [context, definitionId]);
   useEffect(() => {
@@ -35,7 +35,7 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
       summary => { if (active) setLoaded({ context, definitionId, summary }); },
       // After a change the last known values stay, next to the message.
       () => { if (active) setLoaded(last => ({
-        context, definitionId, failed: true, summary: last?.context === context && last.definitionId === definitionId ? last.summary : null
+        context, definitionId, status: "failed", summary: last?.context === context && last.definitionId === definitionId ? last.summary : null
       })); }
     );
     return () => { active = false; };
@@ -52,10 +52,11 @@ export function WorkflowOrganizationFields({ context, definitionId, name, onSave
   const close = () => setOpen(current => current === open ? null : current);
 
   const current = loaded?.context === context && loaded.definitionId === definitionId ? loaded : undefined;
-  if (!current) return attempt ? <p className="wf-properties-status" role="status">Loading the folder and tags…</p> : null;
-  const { summary, failed } = current;
+  if (!current) return null;
+  const { summary, status } = current;
   return <>
-    {failed ? <p className="wf-properties-status is-error" role="alert">
+    {status === "loading" ? <p className="wf-properties-status" role="status">Loading the folder and tags…</p> : null}
+    {status === "failed" ? <p className="wf-properties-status is-error" role="alert">
       The folder and tags could not be loaded. <StudioButton size="sm" onClick={retry}>Retry</StudioButton>
     </p> : null}
     {summary ? <dl className="wf-properties-facts">

@@ -44,7 +44,7 @@ export function UnlistedStrategyField({ label, labelPlural, stored, status, retr
   retry(): void;
 }) {
   return (
-    <div>
+    <div className="wf-properties-unlisted">
       <dl className="wf-properties-facts"><div><dt>{label}</dt><dd>{stored}</dd></div></dl>
       {status === "loading" ? <p className="wf-properties-status" role="status">Loading {labelPlural.toLowerCase()}…</p>
         : status === "unavailable" ? <p className="wf-properties-status" role="status">This host does not list its {labelPlural.toLowerCase()}, so this can't be changed here.</p>
