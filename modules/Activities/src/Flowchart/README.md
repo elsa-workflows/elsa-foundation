@@ -12,7 +12,7 @@ the graph engine's (`Elsa.Workflows.Runtime.Graph`).
 - A node with several inbound connections waits until every one of them has answered, with a live or a dead arrival, and at least one is live (ADR 0064).
 - Loopbacks create loop-iteration scopes, so arrivals from one iteration cannot satisfy joins in another.
 - A faulted branch faults the Flowchart, because the join it leads to could never fire (#308).
-- A `Break` outcome with a connection is handled there: the connection is followed, as for any other outcome. Without one, it completes the Flowchart with `Break`, which ends the loop around it, and cancels the other running children.
+- A connected `Break` outcome is followed like any other outcome. An unconnected one completes the Flowchart with `Break`, which ends the loop around it, and cancels the other running children.
 
 A node's gateway behaviour is `FlowchartStructure.NodeMetadata[nodeId].PolicyKind`: `decision`, `parallelFork`,
 `parallelJoin`, `inclusiveFork`, `inclusiveJoin`, `firstWins` or `merge`. Publishing refuses any other kind.

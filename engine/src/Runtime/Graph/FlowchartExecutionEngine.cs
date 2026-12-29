@@ -77,10 +77,10 @@ public sealed class FlowchartExecutionEngine
             return PersistAndMaybeComplete(context, state);
         }
 
-        // A connected Break is handled here: its connection is followed below like that of any other outcome. A Break
-        // nothing is connected to ends the whole Flowchart with Break, so that the nearest enclosing loop ends early (#304),
-        // as it does from a Sequence, If or Switch. The other paths, such as parallel branches that have not joined yet, are
-        // cancelled. Matched by outcome name, so the Flowchart needs no reference to the Break activity's module.
+        // A connected Break is followed below like any other outcome. An unconnected Break ends the whole Flowchart with
+        // Break, so that the nearest enclosing loop ends early (#304), as it does from a Sequence, If or Switch. The other
+        // paths, such as parallel branches that have not joined yet, are cancelled. Matched by outcome name, so the
+        // Flowchart needs no reference to the Break activity's module.
         if (completionContext.OutcomeNames.Contains(FlowchartOutcomes.Break, StringComparer.Ordinal) &&
             graph.SelectOutboundConnections(completionContext.CompletedChildExecutableNodeId, [FlowchartOutcomes.Break]).Count == 0)
         {

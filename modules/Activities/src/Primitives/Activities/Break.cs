@@ -14,8 +14,8 @@ namespace Elsa.Activities.Primitives.Activities;
 /// <para>
 /// The loops recognize <c>Break</c> by outcome name, so they take no dependency on this module — and this
 /// leaf takes no dependency on any particular loop. The activity returns its outcome atomically with its
-/// unit result; the runtime persists that completion, which the parent loop reads. <c>Break</c> placed
-/// outside a loop is a no-op: the outcome is recorded but no enclosing loop consumes it.
+/// unit result; the runtime persists that completion, which the parent loop reads. Outside a
+/// loop, <c>Break</c> ends the composites that pass it up, until a Flowchart connection handles it.
 /// </para>
 /// <para>
 /// <b>Propagation through composites.</b> A <c>Break</c> placed inside an intermediate composite that sits
