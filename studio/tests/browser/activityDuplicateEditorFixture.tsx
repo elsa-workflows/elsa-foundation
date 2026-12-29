@@ -67,7 +67,10 @@ const writeLineCatalog: ActivityCatalogItem = {
     uiHint: "singleline",
     isWrapped: true,
     defaultSyntax: "Literal"
-  }],
+  }, ...(new URLSearchParams(window.location.search).has("structured-inputs") ? [{
+    referenceKey: "headers", name: "Headers", displayName: "Headers", typeName: "System.String", collectionKind: "Dictionary",
+    order: 1, isBrowsable: true, isWrapped: true, defaultSyntax: "Literal"
+  }] : [])],
   ports: adaptivePorts === "branches" ? [
     { type: "outcome", name: "True", displayName: "True", isBrowsable: true },
     { type: "outcome", name: "False", displayName: "False", isBrowsable: true }

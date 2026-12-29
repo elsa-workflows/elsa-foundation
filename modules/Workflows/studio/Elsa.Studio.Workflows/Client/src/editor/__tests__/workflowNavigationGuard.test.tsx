@@ -25,6 +25,7 @@ let document: ReturnType<typeof useWorkflowDocument>;
 let persistence: ReturnType<typeof useWorkflowPersistence>;
 let metadata: ReturnType<typeof useDefinitionMetadata>;
 let autosave = false;
+let unsavedInputs = false;
 
 function Probe() {
   document = useWorkflowDocument();
@@ -33,7 +34,7 @@ function Probe() {
   useEffect(() => { markSaved(initial); loadDraft(initial); }, [markSaved, loadDraft]);
   const [currentDetails, setDetails] = useState<WorkflowDefinitionDetails | null>(details);
   metadata = useDefinitionMetadata({ context, details: currentDetails, setDetails });
-  useWorkflowUnsavedChanges({ draft: persistence, metadata, subject: "workflow" });
+  useWorkflowUnsavedChanges({ draft: persistence, metadata, unsavedInputs, subject: "workflow" });
   return null;
 }
 function navigationAllowed() { return requestStudioNavigation("/workflows/editor?backend=first", "/settings/backends"); }
@@ -55,7 +56,7 @@ function changeCondition() {
 async function editCondition() { await update(changeCondition); }
 
 beforeEach(() => {
-  vi.useFakeTimers(); vi.resetAllMocks(); autosave = false;
+  vi.useFakeTimers(); vi.resetAllMocks(); autosave = false; unsavedInputs = false;
   api.save.mockImplementation(async (_context, draft) => draft);
   api.metadata.mockImplementation(async (_context, _id, patch) => ({ ...details, definition: { ...details.definition, ...patch } }));
   container = window.document.createElement("div"); window.document.body.append(container); root = createRoot(container);
@@ -63,6 +64,16 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); container.remove(); vi.useRealTimers(); });
 
 describe("workflow navigation guards", () => {
+  it("saves what it can and asks when an input holds something that can't be saved", async () => {
+    const confirm = vi.fn(async () => false);
+    setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
+    autosave = true; unsavedInputs = true; await mount(); await editCondition();
+    await update(async () => { expect(await leave()).toBe(false); });
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(unloadAllowed()).toBe(false);
+  });
+
   it("saves what is left when the author leaves, and asks once when that is refused", async () => {
     const confirm = vi.fn(async () => true);
     setDialogs({ confirm, prompt: async () => null, alert: async () => undefined });
