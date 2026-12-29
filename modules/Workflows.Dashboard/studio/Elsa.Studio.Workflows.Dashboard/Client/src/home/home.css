@@ -5,7 +5,7 @@
 .home-get-started-steps li { display: flex; align-items: center; gap: .5rem; }
 .home-get-started-steps li[data-done="true"] { color: var(--studio-text-muted); }
 .home-get-started-cta { display: inline-flex; align-items: center; justify-self: start; min-height: var(--studio-control-height); padding: 0 14px; border-radius: var(--studio-radius); background: var(--studio-action-primary-bg); color: var(--studio-action-primary-fg); font-weight: 600; text-decoration: none; }
-.home-get-started-cta:hover { background: color-mix(in srgb, var(--studio-action-primary-bg) 88%, var(--studio-action-primary-fg)); }
+.home-get-started-cta:hover { background: var(--studio-action-primary-bg-hover); }
 .home-docs { display: grid; gap: .4rem; }
 .home-docs h4 { margin: 0; color: var(--studio-text); font-size: var(--studio-label-size); font-weight: 600; }
 .home-docs p, .home-docs ul { margin: 0; padding: 0; color: var(--studio-text-muted); }

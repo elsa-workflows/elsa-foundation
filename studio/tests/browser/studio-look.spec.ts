@@ -138,7 +138,8 @@ for (const mode of ["light", "dark"] as const) test(`primary buttons keep a brig
       probe.remove();
       return color;
     };
-    const brands = ["#facc15", "#f97316"];
+    // The last two are just below and above the lightness where the text turns dark.
+    const brands = ["#facc15", "#f97316", "#48a2b9", "#49a3ba"];
     for (let hue = 0; hue < 360; hue += 30) for (let lightness = 10; lightness <= 95; lightness += 5) brands.push(`hsl(${hue} 100% ${lightness}%)`);
     return brands.map(brand => {
       root.style.setProperty("--studio-brand", brand);

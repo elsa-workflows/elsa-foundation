@@ -172,11 +172,11 @@ html[data-theme-mode="dark"],
 
 /*
  * 1 for a bright brand color and 0 for any other, for use inside `oklch(from var(--studio-brand) …)`.
- * From a lightness of 0.66, the dark text has a contrast of at least 4.5 on every hue.
+ * It rounds to 1 from a lightness of 0.67, where dark text has a contrast of at least 4.5 on every hue.
  * A bright button gets lighter on hover, away from its text, and a pale one stays visible on white.
  */
 html[data-studio-brand] {
-  --studio-brand-bright: clamp(0, (l - 0.66) * 1000, 1);
+  --studio-brand-bright: round(l - 0.17, 1);
 }
 
 html[data-studio-brand],
