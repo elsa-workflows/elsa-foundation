@@ -15,7 +15,7 @@ internal sealed record RecurringSchedule(string Kind, string Value)
     public static readonly TimeSpan MinInterval = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// An interval as the old core reads one: text that starts with <c>P</c> is an ISO 8601 duration (<c>PT5M</c>), anything
+    /// An interval: text that starts with <c>P</c> is an ISO 8601 duration (<c>PT5M</c>), anything
     /// else a time span (<c>00:05:00</c>, or <c>1</c> for a day); at least <see cref="MinInterval"/>.
     /// </summary>
     public static bool TryParseInterval(string? text, out TimeSpan interval)
@@ -83,7 +83,7 @@ internal interface IScheduleOccurrenceAcceptor
 /// the trigger, with one self-timer for the next occurrence.
 /// The publication, the consumed timer and the next timer commit in one turn, so an occurrence that commits publishes
 /// once; the next timer counts from the turn's time, so an owner that wakes after downtime fires the due occurrence once
-/// and moves on, as the old core's pump does.
+/// and moves on.
 /// A managed schedule uses a timed job to offer the exact authenticated occurrence to the host. Its control revision
 /// orders Set and Stop across publications. A separate generation identifies each newly armed occurrence.
 /// <list type="bullet">

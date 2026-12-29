@@ -6,8 +6,8 @@ using static Elsa.Workflows.Engine.Model.TestWf;
 namespace Elsa.Workflows.Engine.Model.Checks;
 
 /// <summary>
-/// The release 1 port of the old core's GraphActivity and Complete (K6; GA test drive card 3): a reusable activity's
-/// boundary, its inputs, variables and outputs, its outcome mappings, and the Complete exit from any depth of its body.
+/// GraphActivity and Complete, listed with the "activity ports" in the check output: a reusable activity's boundary,
+/// its inputs, variables and outputs, its outcome mappings, and the Complete exit from any depth of its body.
 /// </summary>
 internal static class GraphChecks
 {

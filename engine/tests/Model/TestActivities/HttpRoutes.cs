@@ -5,15 +5,15 @@ namespace Elsa.Workflows.Engine.Model;
 /// <summary>
 /// The in-memory route table, built from the published definitions: routing reads nothing. A route is its method in
 /// upper case and its path as a <see cref="HttpRouteTemplate"/>: trimmed of white space and slashes, literals and
-/// parameter names in lower case, as the old core canonicalizes a template.
+/// parameter names in lower case.
 /// <list type="bullet">
 /// <item>A start route is an HttpEndpoint with a literal path where a run begins (<see cref="StartsOf"/>) that may start one
 /// (<see cref="StartOption"/>). A wait route is
 /// any other HttpEndpoint with a literal path; it subscribes on its template resolved with its route values, so a
 /// request on <c>orders/42/cancel</c> resumes only the instance that waits for order 42.</item>
 /// <item>One route shape starts one workflow at one endpoint: a second start with the same method and shape
-/// (<c>orders/{id}</c> and <c>orders/{key}</c>) is refused with <see cref="HttpRouteConflictException"/>, as the old core
-/// refuses it at publish. So is a shape that is a start in one place and a wait in another, so that a request needs one
+/// (<c>orders/{id}</c> and <c>orders/{key}</c>) is refused with <see cref="HttpRouteConflictException"/>.
+/// So is a shape that is a start in one place and a wait in another, so that a request needs one
 /// lookup. A definition published again replaces its own routes (the registry keeps one workflow per id), and one path
 /// may start different workflows on different methods.</item>
 /// <item>A template the model does not accept, or a wait's template with an optional or catch-all parameter, is refused

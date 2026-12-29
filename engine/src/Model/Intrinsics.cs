@@ -31,7 +31,7 @@ internal static class NativeLabels
 }
 
 /// <summary>
-/// The old core's Set Output: a named output of the workflow, which ends with its outputs as one object; inside a
+/// Set Output: a named output of the workflow, which ends with its outputs as one object; inside a
 /// GraphActivity's body, an output of that boundary which it declares and maps no binding to. The name is a literal.
 /// </summary>
 internal sealed class SetOutput : ActivityBase
@@ -40,20 +40,20 @@ internal sealed class SetOutput : ActivityBase
     [Input] public JsonNode? Value { get; set; }
 }
 
-/// <summary>The old core's Set Correlation Id: the instance's correlation id, a string, or null to clear it.</summary>
+/// <summary>Set Correlation Id: the instance's correlation id, a string, or null to clear it.</summary>
 internal sealed class SetCorrelationId : ActivityBase
 {
     [Input] public JsonNode? Value { get; set; }
 }
 
-/// <summary>The old core's Set Instance Name: the instance's display name, a string, or null to clear it.</summary>
+/// <summary>Set Instance Name: the instance's display name, a string, or null to clear it.</summary>
 internal sealed class SetInstanceName : ActivityBase
 {
     [Input] public JsonNode? Value { get; set; }
 }
 
 /// <summary>
-/// The old core's Finish: the workflow completes now, with the named outcome, ending whatever else still runs. The outcome
+/// Finish: the workflow completes now, with the named outcome, ending whatever else still runs. The outcome
 /// is a literal name or an expression's value (spec 1248 FR-006): a non-empty name, a list of one such name, or null for
 /// Done. Any other value faults this node (<see cref="OutcomeInvalidFaultCode"/>).
 /// </summary>

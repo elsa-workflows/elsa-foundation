@@ -19,10 +19,10 @@ internal enum TransitionKind { Complete, Suspend, Fault, Cancel }
 
 internal sealed record ActivityFault(string Code, string Message)
 {
-    /// <summary>The classification an authored <c>Fault</c> gives the fault, as the old core records it; null otherwise.</summary>
+    /// <summary>The classification an authored <c>Fault</c> gives the fault; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Category { get; init; }
 
-    /// <summary>The family an authored <c>Fault</c> names for the fault, as the old core records it; null otherwise.</summary>
+    /// <summary>The family an authored <c>Fault</c> names for the fault; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FaultType { get; init; }
 
     // Decided before the workflow sees the fault, so it is not stored.

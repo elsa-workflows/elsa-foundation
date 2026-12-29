@@ -55,7 +55,7 @@ internal static class ScheduleChecks
               // Deeper than a Flowchart's direct children, a trigger counts only through the start node: here the run begins at 'a'.
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("deep", Flowchart("flow",
                   [Event("a", "never"), Sequence("s", Timer("t", "PT1M"), Set("o", "x", 1))], []))))),
-            "a Timer away from where a run begins is refused, as the old core refuses to publish it, also one below a Flowchart child that is not its start");
+            "a Timer away from where a run begins is refused, also one below a Flowchart child that is not its start");
         check(Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("zero", Timer("t", "PT0S"))))) &&
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("tiny", Timer("t", "PT0.0001S"))))) &&
               Refused(() => new PrototypeSchedules(new WorkflowRegistry().Add(Workflow("huge", Timer("t", "P99999999Y"))))) &&
