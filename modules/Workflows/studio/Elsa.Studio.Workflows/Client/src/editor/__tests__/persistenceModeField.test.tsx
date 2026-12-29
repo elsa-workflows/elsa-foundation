@@ -2,7 +2,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { PersistenceModeSection } from "../PersistenceModeSection";
+import { PersistenceModeField } from "../PersistenceModeField";
 import { clearApiCapabilityCache } from "../../shared/capabilities";
 
 let container: HTMLDivElement;
@@ -20,7 +20,7 @@ function host(load: () => Promise<unknown>, advertised = true) {
 
 function render(context: StudioEndpointContext, strategyOptions: unknown = {}) {
   const onChange = vi.fn();
-  flushSync(() => root.render(<PersistenceModeSection context={context} strategyOptions={strategyOptions} onChange={onChange} />));
+  flushSync(() => root.render(<PersistenceModeField context={context} strategyOptions={strategyOptions} onChange={onChange} />));
   return { select: container.querySelector<HTMLSelectElement>("select")!, onChange };
 }
 
@@ -32,7 +32,7 @@ describe("host default persistence mode", () => {
     expect(select.value).toBe("");
     expect(getJson).toHaveBeenCalledWith("/custom/persistence-default");
     expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain(mode === "Durable"
-      ? "Commits after every activity" : mode === "Balanced" ? "every N activities" : "leaves no trace");
+      ? "Saves after every activity" : mode === "Balanced" ? "at intervals during long work" : "leaves no trace");
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -41,7 +41,7 @@ describe("host default persistence mode", () => {
     const { select, onChange } = render(context, { persistenceMode: "Balanced" });
     await vi.waitFor(() => expect(select.options[0].textContent).toBe("Use host default (Durable)"));
     expect(select.value).toBe("Balanced");
-    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("every N activities");
+    expect(container.querySelector("#wf-persistence-mode-help")?.textContent).toContain("at intervals during long work");
     expect(onChange).not.toHaveBeenCalled();
   });
 

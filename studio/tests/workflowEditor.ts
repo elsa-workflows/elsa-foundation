@@ -60,7 +60,7 @@ export async function chooseActivityCommand(page: Page, name: string) {
 }
 
 export function saveStatus(page: Page) {
-  return page.locator(".studio-editor-state [data-state]");
+  return page.locator(".studio-editor-save");
 }
 
 export async function expectSaved(page: Page) {

@@ -1,5 +1,4 @@
-import { StudioButton } from "@elsa-workflows/studio-ui";
-import { StudioField } from "@elsa-workflows/studio-ui";
+import { StudioButton, StudioField, StudioFieldAdornmentProvider, StudioIconButton } from "@elsa-workflows/studio-ui";
 import { type DragEvent, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import type {
@@ -150,9 +149,7 @@ function CollectionRepeater({
 
   return (
     <div className="wf-collection-editor">
-      {items.length === 0 ? (
-        <p className="wf-collection-empty">No items yet.</p>
-      ) : (
+      {items.length === 0 ? null : (
         <ul className="wf-collection-items">
           {items.map((item, index) => (
             <li
@@ -172,59 +169,60 @@ function CollectionRepeater({
                 <GripVertical size={13} aria-hidden="true" />
               </span>
               <div className="wf-collection-item-editor">
-                {elementEditor ? (
-                  <ReportedPropertyEditor
-                    key={`${validationScopeKey}\u001f${itemIds.current[index]}\u001f${elementEditor.id}`}
-                    editor={elementEditor}
-                    descriptor={elementDescriptor}
-                    value={item}
-                    disabled={disabled}
-                    context={elementContext}
-                    onChange={next => replaceAt(index, next)}
-                    validationInstanceKey={`collection:${itemIds.current[index]}`}
-                    onValidationChange={onValidationChange}
-                    onDisclosureFallbackChange={onDisclosureFallbackChange}
-                  />
-                ) : (
-                  <StudioField label={`${label} item ${index + 1}`}><input type="text" value={item == null ? "" : String(item)} disabled={disabled} onChange={event => replaceAt(index, event.target.value)} /></StudioField>
-                )}
+                <StudioFieldAdornmentProvider labelHidden>
+                  {elementEditor ? (
+                    <ReportedPropertyEditor
+                      key={`${validationScopeKey}\u001f${itemIds.current[index]}\u001f${elementEditor.id}`}
+                      editor={elementEditor}
+                      descriptor={{ ...elementDescriptor, displayName: `${label} item ${index + 1}` }}
+                      value={item}
+                      disabled={disabled}
+                      context={elementContext}
+                      onChange={next => replaceAt(index, next)}
+                      validationInstanceKey={`collection:${itemIds.current[index]}`}
+                      onValidationChange={onValidationChange}
+                      onDisclosureFallbackChange={onDisclosureFallbackChange}
+                    />
+                  ) : (
+                    <StudioField label={`${label} item ${index + 1}`}><input type="text" value={item == null ? "" : String(item)} disabled={disabled} onChange={event => replaceAt(index, event.target.value)} /></StudioField>
+                  )}
+                </StudioFieldAdornmentProvider>
               </div>
               <div className="wf-collection-item-actions">
-                <StudioButton
-                  type="button"
-                  className="wf-collection-item-button"
+                <StudioIconButton
+                  size="md"
+                  variant="ghost"
                   aria-label={`Move ${label} item ${index + 1} up`}
                   disabled={disabled || index === 0}
                   onClick={() => moveItem(index, index - 1)}
                 >
                   <ChevronUp size={13} />
-                </StudioButton>
-                <StudioButton
-                  type="button"
-                  className="wf-collection-item-button"
+                </StudioIconButton>
+                <StudioIconButton
+                  size="md"
+                  variant="ghost"
                   aria-label={`Move ${label} item ${index + 1} down`}
                   disabled={disabled || index === items.length - 1}
                   onClick={() => moveItem(index, index + 1)}
                 >
                   <ChevronDown size={13} />
-                </StudioButton>
-                <StudioButton
-                  type="button"
-                  className="wf-collection-item-button danger"
+                </StudioIconButton>
+                <StudioIconButton
+                  size="md"
+                  variant="ghost"
                   aria-label={`Remove ${label} item ${index + 1}`}
                   disabled={disabled}
                   onClick={() => removeAt(index)}
                 >
                   <Trash2 size={13} />
-                </StudioButton>
+                </StudioIconButton>
               </div>
             </li>
           ))}
         </ul>
       )}
       <StudioButton
-        type="button"
-        className="wf-collection-add"
+        size="sm"
         disabled={disabled}
         onClick={addItem}
       >

@@ -162,13 +162,13 @@ FROM scratch AS packagefeed
 
 FROM build AS packages
 WORKDIR /opt/elsa-profile
-COPY global.json docker/profiles/prepare.py docker/profiles/foundation/packages.txt ./
+COPY docker/profiles/profile_inputs.py docker/profiles/foundation/pin.py docker/profiles/foundation/packages.txt ./
 COPY docker/profiles/packs/ packs/
 RUN --mount=type=bind,from=packagefeed,target=/package-feed \
     if [ -f /package-feed/NuGet.config ]; then \
         apt-get update && apt-get install -y --no-install-recommends python3 \
-        && cp /tmp/elsa/package-versions.props . \
-        && python3 prepare.py pin --packages packages.txt --host /app/publish --nuget-config /package-feed/NuGet.config; \
+        && python3 pin.py --packages packages.txt --packs packs --versions /tmp/elsa/package-versions.props \
+            --host /app/publish --nuget-config /package-feed/NuGet.config; \
     else \
         echo '{}' > /app/publish/package-versions.json; \
     fi

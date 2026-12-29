@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Activity, PackageCheck, ScrollText, Terminal, Wrench } from "lucide-react";
-import { StudioActionCard, StudioActionCardGrid, StudioAlert, StudioPage, StudioPageHeader, StudioPageSection, type StudioStatusTone } from "@elsa-workflows/studio-ui";
+import { StudioActionCard, StudioActionCardGrid, StudioAlert, StudioPage, StudioPageHeader, StudioPageSection, type StudioActionCardProps } from "@elsa-workflows/studio-ui";
 import { isStudioWorkspaceTabClick, openStudioWorkspaceTab, qualifyStudioBackendPath, type ElsaStudioModuleApi, type StudioDiagnosticsWidgetContribution, type StudioDiagnosticsWidgetState, type StudioNavigationContribution } from "@elsa-workflows/studio-sdk";
 import { getHealthErrorMessage } from "../hooks/useHostHealth";
 import { diagnosticsModuleLoadStatusView } from "../navigation/NavigationViews";
@@ -14,7 +14,7 @@ const moduleLoadStatus = {
   description: diagnosticsModuleLoadStatusView.description
 };
 
-function toolCardPresentation(tool: { id: string; path: string }): { icon: React.ReactNode; tone: StudioStatusTone } {
+function toolCardPresentation(tool: { id: string; path: string }): { icon: React.ReactNode; tone: StudioActionCardProps["tone"] } {
   if (tool.id === "console" || tool.path.includes("console")) return { icon: <Terminal size={18} />, tone: "accent" };
   if (tool.id === "structured-logs" || tool.path.includes("structured-logs")) return { icon: <ScrollText size={18} />, tone: "accent" };
   if (tool.id === "open-telemetry" || tool.path.includes("open-telemetry")) return { icon: <Activity size={18} />, tone: "success" };

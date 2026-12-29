@@ -25,11 +25,10 @@ using Elsa.Workflows; // brings a method per activity, such as PriceOrder(...)
 
 public sealed record OrderRequest(string OrderId, int Quantity);
 
-[Activity("Shop.PriceOrder")]
 public sealed class PriceOrder(IPriceList prices) : Activity<decimal>
 {
-    [ActivityInput] public string OrderId { get; set; } = "";
-    [ActivityInput] public int Quantity { get; set; }
+    public required string OrderId { get; set; }
+    public int Quantity { get; set; } = 1;
 
     protected override ValueTask<ActivityTransition> ExecuteAsync(ActivityExecutionContext context) =>
         ValueTask.FromResult(Complete(prices.PriceOf(OrderId) * Quantity));
@@ -46,6 +45,10 @@ public sealed class OrderWorkflow : WorkflowDefinition<OrderRequest, decimal>
     }
 }
 ```
+
+An activity's inputs are its public properties with a public setter. An input that isn't set keeps the value the class gives it, and a `required` one must be set. The public properties of the result are its outputs. `[ActivityIgnore]` keeps a property out.
+
+Workflows store the names of the activity, its inputs and its outputs. Before you rename a class or a property, fix the old name: `[Activity("Shop.PriceOrder")]` (the first part of the assembly's name and the class name), `[ActivityInput(Key = "OrderId")]` or `[Output(Key = "Total")]`. Mark an input that holds a secret with `[ActivityInput(IsCredential = true)]`, or its value can be recorded.
 
 `Build` describes the workflow. It runs when the app starts, not when the workflow runs, so read request values with `From` and step results with `Result`.
 

@@ -103,7 +103,7 @@ async function open() {
   await vi.waitFor(() => expect(document.querySelector(".wf-data-chooser-panel")!.contains(document.activeElement)).toBe(true));
 }
 async function selectMember() {
-  const source = [...document.querySelectorAll<HTMLElement>(".wf-data-chooser-panel [role='option']")].find(element => element.textContent?.includes("Get Customer"))!;
+  const source = [...document.querySelectorAll<HTMLElement>(".wf-data-chooser-panel [role='group'][aria-label='Get Customer'] [role='option']")][0]!;
   click(source);
   await vi.waitFor(() => expect([...document.querySelectorAll("[role='option']")].some(element => element.textContent?.includes("customerId"))).toBe(true));
   click([...document.querySelectorAll<HTMLElement>("[role='option']")].find(element => element.textContent?.includes("customerId"))!);
@@ -168,7 +168,8 @@ it("transfers the real editor selection/history through compact unmount, expande
   expect(stored()).toMatchObject({ source: 'args.data["customerId"]', parameters: { data: parameter } });
 });
 const data = () => document.querySelector<HTMLElement>(".wf-property-editor-data .wf-data-chooser-panel")!;
-const dataOption = (label: string) => [...data().querySelectorAll<HTMLElement>("[role='option']")].find(element => element.textContent?.includes(label));
+const dataOption = (label: string) => [...data().querySelectorAll<HTMLElement>("[role='option']")].find(element =>
+  element.textContent?.includes(label) || element.closest("[role='group']")?.getAttribute("aria-label")?.includes(label));
 /** Opens the large editor on a host that answers like the real one: after a moment, and stale when the draft moved meanwhile. */
 async function openLarge(delay = 20) {
   const answer = request.getMockImplementation()!;
@@ -376,7 +377,7 @@ it("explains incompatible portable source capability without proposing a native 
 });
 
 const memberNavigation = () => document.querySelector("[role='dialog'] nav[aria-label='Member path'], [role='dialog'] [role='listbox'][aria-label='Members'], [role='dialog'] input[aria-label='Member name']");
-const sourceOption = () => [...document.querySelectorAll<HTMLElement>("[role='dialog'] [role='option']")].find(element => element.textContent?.includes("Get Customer"))!;
+const sourceOption = () => document.querySelector<HTMLElement>("[role='dialog'] [role='group'][aria-label='Get Customer'] [role='option']")!;
 it("with member reads on, opens the members of an object source before inserting", async () => {
   await open(); expect(sourceOption().querySelector("svg")).not.toBeNull();
   click(sourceOption());
@@ -428,7 +429,7 @@ it("keeps editor focus when a source is inserted before the chooser's next paint
   try {
     click(insertButton());
     paint(); // The loading panel takes focus before its options arrive.
-    await vi.waitFor(() => expect(sourceOption()).toBeDefined());
+    await vi.waitFor(() => expect(sourceOption()).not.toBeNull());
     expect(document.activeElement).toBe(document.querySelector(".wf-data-chooser-panel"));
     click(sourceOption());
     await request.mock.results.at(-1)!.value;

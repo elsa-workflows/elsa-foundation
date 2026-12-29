@@ -9,12 +9,12 @@ namespace Elsa.Workflows.Engine.Durable;
 public static class StoreBatchRules
 {
     public static void Validate(CommitBatch batch,bool ownedSets=false,
-        bool supportsJobTrialClear=false,bool supportsFoundationParkResolution=false,bool supportsFoundationValues=false,bool supportsDueBacklog=false,bool supportsFoundationSelfRecalls=false, bool supportsRootTimerRearms=false) =>
+        bool supportsJobTrialClear=false,bool supportsFoundationParkResolution=false,bool supportsFoundationValues=false,bool supportsDueBacklog=false,bool supportsFoundationSelfRecalls=false) =>
         Validate(batch, ownedSets, supportsJobTrialClear, supportsFoundationParkResolution, supportsFoundationValues, supportsDueBacklog,
-            supportsFoundationSelfRecalls, supportsRootTimerRearms, supportsContributions: false);
+            supportsFoundationSelfRecalls, supportsContributions: false);
 
     internal static void Validate(CommitBatch batch, bool ownedSets, bool supportsJobTrialClear, bool supportsFoundationParkResolution,
-        bool supportsFoundationValues, bool supportsDueBacklog, bool supportsFoundationSelfRecalls, bool supportsRootTimerRearms, bool supportsContributions)
+        bool supportsFoundationValues, bool supportsDueBacklog, bool supportsFoundationSelfRecalls, bool supportsContributions)
     {
         if (batch.ClearJobTrials.Count > 0 && (!supportsJobTrialClear || batch.HandOver || batch.Turns.Count > 0 ||
             batch.Seen.Count > 0 || batch.Trial.Count > 0 || batch.ClearJobTrials.Distinct().Count() != batch.ClearJobTrials.Count))
@@ -65,8 +65,6 @@ public static class StoreBatchRules
             if (turn.Contributions is { } contributions &&
                 (!supportsContributions || !contributions.Matches(turn)))
                 throw new StoreException(Failure.Definite, "Contributions require a supported writer and their actor's checkpoint.");
-            if (!supportsRootTimerRearms && turn.FoundationRootTimerRearms is not null)
-                throw new StoreException(Failure.Definite, "Qualified root timer re-arms require the root checkpoint writer.");
             if (!supportsFoundationSelfRecalls && turn.FoundationSelfRecalls is not null)
                 throw new StoreException(Failure.Definite, "Scoped self recalls require the qualified root writer.");
             if (turn.FoundationValues is { Count: > 0 } &&

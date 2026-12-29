@@ -126,6 +126,14 @@ internal static class PortChecks
                 Set("out", "output", Expr("seen + ' ' + n + ' ' + m")), Hold()),
             ("seen", 0), ("n", 0), ("m", 0), ("output", null));
 
+        // A connected Break is handled by its Flowchart: only the Break branch runs, and the loop around it goes on.
+        yield return Workflow("port-break-connected", Sequence("root",
+                ForEach("each", Expr("[1, 2]"), Flowchart("flow",
+                    [Sequence("block", Break("brk")), Set("done", "seen", Expr("seen + 'd'")), Set("broke", "seen", Expr("seen + currentItem"))],
+                    [new("block", "done"), new("block", "broke", "Break")])),
+                Set("out", "output", Expr("seen")), Hold()),
+            ("seen", ""), ("output", null));
+
         foreach (var child in new[] { "port-switch-invalid", "port-switch-null", "port-switch-number", "port-for-zero", "port-lines-invalid", "port-fault", "port-fault-default" })
             yield return Workflow("port-parent-" + child, Sequence("root", Dispatch("child", child, wait: true).Capture("result"), Hold()), ("result", null));
 
@@ -182,6 +190,8 @@ internal static class PortChecks
                 check(passes == "1 3 2", $"{mode}: Do runs once on a false condition, repeats while it holds, and stops on Break ('{passes}')");
                 var broken = Output(await Run("port-break"));
                 check(broken == "1 3 2", $"{mode}: Break ends ForEach through a Switch, and While through a Flowchart, from a node and from an If's branch ('{broken}')");
+                var connected = Output(await Run("port-break-connected"));
+                check(connected == "12", $"{mode}: a connected Break runs its branch and the loop goes on ('{connected}')");
                 var unread = Output(await Run("port-switch-unread"));
                 check(unread == "matched", $"{mode}: a Value that is not a string is not read when a condition matches first ('{unread}')");
                 var blankLabel = Output(await Run("port-switch-blank"));

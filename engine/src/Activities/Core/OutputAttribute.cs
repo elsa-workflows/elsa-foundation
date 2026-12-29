@@ -2,7 +2,10 @@ using Elsa.Primitives.Models;
 
 namespace Elsa.Activities;
 
-/// <summary>Declares a stable read-only projection of an activity's atomic result record.</summary>
+/// <summary>
+/// Adds presentation metadata or a fixed key to an output of an activity. Every public property of the result is an output,
+/// also without this attribute; <see cref="ActivityIgnoreAttribute"/> keeps one out.
+/// </summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
 public sealed class OutputAttribute : Attribute
 {
@@ -18,7 +21,12 @@ public sealed class OutputAttribute : Attribute
     /// <summary>Optional help text shown alongside the output in the designer.</summary>
     public string? Description { get; init; }
 
+    /// <summary>
+    /// Whether every completion must give the output, if only as null; one without it faults the activity. Without this
+    /// attribute an output is optional.
+    /// </summary>
     public bool IsRequired { get; init; } = true;
+
     public bool HasSourceRepresentation { get; init; }
     public ValueRepresentation SourceRepresentation { get; init; }
 }

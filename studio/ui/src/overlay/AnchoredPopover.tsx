@@ -21,10 +21,12 @@ export interface AnchoredPopoverOptions {
   align?: "start" | "end";
   /** Stays above or below the anchor and scrolls there, such as beside a field the user types in. */
   keepAnchorVisible?: boolean;
+  /** Finds the element, such as the form row of the anchor, that the popover stands beside at the start side where the window has room. */
+  beside?(anchor: HTMLElement): Element | null;
 }
 
 export interface AnchoredPopoverPosition {
-  placement: "top" | "bottom";
+  placement: "top" | "bottom" | "start";
   top: number;
   left: number;
   width: number;
@@ -39,6 +41,8 @@ export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLA
   children: ReactNode;
   className?: string;
   id?: string;
+  /** Never gets smaller while it is open, so that a search field in it stays in place when the list under it gets shorter. */
+  keepHeight?: boolean;
   onDismiss?(reason: AnchoredPopoverDismissReason): void;
   /** Called after an open popover receives its first measured position. */
   onPositioned?(): void;
@@ -48,7 +52,8 @@ export function calculateAnchoredPopoverPosition(
   anchor: DOMRect,
   popover: Pick<DOMRect, "width" | "height">,
   viewport: { width: number; height: number },
-  { gap = 6, viewportPadding = 8, maxHeight: highest = Infinity, minWidth = 0, align = "start", keepAnchorVisible = false }: AnchoredPopoverOptions = {}
+  { gap = 6, viewportPadding = 8, maxHeight: highest = Infinity, minWidth = 0, align = "start", keepAnchorVisible = false }: Omit<AnchoredPopoverOptions, "beside"> = {},
+  beside?: DOMRect
 ): AnchoredPopoverPosition {
   const availableBelow = Math.max(0, viewport.height - viewportPadding - anchor.bottom - gap);
   const availableAbove = Math.max(0, anchor.top - viewportPadding - gap);
@@ -60,6 +65,12 @@ export function calculateAnchoredPopoverPosition(
   const maxHeight = Math.min(highest, availableHeight);
   const maxWidth = Math.max(0, viewport.width - viewportPadding * 2);
   const width = Math.min(maxWidth, Math.max(minWidth, anchor.width, popover.width));
+  const startLeft = beside ? beside.left - gap - width : -1;
+  if (startLeft >= viewportPadding) {
+    const height = Math.min(highest, windowHeight);
+    const top = clamp(anchor.top, viewportPadding, viewportPadding + windowHeight - Math.min(popover.height, height));
+    return { placement: "start", top, left: startLeft, width, maxHeight: height };
+  }
   const preferredLeft = align === "end" ? anchor.right - width : anchor.left;
   const left = clamp(preferredLeft, viewportPadding, Math.max(viewportPadding, viewport.width - viewportPadding - width));
   const renderedHeight = Math.min(popover.height, maxHeight);
@@ -78,6 +89,7 @@ export function AnchoredPopover({
   children,
   className,
   id,
+  keepHeight = false,
   onDismiss,
   onPositioned,
   role,
@@ -88,6 +100,7 @@ export function AnchoredPopover({
   const popoverRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const [position, setPosition] = useState<AnchoredPopoverPosition | null>(null);
+  const [contentHeight, setContentHeight] = useState(0);
   const optionsRef = useRef(options);
   const onDismissRef = useRef(onDismiss);
   const onPositionedRef = useRef(onPositioned);
@@ -116,12 +129,16 @@ export function AnchoredPopover({
       return;
     }
 
+    const { beside, ...placement } = optionsRef.current;
+    // The height of all its content: the box itself is still limited by the previous position.
+    const height = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
+    setContentHeight(height);
     setPosition(calculateAnchoredPopoverPosition(
       anchorRect,
-      // The height of all its content: the box itself is still limited by the previous position.
-      { width: popover.getBoundingClientRect().width, height: popover.scrollHeight + popover.offsetHeight - popover.clientHeight },
+      { width: popover.getBoundingClientRect().width, height },
       viewport,
-      optionsRef.current
+      placement,
+      beside?.(anchor)?.getBoundingClientRect()
     ));
   }, [anchorRef]);
 
@@ -195,6 +212,7 @@ export function AnchoredPopover({
     left: position?.left ?? 0,
     width: position?.width,
     maxHeight: position?.maxHeight,
+    minHeight: keepHeight && position ? Math.min(contentHeight, position.maxHeight) : undefined,
     overflow: "auto",
     opacity: position ? 1 : 0,
     pointerEvents: position ? undefined : "none"

@@ -136,7 +136,7 @@ contract and activation agree on a type alias that no built-in uses is
 an installed .NET activity (owner, 2 December: developers write custom activities as .NET types). The mapper binds its
 registration's factory to a leaf whose inputs pass by their contract keys and whose result projections read at their
 contract paths. The engine executes that leaf through a scope of the shell's services. The scope admits its connections
-and credentials, binds its `[ActivityInput]` properties by key, and returns its transition. A completion on an undeclared outcome, without a required result, or an
+and credentials, binds its inputs by key, and returns its transition. A completion on an undeclared outcome, without a required result, or an
 exception faults the activity. Publishing refuses, with the node named, an installed activity the shell does not
 register and one that waits; the shell's toolbox lists such a type as unavailable, with the refusal as its reason. A
 class on this old activity contract that takes child activities (a structure input) is refused too, since that contract
@@ -193,7 +193,7 @@ a composite on the public contract (a class derived from `Elsa.Activities.Compos
 children keep their slots, in the order publication placed them, and its compiled structure payload rides on the node
 (and in its recovery material). The engine calls `NativeExecutionOptions.HostedComposites` for each callback, inside
 the turn; the in-process host's `InstalledComposites` resolves the pinned registration, creates the class in a service
-scope of its own (a fresh object per callback), sets its `[ActivityInput]` properties from their bindings as they
+scope of its own (a fresh object per callback), sets its inputs from their bindings as they
 evaluate now, and calls `Execute`, `OnChildCompleted`, `OnChildFaulted` or `IterationOf` with the public
 `CompositeContext`: its children by slot, its compiled structure, one input on demand, committed state (stored as
 `{ "version", "state" }` and migrated through `MigrateState` when the class's `StateVersion` differs), scheduling a

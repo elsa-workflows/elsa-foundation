@@ -23,9 +23,8 @@ when a default is applied and offers **Make optional** to recover an older contr
 An omitted optional workflow input uses its declared default first. Otherwise it receives null, whatever its type:
 an optional `Integer` or `Date/Time` input that the caller leaves out reads null, not `0` or a date. Authored
 variables, inputs, outputs and activity-contract members all accept null; no type needs a declared default.
-An input of a .NET activity keeps its C# nullability. An optional one without a default stays absent when its
-declaration accepts null; otherwise it uses `false` or zero, and a date/time, duration or Guid input needs a declared
-default or publication refuses it (`VF-ACT-003`).
+An input of a .NET activity keeps its C# nullability. An optional one without a declared default stays absent, and the
+activity then uses the value that its class gives the property.
 
 | Setting | Off | On |
 |---|---|---|

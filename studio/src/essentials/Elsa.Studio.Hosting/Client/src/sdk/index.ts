@@ -1941,8 +1941,6 @@ export const studioSlotIds = {
   assistantToolContracts: "studio.assistant.tool-contracts",
   assistantResultRenderers: "studio.assistant.result-renderers",
   assistantResultControls: "studio.assistant.result-controls",
-  workflowDesignerNodeRenderers: "workflow.designer.node-renderers",
-  workflowDesignerToolboxItems: "workflow.designer.toolbox-items",
   workflowDesignerPanels: "workflow.designer.panels",
   workflowDesignerCanvasEditors: "workflow.designer.canvas-editors",
   diagnostics: "studio.diagnostics",
@@ -2041,8 +2039,6 @@ export const studioSlots = {
   assistantToolContracts: defineStudioSlot({ id: studioSlotIds.assistantToolContracts, kind: "assistant-tool-contract", title: "Assistant tool contracts", owner: hostSlotOwner() }),
   assistantResultRenderers: defineStudioSlot({ id: studioSlotIds.assistantResultRenderers, kind: "assistant-result-renderer", title: "Assistant result renderers", owner: hostSlotOwner() }),
   assistantResultControls: defineStudioSlot({ id: studioSlotIds.assistantResultControls, kind: "assistant-result-control", title: "Assistant result controls", owner: hostSlotOwner() }),
-  workflowDesignerNodeRenderers: defineStudioSlot({ id: studioSlotIds.workflowDesignerNodeRenderers, kind: "workflow-designer-node-renderer", title: "Workflow designer node renderers", owner: hostSlotOwner() }),
-  workflowDesignerToolboxItems: defineStudioSlot({ id: studioSlotIds.workflowDesignerToolboxItems, kind: "workflow-designer-toolbox-item", title: "Workflow designer toolbox items", owner: hostSlotOwner() }),
   workflowDesignerPanels: defineStudioSlot({ id: studioSlotIds.workflowDesignerPanels, kind: "workflow-designer-panel", title: "Workflow designer panels", owner: hostSlotOwner() }),
   workflowDesignerCanvasEditors: defineStudioSlot({ id: studioSlotIds.workflowDesignerCanvasEditors, kind: "workflow-designer-canvas-editor", title: "Workflow canvas editors", owner: moduleSlotOwner("Elsa.Studio.Workflows") }),
   diagnostics: defineStudioSlot({ id: studioSlotIds.diagnostics, kind: "diagnostic", title: "Diagnostics", owner: hostSlotOwner() }),
@@ -2425,8 +2421,6 @@ export interface ElsaStudioModuleApi {
   readonly settingEditors: StudioContributionRegistry<StudioSettingEditorContribution>;
   readonly assistant: StudioAssistantRegistry;
   readonly workflowDesigner: {
-    readonly nodeRenderers: StudioContributionRegistry<unknown>;
-    readonly toolboxItems: StudioContributionRegistry<unknown>;
     readonly panels: StudioContributionRegistry<StudioWorkflowDesignerPanelContribution>;
     /** Absent on older hosts; contributions must guard before registering. */
     readonly canvasEditors?: StudioContributionRegistry<StudioWorkflowDesignerCanvasContribution>;

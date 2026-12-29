@@ -6,7 +6,7 @@ import { dialogs } from "../../src/essentials/Elsa.Studio.Hosting/Client/src/app
 import { setDialogs } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/shared/dialogs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { StudioAssistantRegistry, StudioEndpointContext } from "@elsa-workflows/studio-sdk";
-import { WorkflowOrganizationButton } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationButton";
+import { WorkflowOrganizationFields } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowOrganizationFields";
 import { WorkflowDefinitions } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/WorkflowDefinitions";
 import type { WorkflowLibraryView, WorkflowOrganization, WorkflowTag, WorkflowTagAssignment, WorkflowTagBulkOutcome, WorkflowTagFilter, WorkflowTagInput } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/definitions/workflowOrganizationApi";
 import type { WorkflowDefinitionSummary, WorkflowFolder } from "../../../modules/Workflows/studio/Elsa.Studio.Workflows/Client/src/workflow-model/workflowTypes";
@@ -212,7 +212,7 @@ function Library() {
       window.dispatchEvent(new PopStateEvent("popstate"));
     }} />
   </main>;
-  if (parameters.get("organization-surface") === "properties") return <main className="wf-canvas-shell wf-tokens" style={{ height: "100vh" }}><WorkflowOrganizationButton context={context} definitionId="welcome" name="Welcome new customer" onSaved={() => undefined} /><div className="wf-properties-view"><section className="wf-properties-section"><h3>Information</h3><p>Welcome new customer</p></section></div></main>;
+  if (parameters.get("organization-surface") === "properties") return <main className="wf-canvas-shell wf-tokens" style={{ height: "100vh" }}><div className="wf-properties-view wf-properties-form"><WorkflowOrganizationFields context={context} definitionId="welcome" name="Welcome new customer" onSaved={() => undefined} /></div></main>;
   return <main style={{ height: "100vh", overflow: "auto", padding: 24 }}><WorkflowDefinitions context={context} ai={ai} onOpen={id => { document.documentElement.dataset.rowDestination = id; }} /></main>;
 }
 export function WorkflowLibraryFixture() { return <QueryClientProvider client={queryClient}><Library /><DialogHost /></QueryClientProvider>; }

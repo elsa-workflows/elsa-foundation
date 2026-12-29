@@ -804,7 +804,7 @@ function stageTone(stage: ActivityTestRunStage): StudioStatusTone {
     case "waiting":
     case "running":
     case "suspended":
-    case "dispatch-ambiguous": return "accent";
+    case "dispatch-ambiguous": return "info";
   }
 }
 
