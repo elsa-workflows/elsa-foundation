@@ -14,19 +14,19 @@ import subprocess
 import sys
 from xml.etree import ElementTree
 
-from new_mess import COMMENT_OR_LITERAL, blank, blobs, git, is_production, moves, read_blobs
+from new_mess import COMMENT_OR_LITERAL, blank, blobs, block_end, git, is_production, moves, read_blobs
 
 TYPE_FOLDERS = {"Models", "Services", "Contracts", "Helpers", "Extensions", "Requests", "Responses",
                 "Endpoints", "Controllers", "Handlers", "Validators"}
-NAMESPACE = re.compile(r"^[ \t]*namespace\s+([\w.]+)", re.MULTILINE)
+NAMESPACE = re.compile(r"\bnamespace\s+([\w.]+)\s*([;{])", re.MULTILINE)
 USING = re.compile(r"^using\s+(?:static\s+)?([\w.]+);", re.MULTILINE)
 
 INTERFACE = re.compile(r"^[ \t]*(?:public|internal)\s+(?:partial\s+)?interface\s+(I[A-Z]\w*)", re.MULTILINE)
 TYPE = re.compile(
     r"(?:^|(?<=[;{}\]]))[ \t]*"
     r"(?P<modifiers>(?:(?:public|internal|file|private|protected|sealed|abstract|static|partial|readonly|ref|unsafe|new)\s+)*)"
-    r"(?P<kind>interface|class|enum|record(?:\s+(?:class|struct))?|struct)\s+"
-    r"(?P<name>@?\w+)(?=\s*(?:[(:;{<]|where\b))(?P<rest>[^;{]*)", re.MULTILINE)
+    r"(?P<kind>interface|class|enum|record(?:\s+(?:class|struct))?|struct|delegate\s+[^;{}]+?)\s+"
+    r"(?P<name>@?\w+)(?:\s*<(?P<parameters>[^;{}()<>]+)>)?(?=\s*(?:[(:;{]|where\b))(?P<rest>[^;{]*)", re.MULTILINE)
 CONSTRAINTS = re.compile(r"\bwhere\s.*", re.DOTALL)
 NESTED = re.compile(r"\([^()]*\)|<[^<>]*>")
 
@@ -75,6 +75,17 @@ def is_backend_file(path: str) -> bool:
             and path.endswith(".cs") and not path.endswith((".Designer.cs", ".g.cs")))
 
 
+def declarations(source: str) -> Iterator[tuple[str, str]]:
+    """Each declaration belongs to its enclosing namespace blocks, or the file-scoped namespace."""
+    scopes = [(match.end(), block_end(source, match.end() - 1) if match[2] == "{" else len(source), match[1])
+              for match in NAMESPACE.finditer(source)]
+    for match in TYPE.finditer(source):
+        namespace = ".".join(name for start, end, name in scopes if start <= match.start("kind") < end)
+        parameters = match["parameters"]
+        arity = "<" + "," * parameters.count(",") + ">" if parameters else ""
+        yield namespace, match["name"] + arity
+
+
 class Layout:
     """Source, ownership and extension evidence from a single revision."""
 
@@ -92,15 +103,20 @@ class Layout:
         self.unresolved = {}
         self.subjects = {}
         self.declarations = defaultdict(list)
+        self.symbols = defaultdict(list)
         for path, source in self.sources.items():
             projects = next((folders[folder] for folder in PurePosixPath(path).parents if folder in folders), [])
             self.owners[path] = projects[0] if len(projects) == 1 else None
             if len(projects) != 1:
                 self.unresolved[path] = ", ".join(str(project.path) for project in projects) or "No enclosing project"
-            names = tuple(match["name"] for match in TYPE.finditer(source))
-            self.subjects[path] = names
-            for name in names:
-                self.declarations[self.namespace(path), name].append(path)
+            self.subjects[path] = tuple(declarations(source))
+            for namespace, name in self.subjects[path]:
+                owner = self.owners[path]
+                # Index the part below the root so a split can move a capability to another project.
+                if owner and (namespace == owner.root or namespace.startswith(owner.root + ".")):
+                    namespace = namespace[len(owner.root):]
+                self.declarations[namespace, name].append(path)
+                self.symbols[path, name].append((namespace, name))
 
         production = {path: source for path, source in self.sources.items() if is_production(path)}
         self.subtypes = subtypes(production)
@@ -109,10 +125,6 @@ class Layout:
             if path.endswith("Endpoint.cs") and (owner := self.owners[path]):
                 folder = PurePosixPath(path).parent
                 self.slices[folder.parent][owner.namespace(folder)] = folder
-
-    def namespace(self, path: str) -> str | None:
-        match = NAMESPACE.search(self.sources[path])
-        return match[1] if match else None
 
     def implementations(self, name: str) -> list[str]:
         """Include indirect implementations through an abstract base."""
@@ -165,8 +177,12 @@ def check_source(layout: Layout, path: str) -> Iterator[Finding]:
                           "Identify a single owning project for this file.")
         else:
             groups = folder.relative_to(project.path.parent).parts
-            expected, actual = project.namespace(folder), layout.namespace(path)
-            for name in layout.subjects[path] or (PurePosixPath(path).stem,):
+            expected = project.namespace(folder)
+            subjects = layout.subjects[path]
+            if not subjects:
+                namespace = NAMESPACE.search(layout.sources[path])
+                subjects = [(namespace[1] if namespace else "", PurePosixPath(path).stem)]
+            for actual, name in subjects:
                 if groups and groups[0] in TYPE_FOLDERS:
                     yield Finding(path, "root-group", owner, name, groups[0],
                                   f"Move {name} under its capability. Keep {groups[0]}/ local to that capability if useful.")
@@ -202,10 +218,12 @@ def changes(base: Layout, head: Layout, moved: dict[str, str]) -> list[Finding]:
         key = previous, item.identity
         if not prior[key]:
             # Git tracks file moves. A single declaration can also leave a multi-type file.
-            symbol = head.namespace(item.path), item.subject
-            old = base.declarations.get(symbol, [])
-            if len(old) == 1 and len(head.declarations.get(symbol, [])) == 1:
-                key = old[0], item.identity
+            symbols = head.symbols.get((item.path, item.subject), [])
+            if len(symbols) == 1:
+                symbol = symbols[0]
+                old = base.declarations.get(symbol, [])
+                if len(old) == 1 and len(head.declarations[symbol]) == 1 and (old[0], item.subject) not in head.symbols:
+                    key = old[0], item.identity
         if prior[key]:
             prior[key] -= 1
         else:

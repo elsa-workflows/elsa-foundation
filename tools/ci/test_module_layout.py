@@ -115,6 +115,40 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(duplicate, item.path)
         self.assertEqual([], changes(head, Layout(self.legacy), {}))
 
+    def test_correcting_an_original_in_place_cannot_exempt_a_copy_of_its_old_contents(self):
+        old = source("Management/Order.cs", "record Order;", root="Wrong")
+        corrected = source("Management/Order.cs", "record Order;")
+        head = {**corrected, SAMPLE + "Management/Copy.cs": next(iter(old.values()))}
+        self.assertEqual(["The namespace is Wrong.Management, but the folder says Elsa.Sample.Management."],
+                         problems(head, old))
+
+    def test_a_declaration_can_split_into_the_same_group_under_a_new_project_root(self):
+        base = Layout({**PROJECT, **source("Models/Order.cs", "record Order; record Item;")})
+        head = Layout({**self.legacy, OTHER + "New.csproj": "<Project />",
+                       OTHER + "Models/Item.cs": "namespace New.Models; record Item;"})
+        self.assertEqual([], changes(base, head, {}))
+        self.assertEqual(2, len(findings(head)))
+
+    def test_each_block_namespace_applies_only_to_its_own_declarations(self):
+        text = """
+namespace Elsa.Sample { namespace Orders { public record Order; } }
+namespace Wrong { public record Invoice; }
+public class Outside;
+"""
+        items = findings(Layout({**PROJECT, SAMPLE + "Orders/Order.cs": text}))
+        self.assertEqual(["Invoice", "Outside"], [item.subject for item in items])
+        self.assertEqual(["Wrong -> Elsa.Sample.Orders", "<global> -> Elsa.Sample.Orders"],
+                         [item.observed for item in items])
+
+    def test_generic_arity_and_delegates_identify_distinct_declarations(self):
+        path = "Models/Order.cs"
+        previous = source(path, "record Order<T>;")
+        for declaration in ("record Order;", "record Order<T, U>;", "delegate void Shipped();",
+                            "delegate ValueTask<T> Load<T>(T value);"):
+            with self.subTest(declaration=declaration):
+                self.assertEqual(1, len(problems(source(path, declaration), previous)))
+        self.assertEqual(1, len(problems({SAMPLE + "Rotate.cs": "public delegate void Rotate();"})))
+
     def test_ambiguous_partial_declarations_do_not_transfer_history_without_a_move(self):
         first = source("Models/First.cs", "partial class Order;")
         second = source("Models/Second.cs", "partial class Order;")
@@ -136,7 +170,7 @@ public sealed class Container<T, U>
 }
 '''
         current = Layout({**PROJECT, **source("Models/Container.cs", body)})
-        self.assertEqual(["Container"], [item.subject for item in findings(current)])
+        self.assertEqual(["Container<,>"], [item.subject for item in findings(current)])
 
     def test_removing_the_namespace_from_a_type_is_a_finding(self):
         self.assertEqual([], problems({SAMPLE + "GlobalUsings.cs": "global using System;"}))
