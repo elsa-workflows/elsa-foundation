@@ -4,7 +4,7 @@ import { SkeletonRows, StudioButton, StudioField, StudioSearchInput } from "@els
 import { matchesMemberOffer, matchesParameterOffer, type ActivityDataParameterSource, type ActivityDataBinding, type ActivityDataContextResult, type ActivityDataSourceFacts, type ActivityDataTarget } from "./activityDataSelectionApi";
 import type { ActivityDataSelectionHost } from "./activityDataSelection";
 import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataTypeLabel, appendActivityDataMember,
-  describeActivityDataMemberFinding, groupActivityDataSources, isPlainMemberName, isSameActivityDataType, plainMemberNameGuidance, withDisambiguation } from "./activityDataPickerModel";
+  describeActivityDataMemberFinding, groupActivityDataSources, isPlainMemberName, isSameActivityDataType, plainMemberNameGuidance } from "./activityDataPickerModel";
 
 interface Selection {
   source?: ActivityDataBinding;
@@ -258,9 +258,9 @@ export function ActivityDataMemberBrowser({ host, target, result, current, docke
               open(option.source.binding ?? undefined, option.source.id, option.label, [],
                 !memberNavigation || !option.hasParts, option.source.parameterSource ?? undefined);
             }}>
-            <span className="wf-data-chooser-option-label">{option.source.activityResultSource ? option.name : withDisambiguation(option.name, option)}{option.shadowed ? " (outer scope)" : ""}</span>
+            <span className="wf-data-chooser-option-label">{option.name}{option.disambiguation ? ` · ${option.disambiguation}` : ""}{option.shadowed ? " (outer scope)" : ""}</span>
             {group.key === "same-type"
-              ? <span className="wf-data-chooser-option-type">{option.source.activityResultSource ? withDisambiguation(option.origin, option) : option.origin}</span>
+              ? <span className="wf-data-chooser-option-origin">{option.origin}</span>
               : <span className="wf-data-chooser-option-type" title={option.typeLabel ?? undefined}>{option.typeLabel}</span>}
             {option.unavailableReason ? <small>{option.unavailableReason}</small> : memberNavigation && option.hasParts ? <ChevronRight size={12} aria-hidden="true" /> : null}
           </StudioButton>)}

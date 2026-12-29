@@ -322,6 +322,7 @@ export function ActivityDataBrowser({ host: latestHost, target, inputLabel, anch
     minWidth={360}
     maxHeight={420}
     keepAnchorVisible
+    keepHeight
     beside={propertyRowOf}
     onDismiss={reason => onClose(reason === "anchor-hidden" ? "none" : "opener")}
   >{panel}</AnchoredPopover> : panel;

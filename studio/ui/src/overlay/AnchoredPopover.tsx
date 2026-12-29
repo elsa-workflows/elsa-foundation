@@ -41,6 +41,8 @@ export interface AnchoredPopoverProps extends AnchoredPopoverOptions, Pick<HTMLA
   children: ReactNode;
   className?: string;
   id?: string;
+  /** Never gets smaller while it is open, so that a search field in it stays in place when the list under it gets shorter. */
+  keepHeight?: boolean;
   onDismiss?(reason: AnchoredPopoverDismissReason): void;
   /** Called after an open popover receives its first measured position. */
   onPositioned?(): void;
@@ -87,6 +89,7 @@ export function AnchoredPopover({
   children,
   className,
   id,
+  keepHeight = false,
   onDismiss,
   onPositioned,
   role,
@@ -97,6 +100,7 @@ export function AnchoredPopover({
   const popoverRef = useRef<HTMLDivElement>(null);
   const animationFrameRef = useRef<number | null>(null);
   const [position, setPosition] = useState<AnchoredPopoverPosition | null>(null);
+  const [contentHeight, setContentHeight] = useState(0);
   const optionsRef = useRef(options);
   const onDismissRef = useRef(onDismiss);
   const onPositionedRef = useRef(onPositioned);
@@ -126,10 +130,12 @@ export function AnchoredPopover({
     }
 
     const { beside, ...placement } = optionsRef.current;
+    // The height of all its content: the box itself is still limited by the previous position.
+    const height = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
+    setContentHeight(height);
     setPosition(calculateAnchoredPopoverPosition(
       anchorRect,
-      // The height of all its content: the box itself is still limited by the previous position.
-      { width: popover.getBoundingClientRect().width, height: popover.scrollHeight + popover.offsetHeight - popover.clientHeight },
+      { width: popover.getBoundingClientRect().width, height },
       viewport,
       placement,
       beside?.(anchor)?.getBoundingClientRect()
@@ -206,6 +212,7 @@ export function AnchoredPopover({
     left: position?.left ?? 0,
     width: position?.width,
     maxHeight: position?.maxHeight,
+    minHeight: keepHeight && position ? Math.min(contentHeight, position.maxHeight) : undefined,
     overflow: "auto",
     opacity: position ? 1 : 0,
     pointerEvents: position ? undefined : "none"

@@ -155,9 +155,15 @@
   color: var(--studio-text-muted);
 }
 
-.wf-data-chooser-option-label {
+.wf-data-chooser-option-label,
+.wf-data-chooser-option-origin {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.wf-data-chooser-option-origin {
+  color: var(--studio-text-muted);
+  text-align: right;
 }
 
 .wf-data-chooser-option-type {

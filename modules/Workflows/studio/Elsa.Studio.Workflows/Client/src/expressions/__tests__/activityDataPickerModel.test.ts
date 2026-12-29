@@ -7,6 +7,7 @@ import { activityDataBreadcrumbs, activityDataMemberBrowser, activityDataMemberD
 
 const labels = { describeActivity: () => ({ label: "Load customer", outputLabels: {}, sharesLabel: false }),
   describeScope: (scope: string) => scope === "loop" ? "Each order" : null };
+const sameActivityName = { ...labels, describeActivity: () => ({ label: "Load customer", outputLabels: {}, sharesLabel: true }) };
 function shape(overrides: Partial<ActivityDataShape> = {}): ActivityDataShape {
   return { state: "known", kind: "object", type: { alias: "Customer", collectionKind: "Single" },
     sourceContractRevision: "c", metadataRevision: "m", profileRevision: "p", isNullable: null, presence: "unknown",
@@ -35,7 +36,7 @@ describe("data source groups", () => {
     const near = variable("near-key", "loop"), outer = variable("outer-key", "workflow");
     const sources = [input, near, outer, request, output("second"), output("first")];
     const before = structuredClone(sources);
-    const groups = groupActivityDataSources(result(sources), labels);
+    const groups = groupActivityDataSources(result(sources), sameActivityName);
     expect(groups.map(group => [group.label, group.options.map(option => option.name)])).toEqual([
       ["Load customer · second", ["Whole output"]], ["Load customer · first", ["Whole output"]],
       ["Workflow inputs", ["Customer"]], ["Request members", ["Customer"]], ["Variables", ["Customer", "Customer"]]
@@ -64,6 +65,12 @@ describe("data source groups", () => {
     // An expression can use any value, so the type of the input says nothing there.
     expect(groupActivityDataSources(result(sources, { target, expressionParametersEnabled: true, expressionType: "JavaScript" }),
       { ...labels, expressionType: "JavaScript" }).map(group => group.key)).not.toContain("same-type");
+  });
+
+  it("tells activities with the same name apart by their id, also when their outputs are unavailable", () => {
+    const groups = groupActivityDataSources(result([{ ...output("first"), binding: null, reasonCode: "EarlierProducerRun" }, output("second")]), sameActivityName);
+    expect(groups.map(group => group.label)).toEqual(["Load customer · first", "Load customer · second"]);
+    expect(groups.flatMap(group => group.options.map(option => option.disambiguation))).toEqual([null, null]);
   });
 
   it("disambiguates duplicate names within a scope without treating them as outer shadows", () => {

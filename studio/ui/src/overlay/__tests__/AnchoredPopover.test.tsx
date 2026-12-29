@@ -189,6 +189,44 @@ describe("AnchoredPopover", () => {
     expect(document.querySelector<HTMLElement>(".studio-anchored-popover")!.style.top).toBe("94px");
   });
 
+  it("keeps its height when the content gets shorter, up to the height that fits", () => {
+    let nextFrame: FrameRequestCallback | undefined;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { nextFrame = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    let contentHeight = 300;
+    // As in a browser, the content is at least as high as its box.
+    const content = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+      return Math.max(contentHeight, parseFloat((this as HTMLElement).style.minHeight) || 0);
+    });
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect({ top: 600, bottom: 632, right: 100, width: 100, height: 32 }));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    cleanup = () => {
+      flushSync(() => root.unmount());
+      host.remove();
+      bounds.mockRestore();
+      content.mockRestore();
+    };
+    function Harness({ open }: { open: boolean }) {
+      const anchorRef = useRef<HTMLButtonElement>(null);
+      return <><button ref={anchorRef}>Anchor</button><AnchoredPopover anchorRef={anchorRef} open={open} keepHeight maxHeight={400}>Content</AnchoredPopover></>;
+    }
+    flushSync(() => root.render(<Harness open={false} />));
+    flushSync(() => root.render(<Harness open />));
+    const popover = document.querySelector<HTMLElement>(".studio-anchored-popover")!;
+    const changeContent = (height: number) => {
+      contentHeight = height;
+      window.dispatchEvent(new Event("resize"));
+      flushSync(() => nextFrame!(0));
+    };
+    expect(popover.style).toMatchObject({ top: "294px", minHeight: "300px" });
+    changeContent(80);
+    expect(popover.style).toMatchObject({ top: "294px", minHeight: "300px" });
+    changeContent(900);
+    expect(popover.style.minHeight).toBe("400px");
+  });
+
   it("closes on Escape wherever the focus is, and returns the focus to the anchor", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);

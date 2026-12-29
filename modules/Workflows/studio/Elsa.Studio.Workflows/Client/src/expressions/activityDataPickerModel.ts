@@ -34,9 +34,9 @@ export interface ActivityDataPickerOption {
   source: ActivityDataSourceFacts;
   /** The full name, such as "Http Endpoint › Route Data". */
   label: string;
-  /** The name within its group, such as "Route Data". */
+  /** The name within its origin, such as "Route Data". */
   name: string;
-  /** Where the value comes from, for a group that mixes sources. */
+  /** Where the value comes from. Activities with the same name also show their id. */
   origin: string;
   disambiguation: string | null;
   shadowed: boolean;
@@ -105,7 +105,7 @@ export interface ActivityDataPickerGroup {
 
 /**
  * Group order is presentation; order within each group is the server's, including nearest-scope-first variables.
- * Values with the type of the input come first, because they need no conversion.
+ * Values with the type of the input come first, because they are the likely choice.
  */
 export function groupActivityDataSources(result: ActivityDataContextResult, labels: ActivityDataPickerLabels): ActivityDataPickerGroup[] {
   if (!current(result, labels)) return [];
@@ -120,8 +120,10 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
     const identity = sourceFactIdentity(source, labels);
     const family = familyOf(source, identity);
     const scope = identity?.scope;
+    const name = sourceName(source, labels);
+    const origin = sourceOrigin(source, family, labels);
     const option: ActivityDataPickerOption = {
-      source, label: sourceLabel(source, labels), name: sourceName(source, labels), origin: sourceOrigin(source, family, labels), disambiguation: null,
+      source, label: source.activityResultSource ? `${origin} › ${name}` : name, name, origin, disambiguation: null,
       shadowed: family === "variables" && !!scope && nearest.has(source.displayName) && nearest.get(source.displayName) !== scope,
       typeLabel: activityDataTypeLabel(source.type), hasParts: hasActivityDataParts(source.shape), unavailableReason: sourceReason(result, source, labels)
     };
@@ -129,9 +131,8 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
     families.find(group => group.family === family)!.options.push(option);
   }
   for (const family of families) for (const option of family.options) {
-    const duplicate = family.options.some(other => other !== option && other.label === option.label);
-    const identity = sourceFactIdentity(option.source, labels);
-    if (duplicate || identity?.role === "ActivityResult" && labels.describeActivity(identity.key)?.sharesLabel) {
+    if (family.options.some(other => other !== option && other.label === option.label)) {
+      const identity = sourceFactIdentity(option.source, labels);
       const sameScope = family.options.some(other => other !== option && other.label === option.label &&
         sourceFactIdentity(other.source, labels)?.scope === identity?.scope);
       const sameScopeLabel = identity?.scope && family.options.some(other => {
@@ -140,7 +141,8 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
           scopeLabel(otherScope, labels) === scopeLabel(identity.scope!, labels);
       });
       option.disambiguation = identity?.scope
-        ? `${scopeLabel(identity.scope, labels)}${sameScopeLabel ? ` (${identity.scope})` : ""}${sameScope ? ` · ${identity.key}` : ""}` : identity?.key ?? option.source.id;
+        ? `${scopeLabel(identity.scope, labels)}${sameScopeLabel ? ` (${identity.scope})` : ""}${sameScope ? ` · ${identity.key}` : ""}`
+        : option.source.activityResultSource?.projectionKey ?? identity?.key ?? option.source.id;
     }
     if (family.options.some(other => other !== option && other.source.id === option.source.id))
       option.unavailableReason = "This source identity is ambiguous.";
@@ -154,16 +156,11 @@ export function groupActivityDataSources(result: ActivityDataContextResult, labe
     }
     const producer = family === "results" ? option.source.activityResultSource?.producerNodeId : undefined;
     const key = producer ? `${family}:${producer}` : family;
-    const group = groups.get(key) ?? { key, label: producer ? withDisambiguation(option.origin, option) : label, options: [] };
+    const group = groups.get(key) ?? { key, label: producer ? option.origin : label, options: [] };
     group.options.push(option);
     groups.set(key, group);
   }
   return [sameType, ...groups.values()].filter(group => group.options.length > 0);
-}
-
-/** The name of an activity or a value, with what tells it apart from another one with the same name. */
-export function withDisambiguation(name: string, option: Pick<ActivityDataPickerOption, "disambiguation">) {
-  return option.disambiguation ? `${name} · ${option.disambiguation}` : name;
 }
 
 /** The supplied shape describes the focused path, not a root type locally treated as a leaf contract. */
@@ -290,12 +287,16 @@ function sourceName(source: ActivityDataSourceFacts, labels: ActivityDataPickerL
 }
 function sourceOrigin(source: ActivityDataSourceFacts, family: ActivityDataFamily, labels: ActivityDataPickerLabels) {
   const identity = source.activityResultSource;
-  if (identity) return labels.describeActivity(identity.producerNodeId)?.label ?? identity.producerNodeId;
+  if (identity) {
+    const producer = labels.describeActivity(identity.producerNodeId);
+    return !producer ? identity.producerNodeId : producer.sharesLabel ? `${producer.label} · ${identity.producerNodeId}` : producer.label;
+  }
   return family === "inputs" ? "Workflow input" : family === "request" ? "Request" : family === "variables" ? "Variable" : "";
 }
 function sourceLabel(source: ActivityDataSourceFacts, labels: ActivityDataPickerLabels) {
+  const identity = source.activityResultSource;
   const name = sourceName(source, labels);
-  return source.activityResultSource ? `${sourceOrigin(source, "results", labels)} › ${name}` : name;
+  return identity ? `${labels.describeActivity(identity.producerNodeId)?.label ?? identity.producerNodeId} › ${name}` : name;
 }
 function referenceSourceLabel(source: ActivityDataSourceFacts | undefined, identity: SourceIdentity, labels: ActivityDataPickerLabels) {
   const label = source ? sourceLabel(source, labels) : identity.role === "ActivityResult"
