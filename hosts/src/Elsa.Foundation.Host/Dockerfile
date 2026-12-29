@@ -75,17 +75,22 @@ COPY foundation/Pipelines/src/Core/Elsa.Pipelines.Core.csproj foundation/Pipelin
 COPY foundation/Primitives/src/Primitives/Elsa.Primitives.csproj foundation/Primitives/src/Primitives/packages.lock.json foundation/Primitives/src/Primitives/
 COPY foundation/Serialization/src/Core/Elsa.Serialization.Core.csproj foundation/Serialization/src/Core/packages.lock.json foundation/Serialization/src/Core/
 COPY foundation/Tasks/src/Core/Elsa.Tasks.Core.csproj foundation/Tasks/src/Core/packages.lock.json foundation/Tasks/src/Core/
+# The migration tool, which the image carries so that the same image applies its own migrations.
+COPY hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj hosts/src/Cli/Elsa.Cli/packages.lock.json hosts/src/Cli/Elsa.Cli/
+COPY hosts/src/Cli/Worker/Elsa.Cli.Worker.csproj hosts/src/Cli/Worker/packages.lock.json hosts/src/Cli/Worker/
+COPY foundation/Modularity/src/Planning/Elsa.Modularity.Planning.csproj foundation/Modularity/src/Planning/packages.lock.json foundation/Modularity/src/Planning/
 # The naming analyzer every production project compiles with: Directory.Build.props adds it to the host and each
 # project above, so it restores with them, and a build without it fails (ELSABUILD001).
 COPY tools/Analyzers/Elsa.Architecture.Analyzers.csproj tools/Analyzers/packages.lock.json tools/Analyzers/
 # NU1603: tolerate a restore-only warning when a transitive preview dependency
 # resolves to a newer available version; does not relax real code warnings.
-RUN dotnet restore hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj \
-    --locked-mode \
-    -p:WarningsNotAsErrors=NU1603
+RUN for project in Elsa.Foundation.Host/Elsa.Foundation.Host.csproj Cli/Elsa.Cli/Elsa.Cli.csproj; do \
+        dotnet restore "hosts/src/$project" --locked-mode -p:WarningsNotAsErrors=NU1603 || exit 1; \
+    done
 
 # Now the host and shared infrastructure sources.
 COPY hosts/src/Elsa.Foundation.Host/ hosts/src/Elsa.Foundation.Host/
+COPY hosts/src/Cli/ hosts/src/Cli/
 COPY foundation/Api/src/AspNetCore/ foundation/Api/src/AspNetCore/
 COPY foundation/Cluster/src/Core/ foundation/Cluster/src/Core/
 COPY foundation/Cluster/src/EntityFrameworkCore/ foundation/Cluster/src/EntityFrameworkCore/
@@ -104,6 +109,7 @@ COPY foundation/Modularity/src/Api/ foundation/Modularity/src/Api/
 COPY foundation/Modularity/src/Core/ foundation/Modularity/src/Core/
 COPY foundation/Modularity/src/EntityFrameworkCore/ foundation/Modularity/src/EntityFrameworkCore/
 COPY foundation/Modularity/src/Nuplane/ foundation/Modularity/src/Nuplane/
+COPY foundation/Modularity/src/Planning/ foundation/Modularity/src/Planning/
 COPY foundation/Persistence/src/EntityFrameworkCore/ foundation/Persistence/src/EntityFrameworkCore/
 COPY foundation/Persistence/src/Core/ foundation/Persistence/src/Core/
 COPY foundation/Persistence/src/Schema/ foundation/Persistence/src/Schema/
@@ -143,16 +149,13 @@ RUN set -- \
             && printf '%s' "$ELSA_PACKAGE_VERSIONS" | base64 -d | gunzip > /tmp/elsa/package-versions.props \
             && set -- -p:CustomBeforeDirectoryBuildProps=/tmp/elsa/package-versions.props ;; \
     esac \
-    && dotnet restore hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj \
-        --locked-mode \
-        -p:WarningsNotAsErrors=NU1603 \
-        "$@" \
-    && dotnet publish hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj \
-        -c Release \
-        --no-restore \
-        -p:WarningsNotAsErrors=NU1603 \
-        "$@" \
-        -o /app/publish
+    && publish() { \
+        project=$1 output=$2; shift 2; \
+        dotnet restore "$project" --locked-mode -p:WarningsNotAsErrors=NU1603 "$@" \
+        && dotnet publish "$project" -c Release --no-restore -p:WarningsNotAsErrors=NU1603 "$@" -o "$output"; \
+    } \
+    && publish hosts/src/Elsa.Foundation.Host/Elsa.Foundation.Host.csproj /app/publish "$@" \
+    && publish hosts/src/Cli/Elsa.Cli/Elsa.Cli.csproj /opt/dotnet-elsa "$@"
 
 # ---- Default packages -------------------------------------------------------
 # Release images passes the packages of the run as the build context `packagefeed`, with the NuGet.config that restores
@@ -188,6 +191,10 @@ ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 
 COPY --from=packages /app/publish ./
+
+# `docker run --entrypoint dotnet-elsa` migrates the databases for this image, so the tool can't be of another version.
+COPY --from=build /opt/dotnet-elsa /opt/dotnet-elsa
+RUN ln -s /opt/dotnet-elsa/Elsa.Cli /usr/local/bin/dotnet-elsa
 
 # Runtime write locations under the content root:
 #   /app/packages   Nuplane directory feed (watched; mount a volume here to drop .nupkg files)

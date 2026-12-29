@@ -752,6 +752,8 @@ def verify_foundation(args):
     unlisted = set(elsa) - {f"{package} [{version}]" for package, version in versions.items()}
     if unlisted:
         raise RuntimeError(f"/app/package-versions.json lists other versions than the host downloads: {sorted(unlisted)}")
+    docker("run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "dotnet-elsa", args.image_id,
+           "persistence", "--help")
     settings = {f"{SHELL_FEATURES}{RECOVERY_KEY}": secrets.token_hex(32)}
     if args.packages:
         feed = f"Nuplane__Setup__Feeds__{len(feeds)}__"

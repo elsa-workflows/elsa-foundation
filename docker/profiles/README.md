@@ -67,7 +67,15 @@ A published `elsa-foundation-host` image starts from `/app/profile` when that fo
 docker run --rm --entrypoint cat "elsaworkflows/elsa-foundation-host:$version" /app/package-versions.json
 ```
 
-[Apply the migrations](../../hosts/src/Cli/Elsa.Cli/README.md#restoring-a-hosts-package-set---restore) with `--restore` before the first start. The tool then takes the modules and settings from the same profile.
+The image also carries the [migration tool](../../hosts/src/Cli/Elsa.Cli/README.md), which takes the modules and settings from the same profile. Apply the migrations with your own image before its first start. The engine needs a run of its own, because it can have a separate database:
+
+```sh
+export ELSA_EF_CONNECTION="<database>"
+docker run --rm -e ELSA_EF_CONNECTION --entrypoint sh "$image" -ec '
+  apply="dotnet-elsa persistence apply --host /app --provider PostgreSql --restore"
+  $apply --all
+  $apply --modules Engine'
+```
 
 ## Configure a deployment
 
