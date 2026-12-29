@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace ApiActivities;
 
-/// <summary>Stands in for the shop's API, so the sample runs without a server. Delete it to call a real one.</summary>
+/// <summary>Stands in for the shop's API, so the sample runs without a server. To call a real one, use
+/// a handler with <c>AllowAutoRedirect = false</c>, or a redirect can take the API key to another server.</summary>
 public sealed class ShopApi : HttpMessageHandler
 {
     public const string ApiKey = "s3cret-shop-key";

@@ -27,7 +27,8 @@
     <ProjectReference Include="../../../../engine/src/Runtime/StandaloneTriggers/Elsa.Workflows.Runtime.StandaloneTriggers.csproj" />
     <ProjectReference Include="../../../../engine/src/Runtime/Persistence/Artifacts/EntityFrameworkCore/Elsa.Workflows.Runtime.Persistence.Artifacts.EntityFrameworkCore.csproj" />
   </ItemGroup>
-  <!-- The package brings the generator that gives a workflow class a method per activity, such as WriteLine(...). -->
+  <!-- The package brings the generator that gives a workflow class a method per activity, such as WriteLine(...).
+       Only the compiler of a consumer uses it, so no code here may refer to its types. -->
   <ItemGroup>
     <ProjectReference Include="../../../../modules/Workflows/src/Design/CodeGeneration/Elsa.Workflows.Design.CodeGeneration.csproj"
                       IncludeAssets="analyzers" PrivateAssets="none" Private="false" />
